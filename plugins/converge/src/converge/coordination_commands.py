@@ -124,7 +124,8 @@ def cmd_fallback(args: argparse.Namespace) -> None:
     diagnostic = args.diagnostic.strip()
     if not diagnostic:
         _refuse(["provide the launch diagnostic"])
-    with coordination.transaction(coordination.Caller.from_environment()) as store:
+    caller = coordination.Caller.from_environment()
+    with coordination.transaction(caller) as store:
         store.require_main()
         active = coordination.active_slate(store)
         if not active or args.seat not in active.get("advisors", ()):
@@ -153,10 +154,12 @@ def cmd_fallback(args: argparse.Namespace) -> None:
             store.state["seats"][args.seat]["mechanism"] = "native_subagent"
             gaps[args.seat] = diagnostic
         result = {**reservation, "mechanism": "native_subagent", "diagnostic": gaps[args.seat],
+                  "join_command": coordination.native_join_command(reservation["invitation"], caller.host),
                   "profile": native_profiles.profiles(slate, native={args.seat}).get(args.seat)}
     clikit.emit(args.output_mode, result,
-                [f"ADVISOR GAP {args.seat} {result['diagnostic']}", f"INVITATION {result['invitation']}"],
-                "invite an independent native participant to this seat")
+                [f"ADVISOR GAP {args.seat} {result['diagnostic']}", f"INVITATION {result['invitation']}",
+                 f"join_command: {result['join_command']}"],
+                "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call.")
 
 
 def cmd_finish(args: argparse.Namespace) -> None:

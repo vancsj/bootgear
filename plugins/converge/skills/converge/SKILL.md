@@ -36,6 +36,8 @@ Start each invitation once. The configured count is the maximum number of adviso
 Keep advisor seats while the outer review has more visits. Release them when the review ends.
 If a participant disconnects, try to resume it before replacing its stale seat.
 Use the new invitation to give the replacement the same seat.
+For a native replacement, put the returned `join_command` in its private brief.
+Ask it to run the command in a separate Bash call.
 
 Give each role its artifact, brief, rules, saved evidence, and public work. Tell it to read the principles and standards.
 Keep author hypotheses and other roles' reasoning out. Allow assigned action files, own slate events, and memory-ledger use.
@@ -99,7 +101,8 @@ Keep the settled seat mechanism when you replace a participant. Keep all other w
 ## Fallbacks
 
 For an optional launch failure, run `fallback` with the affected seat and its diagnostic.
-Use the native invitation the command returns. Report the advisor gaps from status.
+Put the returned `join_command` in the native participant's private brief.
+Report the advisor gaps from status.
 Pass `--require-advisor` at init if the task requires external coverage.
 Report a blocked wait with the seat and assignment. Resume or replace the participant before retrying.
 If a required participant is unavailable, return `blocked` with its diagnostic and pending claims.

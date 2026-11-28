@@ -110,6 +110,15 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
     verb = options.route[2] if len(options.route) > 2 else ""
     if route == CONVERGE and verb not in REVIEW_COMMANDS | HELP_FLAGS:
         return None
+    if route == COORDINATION and verb == "join" and any("$(" in arg or "`" in arg for arg in options.route[3:]):
+        return {
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                "Gear join rejects shell substitution. Read the invitation value first. "
+                f"Run {clikit.gear_command(*COORDINATION)} join <owner>/<key> in a separate Bash call, "
+                "with the invitation value in place of <owner>/<key>."
+            ),
+        }
     main_only = verb in MAIN_COORDINATION_COMMANDS if route == COORDINATION else verb != "act"
     if participant is not None and main_only and not _requests_help(options.route[2:]):
         return {"permissionDecision": "deny",

@@ -116,7 +116,12 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
             case "reserve":
                 return coordination.reserve(store, args.seat, args.role)
             case "replace":
-                return coordination.replace(store, args.seat)
+                result = coordination.replace(store, args.seat)
+                slate = coordination.active_slate(store)
+                if (slate and args.seat in slate.get("roster", {})
+                        and store.state["seats"][args.seat].get("mechanism") != "advisor"):
+                    result["join_command"] = coordination.native_join_command(result["invitation"], caller.host)
+                return result
             case "assign":
                 return coordination.request(store, args.seat, message or "", args.key)
             case "send":
@@ -136,6 +141,8 @@ def _next(command: str, result: coordination.Record) -> str | None:
         return result["launch"]
     if command == "poll" and result.get("status") == "blocked":
         return "start or resume the affected advisor, or replace its seat when stale"
+    if command == "replace" and "join_command" in result:
+        return "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call."
     if command in {"reserve", "replace"}:
         return "give the invitation to the participant assigned to this seat"
     if command == "init":

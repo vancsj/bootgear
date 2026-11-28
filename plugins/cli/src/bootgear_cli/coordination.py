@@ -255,6 +255,10 @@ def _reservation(store: Store, seat: str, record: Record, status: str) -> Record
             "invitation": f"{store.path.name}/{record['invitation']}"}
 
 
+def native_join_command(invitation: str, host: str) -> str:
+    return shlex.join([*clikit.gear_argv("cli", "coordination", host=host), "join", invitation])
+
+
 def replace(store: Store, seat: str) -> Record:
     store.require_main()
     previous = store.state["seats"].get(seat)

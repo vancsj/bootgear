@@ -639,7 +639,7 @@ def test_only_idle_advisor_leaves_after_requester_grace(coordination, monkeypatc
 
 @pytest.mark.parametrize("required", [False, True])
 def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination, required):
-    root, call, _ = coordination
+    root, call, main_host = coordination
     converge = ("converge", "converge")
     config = root.parent / "converge.yaml"
     config.write_text("parallelism: {finder: 1, r1: 1, r2: 1, max_workers: 3}\n")
@@ -676,7 +676,9 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
         return
     replacement = call("main-a", "fallback", "r2", "launcher exited 1", route=converge)
     call("advisor-a", "join", ready["invitation"], error="invitation is no longer valid")
-    call("main-a", "join", replacement["invitation"], participant="native-r2")
+    join_command = shlex.split(replacement["join_command"])
+    assert join_command[1:] == ["--host", main_host, "cli", "coordination", "join", replacement["invitation"]]
+    call("main-a", *join_command[-2:], participant="native-r2")
     gap = call("main-a", "poll", participant="native-r2")
     assert gap["work"]["phase"] == "gap-hunt"
     call("main-a", "cutoff", route=converge, error="is in phase gap-hunt")

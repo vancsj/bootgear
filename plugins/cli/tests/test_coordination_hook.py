@@ -63,6 +63,23 @@ def test_native_invalid_coordination_command_reaches_public_parser(tmp_path, hos
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
+@pytest.mark.parametrize("argument", ['"$(< /tmp/invitation)"', '"`cat /tmp/invitation`"'])
+def test_native_join_refuses_shell_substitution(host, argument, tmp_path, monkeypatch):
+    store = tmp_path / "coordination"
+    monkeypatch.setenv("BOOTGEAR_COORDINATION_DIR", str(store))
+    gear = shlex.join([str(GEAR), "--host", host, "cli", "coordination"])
+
+    decision = _hook(host, f"{gear} join {argument}", "native")
+
+    assert decision["permissionDecision"] == "deny"
+    assert "shell substitution" in decision["permissionDecisionReason"]
+    assert "join <owner>/<key>" in decision["permissionDecisionReason"]
+    assert "separate Bash call" in decision["permissionDecisionReason"]
+    assert "updatedInput" not in decision
+    assert not store.exists()
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
 @pytest.mark.parametrize("form", ["plain", "options", "cwd"])
 def test_native_hook_binds_public_gear_forms(tmp_path, host, form):
     env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(tmp_path / "coordination"),
@@ -100,6 +117,35 @@ def test_native_hook_binds_public_gear_forms(tmp_path, host, form):
     other = shlex.join([str(GEAR), "--root", str(tmp_path / "other root"),
                        "cli", "coordination", "poll"])
     assert _hook(host, other, "native") == {}
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_native_replacement_joins_with_the_returned_command(tmp_path, host):
+    env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(tmp_path / "coordination"),
+               BOOTGEAR_SESSION_ID=f"handoff-{host}")
+    gear = shlex.join([str(GEAR), "--host", host])
+    coordination = f"{gear} cli coordination"
+
+    def call(command, participant=None):
+        decision = _hook(host, f"{command} --json", participant)
+        assert decision["permissionDecision"] == "allow", decision
+        result = subprocess.run(["bash", "-c", decision["updatedInput"]["command"]], env=env,
+                                text=True, capture_output=True, timeout=15, check=True)
+        return json.loads(result.stdout)
+
+    call(f"{coordination} init")
+    opened = call(f"{gear} converge converge init --lenses correctness --refuters 1")
+    original = next(row for row in opened["participants"] if row["seat"] == "r1")
+    call(f"{coordination} join {original['invitation']}", "original")
+    call(f"{coordination} release r1")
+
+    replacement = call(f"{coordination} replace r1")
+    assert replacement["invitation"] != original["invitation"]
+    assert "join_command" in replacement["next"]
+    join_command = replacement["join_command"]
+    assert shlex.split(join_command)[1:] == ["--host", host, "cli", "coordination", "join", replacement["invitation"]]
+    joined = call(join_command, "replacement")
+    assert (joined["status"], joined["seat"]) == ("joined", "r1")
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
