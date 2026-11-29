@@ -30,6 +30,8 @@ def main() -> None:
     program = clikit.gear_command("cli", "coordination")
     poll = f"{program} poll --wait 300"
     if name == "Stop" and is_advisor:
+        if event.get("stop_hook_active") is True:
+            return
         if clikit.host() == "claude" and _waiting_poll(event.get("background_tasks")):
             return
         print(json.dumps({"decision": "block", "reason": f"Keep listening for work. Run {poll}"}))
