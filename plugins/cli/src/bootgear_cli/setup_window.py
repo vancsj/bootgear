@@ -321,14 +321,16 @@ class SetupWindow:
     def _finished(self, result: dict) -> None:
         self.details = "\n".join([
             f"Selected: {', '.join(result['selected']) or 'none'}",
-            f"Plugins ready: {', '.join(result['plugins']) or 'none'}",
+            f"Plugins prepared: {', '.join(result['plugins']) or 'none'}",
             f"Managed Python: {result['python']}",
             f"Shared runtime: {result['runtime']}",
             *(f"Created {name}" for name in result["defaults"]),
             *result["pending"], result["next"],
         ])
         self.detail_button.grid()
-        self._show_status("Setup complete. Restart your Claude Code or Codex sessions.", "Done.TLabel")
+        message = ("Plugins prepared. Complete the remaining steps in Details." if result["pending"]
+                   else "Setup complete. Restart your Claude Code or Codex sessions.")
+        self._show_status(message, "Done.TLabel")
 
     def _dialog(self, title: str) -> ttk.Frame:
         dialog = tk.Toplevel(self.root)

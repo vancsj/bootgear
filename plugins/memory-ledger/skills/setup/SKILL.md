@@ -20,12 +20,15 @@ Return proposed audit classifications before moving entries.
 Use `<gear> --host <host> memory-ledger ledger <command>` for the commands below.
 Run steps in order. Stop at the first hard failure. Open only the reference for the step that needs it.
 
-1. Run `doctor` and report its table verbatim. Carry warnings into setup. Stop on any `FAIL`.
+1. Run `doctor --json` and report its status, failures, and warnings.
+   For `unconfigured`, continue only when every failure names a missing ledger directory.
+   Confirm fresh root creation in step 2. Stop on other failures.
    Run `selftest` before changing files.
 2. Run `resolve-roots`. Use shared for team facts and local for machine facts.
    Defaults are `~/.memory-ledger/shared` and `~/.memory-ledger/local`. Confirm any different path.
    If a populated ledger exists or placement is unclear, read [ledger-split.md](references/ledger-split.md).
-   On first install, create fresh roots. Seed each repo with `rules --init --only <shared|local>`.
+   On first install, confirm the fresh roots, then create them as Git repos.
+   Seed each repo with `rules --init --only <shared|local>`.
 3. If `doctor` reports no local ledger, confirm the path. Create and seed it.
 
    ```sh
@@ -68,7 +71,8 @@ Get approval before splitting folders. Leave interpreter installation and select
 
 ## Fallbacks
 
-On `doctor` failure, report the cause. Fix it or wait for correction and rerun `doctor` before proceeding.
+On a `doctor` failure outside the missing-root case, report the cause and stop.
+Fix it or wait for correction, then rerun `doctor` before proceeding.
 If Python is below the reported minimum, report it and stop.
 Report a failing `selftest` as a code defect and stop.
 

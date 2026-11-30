@@ -388,6 +388,8 @@ def execute_setup(host: str, operation: str, selected: tuple[str, ...]) -> dict:
         interpreter = runtime.record_interpreter()
     if not cli.get("enabled"):
         pending.append(f"Enable cli@{MARKETPLACE} in {host} to load Gear hooks.")
+    if "memory-ledger" in ready:
+        pending.append("Run memory-ledger:setup in your host to configure or verify ledger roots.")
     trust = ("Review and trust new or changed hooks in /hooks." if host == "codex"
              else "Review any Claude Code workspace trust prompt when reopening the project.")
     return {"runtime": str(environment), "python": str(interpreter), "selected": list(selected),
@@ -421,7 +423,7 @@ def main() -> int:
         return 2
     steps = [f"Managed Python: {result['python']}", f"Shared runtime ready: {result['runtime']}",
              f"Selected: {', '.join(result['selected']) or 'none'}",
-             f"Plugins ready: {', '.join(result['plugins']) or 'none'}", *result["pending"]]
+             f"Plugins prepared: {', '.join(result['plugins']) or 'none'}", *result["pending"]]
     clikit.emit(mode, result, steps, next=result["next"])
     return 0
 

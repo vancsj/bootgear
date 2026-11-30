@@ -302,29 +302,39 @@ def cmd_selftest(args, root):
                      "## a1 · no                           conf 0.49 · checked 2024-01-06\n"
                      "Because: pinned here.\nEvidence: echo x\n", encoding="utf-8")
         real_hash = Entry(f, local_root).answers[0].hash
+        host = args.context.host if args.context.host in {"claude", "codex"} else "claude"
+        session = "mine-0000-0000"
+        mine = f"codex:{session}" if host == "codex" else "mine"
+        other = "codex:dave-0000-0000" if host == "codex" else "dave"
         f.write_text(f.read_text(encoding="utf-8")
-                     + f"    ✓ mine 2024-01-06  h={real_hash}  e=1  (author)\n"
-                     + f"    ✗ dave 2024-01-07  h={real_hash}  e=1\n"
+                     + f"    ✓ {mine} 2024-01-06  h={real_hash}  e=1  (author)\n"
+                     + f"    ✗ {other} 2024-01-07  h={real_hash}  e=1\n"
                      + "    > dave's counter-example\n", encoding="utf-8")
-        env = dict(os.environ, BOOTGEAR_HOST=os.environ.get("BOOTGEAR_HOST") or "claude",
-                   BOOTGEAR_SESSION_ID="mine-0000-0000",
-                   CLAUDE_CODE_SESSION_ID="mine-0000-0000",
-                   LEDGER_ROOT=str(shared_root), LEDGER_LOCAL_ROOT=str(local_root))
+        env = dict(os.environ, LEDGER_ROOT=str(shared_root), LEDGER_LOCAL_ROOT=str(local_root))
         def run_sign(*extra: str) -> tuple[int, str]:
             p = subprocess.run(
-                [*gear_argv("memory-ledger", "ledger"), "sign", "tech/asif", "a1", *extra],
+                [*gear_argv("memory-ledger", "ledger"), "--host", host,
+                 "--session-id", session, "sign", "tech/asif", "a1", *extra],
                 capture_output=True, text=True, env=env, check=False)
             return p.returncode, (p.stdout + p.stderr)
-        impersonate_rc, impersonate_out = run_sign("--as", "dave")
+        impersonate_rc, impersonate_out = run_sign("--as", other)
         after_impersonate = f.read_text(encoding="utf-8")
-        legacy_rc, _ = run_sign()
+        legacy_rc, legacy_out = run_sign()
+        refusal = ("conflicts with the Codex session identity" if host == "codex"
+                   else "not yours to correct")
+        owner_named = other in impersonate_out and refusal in impersonate_out
+        if not owner_named:
+            print(f"sign --as refusal: {impersonate_out.strip()}")
+        noop_refused = legacy_rc != 0 and "nothing to correct" in legacy_out
+        if not noop_refused:
+            print(f"no-op sign result: {legacy_out.strip()}")
     for label, got, want in [
             ("--as cannot correct another session's vote", impersonate_rc != 0, True),
-            ("and says whose signature it is", "not yours to correct" in impersonate_out, True),
-            ("dave's ✗ survives the attempt", "✗ dave" in after_impersonate, True),
+            ("and says whose signature it is", owner_named, True),
+            ("dave's ✗ survives the attempt", f"✗ {other}" in after_impersonate, True),
             ("so does the output recorded under it",
              "dave's counter-example" in after_impersonate, True),
-            ("a no-op re-sign is refused", legacy_rc != 0, True)]:
+            ("a no-op re-sign is refused", noop_refused, True)]:
         ok = got == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'}  {got!s:<14} (want {want})  {label}")

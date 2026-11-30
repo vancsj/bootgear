@@ -12,7 +12,8 @@ Return the verified plugins, paths, pending actions, or setup error to the user 
 
 1. Get the Gear path from cli:gear.
 2. Run the command below. Repeat the plugin flag for more choices.
-3. Relay the result. After success, tell the user to restart their host sessions.
+3. Relay the result and each pending action. After success, tell the user to restart their host sessions.
+   Keep plugin preparation separate from ledger configuration.
 
 ```sh
 <gear> --host <host> cli setup --operation install --plugin <name>

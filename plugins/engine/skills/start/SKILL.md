@@ -10,6 +10,9 @@ Take the user's original request. Leave the handback to `engine:clarify` and `en
 
 ## Procedure
 
+If the request is empty or only whitespace, return usage: `engine:start <request>`.
+Ask the user for the request. Do not invoke clarification or initialize a run.
+
 Invoke `engine:clarify` with the original request. It settles the run and hands off to `engine:execute`.
 
 ## Host mechanics

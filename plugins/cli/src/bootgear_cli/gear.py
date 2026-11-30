@@ -102,7 +102,7 @@ def _host_plugin_roots(root: Path, *,
             install_path = record.get("installPath")
             if isinstance(install_path, str) and Path(install_path).is_dir():
                 roots.append(Path(install_path))
-            else:
+            elif not (isinstance(identity, str) and identity.endswith("@builtin")):
                 warnings.append(f"Claude: installed plugin {identity or 'unknown'} is missing; run cli:setup.")
 
     codex_data, codex_stored, warning = ((None, False, None) if host == "claude"
