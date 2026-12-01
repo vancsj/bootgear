@@ -66,7 +66,14 @@ Use the caller's depth or `full`.
   Use main, F, R1, R2, and C. R2 runs gap hunt.
 
 Reuse seats. Keep the depth's role budget. A later debate uses its own budget.
-Use one absolute directory throughout the slate.
+Coordinated slate: omit the slate, `--dir` and `--as`. Standalone slate: use the same `--dir` on every command, and omit it when the slate is in `~/.bootgear/converge`.
+
+Run each bare verb in this doc with its route prefix.
+
+```text
+<gear> --host <host> converge converge <verb>
+<gear> --host <host> cli coordination <verb>
+```
 
 Open the active slate in the coordination store. Use the slate ID and path from init for historical checks.
 

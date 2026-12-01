@@ -239,3 +239,4 @@ Use the installed Engine plugin root as `<engine-root>`. Both hosts support `nat
   Only refuter and gap hunter need a listener. Debate is direct if `command -v codex` succeeds.
 - **Codex** — use `codex` and `CODEX_SESSION_ID`. If needed, run `codex plugin add cli@bootgear`.
   Refuter and gap hunter share one listener use. Debate needs its own. If `advisor` is absent, report it and record no advisor role.
+  After clarify, set the goal with the Codex goal tools.

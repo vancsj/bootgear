@@ -131,7 +131,11 @@ def resolve(files: list[Path], config: dict[str, Any] | None = None,
     rows: list[dict[str, Any]] = []
     problems: list[str] = []
     owner: dict[tuple[str, str], Path] = {}
+    loaded_paths: set[Path] = set()
     for path in paths:
+        if path.resolve() in loaded_paths:
+            continue
+        loaded_paths.add(path.resolve())
         try:
             loaded = load_file(path)
         except AngleError as exc:

@@ -45,8 +45,9 @@ def _work_action(store: coordination.Store, value: dict[str, Any]) -> dict[str, 
         _refuse([f"assignment_id {assignment_id} does not belong to this seat"])
     if assignment.get("slate") != slate_id:
         _refuse([f"assignment_id {assignment_id} does not hold work for the active slate"])
-    if not any(_matches(suggestion["input"], value) for suggestion in assignment["work"]["actions"]):
-        _refuse([f"action or context does not match the work in assignment_id {assignment_id}"])
+    suggestions = [suggestion["input"] for suggestion in assignment["work"]["actions"]]
+    if not any(_matches(suggestion, value) for suggestion in suggestions):
+        _refuse([_stale(assignment_id, suggestions, value)])
     action_hash = _digest(value)
     kind = value["action"]
     focus = {key: value[key] for key in ("claim", "lens", "angle", "batch", "when", "context")
@@ -86,12 +87,33 @@ def _work_action(store: coordination.Store, value: dict[str, Any]) -> dict[str, 
     return written
 
 
+_MATCH_FIELDS = ("action", "context", "lens", "angle", "claim", "batch", "when", "round")
+
+
+def _differs(suggestion: dict[str, Any], value: dict[str, Any]) -> list[str]:
+    return [field for field in _MATCH_FIELDS
+            if suggestion.get(field) and value.get(field) != suggestion[field]]
+
+
 def _matches(suggestion: dict[str, Any], value: dict[str, Any]) -> bool:
-    for field in ("action", "context", "lens", "angle", "claim", "batch", "when", "round"):
-        expected = suggestion.get(field)
-        if expected and value.get(field) != expected:
-            return False
-    return True
+    return not _differs(suggestion, value)
+
+
+def _shown(item: Any) -> str:
+    return item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+
+
+def _stale(assignment_id: str, suggestions: list[dict[str, Any]], value: dict[str, Any]) -> str:
+    """The cause of a refusal when no suggestion of the assignment matches `value`."""
+    kind = value.get("action")
+    same = [suggestion for suggestion in suggestions if suggestion.get("action") == kind]
+    if not same:
+        held = ", ".join(dict.fromkeys(str(suggestion.get("action")) for suggestion in suggestions))
+        return f"assignment_id {assignment_id} holds no action {kind}; it holds: {held}"
+    closest = min(same, key=lambda suggestion: len(_differs(suggestion, value)))
+    field = _differs(closest, value)[0]
+    return (f"{field} is {_shown(value.get(field))}; assignment_id {assignment_id} "
+            f"expects {_shown(closest[field])}")
 
 
 def cmd_act(args: argparse.Namespace) -> None:

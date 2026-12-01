@@ -8,4 +8,4 @@ After cutoff on the active patch-only slate, main records each check on the prev
 
 Record `pass` only if the `fix` node's tests and checks passed and this slate has no finding.
 Otherwise record `fail` and mark the claim `revert` in the fix list.
-Run `converge cutoff <previous-slate>` to refresh the previous result.
+Run `<gear> --host <host> converge converge cutoff <previous-slate>` to refresh the previous result.

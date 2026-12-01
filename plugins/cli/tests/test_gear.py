@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -129,6 +130,73 @@ print(json.dumps({
                 "root": str(root.resolve()),
                 "caller_cwd": str(Path.cwd().resolve()),
             })
+
+    def _router_root(self, root: Path) -> None:
+        self.make_plugin(root, "demo", f"""
+[plugin]
+name = "demo"
+
+[commands.probe]
+exec = [{json.dumps(sys.executable)}, "probe.py"]
+
+[commands.other]
+exec = [{json.dumps(sys.executable)}, "probe.py"]
+""", {"probe.py": "import sys\nprint('ran', *sys.argv[1:])\n"})
+
+    @staticmethod
+    def _expected_prefix(host: str, root: Path) -> list[str]:
+        return [str(GEAR), "--host", host, "--root", str(root.resolve())]
+
+    def test_plugin_help_lists_each_command_with_its_help_line(self) -> None:
+        for host in HOSTS:
+            for flag in ("--help", "-h"):
+                with self.subTest(host=host, flag=flag), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    self._router_root(root)
+                    prefix = shlex.join(self._expected_prefix(host, root))
+
+                    result = subprocess.run([str(GEAR), "--host", host, "--root", str(root), "demo", flag],
+                                            capture_output=True, text=True, check=False)
+
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(result.stdout.splitlines(), [
+                        f"usage: {prefix} demo <command> [arguments...]",
+                        f"{prefix} demo other --help",
+                        f"{prefix} demo probe --help",
+                    ])
+
+    def test_plugin_flag_in_command_position_is_refused_with_the_commands(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self._router_root(root)
+
+                result = subprocess.run([str(GEAR), "--host", host, "--root", str(root), "demo", "--other"],
+                                        capture_output=True, text=True, check=False)
+
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.splitlines()[-1],
+                                 "gear: expected a command after demo, got flag --other; available: other, probe")
+
+    def test_plugin_command_routes_are_unchanged(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self._router_root(root)
+                base = [str(GEAR), "--host", host, "--root", str(root)]
+
+                passthrough = subprocess.run([*base, "demo", "probe", "--help"],
+                                             capture_output=True, text=True, check=False)
+                unknown = subprocess.run([*base, "demo", "nope"],
+                                         capture_output=True, text=True, check=False)
+
+                self.assertEqual(passthrough.returncode, 0, passthrough.stderr)
+                self.assertEqual(passthrough.stdout, "ran --help\n")
+                self.assertEqual(unknown.returncode, 2)
+                self.assertEqual(unknown.stderr.splitlines()[-1],
+                                 "gear: unknown command demo 'nope'; available: other, probe")
 
     def test_routes_provider_commands_through_gear(self) -> None:
         commands = (("cli", "coordination"), ("deputy", "deputy"),

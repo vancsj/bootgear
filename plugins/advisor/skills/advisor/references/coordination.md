@@ -1,6 +1,11 @@
 # Persistent advice
 
 Get Gear through `cli:gear`. Use its command help for the coordination interface.
+Run each bare verb in this doc with this prefix.
+
+```text
+<gear> --host <host> cli coordination <verb>
+```
 
 ## Request
 

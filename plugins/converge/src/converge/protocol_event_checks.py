@@ -222,8 +222,14 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
             if dep not in slate.claims:
                 problems.append(f"`depends` names unknown claim {dep!r}")
     lens = ledger.nonempty(event, "lens", problems)
-    row = ledger.angle(slate, "find", event.get("angle"), problems)
-    ledger.angle_lens(row, lens, problems)
+    row = None
+    if origin == "gap-hunt":
+        angle = ledger.one_line(event, "angle", problems)
+        if angle is not None and angle != angle.strip():
+            problems.append("file: `angle` must not start or end with whitespace")
+    else:
+        row = ledger.angle(slate, "find", event.get("angle"), problems)
+        ledger.angle_lens(row, lens, problems)
     if origin == "lens" and lens is not None and lens not in slate.lenses:
         problems.append(f"lens {lens!r} is not an init lens ({', '.join(slate.lenses)})")
     if (origin == "gap-hunt" and assignments.parallel(slate)

@@ -1,5 +1,11 @@
 # Ledger judgement
 
+Run each bare verb in this doc with this prefix.
+
+```text
+<gear> --host <host> memory-ledger ledger <verb>
+```
+
 ## Choose a ledger
 
 Read each open ledger's `WHAT-BELONGS.txt` with `ledger rules`. Apply its rules first.

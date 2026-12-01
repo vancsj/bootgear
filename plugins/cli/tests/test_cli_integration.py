@@ -15,6 +15,7 @@ from .cli_integration_test_support import (
     GearIntegrationTestsCase,
     gear,
 )
+from .host_fixture import link_shared_runtime
 
 
 class ResolveCommandTests(unittest.TestCase):
@@ -189,6 +190,88 @@ class GearIntegrationTests(GearIntegrationTestsCase):
                 self.assertEqual(current.stdout, "caller-project-provider\n")
                 self.assertEqual(excluded.returncode, 2)
                 self.assertNotIn("other-project-provider", excluded.stdout)
+
+
+SHELL_PROBLEM = ("`{}` contains shell syntax; Gear took it as an argument. "
+                 "Run Gear as the only command in the Bash call.")
+SHELL_ROUTES = (
+    ("cli", "coordination", "poll"),
+    ("converge", "converge", "status", "s1"),
+    ("engine", "task", "state", "validate", "machine.yaml"),
+    ("memory-ledger", "ledger", "rules"),
+)
+
+
+class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
+    def setUp(self) -> None:
+        super().setUp()
+        link_shared_runtime(self.data)
+
+    def _call(self, host: str, route: tuple[str, ...], *extra: str):
+        return self._run(host, "--root", str(REPO), *route, *extra)
+
+    def test_shell_token_refusal_names_the_token_last_in_prose(self) -> None:
+        for host in HOSTS:
+            for route in SHELL_ROUTES:
+                for token in ("|", "2>/dev/null", ">out.txt", "|tail", "&", ";", "<in.txt"):
+                    with self.subTest(host=host, route=route[0], token=token):
+                        result = self._call(host, route, token, "tail", "-1")
+
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        lines = result.stderr.splitlines()
+                        self.assertIn(f"error: unrecognized arguments: {token} tail -1", result.stderr)
+                        self.assertEqual(lines[-2], "  shell syntax (1):")
+                        self.assertEqual(lines[-1], f"    - {SHELL_PROBLEM.format(token)}")
+
+    def test_shell_token_taken_by_an_optional_positional_gets_the_hint(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host):
+                result = self._call(host, ("engine", "task", "session", "read"), "|", "tail", "-1")
+
+                self.assertEqual(result.returncode, 2, result.stderr)
+                lines = result.stderr.splitlines()
+                self.assertIn("error: unrecognized arguments: tail -1", result.stderr)
+                self.assertEqual(lines[-2], "  shell syntax (1):")
+                self.assertEqual(lines[-1], f"    - {SHELL_PROBLEM.format('|')}")
+
+    def test_operator_in_a_quoted_option_value_gets_no_hint(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host):
+                result = self._call(host, ("engine", "task", "session", "read"),
+                                    "run1", "extra", "--dir", "a>b")
+
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("error: unrecognized arguments: extra", result.stderr)
+                self.assertNotIn("shell syntax", result.stderr)
+
+    def test_shell_token_refusal_carries_the_problem_in_json(self) -> None:
+        for host in HOSTS:
+            for route in SHELL_ROUTES:
+                with self.subTest(host=host, route=route[0]):
+                    result = self._call(host, route, "--json", "2>/dev/null")
+
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    error = json.loads(result.stderr)["error"]
+                    self.assertEqual(error["problems"], [
+                        {"kind": "shell syntax", "items": [SHELL_PROBLEM.format("2>/dev/null")]}])
+
+    def test_first_shell_token_among_the_extras_is_named(self) -> None:
+        for host in HOSTS:
+            with self.subTest(host=host):
+                result = self._call(host, SHELL_ROUTES[0], "plain", "|", ">out.txt")
+
+                self.assertEqual(result.stderr.splitlines()[-1], f"    - {SHELL_PROBLEM.format('|')}")
+
+    def test_plain_extra_token_keeps_the_unchanged_refusal(self) -> None:
+        for host in HOSTS:
+            for route in SHELL_ROUTES:
+                with self.subTest(host=host, route=route[0]):
+                    result = self._call(host, route, "plain")
+
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertTrue(result.stderr.splitlines()[-1].endswith("unrecognized arguments: plain"),
+                                    result.stderr)
+                    self.assertNotIn("shell syntax", result.stderr)
 
 
 if __name__ == "__main__":

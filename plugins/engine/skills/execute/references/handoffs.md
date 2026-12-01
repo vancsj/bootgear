@@ -50,7 +50,7 @@ A mechanism can be a new command, flag, check, guard, node, or file.
 Drop rejected fixes. For an undecided result, go to `review-debate`.
 Take the `fix` branch for remaining IDs. If none remain, take the branch for the outcome without them.
 
-At `fix` with `auto_within_permitted_mutations`, apply `apply` patches from `converge render --json` (`fix_now`).
+At `fix` with `auto_within_permitted_mutations`, apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
 Return to `review` with `--since` the previous pass for patch-only review and recording each `fix-check`.
 For `comment_only`, report the claims and follow the outcome's branch.

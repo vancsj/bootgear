@@ -20,7 +20,8 @@ def coordination(request, tmp_path):
     main_host, advisor_host = request.param
     root = tmp_path / "coordination"
 
-    def call(session, *argv, participant=None, error=None, route=("cli", "coordination"), body="", bound=True):
+    def call(session, *argv, participant=None, error=None, route=("cli", "coordination"), body="", bound=True,
+             prose=False):
         host = advisor_host if session.startswith("advisor") else main_host
         env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root))
         for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID",
@@ -30,7 +31,7 @@ def coordination(request, tmp_path):
         if bound:
             env["BOOTGEAR_COORDINATION_PARTICIPANT"] = participant or ":host"
         result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host,
-                                 *route, *argv, "--json"],
+                                 *route, *argv, "--prose" if prose else "--json"],
                                 env=env, input=body, text=True, capture_output=True, timeout=15, check=False)
         if error:
             assert result.returncode != 0, result.stdout
@@ -38,7 +39,7 @@ def coordination(request, tmp_path):
             assert error in detail
             return detail
         assert result.returncode == 0, result.stderr
-        return json.loads(result.stdout)
+        return result.stdout if prose else json.loads(result.stdout)
 
     return root, call, main_host
 
@@ -126,7 +127,7 @@ def test_missing_tool_binding_cannot_use_the_main_seat(coordination):
     record = root / "main-a" / "store.json"
     before = record.read_bytes()
     call("main-a", "reserve", "unexpected", "advisor", bound=False,
-         error="no coordination caller binding")
+         error="no coordination caller binding; Gear must be the only command in the Bash call: no chain, pipe or redirect; a leading `cd <path> &&` is allowed")
     assert record.read_bytes() == before
 
 
@@ -279,7 +280,7 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
                 trigger="Run the second caller", evidence="No result comes back.", tier="traced")
         finally:
             finish_plan.set()
-        assert pending.result() == {"status": "idle"}
+        assert pending.result()["status"] == "idle"
 
 
 def test_store_plans_one_main_assignment_for_each_slate(coordination):
@@ -923,3 +924,76 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         assert call("main-a", "gate", route=converge)["ok"]
         call("main-a", "finish", route=converge)
         assert call("main-a", "poll", "--ack", result["message_id"])["status"] == "idle"
+
+
+def test_idle_main_poll_reminds_about_native_seat_with_open_work(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="native-agent-a")
+    assert "reminder" not in call("main-a", "poll")
+    call("main-a", "assign", "finder-1", "Find relevant claims")
+    result = call("main-a", "poll")
+    assert result["status"] == "idle"
+    assert result["reminder"] == "open work on seat(s) finder-1; check that their participants run"
+    lines = call("main-a", "poll", prose=True).splitlines()
+    assert lines[-2] == "reminder: open work on seat(s) finder-1; check that their participants run"
+    assert lines[-1].startswith("next: ") and "poll --wait 300" in lines[-1]
+    item = call("main-a", "poll", participant="native-agent-a")
+    call("main-a", "complete", item["assignment_id"], participant="native-agent-a")
+    done = call("main-a", "poll")
+    assert "reminder" not in call("main-a", "poll", "--ack", done["message_id"])
+
+
+@pytest.mark.parametrize("lapsed", [True, False])
+def test_idle_main_poll_names_an_advisor_seat_only_when_its_heartbeat_lapsed(coordination, monkeypatch, lapsed):
+    from bootgear_cli import coordination as store_api
+
+    root, call, main_host = coordination
+    other_host = "claude" if main_host == "codex" else "codex"
+    advisor = store_api.Caller(root, "advisor-a", other_host, None)
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    joined_at = time.time() - store_api.HEARTBEAT_TTL - 1 if lapsed else time.time() + store_api.HEARTBEAT_TTL
+    with monkeypatch.context() as clock:
+        clock.setattr(store_api.time, "time", lambda: joined_at)
+        store_api.join(advisor, invitation, store_api.DEFAULT_TIMEOUT)
+    call("main-a", "assign", "advisor", "Review the draft")
+    before = (root / "main-a" / "store.json").read_bytes()
+    result = call("main-a", "poll")
+    assert result["status"] == "idle"
+    if lapsed:
+        assert result["reminder"] == "open work on seat(s) advisor; check that their participants run"
+    else:
+        assert "reminder" not in result
+    assert (root / "main-a" / "store.json").read_bytes() == before
+
+
+def test_idle_main_poll_names_every_seat_with_open_work(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    for seat, agent in (("finder-1", "native-agent-a"), ("finder-2", "native-agent-b")):
+        call("main-a", "join", call("main-a", "reserve", seat, "finder")["invitation"], participant=agent)
+        call("main-a", "assign", seat, f"Work for {seat}")
+    assert call("main-a", "poll")["reminder"] == (
+        "open work on seat(s) finder-1, finder-2; check that their participants run")
+
+
+def test_init_with_a_slate_id_refuses_flags_that_need_a_coordination_store(coordination, tmp_path):
+    root, call, _ = coordination
+    converge = ("converge", "converge")
+    call("main-a", "init")
+    record = root / "main-a" / "store.json"
+    before = record.read_bytes()
+    notes = tmp_path / "notes.md"
+    notes.write_text("notes\n")
+    slates = tmp_path / "slates"
+    base = ("init", "standalone-1", "--as", "main", "--dir", str(slates))
+    for flags in (("--require-advisor",), ("--artifact", str(notes)),
+                  ("--advisor-brief", str(notes)), ("--artifact", str(notes), "--advisor-brief", str(notes))):
+        detail = call("main-a", *base, *flags, route=converge,
+                      error="a slate ID opens a standalone slate, which has no coordination store")
+        assert "omit the slate ID, --dir and --as, after " in detail
+        assert "cli coordination init" in detail
+        assert record.read_bytes() == before
+        assert not slates.exists()

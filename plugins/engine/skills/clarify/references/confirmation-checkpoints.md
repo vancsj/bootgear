@@ -1,5 +1,11 @@
 # Required confirmation checkpoints
 
+Run each bare verb in this doc with this prefix.
+
+```text
+<gear> --host <host> engine task <verb>
+```
+
 Use only for models or source-skill selection. Keep the current run, task folder, and advisor pairings.
 Leave routine design choices, goal sign-off, and mutation permissions with their owning workflow. Never run `session init`.
 

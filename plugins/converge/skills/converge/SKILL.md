@@ -24,7 +24,17 @@ The caller routes choices through deputy, resolve, or debate. A handback adds no
 
 ### Prepare the slate and seats
 
-Get Gear through `cli:gear`. Initialize the coordination store once.
+Get Gear through `cli:gear`. Run each bare verb in this doc with its route prefix.
+
+```text
+<gear> --host <host> converge converge <verb>
+<gear> --host <host> cli coordination <verb>
+```
+
+Use the coordination prefix for `init` of the store, `reserve`, `join`, `replace`, `release`, `heartbeat`, `assign`, `send`, `poll`, `complete`, and `blocked`.
+Use the Converge prefix for all other verbs.
+
+Initialize the coordination store once.
 Open a slate with Converge `init`. Pass the lenses, angles, config, and settlement that apply.
 For an active slate, resume through `poll`.
 
@@ -38,6 +48,10 @@ If a participant disconnects, try to resume it before replacing its stale seat.
 Use the new invitation to give the replacement the same seat.
 For a native replacement, put the returned `join_command` in its private brief.
 Ask it to run the command in a separate Bash call.
+
+Main records seat, agent ID, and invitation in a seat table at spawn. Main resumes only an agent from that table.
+Do not resume an agent whose `join` printed another seat name, or whose ID is not in the table.
+Spawn a fresh agent with the seat invitation instead.
 
 Give each role its artifact, brief, rules, saved evidence, and public work. Tell it to read the principles and standards.
 Keep author hypotheses and other roles' reasoning out. Allow assigned action files, own slate events, and memory-ledger use.
@@ -57,24 +71,37 @@ Use `none recorded` when absent. Tell roles to skip covered runs and probe uncov
 
 Join the assigned seat. Run the same coordination poll as main and the other roles.
 Use the assignment's evidence, angles, and action inputs. Fill only evidence and judgment fields.
-Keep the seat heartbeat active while you work.
+Main runs the heartbeat for its own seat. A native sub-agent runs no heartbeat and starts no background task.
+A participant on another host keeps its own heartbeat.
 Save one polled action input with its assignment ID and evidence to a JSON file.
 Run Converge `act --input FILE` in a separate plain Bash call. Follow its recovery output.
 Complete the assignment even when the work found zero claims. Poll again for work or results.
 Use `poll --ack` with the message ID. Use `complete` with the assignment ID and reply.
 Use `blocked` for blockers and `send` for information.
 
+### Keep every seat polling
+
+- Main always has exactly one poll running. After each result, the first action is `poll --ack <id>`.
+- Every seat that the slate lists has a running participant from the start. A seat with no participant keeps its share of the work and stalls the slate.
+- A native participant runs the poll command exactly as the `next:` line prints it. It runs it in the foreground, with the tool timeout above the wait.
+  It never stops polling until Gear returns `stopped`.
+- When the host moves a native poll to the background, the participant waits for that poll. It starts no second copy. That poll counts as the running poll.
+- Main resumes an ended participant with the host message tool.
+- After an idle main poll, main reads the `PLAN` lines of `status`. Main resumes the participant that owns each planned item.
+
 ### Apply the role rules
 
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
 - **Gap hunter:** find what lenses missed. Complete the assignment even with zero claims.
+  Gap-hunt angles are free-form: use any one-line label.
   Handle finder replies for your own gap-hunt claims.
 - **Claim finder:** check for higher severity and record the check even if the claim stays the same.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
-  For fresh eyes, choose unused names, including outside the fixed list. Follow printed cap and completion rules.
+  For fresh eyes, choose unused names, including outside the fixed list.
+  Follow printed cap and completion rules.
   Group clean angles for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
 - **Cutter:** default to cut. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
@@ -118,8 +145,11 @@ Use public Gear commands to inspect coordination.
 ### Claude Code
 
 Use `--host claude` for Claude commands.
-Use Agent and SendMessage for native roles. Run waits and heartbeats through Bash.
+Use Agent and SendMessage for native roles. Run waits through Bash. Main runs the heartbeat for its own seat through Bash.
+A native sub-agent runs no heartbeat and starts no background task.
 Run main waits as background Bash tasks. Use the task completion notification.
+Set the Bash timeout of a native poll above the `--wait` of the `next:` line, which is 300 seconds.
+Resume an ended participant from the seat table with SendMessage to its agent ID.
 Install missing `cli@bootgear` through the host.
 
 ### Codex
@@ -127,5 +157,8 @@ Install missing `cli@bootgear` through the host.
 Use `--host codex` for Codex commands.
 Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible.
 Run main waits and advisor polls as background tool calls. Collect their output and notify main.
+Main runs the heartbeat for its own seat. A native sub-agent runs none and starts no background task.
+Run a native poll as a foreground tool call with its timeout above the `--wait` of the `next:` line.
+Resume an ended participant from the seat table with host messaging to its agent ID.
 Install missing plugins with `codex plugin add cli@bootgear` or `codex plugin add advisor@bootgear`.
 A fresh approval in a headless role makes that role unavailable.

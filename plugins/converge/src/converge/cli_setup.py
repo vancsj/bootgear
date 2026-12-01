@@ -180,14 +180,23 @@ def _init_seats(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
     return fields, notes
 
 
+def occupant_text(occupant: dict[str, Any] | None) -> str:
+    """`<host>/<shared_host_id>/<participant>`, with `none` for a missing part."""
+    if occupant is None:
+        return "none"
+    return f"{occupant['host']}/{occupant['shared_host_id']}/{occupant['participant'] or 'none'}"
+
+
 # ---------------------------------------------------------------------------
 # write commands
 
 
 def cmd_init(args: argparse.Namespace) -> None:
     if args.slate is not None:
-        if args.require_advisor:
-            _refuse(["--require-advisor needs an active coordination store"])
+        if args.require_advisor or args.artifact is not None or args.advisor_brief is not None:
+            _refuse_next(args, "refused",
+                         ["a slate ID opens a standalone slate, which has no coordination store"],
+                         f"omit the slate ID, --dir and --as, after {gear_command('cli', 'coordination')} init")
         args.dir = args.dir or ledger.DEFAULT_DIR.expanduser()
         if args.agent is None:
             _refuse(["explicit slate initialization requires --as"])
@@ -299,8 +308,9 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         lines.append(f"DIFF since {event['since']['slate']}: {delta}")
     if participants is not None:
         data["participants"] = participants
-        lines.extend("SEAT " + " ".join(f"{key}={value}" for key, value in member.items()
-                                        if value is not None) for member in participants)
+        lines.extend("SEAT " + " ".join(
+            f"{key}={occupant_text(value) if key == 'occupant' else value}" for key, value in member.items()
+            if key == "occupant" or value is not None) for member in participants)
         emit(args.output_mode, data, lines, "start the invited native participants, then run "
              + gear_command("cli", "coordination") + " poll")
         return
@@ -342,7 +352,7 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
         else:
             record.pop("mechanism", None)
         member = {**reservation, "mechanism": record.get("mechanism", slate.mechanism(role)),
-                  "profile": profiles.get(seat)}
+                  "profile": profiles.get(seat), "occupant": record["occupant"]}
         participants.append(member)
     return participants
 

@@ -118,7 +118,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p = command("file", cmd_file, write=True)
     p.description = "File a supported claim. Every claim requires lens and angle. origin=lens uses an init lens; gap-hunt belongs to R2."
     p.add_argument("--lens")
-    p.add_argument("--angle")
+    p.add_argument("--angle", help="a saved angle id for origin `lens`, a free one-line label for origin `gap-hunt`")
     p.add_argument("--loc", required=True)
     p.add_argument("--claim", required=True)
     p.add_argument("--trigger", required=True)

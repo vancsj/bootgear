@@ -172,6 +172,44 @@ class RefusalRenderingTest(unittest.TestCase):
         self.assertEqual(error["command"], "a two")
         self.assertEqual(error["message"], "tool: error: unrecognized arguments: --nope")
 
+    def test_shell_token_through_run_names_the_first_token_last(self):
+        problem = ("`>out.txt` contains shell syntax; Gear took it as an argument. "
+                   "Run Gear as the only command in the Bash call.")
+        prose = _Run(["a", "two", "plain", ">out.txt", "|"], _noop, {clikit.ENV_MODE: "prose"})
+        self.assertEqual(prose.code, 2)
+        self.assertEqual(prose.err.splitlines()[-2:], ["  shell syntax (1):", f"    - {problem}"])
+        error = _Run(["a", "two", ">out.txt", "--json"], _noop).err_json()
+        self.assertEqual(error["problems"], [{"kind": "shell syntax", "items": [problem]}])
+
+    def test_plain_extra_through_run_has_no_shell_problem(self):
+        result = _Run(["a", "two", "plain"], _noop, {clikit.ENV_MODE: "prose"})
+        self.assertEqual(result.err.splitlines()[-1], "tool: error: unrecognized arguments: plain")
+
+    def test_shell_token_through_parse_args_uses_the_explicit_argv(self):
+        problem = ("`|tail` contains shell syntax; Gear took it as an argument. "
+                   "Run Gear as the only command in the Bash call.")
+        err = io.StringIO()
+        with mock.patch.object(sys, "argv", ["tool", "a", "two", ">elsewhere"]), \
+                contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            _parser().parse_args(["a", "two", "|tail"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(err.getvalue().splitlines()[-2:], ["  shell syntax (1):", f"    - {problem}"])
+
+    def test_shell_token_of_one_parse_does_not_leak_into_the_next(self):
+        parser = _parser()
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parser.parse_args(["a", "two", "|tail"])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            parser.parse_args(["no-such-command"])
+        self.assertNotIn("shell syntax", err.getvalue())
+
+    def test_plain_extra_through_parse_args_has_no_shell_problem(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            _parser().parse_args(["a", "two", "plain"])
+        self.assertEqual(err.getvalue().splitlines()[-1], "tool: error: unrecognized arguments: plain")
+
     def test_non_leaf_command_has_a_matching_example(self):
         prose = _Run(["a"], _noop, {clikit.ENV_MODE: "prose"})
         self.assertEqual(prose.code, 2)

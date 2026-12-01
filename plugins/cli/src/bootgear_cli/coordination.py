@@ -102,7 +102,8 @@ class Caller:
     def from_environment(cls) -> Caller:
         participant = os.environ.get(PARTICIPANT_ENV)
         if not participant:
-            clikit.refuse("no coordination caller binding; run Gear as one command in a host Bash tool call")
+            clikit.refuse("no coordination caller binding; Gear must be the only command in the Bash call: "
+                          "no chain, pipe or redirect; a leading `cd <path> &&` is allowed")
         return cls.from_host_event(None if participant == HOST_CALLER else participant)
 
     @classmethod
@@ -415,6 +416,25 @@ def _stalled_advisor(store: Store) -> Record | None:
     return None
 
 
+def _reminder(store: Store) -> str | None:
+    if store.seat != "main":
+        return None
+    now = time.time()
+    seats = []
+    for item in store.state["assignments"].values():
+        seat = item["executor_seat"]
+        if item["status"] != "open" or seat == "main" or seat in seats:
+            continue
+        record = store.state["seats"][seat]
+        external = linked(store, seat) or (
+            record["invitation"] and record.get("mechanism", record["role"]) == "advisor")
+        if not external or now - record["seen_at"] > HEARTBEAT_TTL:
+            seats.append(seat)
+    if not seats:
+        return None
+    return f"open work on seat(s) {', '.join(seats)}; check that their participants run"
+
+
 def activate(store: Store, slate_id: str, plugin: str, command: str) -> Record:
     store.require_main()
     _name(slate_id, "slate ID")
@@ -618,8 +638,9 @@ def _poll(store: Store, acknowledge: str | None, request: Record | None, result:
         current = _planner_request(store)
         if work := _admit_plan(store, slate, _checked_plan(current, request, result)):
             return work
-    return (_stalled_advisor(store)
-            or _idle_exit(store) or {"status": "idle"})
+    if result := _stalled_advisor(store) or _idle_exit(store):
+        return result
+    return {"status": "idle", **({"reminder": reminder} if (reminder := _reminder(store)) else {})}
 
 
 def _planned_transaction(caller: Caller, timeout: float,

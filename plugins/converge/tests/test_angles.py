@@ -1,7 +1,7 @@
 """Angle tables: built-in rows, caller files, config files/disable, validation."""
 from __future__ import annotations
 
-from converge import model
+from converge import angles, model
 
 from conftest import PLUGIN_DIR, Converge
 
@@ -63,6 +63,13 @@ def test_duplicate_within_tag_rejected_across_files(cv: Converge) -> None:
     clash.write_text("- {id: boundary, tag: attack, tell: t, asks: a}\n")
     assert "duplicate attack angle id 'boundary'" in cv(
         "angles", "--project-root", str(cv.project), "--angles", str(clash), code=2).stderr
+
+
+def test_repeated_path_and_builtin_load_once(cv: Converge) -> None:
+    rows = _rows(cv, "--tag", "find", "--angles", str(cv.angles), str(cv.angles), str(cv.angles.parent / ".." / cv.angles.parent.name / cv.angles.name))
+    assert [r[1] for r in rows] == ["changed-contract", "failure-path", "god-object"]
+    assert {r[1] for r in _rows(cv, "--angles", str(angles.BUILTIN))} == (
+        ATTACK | set(EVALUATE) | DECIDE)
 
 
 def test_row_validation_lists_every_problem(cv: Converge) -> None:

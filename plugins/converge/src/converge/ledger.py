@@ -161,7 +161,11 @@ def angle(slate: Slate, tag: str, angle_id: Any, problems: list[str]) -> dict[st
         return None
     row = slate.angle(tag, angle_id)
     if row is None:
-        problems.append(f"unknown {tag} angle {angle_id!r} (not in this slate's init snapshot)")
+        found = ""
+        if tag == "find":
+            ids = slate.angle_ids("find")
+            found = f"; find angles: {', '.join(ids)}" if ids else "; this slate has no find angles"
+        problems.append(f"unknown {tag} angle {angle_id!r} (not in this slate's init snapshot){found}")
     return row
 
 

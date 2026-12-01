@@ -5,6 +5,8 @@ import json
 import shlex
 from typing import Any
 
+import pytest
+
 from conftest import (
     BATCH_1,
     CHOICE,
@@ -281,8 +283,77 @@ def test_gap_hunt_file_needs_lens_and_angle(cv: Converge) -> None:
                 "--trigger", "caller passes None", "--origin", "gap-hunt",
                 "--evidence", FILE_EVIDENCE, "--tier", "traced", code=2).stderr
     assert "`lens` must be a non-empty string" in err
-    assert "`angle` must be a find angle id; got None" in err
+    assert "`angle` must be a non-empty string" in err
     assert cv.file(agent=R2, origin="gap-hunt", claim="ticket asks for retries") == "F002"
+
+
+def _gap_slate(cv: Converge) -> None:
+    cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
+    cv.file()
+    cv.cover()
+
+
+def test_gap_hunt_file_accepts_a_free_angle_label(cv: Converge) -> None:
+    _gap_slate(cv)
+    result = cv("file", "s1", "--dir", str(cv.dir), "--as", R2, "--lens", "gap-hunt",
+                "--angle", "retry timing", "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
+                "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS)
+    assert result.stdout.split()[1] == "F002"
+    assert cv.events()[-1]["angle"] == "retry timing"
+
+
+@pytest.mark.parametrize("angle", ["", " retry timing", "retry timing ", "retry\ntiming"])
+def test_gap_hunt_file_refuses_a_bad_angle_label(cv: Converge, angle: str) -> None:
+    _gap_slate(cv)
+    before = cv.path().read_bytes()
+    result = cv("file", "s1", "--dir", str(cv.dir), "--as", R2, "--lens", "gap-hunt",
+                "--angle", angle, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
+                "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS, code=2)
+    assert "`angle`" in result.stderr
+    assert cv.path().read_bytes() == before
+
+
+def test_unknown_find_angle_lists_the_find_angles(cv: Converge) -> None:
+    cv.init()
+    ids = "changed-contract, failure-path, god-object"
+    suffix = f"(not in this slate's init snapshot); find angles: {ids}"
+    d = str(cv.dir)
+    err = cv("file", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness", "--angle", "nope",
+             "--loc", "a.py:1", "--claim", "c", "--trigger", "t", "--origin", "lens", *FILE_ARGS,
+             code=2).stderr
+    assert f"unknown find angle 'nope' {suffix}" in err
+    err = cv("find-run", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness", "--angle", "nope",
+             "--tell", "t", "--searches", "s", "--positive-control", "p", "--result", "none",
+             code=2).stderr
+    assert f"unknown find angle 'nope' {suffix}" in err
+    err = cv("angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find", "--angle", "nope",
+             "--lens", "correctness", "--reason", "r", code=2).stderr
+    assert f"unknown find angle 'nope' {suffix}" in err
+
+
+def test_unknown_find_angle_on_a_slate_without_find_angles(cv: Converge) -> None:
+    cv.init(config={"angles": {"disable": ["changed-contract", "failure-path", "god-object"]}})
+    err = cv("file", "s1", "--dir", str(cv.dir), "--as", FINDER, "--lens", "correctness",
+             "--angle", "nope", "--loc", "a.py:1", "--claim", "c", "--trigger", "t",
+             "--origin", "lens", *FILE_ARGS, code=2).stderr
+    assert ("unknown find angle 'nope' (not in this slate's init snapshot); "
+            "this slate has no find angles") in err
+
+
+def test_attack_angle_refusal_keeps_its_text(cv: Converge) -> None:
+    cv.ready()
+    problems = cv.check("F001", "made-up")
+    assert any(problem.endswith("unknown attack angle 'made-up' (not in this slate's init snapshot)")
+               for problem in problems)
+    assert not any("find angles" in problem for problem in problems)
+
+
+def test_file_help_names_the_angle_by_origin(cv: Converge) -> None:
+    file_help = " ".join(cv("file", "--help").stdout.split())
+    assert ("a saved angle id for origin `lens`, a free one-line label for origin `gap-hunt`"
+            in file_help)
+    find_run_help = " ".join(cv("find-run", "--help").stdout.split())
+    assert "saved angle id; fresh-eye attacks instead use a new printable one-line name" in find_run_help
 
 
 def test_find_run_help_names_the_result_forms(cv: Converge) -> None:

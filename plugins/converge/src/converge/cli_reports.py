@@ -32,7 +32,7 @@ from .cli_common import (
     _step,
     _workflow,
 )
-from .cli_setup import _git, _git_error, _git_root, _ref
+from .cli_setup import _git, _git_error, _git_root, _ref, occupant_text
 from .coordination_commands import advisor_covered
 from .model import Slate
 from .triage_report import report_problems
@@ -168,7 +168,8 @@ def cmd_status(args: argparse.Namespace) -> None:
     if slate.task_config is not None:
         lines[0] += f" task_config={slate.task_config}"
     for seat in ready:
-        lines.append(f"READY {seat['seat']} joined={str(seat['joined']).lower()}")
+        lines.append(f"READY {seat['seat']} joined={str(seat['joined']).lower()} "
+                     f"occupant={occupant_text(seat['occupant'])}")
         if invitation := seat.get("invitation"):
             lines.append(f"INVITATION {seat['seat']} {invitation}")
         if launch := seat.get("launch"):

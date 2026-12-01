@@ -261,8 +261,10 @@ def test_domain_refusal_prose_ends_with_the_problems(cv: Converge) -> None:
     cv.init()
     err = cv(*_file_args(cv, angle="nope"), code=2).stderr
     lines = err.splitlines()
-    assert lines[-3:-1] == ["converge: refused:",
-                            "  - unknown find angle 'nope' (not in this slate's init snapshot)"]
+    assert lines[-3:-1] == [
+        "converge: refused:",
+        ("  - unknown find angle 'nope' (not in this slate's init snapshot); "
+         "find angles: changed-contract, failure-path, god-object")]
     assert lines[-1].startswith("next: ")
     assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['file']}"
     assert lines[1].startswith("commands: init, escalate, ")
@@ -296,7 +298,8 @@ def test_every_ledger_problem_in_one_refusal(cv: Converge) -> None:
     error = _error(cv, *_file_args(cv, angle="nope", loc="no-line"))
     assert error["problems"] == [{"kind": "", "items": [
         "`loc` must match path:line (\\A[^:\\s]+:\\d+\\Z); got 'no-line'",
-        "unknown find angle 'nope' (not in this slate's init snapshot)"]}]
+        ("unknown find angle 'nope' (not in this slate's init snapshot); "
+         "find angles: changed-contract, failure-path, god-object")]}]
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,11 @@
 # Instructions-file section
 
+Name each ledger command with this prefix.
+
+```text
+<gear> --host <host> memory-ledger ledger <verb>
+```
+
 Add only these rules.
 
 - Search all open ledgers. Use `--only shared|local|deputy` to narrow the search.

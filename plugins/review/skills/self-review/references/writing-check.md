@@ -1,5 +1,11 @@
 # Mechanical writing check
 
+Run `check` with this prefix.
+
+```text
+<gear> --host <host> review self-review check
+```
+
 Run `check --kind procedure|description --files FILE...`. Omit task folder and checkpoint input.
 Use 20 words per procedural sentence and 25 per descriptive sentence.
 

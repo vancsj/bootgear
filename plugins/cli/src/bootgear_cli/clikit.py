@@ -158,11 +158,38 @@ class Catalog:
         return f"{self.display_prog()} {rest}"
 
 
+SHELL_SYNTAX = "shell syntax"
+_SHELL_CHARACTERS = frozenset("|&;<>")
+
+
+def shell_syntax_problems(tokens: Iterable[str]) -> list[tuple[str, str]]:
+    """The `shell syntax` problem for the first of `tokens` that holds a shell operator."""
+    token = next((item for item in tokens if _SHELL_CHARACTERS & set(item)), None)
+    if token is None:
+        return []
+    message = (f"`{token}` contains shell syntax; Gear took it as an argument. "
+               "Run Gear as the only command in the Bash call.")
+    return [(SHELL_SYNTAX, message)]
+
+
+def positional_values(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[str]:
+    """String values that positional arguments took. A dest that any command also uses
+    for an option is skipped, so a quoted option value never gets the blame."""
+    positional: set[str] = set()
+    options: set[str] = set()
+    for node in (parser, *leaf_commands(parser).values()):
+        for action in node._actions:
+            (options if action.option_strings else positional).add(action.dest)
+    return [value for dest in sorted(positional - options)
+            if isinstance(value := getattr(args, dest, None), str)]
+
+
 class _CatalogParser(argparse.ArgumentParser):
     catalog: ClassVar[Catalog]
     # argv `run` is parsing, so a parse error's mode follows run(argv=...)
     argv: ClassVar[list[str] | None] = None
     _input_problems: list[str]
+    _extra: list[str]
 
     def _check_value(self, action: argparse.Action, value: Any) -> None:
         try:
@@ -191,6 +218,23 @@ class _CatalogParser(argparse.ArgumentParser):
             self.error(message)
         return result
 
+    @overload
+    def parse_args(self, args: Iterable[str] | None = None, namespace: None = None) -> argparse.Namespace: ...
+
+    @overload
+    def parse_args(self, args: Iterable[str] | None, namespace: _NamespaceT) -> _NamespaceT: ...
+
+    @overload
+    def parse_args(self, *, namespace: _NamespaceT) -> _NamespaceT: ...
+
+    def parse_args(self, args: Iterable[str] | None = None, namespace: Any = None) -> Any:
+        self._extra = []
+        parsed, extra = self.parse_known_args(args, namespace)
+        if extra:
+            self._extra = [*positional_values(self, parsed), *extra]
+            self.error(f"unrecognized arguments: {' '.join(extra)}")
+        return parsed
+
     def format_help(self) -> str:
         text = super().format_help()
         example = command_example(self.catalog, _command_of_prog(self.catalog, self.prog))
@@ -200,8 +244,9 @@ class _CatalogParser(argparse.ArgumentParser):
         argv = type(self).argv
         mode = argv_mode(sys.argv[1:] if argv is None else argv)
         problems = getattr(self, "_input_problems", [])
+        invalid = [("invalid argument", item) for item in problems] if len(problems) > 1 else []
         refusal = Refusal(f"{self.prog}: error: {message}",
-                          (("invalid argument", item) for item in problems) if len(problems) > 1 else (), code=2)
+                          [*invalid, *shell_syntax_problems(getattr(self, "_extra", []))], code=2)
         render_refusal(self.catalog, _command_of_prog(self.catalog, self.prog), refusal, mode)
         sys.exit(2)
 
@@ -316,7 +361,7 @@ def run(parser: argparse.ArgumentParser, catalog: Catalog,
     mode = argv_mode(raw)
     if extra:
         refusal = Refusal(f"{parser.prog}: error: unrecognized arguments: {' '.join(extra)}",
-                          code=2)
+                          shell_syntax_problems([*positional_values(parser, args), *extra]), code=2)
         render_refusal(catalog, command, refusal, mode)
         sys.exit(2)
 

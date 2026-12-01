@@ -1,5 +1,11 @@
 # Checkpoints
 
+Run each bare verb in this doc with this prefix.
+
+```text
+<gear> --host <host> review self-review <verb>
+```
+
 Use the fixed task folder and public `status` only. Treat `record_path` as opaque.
 Run `status --task-folder TASK --stage spec --json` before opening or reusing a checkpoint.
 Absent storage returns `record_exists: false` and empty `checkpoints`. It creates no storage.

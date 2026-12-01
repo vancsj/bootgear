@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -14,10 +16,13 @@ from conftest import (
     BATCH_1,
     CUT_EVIDENCE_MAP,
     DISABLED,
+    GEAR,
     GEAR_ARGS,
+    HOST,
     MAIN,
     R1,
     R2,
+    REPO_ROOT,
     Converge,
 )
 
@@ -311,3 +316,102 @@ def test_structured_fix_check_keeps_the_review_slate_gate(cv: Converge) -> None:
     value["review_slate"] = "clean-review"
     submit(cv, value)
     assert cv.events()[-1]["event"] == "fix-check"
+
+
+class Coordinated:
+    """One coordinated finder assignment, driven through the public commands."""
+
+    def __init__(self, tmp_path: Path):
+        self.root = tmp_path / "coordination"
+        self.tmp = tmp_path
+
+    def call(self, *argv: str, route: tuple[str, ...] = ("cli", "coordination"),
+             participant: str = ":host", body: str = "", code: int = 0) -> subprocess.CompletedProcess[str]:
+        env = {key: value for key, value in os.environ.items()
+               if key not in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID")}
+        env.update(BOOTGEAR_COORDINATION_DIR=str(self.root), BOOTGEAR_COORDINATION_PARTICIPANT=participant)
+        env["CODEX_SESSION_ID" if HOST == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
+        result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", HOST, *route, *argv, "--json"],
+                                env=env, input=body, text=True, capture_output=True, check=False)
+        assert result.returncode == code, (argv, result.stdout, result.stderr)
+        return result
+
+    def open_finder_work(self) -> dict[str, Any]:
+        config = self.tmp / "config.yaml"
+        config.write_text("steps: {cut: none, escalate: false, gap_hunt: false}\n"
+                          "parallelism: {finder: 1, r1: 1, r2: 1, max_workers: 3}\n")
+        angles = self.tmp / "angles.yaml"
+        angles.write_text("- {id: sample, tag: find, tell: t, asks: q}\n"
+                          "- {id: other, tag: find, tell: t, asks: q}\n")
+        self.call("init")
+        opened = json.loads(self.call("init", "--refuters", "1", "--lenses", "example,second",
+                                      "--angles", str(angles), "--config", str(config),
+                                      route=("converge", "converge")).stdout)
+        invitation = next(row["invitation"] for row in opened["participants"] if row["seat"] == "finder")
+        self.call("join", invitation, participant="finder")
+        return json.loads(self.call("poll", participant="finder").stdout)
+
+    def act(self, value: dict[str, Any], code: int = 0) -> subprocess.CompletedProcess[str]:
+        return self.call("act", "--input", "-", body=json.dumps(value), participant="finder",
+                         route=("converge", "converge"), code=code)
+
+    def ledger(self) -> bytes:
+        return b"".join(path.read_bytes() for path in sorted(self.root.rglob("*.jsonl")))
+
+
+@pytest.fixture
+def coordinated(tmp_path: Path) -> Coordinated:
+    return Coordinated(tmp_path)
+
+
+def _offered(package: dict[str, Any], kind: str, lens: str, angle: str) -> dict[str, Any]:
+    return next({**row["input"], "assignment_id": package["assignment_id"]}
+                for row in package["work"]["actions"]
+                if row["input"]["action"] == kind and row["input"].get("lens") == lens
+                and row["input"].get("angle") == angle)
+
+
+def _refusal(result: subprocess.CompletedProcess[str]) -> list[str]:
+    return [item for group in json.loads(result.stderr)["error"]["problems"] for item in group["items"]]
+
+
+def test_stale_context_names_the_field(coordinated: Coordinated) -> None:
+    package = coordinated.open_finder_work()
+    value = _offered(package, "file", "example", "sample")
+    value.update(context={"phase": "attack"}, loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
+    before = coordinated.ledger()
+    result = coordinated.act(value, code=2)
+    assert _refusal(result) == [
+        (f'context is {{"phase": "attack"}}; assignment_id {package["assignment_id"]} '
+         'expects {"phase": "find"}')]
+    assert json.loads(result.stderr)["error"]["next"].endswith("cli coordination poll")
+    assert coordinated.ledger() == before
+
+
+@pytest.mark.parametrize("action", ["clean", None])
+def test_unheld_action_lists_the_held_actions(coordinated: Coordinated, action: str | None) -> None:
+    package = coordinated.open_finder_work()
+    value = _offered(package, "file", "example", "sample")
+    value.pop("action")
+    if action is not None:
+        value["action"] = action
+    before = coordinated.ledger()
+    result = coordinated.act(value, code=2)
+    assert _refusal(result) == [
+        (f'assignment_id {package["assignment_id"]} holds no action {action}; '
+         "it holds: file, find-run, angle-na")]
+    assert coordinated.ledger() == before
+
+
+def test_stale_field_names_the_closest_suggestion_of_the_kind(coordinated: Coordinated) -> None:
+    package = coordinated.open_finder_work()
+    value = _offered(package, "file", "second", "sample")
+    value.update(angle="nope", loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
+    before = coordinated.ledger()
+    result = coordinated.act(value, code=2)
+    assert _refusal(result) == [
+        f'angle is nope; assignment_id {package["assignment_id"]} expects sample']
+    assert coordinated.ledger() == before
+    value.update(lens="third")
+    assert _refusal(coordinated.act(value, code=2))[0].startswith(
+        f'lens is third; assignment_id {package["assignment_id"]} expects ')

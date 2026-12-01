@@ -32,6 +32,12 @@ Verify prompt facts before sending. Check the advisor's claims against their sou
 Return one reconciled handback. Keep raw messages and reasoning private.
 
 For listening, read [Persistent](references/coordination.md).
+Run each coordination verb with this prefix.
+
+```text
+<gear> --host <host> cli coordination <verb>
+```
+
 Join with the requester's invitation.
 Keep the turn active between assignments. Send questions and blockers to the requester.
 Complete each assignment once and poll again. End the turn when poll returns `stopped`.

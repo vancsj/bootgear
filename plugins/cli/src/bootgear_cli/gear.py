@@ -412,6 +412,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise GearError(f"built-in command {route[0]!r} has invalid arguments")
         if len(route) < 2:
             raise GearError("usage: gear <plugin> <command> [arguments...]")
+        if route[0] in plugins and route[1].startswith("-"):
+            return _plugin_flag(plugins[route[0]], route[1], root)
         return route_command(plugins, route[0], route[1], route[2:], caller_cwd=caller_cwd)
     except GearError as exc:
         from bootgear_cli.clikit import gear_command
@@ -426,6 +428,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("commands: list, doctor, reconcile, event, <plugin> <command>", file=sys.stderr)
         print(f"gear: {exc}", file=sys.stderr)
         return 2
+
+
+def _plugin_flag(plugin: Plugin, flag: str, root: Path) -> int:
+    """Print the plugin's commands for `-h` or `--help`; refuse any other flag."""
+    commands = sorted(plugin.commands)
+    if flag not in {"-h", "--help"}:
+        raise GearError(f"expected a command after {plugin.name}, got flag {flag}; "
+                        f"available: {', '.join(commands) or 'none'}")
+    from bootgear_cli.clikit import gear_argv, gear_command
+
+    prefix = shlex.join(gear_argv(plugin.name, "", root=root)[:-2])
+    print(f"usage: {prefix} {plugin.name} <command> [arguments...]")
+    for command in commands:
+        print(f"{gear_command(plugin.name, command, root=root)} --help")
+    return 0
 
 
 def resolve_command(command: str) -> list[str] | None:

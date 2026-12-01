@@ -107,7 +107,7 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
 
 ### Close
 
-1. At a terminal node, prune review snapshots with `converge prune` and the project root.
+1. At a terminal node, prune review snapshots with `<gear> --host <host> converge converge prune <slate>...` and `--project-root`.
    Name each slate from `review slate <slate> ...` decisions once. Skip if none exist.
 2. Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
    - For success, name the work and ledger.
