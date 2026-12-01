@@ -132,7 +132,7 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
                 raise AssertionError(args.command)
 
 
-def _next(command: str, result: coordination.Record) -> str | None:
+def _next(command: str, result: coordination.Record, caller: coordination.Caller) -> str | None:
     program = CATALOG.display_prog()
     poll = program + " poll --wait 300"
     if result.get("status") == "stopped":
@@ -154,7 +154,7 @@ def _next(command: str, result: coordination.Record) -> str | None:
         if result["kind"] == "assignment":
             finish = f"{program} complete {result['assignment_id']}"
             if result.get("work"):
-                filename = f"action-{result['slate']}-{result['assignment_id']}.json"
+                filename = caller.path / f"action-{result['slate']}-{result['assignment_id']}.json"
                 act = clikit.gear_command("converge", "converge") + f" act --input {filename}"
                 return (f"save the polled action input with assignment_id {result['assignment_id']} "
                         f"and your evidence to {filename}. Run {act} in a separate Bash call, then {finish}")
@@ -184,7 +184,7 @@ def _dispatch(args: argparse.Namespace) -> None:
         result = {"status": "stopped", "seat": error.seat}
     except (OSError, ValueError) as error:
         clikit.refuse(f"cannot access coordination store: {error}")
-    next_step = _next(args.command, result)
+    next_step = _next(args.command, result, caller)
     if result.get("kind") == "launch":
         result = {key: value for key, value in result.items() if key != "launch"}
     clikit.emit(args.output_mode, result, [f"{key}: {value}" for key, value in result.items()], next_step)

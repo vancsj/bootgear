@@ -350,7 +350,8 @@ def test_parallel_finders_can_use_their_poll_action_files(coordination):
         assert poll(seat)["next"] == guidance
         filename = shlex.split(guidance.split(" act --input ", 1)[1])[0]
         assert f"to {filename}." in guidance
-        path = root.parent / filename
+        assert Path(filename).parent == (root / "main-a").resolve()
+        path = Path(filename)
         action = next(row["input"] for row in assignment["work"]["actions"]
                       if row["input"]["action"] == "find-run")
         action.update(assignment_id=assignment["assignment_id"], tell="Read the assigned path",
