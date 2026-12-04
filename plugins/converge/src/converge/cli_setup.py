@@ -397,7 +397,7 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
     if since is not None:
         event["since"] = since
     try:
-        return ledger.append(path, args.slate, event, create=True)
+        return ledger.append(path, args.slate, event, create=True, workflow=_workflow(args, args.slate))
     except BaseException as exc:
         removed = _git(root, "update-ref", "-d", ref, sha)
         if removed.returncode == 0:

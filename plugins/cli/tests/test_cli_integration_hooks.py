@@ -47,10 +47,19 @@ class GearIntegrationTests(GearIntegrationTestsCase):
         ):
             with self.subTest(manifest=manifest):
                 hooks = json.loads((CLI_ROOT / "hooks" / manifest).read_text(encoding="utf-8"))["hooks"]
-                self.assertEqual(sorted(hooks), ["PreToolUse", "SessionStart"])
-                self.assertEqual(hooks["PreToolUse"][0]["matcher"], "Bash")
+                events = {"PreToolUse", "PostToolUse", "SubagentStart", "SubagentStop",
+                          "SessionStart", "Stop", "UserPromptSubmit"}
+                if host == "claude":
+                    events.add("PostToolUseFailure")
+                else:
+                    events.update({"PreModelRequest", "PostModelRequest"})
+                self.assertEqual(set(hooks), events)
+                self.assertEqual(hooks["PreToolUse"][0]["matcher"], ".*")
                 self.assertEqual(hooks["PreToolUse"][0]["hooks"][0]["command"],
                                  f'"{variable}/hooks/gear" --host {host} coordination-hook')
+                for event in events - {"SessionStart"}:
+                    self.assertEqual([hook["command"] for group in hooks[event] for hook in group["hooks"]],
+                                     [f'"{variable}/hooks/gear" --host {host} coordination-hook'])
                 groups = hooks["SessionStart"]
                 self.assertEqual([group.get("matcher") for group in groups], [matcher])
                 self.assertEqual([hook["command"] for group in groups for hook in group["hooks"]],

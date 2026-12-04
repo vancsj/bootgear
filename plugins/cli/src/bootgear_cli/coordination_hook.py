@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import shlex
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
-from bootgear_cli import clikit
+from bootgear_cli import (
+    clikit,
+    coordination,
+    coordination_poll,
+    coordination_report,
+    native_activity,
+)
 from bootgear_cli.coordination import HOST_CALLER, PARTICIPANT_ENV
 from bootgear_cli.gear import DEFAULT_ROOT, command_parser
 
@@ -45,34 +52,6 @@ def _command_options(tokens: list[str], cwd: Path, gear: list[str]) -> argparse.
     if options.root is not None and (cwd / options.root).resolve() != trusted_root:
         return None
     return options
-
-
-def is_waiting_poll(command: object) -> bool:
-    if not isinstance(command, str):
-        return False
-    directory_change = DIRECTORY_CHANGE.match(command)
-    try:
-        tokens = shlex.split(command[directory_change.end():] if directory_change else command)
-        directory = shlex.split(directory_change["path"])[0] if directory_change else None
-    except ValueError:
-        return False
-    if (len(tokens) >= 2 and tokens[0] in {"env", "/usr/bin/env"}
-            and tokens[1] == f"{PARTICIPANT_ENV}={HOST_CALLER}"):
-        tokens = tokens[2:]
-    options = _command_options(tokens, clikit.caller_path(directory or "."), clikit.gear_argv(*COORDINATION))
-    if options is None or tuple(options.route[:3]) != (*COORDINATION, "poll"):
-        return False
-    args = options.route[3:]
-    for index, token in enumerate(args):
-        flag, equals, value = token.partition("=")
-        if flag != "--wait":
-            continue
-        try:
-            wait = float(value if equals else args[index + 1])
-        except (IndexError, ValueError):
-            return False
-        return math.isfinite(wait) and wait > 0
-    return False
 
 
 def _requests_help(args: list[str]) -> bool:
@@ -132,12 +111,57 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def main() -> None:
-    if clikit.event_help("cli", "coordination-hook", "stdin JSON from a native Bash PreToolUse event.",
-                         {"session_id": "example-host", "hook_event_name": "PreToolUse"}):
+    if clikit.event_help("cli", "coordination-hook", "stdin JSON from native tool and lifecycle events. "
+                         "Tool events carry tool_name, tool_use_id, and tool_input; child events carry agent_id.",
+                         {"session_id": "example-host", "hook_event_name": "Stop", "stop_hook_active": False}):
         return
     payload = json.load(sys.stdin)
-    if isinstance(payload, dict) and (output := _details(payload)):
+    if not isinstance(payload, dict):
+        return
+    name = payload.get("hook_event_name")
+    output = _details(payload) if name == "PreToolUse" and payload.get("tool_name") == "Bash" else None
+    deadline = time.monotonic() + coordination.DEFAULT_TIMEOUT
+    notes = []
+    try:
+        store = coordination.observe(coordination.Caller.from_host_event())
+    except clikit.Refusal as error:
+        if "no coordination store" not in error.message:
+            notes.append(f"coordination report unavailable: {error.message}")
+        store = None
+    except (OSError, ValueError) as error:
+        notes.append(f"coordination report unavailable: {error}")
+        store = None
+    if store is not None:
+        try:
+            native_activity.collect(store, clikit.host() or "", payload, deadline)
+        except (clikit.Refusal, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+            diagnostic = error.message if isinstance(error, clikit.Refusal) else str(error)
+            notes.append(f"native activity collection failed: {diagnostic}")
+        if (store.seat == "main" and not payload.get("agent_id") and coordination_report.active(store)
+                and name in {"PostToolUse", "UserPromptSubmit", "Stop"}):
+            if name == "Stop" and payload.get("stop_hook_active") is True:
+                return
+            live, diagnostic = coordination_poll.valid(store, deadline)
+            if not live:
+                notes.append(f"Required main poll is missing ({diagnostic}). Run "
+                             + clikit.gear_command("cli", "coordination") + " poll --wait 300")
+            report = coordination_report.compute(store, deadline)
+            if report["status"] != "idle":
+                notes.extend(coordination_report.lines(report))
+    if output is not None:
+        if notes:
+            output["additionalContext"] = "\n".join(notes)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}))
+    elif notes:
+        context = "\n".join(notes)
+        if name == "Stop":
+            if payload.get("stop_hook_active") is True:
+                return
+            print(json.dumps({"decision": "block", "reason": context}))
+        elif name in {"PostToolUse", "UserPromptSubmit"}:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}))
+        else:
+            print(context, file=sys.stderr)
 
 
 if __name__ == "__main__":

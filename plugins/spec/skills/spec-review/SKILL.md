@@ -62,6 +62,9 @@ Each later visit starts a new slate. Reuse the seated native judges and advisors
 
 Initialize the coordination store. Open one active slate with Converge.
 Use the returned invitations and role profiles. Let each role poll, act, and complete its own work.
+Main keeps exactly one `poll --wait 300` active during coordinated work and restarts it after each return.
+Native roles may end after an idle non-waiting poll. Resume exact saved owners when ready work appears.
+Try resume before replacement. Keep advisor listeners and heartbeats active.
 For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
 
 Supply the project root and lenses.
@@ -167,6 +170,9 @@ Use `converge:converge` through the declared dependency. If needed, run `/plugin
 
 ### Codex
 
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
 Use `codex` for `<host>` and `$CODEX_SESSION_ID` for `<run-id>`.
 Invoke skills by public name. Take the absolute path from `cli:gear`.
 Run `<gear> --host codex engine task <command>` and `<gear> --host codex spec spec-feedback <command>`.

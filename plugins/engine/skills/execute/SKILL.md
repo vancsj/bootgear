@@ -22,6 +22,9 @@ Honor the settled advisor startup and launcher. Pass them to Debate and Converge
 Reuse the recorded seats. The consumer starts a deferred advisor when its first task is ready.
 Use the same seat to resume a stale participant. Replace its participant only when resume fails.
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
+During coordinated work, main keeps exactly one `poll --wait 300` active and restarts it after each return.
+Resume each ready native owner by its saved seat-table ID, including work without an assignment.
+Native participants may end after an idle non-waiting poll. Keep advisor listeners and heartbeats active.
 
 ### Run each iteration
 
@@ -150,3 +153,9 @@ Pass the installed Engine root as `<engine-root>`.
 Use `spec:spec`, `spec:spec-review`, `test:test`, and `review:review`.
 If `cli:gear` is absent, install `cli@bootgear` through the host.
 For missing sibling skills, report `cli:setup` for `engine`. Resume after setup verifies them.
+
+### Codex
+
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.

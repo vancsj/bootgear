@@ -7,7 +7,7 @@ import json
 import sys
 import time
 
-from bootgear_cli import clikit, coordination, coordination_hook
+from bootgear_cli import clikit, coordination, participant_evidence
 
 
 def main() -> None:
@@ -32,24 +32,19 @@ def main() -> None:
     if name == "Stop" and is_advisor:
         if event.get("stop_hook_active") is True:
             return
-        if clikit.host() == "claude" and _waiting_poll(event.get("background_tasks")):
+        poll_active, _diagnostic = participant_evidence.poll_valid(store, store.seat)
+        if poll_active:
             return
         print(json.dumps({"decision": "block", "reason": f"Keep listening for work. Run {poll}"}))
     elif name == "SessionStart" and event.get("source") == "compact" and (
             paired or coordination.active_slate(store)):
         _hint(name, f"Continue work. Run {poll}")
     elif name in {"PostToolUse", "UserPromptSubmit"} and paired:
-        record = store.state["seats"][store.seat]
-        if record["restart_until"] or time.time() - record.get("heartbeat_at", 0) > coordination.HEARTBEAT_TTL:
+        status = participant_evidence.read_all(store)["participants"][store.seat]
+        heartbeat_at = status.get("heartbeat_at")
+        if (status.get("restart_at") is not None or heartbeat_at is None
+                or time.time() - heartbeat_at > coordination.HEARTBEAT_TTL):
             _hint(name, f"Restart the required seat heartbeat in the background. Run {program} heartbeat --wait 6180")
-
-
-def _waiting_poll(tasks: object) -> bool:
-    return isinstance(tasks, list) and any(
-        isinstance(task, dict) and task.get("type") == "shell" and task.get("status") == "running"
-        and coordination_hook.is_waiting_poll(task.get("command"))
-        for task in tasks
-    )
 
 
 def _hint(event: str, context: str) -> None:

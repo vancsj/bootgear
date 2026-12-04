@@ -6,7 +6,10 @@ It records evidence and verdicts in a slate and computes which findings meet the
 Get Gear through the CLI plugin. Initialize one coordination store per shared host.
 Open a slate with `gear converge converge init` and the applicable lenses and angles.
 Give the returned invitations to their assigned participants.
+Only the Converge planner creates tracked assignments. Main sends messages for other communication.
 Each participant joins once, polls the store, records claim actions, and completes its assignments.
+Poll returns communication before assignments. Acknowledgement marks delivery; completion closes work.
+Completing a gap-hunt assignment records `gap-hunt-done`. `--last` closes a fresh-eye batch.
 
 Main reads results through the same poll command. Before finishing, main renders the slate and runs its gate.
 A later review opens a new slate in the same store.

@@ -83,9 +83,17 @@ class Converge:
         self.project = root / "project"
         for path in (self.home, self.project):
             path.mkdir(parents=True, exist_ok=True)
+        source_data = (Path(os.environ["XDG_DATA_HOME"]) / "bootgear"
+                       if os.environ.get("XDG_DATA_HOME") else Path.home() / ".bootgear")
+        test_xdg = self.home / ".local" / "share"
+        test_data = test_xdg / "bootgear"
+        test_data.mkdir(parents=True)
+        (test_data / "python").write_text((source_data / "python").read_text())
+        (test_data / "runtimes").symlink_to(source_data / "runtimes", target_is_directory=True)
         self.angles = root / "find-angles.yaml"
         self.angles.write_text(FIND_ANGLES)
-        self.env = {**os.environ, "HOME": str(self.home), "BOOTGEAR_OUTPUT": "prose"}
+        self.env = {**os.environ, "HOME": str(self.home), "XDG_DATA_HOME": str(test_xdg),
+                    "BOOTGEAR_OUTPUT": "prose"}
         for var in ("BOOTGEAR_HOST", "BOOTGEAR_PROG", "GEAR_CALLER_CWD", "VIRTUAL_ENV"):
             self.env.pop(var, None)
 

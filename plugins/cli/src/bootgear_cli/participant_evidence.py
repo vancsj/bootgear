@@ -1,0 +1,370 @@
+"""Write participant evidence separately from the coordination index."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shlex
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from bootgear_cli import clikit, coordination_store
+
+HEARTBEAT_TTL = 10.0
+POLL_TTL = 1.0
+ACTIVITY_TTL = 120.0
+RESTART_GRACE = 720
+Record = coordination_store.Record
+
+
+def _key(identity: Record, generation: int) -> str:
+    values = [identity["host"], identity["shared_host_id"], identity.get("participant") or "", generation]
+    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
+def _paths(root: Path, identity: Record, generation: int) -> tuple[Path, Path]:
+    key = _key(identity, generation)
+    directory = root / "participants"
+    return directory / f"{key}.json", directory / ".locks" / f"{key}.lock"
+
+
+@contextmanager
+def participant_lock(root: Path, identity: Record, generation: int):
+    _path, lock_path = _paths(root, identity, generation)
+    lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with coordination_store.lock(lock_path, coordination_store.DEFAULT_TIMEOUT):
+        yield
+
+
+def _new(identity: Record, generation: int) -> Record:
+    return {"schema_version": 1, "identity": dict(identity), "generation": generation,
+            "heartbeat_at": None, "restart_at": None, "poll_at": None, "poll_token": None,
+            "last_tool_at": None, "last_model_at": None, "last_activity_at": None,
+            "ended_at": None, "lifecycle_active": False, "in_flight": {},
+            "status_query": None, "native_check_at": None,
+            "native_status": None, "native_status_at": None, "native_diagnostic": ""}
+
+
+def _load(path: Path, identity: Record, generation: int) -> Record:
+    value = coordination_store.read_json(path)
+    if (not isinstance(value, dict) or value.get("schema_version") != 1
+            or value.get("identity") != identity or value.get("generation") != generation):
+        raise ValueError("participant evidence does not match the current binding")
+    return value
+
+
+def _update(root: Path, identity: Record, generation: int, change) -> Record:
+    path, lock_path = _paths(root, identity, generation)
+    lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with coordination_store.lock(lock_path, coordination_store.DEFAULT_TIMEOUT):
+        try:
+            value = _load(path, identity, generation)
+        except FileNotFoundError:
+            value = _new(identity, generation)
+        change(value, time.time())
+        coordination_store.write_json(path, value)
+    return value
+
+
+def _binding(store, seat: str | None = None) -> tuple[Record, int]:
+    name = seat or store.seat
+    entry = store.state["seats"].get(name)
+    if not entry or not entry.get("occupant"):
+        clikit.refuse(f"seat has no participant: {name}")
+    return entry["occupant"], entry["generation"]
+
+
+def write_heartbeat(store, *, restarting: bool = False) -> None:
+    identity, generation = _binding(store)
+
+    def update(value: Record, now: float) -> None:
+        if restarting:
+            value["restart_at"] = now
+        else:
+            value.update(heartbeat_at=now, restart_at=None)
+
+    _update(store.path, identity, generation, update)
+
+
+def start_poll(store, token: str) -> None:
+    identity, generation = _binding(store)
+
+    def update(value: Record, now: float) -> None:
+        previous = value.get("poll_at")
+        age = now - previous if isinstance(previous, (int, float)) else None
+        if value.get("poll_token") and age is not None and 0 <= age < POLL_TTL:
+            clikit.refuse("poll heartbeat is already fresh; collect the active poll before starting another")
+        value.update(poll_at=now, poll_token=token)
+
+    _update(store.path, identity, generation, update)
+
+
+def refresh_poll(store, token: str) -> None:
+    identity, generation = _binding(store)
+
+    def update(value: Record, now: float) -> None:
+        if value.get("poll_token") != token:
+            clikit.refuse("the active poll lease changed")
+        value["poll_at"] = now
+
+    _update(store.path, identity, generation, update)
+
+
+def end_poll(store, token: str) -> None:
+    identity, generation = _binding(store)
+
+    def update(value: Record, _now: float) -> None:
+        if value.get("poll_token") == token:
+            value["poll_token"] = None
+
+    _update(store.path, identity, generation, update)
+
+
+def begin_status_refresh(store, tool_use_id: str | None) -> None:
+    if store.seat != "main" or not tool_use_id:
+        return
+    identity, generation = _binding(store, "main")
+    _update(store.path, identity, generation,
+            lambda value, now: value.update(status_query={"tool_use_id": tool_use_id, "started_at": now}))
+
+
+def finish_status_refresh(store, tool_use_id: str | None,
+                          statuses: dict[str, str], diagnostic: str = "") -> None:
+    if store.seat != "main" or not tool_use_id:
+        return
+    root_identity, root_generation = _binding(store, "main")
+    matched = False
+
+    def finish_root(value: Record, timestamp: float) -> None:
+        nonlocal matched
+        query = value.get("status_query")
+        if not isinstance(query, dict) or query.get("tool_use_id") != tool_use_id:
+            return
+        matched = True
+        value.update(status_query=None, native_check_at=timestamp)
+
+    _update(store.path, root_identity, root_generation, finish_root)
+    if not matched:
+        return
+    for entry in store.state["seats"].values():
+        identity = entry.get("occupant")
+        if not identity or not identity.get("participant") or entry.get("mechanism") == "advisor":
+            continue
+        native_status = statuses.get(identity["participant"])
+
+        def finish_child(value: Record, timestamp: float, status=native_status) -> None:
+            value.update(native_check_at=timestamp, native_status=status,
+                         native_status_at=timestamp if status else None,
+                         native_diagnostic=diagnostic or ("native status did not identify this participant"
+                                                          if status is None else ""))
+
+        _update(store.path, identity, entry["generation"], finish_child)
+
+
+def _gear_verb(command: object) -> str | None:
+    if not isinstance(command, str):
+        return None
+    try:
+        tokens = shlex.split(command.split("&&")[-1])
+    except ValueError:
+        return None
+    while tokens and (tokens[0] in {"env", "/usr/bin/env"} or tokens[0].startswith("BOOTGEAR_COORDINATION_PARTICIPANT=")):
+        tokens.pop(0)
+    try:
+        gear = next(index for index, token in enumerate(tokens) if Path(token).name == "gear")
+    except StopIteration:
+        return None
+    route = tokens[gear + 1:]
+    for offset in range(len(route) - 2):
+        if route[offset:offset + 3] == ["cli", "coordination", "heartbeat"]:
+            return "heartbeat"
+        if route[offset:offset + 3] == ["cli", "coordination", "poll"]:
+            return "poll"
+    return None
+
+
+def record_hook_event(store, host: str, payload: Record) -> None:
+    event = payload.get("hook_event_name")
+    root_id = payload.get("session_id")
+    participant = payload.get("agent_id")
+    if (not isinstance(root_id, str) or not root_id or participant is not None
+            and (not isinstance(participant, str) or not participant)):
+        return
+    if event in {"SubagentStart", "SubagentStop"} and participant is None:
+        return
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if payload.get("tool_name") == "Bash" and _gear_verb(command) in {"heartbeat", "poll"}:
+        return
+
+    binding = next(((seat, entry) for seat, entry in store.state["seats"].items()
+                    if entry.get("occupant") and entry["occupant"].get("host") == host
+                    and entry["occupant"].get("shared_host_id") == root_id
+                    and entry["occupant"].get("participant") == participant), None)
+    if binding is None:
+        return
+    _seat, entry = binding
+    identity, generation = entry["occupant"], entry["generation"]
+
+    def update(value: Record, timestamp: float) -> None:
+        if event in {"PreToolUse", "PostToolUse", "PostToolUseFailure"}:
+            if participant is not None:
+                value["lifecycle_active"] = True
+            tool_id = payload.get("tool_use_id")
+            if event == "PreToolUse":
+                if tool_id:
+                    value["in_flight"][str(tool_id)] = timestamp
+                value["last_tool_at"] = timestamp
+            else:
+                if tool_id:
+                    value["in_flight"].pop(str(tool_id), None)
+                value["last_tool_at"] = timestamp
+        elif event in {"PreModelRequest", "PostModelRequest"}:
+            value["last_model_at"] = timestamp
+            request_key = f":model:{payload.get('request_id', '')}"
+            if event == "PreModelRequest":
+                value["in_flight"][request_key] = timestamp
+            else:
+                value["in_flight"].pop(request_key, None)
+        elif event == "SubagentStart":
+            value.update(last_activity_at=timestamp, lifecycle_active=True)
+        elif event in {"SubagentStop", "Stop"}:
+            value.update(ended_at=timestamp, lifecycle_active=False)
+            value["in_flight"].clear()
+        elif event == "UserPromptSubmit":
+            value["last_activity_at"] = timestamp
+        else:
+            return
+
+    _update(store.path, identity, generation, update)
+
+
+def _unknown(identity: Record | None, diagnostic: str) -> Record:
+    return {"identity": identity, "liveness": "unknown", "activeness": "unknown",
+            "diagnostic": diagnostic, "heartbeat_at": None, "restart_at": None,
+            "restart_until": 0, "poll_at": None, "activity_at": None}
+
+
+def _derive_status(identity: Record, value: Record, now: float) -> Record:
+    ended_at = value.get("ended_at") or 0
+    in_flight = value.get("in_flight") or {}
+    active_request = any(started_at > ended_at for started_at in in_flight.values())
+    candidates = [value.get("last_tool_at"), value.get("last_model_at"), value.get("last_activity_at")]
+    activity_at = max((item for item in candidates if isinstance(item, (int, float))), default=None)
+    recent_activity = activity_at is not None and activity_at > ended_at and now - activity_at < ACTIVITY_TTL
+    poll_at = value.get("poll_at")
+    poll_active = bool(value.get("poll_token") and isinstance(poll_at, (int, float))
+                       and 0 <= now - poll_at < POLL_TTL)
+    native_status_at = value.get("native_status_at")
+    native_status_fresh = isinstance(native_status_at, (int, float)) and 0 <= now - native_status_at < ACTIVITY_TTL
+    native_active = native_status_fresh and value.get("native_status") == "running"
+    active = bool(value.get("lifecycle_active")) or active_request or recent_activity or poll_active or native_active
+    heartbeat_at = value.get("heartbeat_at")
+    live_heartbeat = isinstance(heartbeat_at, (int, float)) and 0 <= now - heartbeat_at <= HEARTBEAT_TTL
+    if (value.get("native_check_at") is not None and not native_status_fresh
+            and value.get("native_status") is None and not live_heartbeat and not active):
+        return _unknown(identity, value.get("native_diagnostic") or "native status is unknown")
+    liveness = "live" if live_heartbeat or active else "not-live"
+    restart_at = value.get("restart_at")
+    return {"identity": identity, "liveness": liveness,
+            "activeness": "active" if active else "inactive", "diagnostic": "",
+            "heartbeat_at": heartbeat_at, "restart_at": restart_at,
+            "restart_until": restart_at + RESTART_GRACE if isinstance(restart_at, (int, float)) else 0,
+            "poll_at": poll_at, "activity_at": activity_at,
+            "native_check_at": value.get("native_check_at"),
+            "native_status": value.get("native_status"),
+            "native_diagnostic": value.get("native_diagnostic") or ""}
+
+
+def _load_status(root: Path, identity: Record | None, generation: int, now: float) -> tuple[Record, Record | None]:
+    if identity is None:
+        return _unknown(None, "seat has no participant"), None
+    path, _lock_path = _paths(root, identity, generation)
+    try:
+        value = _load(path, identity, generation)
+    except FileNotFoundError:
+        return _unknown(identity, "participant evidence is missing"), None
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        return _unknown(identity, f"participant evidence is unavailable: {error}"), None
+    return _derive_status(identity, value, now), value
+
+
+def _status(root: Path, identity: Record | None, generation: int, now: float) -> Record:
+    return _load_status(root, identity, generation, now)[0]
+
+
+def read_status(root: Path, identity: Record | None, generation: int, *, now: float | None = None) -> Record:
+    return _status(root, identity, generation, time.time() if now is None else now)
+
+
+def read_all(store, *, now: float | None = None, pending_seats: set[str] | None = None) -> Record:
+    timestamp = time.time() if now is None else now
+    participants = {}
+    bindings = {}
+    evidence_by_seat = {}
+    pending = {assignment["executor_seat"] for assignment in store.state["assignments"].values()
+               if assignment["status"] == "open"}
+    pending.update(pending_seats or ())
+    for seat, entry in store.state["seats"].items():
+        identity = entry.get("occupant")
+        generation = entry.get("generation", 0)
+        bindings[seat] = (identity, generation)
+        status, evidence = _load_status(store.path, identity, generation, timestamp)
+        evidence_by_seat[seat] = evidence
+        native = entry.get("mechanism") == "native_subagent" or bool(
+            identity and identity.get("participant"))
+        evidence_missing = identity is None or not _paths(store.path, identity, generation)[0].exists()
+        status["pending"] = seat in pending and native and evidence_missing
+        participants[seat] = status
+
+    try:
+        current = coordination_store.read_index(store.path / "store.json", store.path.name)
+        for seat, (identity, generation) in bindings.items():
+            entry = current["seats"].get(seat)
+            if not entry or entry.get("occupant") != identity or entry.get("generation") != generation:
+                participants[seat] = _unknown(identity, "seat binding changed while reading participant evidence")
+    except (OSError, ValueError, clikit.Refusal) as error:
+        for seat, identity_generation in bindings.items():
+            identity, _generation = identity_generation
+            participants[seat] = _unknown(identity, f"coordination index changed while reading evidence: {error}")
+    refreshes = []
+    main_identity = store.state["seats"].get("main", {}).get("occupant")
+    if store.seat == "main" and main_identity:
+        main_status = participants["main"]
+        root_evidence = evidence_by_seat.get("main")
+        query = root_evidence.get("status_query") if root_evidence else None
+        pending_work = {row["executor_seat"] for row in store.state["assignments"].values()
+                        if row["status"] == "open"}
+        pending_work.update(row["recipient"] for row in store.state["deliveries"] if not row["ack"])
+        unknown_native = [seat for seat, entry in store.state["seats"].items()
+                          if seat in pending_work and entry.get("occupant")
+                          and entry["occupant"].get("participant") and entry.get("mechanism") != "advisor"
+                          and participants[seat]["activeness"] == "unknown"]
+        last_check = main_status.get("native_check_at")
+        if (unknown_native and not query and (not isinstance(last_check, (int, float))
+                or timestamp - last_check >= 300)):
+            host = main_identity["host"]
+            refreshes.append({"host": host, "root_id": main_identity["shared_host_id"],
+                              "tool": "ListAgents" if host == "claude" else "collaboration.list_agents",
+                              "seats": unknown_native})
+    return {"participants": participants, "refreshes": refreshes}
+
+
+def poll_valid(store, seat: str = "main", *, now: float | None = None) -> tuple[bool, str]:
+    entry = store.state["seats"].get(seat)
+    if not entry or not entry.get("occupant"):
+        return False, "the seat has no participant"
+    path, _lock_path = _paths(store.path, entry["occupant"], entry.get("generation", 0))
+    try:
+        value = _load(path, entry["occupant"], entry.get("generation", 0))
+    except FileNotFoundError:
+        return False, "poll heartbeat is missing"
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+        return False, f"poll heartbeat is unavailable: {error}"
+    poll_at = value.get("poll_at")
+    timestamp = time.time() if now is None else now
+    age = timestamp - poll_at if isinstance(poll_at, (int, float)) else None
+    if not value.get("poll_token") or age is None or not 0 <= age < POLL_TTL:
+        return False, "no fresh poll heartbeat"
+    return True, ""

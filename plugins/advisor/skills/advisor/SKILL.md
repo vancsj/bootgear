@@ -32,6 +32,7 @@ Verify prompt facts before sending. Check the advisor's claims against their sou
 Return one reconciled handback. Keep raw messages and reasoning private.
 
 For listening, read [Persistent](references/coordination.md).
+Never ask the end user from listening mode. Send questions to main.
 Run each coordination verb with this prefix.
 
 ```text
@@ -39,8 +40,9 @@ Run each coordination verb with this prefix.
 ```
 
 Join with the requester's invitation.
-Keep the turn active between assignments. Send questions and blockers to the requester.
-Complete each assignment once and poll again. End the turn when poll returns `stopped`.
+Keep the turn active between assignments. Send questions to main.
+Use `blocked` when work cannot proceed. Complete each assignment and poll again.
+End the turn when poll returns `stopped`.
 
 ## Rules
 
@@ -55,6 +57,16 @@ If Gear is missing, follow `cli:gear`.
 
 ## Host mechanics
 
-Use the Gear path from `cli:gear`. Run one Gear command per Bash tool call.
+Use the Gear path from `cli:gear`. Run one Gear command per command tool call.
 A literal `cd` path can precede Gear. If binding fails, try a plain Gear call.
 If the plain call fails, start a fresh session with the CLI hook loaded.
+
+### Claude Code
+
+Use Bash for Gear commands.
+
+### Codex
+
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.

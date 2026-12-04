@@ -1,0 +1,87 @@
+"""Collect host hook evidence and refresh native participant status."""
+
+from __future__ import annotations
+
+import json
+import time
+
+from bootgear_cli import participant_evidence
+
+STATUS_TOOLS = {
+    "claude": {"ListAgents"},
+    "codex": {"list_agents", "collaboration.list_agents", "collaborationlist_agents"},
+}
+RUNNING = {"running", "active", "working"}
+ENDED = {"completed", "failed", "killed", "ended", "stopped"}
+
+
+def _decode(host: str, response: object) -> dict[str, str]:
+    if isinstance(response, str):
+        response = json.loads(response)
+    if not isinstance(response, dict):
+        raise TypeError("native status result is not an object")
+    if host == "claude":
+        sections = response.get("sections")
+        if not isinstance(sections, list):
+            raise ValueError("ListAgents result lacks structured sections")
+        matching = [section for section in sections if isinstance(section, dict)
+                    and section.get("kind") == "subagents"]
+        if not matching:
+            raise ValueError("ListAgents result lacks a subagents section")
+        rows = []
+        for section in matching:
+            values = section.get("rows")
+            if not isinstance(values, list):
+                raise TypeError("ListAgents subagents result lacks rows")
+            rows.extend(values)
+        state_key = "status"
+    else:
+        rows = response.get("agents")
+        if not isinstance(rows, list):
+            raise ValueError("Codex list_agents result lacks agents")
+        state_key = "agent_status"
+
+    statuses = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        participant = row.get("agent_id") or row.get("id") or row.get("thread_id")
+        state = row.get(state_key)
+        if not isinstance(participant, str) or not participant or not isinstance(state, str):
+            continue
+        normalized = state.lower()
+        if normalized in RUNNING:
+            statuses[participant] = "running"
+        elif normalized in ENDED:
+            statuses[participant] = "ended"
+    return statuses
+
+
+def collect(store, host: str, event: dict, deadline: float) -> None:
+    if time.monotonic() >= deadline:
+        raise TimeoutError("participant evidence deadline expired")
+    participant_evidence.record_hook_event(store, host, event)
+    tool = event.get("tool_name")
+    if tool not in STATUS_TOOLS.get(host, set()) or event.get("agent_id"):
+        return
+    event_name = event.get("hook_event_name")
+    tool_use_id = event.get("tool_use_id")
+    if event_name == "PreToolUse":
+        participant_evidence.begin_status_refresh(store, tool_use_id)
+    elif event_name in {"PostToolUse", "PostToolUseFailure"}:
+        diagnostic = event.get("error") or ""
+        statuses = {}
+        if event_name == "PostToolUse":
+            try:
+                statuses = _decode(host, event.get("tool_response"))
+                if not statuses:
+                    diagnostic = "native status result did not identify participants"
+            except (TypeError, ValueError) as error:
+                diagnostic = str(error)
+        participant_evidence.finish_status_refresh(store, tool_use_id, statuses, diagnostic)
+
+
+def read_all(store, deadline: float | None = None, *, pending_seats: set[str] | None = None) -> dict:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("participant evidence deadline expired")
+    return participant_evidence.read_all(store, pending_seats=pending_seats)

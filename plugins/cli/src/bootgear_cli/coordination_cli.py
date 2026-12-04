@@ -7,17 +7,16 @@ import math
 import sys
 import time
 
-from bootgear_cli import clikit, coordination
+from bootgear_cli import clikit, coordination, coordination_poll
 
 CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
     {"init": "init", "reserve": "reserve advisor advisor", "join": "join <invitation>",
      "replace": "replace advisor", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
-     "assign": 'assign advisor "Review the draft"',
-     "send": 'send advisor "The draft is ready"', "poll": "poll --wait 60",
+     "send": 'send advisor "The draft is ready"', "poll": "poll --wait 300",
      "complete": 'complete <assignment-id> "Review complete"',
      "blocked": 'blocked "The draft cannot be read"'},
-    ("assign", "send", "poll", "complete"),
+    ("send", "poll", "complete"),
     invalid_command_hints={"act": f"use {clikit.gear_command('converge', 'converge')} act --input FILE"},
 )
 
@@ -43,7 +42,6 @@ def _parser() -> argparse.ArgumentParser:
         "replace": "Rotate the invitation for a stale seat.",
         "release": "Stop a participant and keep its unfinished work on the seat.",
         "heartbeat": "Refresh the liveness of the current participant.",
-        "assign": "Create work that its executor can complete.",
         "send": "Send a message that its recipient can acknowledge.",
         "poll": "Read a message or resume open work.",
         "complete": "Complete an assignment with an optional reply.",
@@ -54,17 +52,16 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--json", action="store_true", help="emit structured JSON")
         command.add_argument("--prose", action="store_true", help="emit key and value lines")
         command.add_argument("--timeout", type=_duration, default=coordination.DEFAULT_TIMEOUT,
-                             help="time to acquire the store lock in seconds")
-        if name in {"reserve", "replace", "release", "assign", "send"}:
+                             help=("total computation budget in seconds" if name == "poll"
+                                   else "time to acquire the store lock in seconds"))
+        if name in {"reserve", "replace", "release", "send"}:
             command.add_argument("seat")
         if name == "reserve":
             command.add_argument("role")
         if name == "join":
             command.add_argument("invitation")
-        if name in {"assign", "send"}:
+        if name == "send":
             command.add_argument("message", help="message body or '-' to read stdin")
-        if name == "assign":
-            command.add_argument("--key", help="request key for an intentional repeat")
         if name == "poll":
             command.add_argument("--ack", help="acknowledge a message ID such as m1")
             command.add_argument("--wait", type=_duration, default=0,
@@ -85,14 +82,19 @@ def _message(message: str | None) -> str | None:
 
 
 def _poll(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:
+    coordination.validate_ack(caller, args.ack)
     deadline = time.monotonic() + args.wait
     acknowledgement = args.ack
-    while True:
-        result = coordination.poll(caller, acknowledgement, args.timeout)
-        if result.get("status") != "idle" or (remaining := deadline - time.monotonic()) <= 0:
-            return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
-        acknowledgement = None
-        time.sleep(min(remaining, 0.25))
+    with coordination_poll.Pulse(caller, args.wait, args.timeout) as pulse:
+        while True:
+            pulse.check()
+            result = coordination.poll(caller, acknowledgement, args.timeout)
+            pulse.check()
+            if (result.get("status") != "idle" or caller.participant is not None
+                    or (remaining := deadline - time.monotonic()) <= 0):
+                return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
+            acknowledgement = None
+            time.sleep(min(remaining, 0.25))
 
 
 def _beat(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:
@@ -100,8 +102,12 @@ def _beat(caller: coordination.Caller, args: argparse.Namespace) -> coordination
     while True:
         remaining = deadline - time.monotonic()
         restarting = args.restart or (args.wait > 0 and remaining <= 0)
-        with coordination.transaction(caller, args.timeout, accept_stopped=True) as store:
-            coordination.heartbeat(store, restarting=restarting, background=args.wait > 0)
+        store = coordination.observe(caller)
+        if store is None:
+            coordination._raise_if_stopped(
+                coordination._read(coordination._state_path(caller)), caller)
+            clikit.refuse("participant has no seat in this coordination store")
+        coordination.heartbeat(store, restarting=restarting, background=args.wait > 0)
         if restarting or remaining <= 0:
             return {"status": "restarting" if restarting else "live", "seat": store.seat}
         time.sleep(min(remaining, 3))
@@ -111,19 +117,12 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
     message = _message(getattr(args, "message", None))
     if args.command == "complete":
         return coordination.complete(caller, args.assignment, message, args.timeout)
+    if args.command == "replace":
+        return coordination.replace(caller, args.seat, args.timeout)
     with coordination.transaction(caller, args.timeout) as store:
         match args.command:
             case "reserve":
                 return coordination.reserve(store, args.seat, args.role)
-            case "replace":
-                result = coordination.replace(store, args.seat)
-                slate = coordination.active_slate(store)
-                if (slate and args.seat in slate.get("roster", {})
-                        and store.state["seats"][args.seat].get("mechanism") != "advisor"):
-                    result["join_command"] = coordination.native_join_command(result["invitation"], caller.host)
-                return result
-            case "assign":
-                return coordination.request(store, args.seat, message or "", args.key)
             case "send":
                 return coordination.send(store, args.seat, message or "")
             case "blocked":
@@ -134,19 +133,26 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
 
 def _next(command: str, result: coordination.Record, caller: coordination.Caller) -> str | None:
     program = CATALOG.display_prog()
-    poll = program + " poll --wait 300"
+    poll = program + " poll" if caller.participant is not None else program + " poll --wait 300"
     if result.get("status") == "stopped":
         return None
     if result.get("kind") == "launch":
         return result["launch"]
     if command == "poll" and result.get("status") == "blocked":
-        return "start or resume the affected advisor, or replace its seat when stale"
+        return "start or resume each exact blocked owner, then restore " + poll
+    if command == "poll" and result.get("status") in {"native-status-refresh", "unknown", "unavailable"}:
+        return "restore " + poll + "; collect the named native status or resume the exact saved owner if status is unavailable"
+    if command == "poll" and result.get("status") == "idle" and caller.participant is not None:
+        return "end this idle turn; main resumes this exact participant when work becomes ready"
     if command == "replace" and "join_command" in result:
         return "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call."
     if command in {"reserve", "replace"}:
         return "give the invitation to the participant assigned to this seat"
     if command == "init":
-        return "reserve a seat for work or open a Converge slate"
+        return (f"start {program} heartbeat --wait 6180 in the background, then reserve a seat "
+                "or open a Converge slate")
+    if command == "join" and caller.participant is None:
+        return f"start {program} heartbeat --wait 6180 in the background, then {poll}"
     if command == "heartbeat":
         return program + " heartbeat --wait 6180" if result["status"] == "restarting" else None
     if command == "poll" and "message_id" in result:
@@ -159,7 +165,7 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
                 return (f"save the polled action input with assignment_id {result['assignment_id']} "
                         f"and your evidence to {filename}. Run {act} in a separate Bash call, then {finish}")
             return f"do the assigned work, then {finish}"
-    if command in {"join", "assign", "send", "poll", "blocked", "complete"}:
+    if command in {"join", "send", "poll", "blocked", "complete"}:
         return poll
     return None
 
@@ -187,7 +193,13 @@ def _dispatch(args: argparse.Namespace) -> None:
     next_step = _next(args.command, result, caller)
     if result.get("kind") == "launch":
         result = {key: value for key, value in result.items() if key != "launch"}
-    clikit.emit(args.output_mode, result, [f"{key}: {value}" for key, value in result.items()], next_step)
+    if "participants" in result:
+        from bootgear_cli import coordination_report
+
+        lines = coordination_report.lines(result)
+    else:
+        lines = [f"{key}: {value}" for key, value in result.items()]
+    clikit.emit(args.output_mode, result, lines, next_step)
 
 
 def main() -> None:

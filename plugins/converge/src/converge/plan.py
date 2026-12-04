@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -18,13 +19,16 @@ def plan(request: dict[str, Any]) -> dict[str, Any] | None:
     active = request["slate"]
     slate_id = active["id"]
     path = ledger.slate_path(Path(request["store"]) / "slates", slate_id)
+    if request.get("discover"):
+        return _discover(request, path)
     slate = ledger.read(path, slate_id, workflow=active["workflow"])
     actor, role = request["seat"], request["role"]
+    role_host = _role_host(request, actor)
     if role not in {"main", "finder", "r1", "r2", "cutter"}:
         return None
     if completion := request.get("complete"):
-        return _complete(slate, actor, role, completion)
-    offer = _offer(slate, actor, role)
+        return _complete(slate, actor, role, completion, role_host)
+    offer = _offer(slate, actor, role, role_host)
     if offer is not None:
         if actor in active.get("advisors", ()) and active.get("advisor_scope"):
             offer["work"]["scope"] = active["advisor_scope"]
@@ -32,18 +36,55 @@ def plan(request: dict[str, Any]) -> dict[str, Any] | None:
     if role == "main":
         for seat in request.get("pending_advisors", ()):
             advisor_role = active.get("roster", {}).get(seat)
-            if advisor_role and work.package(slate, seat, clikit.host() or "claude", requested=advisor_role)["actions"]:
+            if advisor_role and work.package(slate, seat, _role_host(request, seat), requested=advisor_role)["actions"]:
                 return {"launch": seat}
     return None
 
 
-def _complete(slate: Slate, actor: str, role: str, completion: dict[str, Any]) -> dict[str, Any]:
+def _role_host(request: dict[str, Any], actor: str) -> str:
+    occupant = request.get("seats", {}).get(actor, {}).get("occupant")
+    return occupant["host"] if occupant else clikit.host() or "claude"
+
+
+def _fingerprint(path: Path) -> dict[str, int]:
+    stat = path.stat()
+    return {field: getattr(stat, "st_" + field)
+            for field in ("dev", "ino", "size", "mtime_ns", "ctime_ns")}
+
+
+def _discover(request: dict[str, Any], path: Path) -> dict[str, Any]:
+    active = request["slate"]
+    while time.monotonic() < request["deadline"]:
+        before = _fingerprint(path)
+        slate = ledger.read(path, active["id"], workflow=active["workflow"])
+        after = _fingerprint(path)
+        if before == after:
+            break
+    else:
+        raise ledger.LedgerError(["converge discovery deadline reached; retry with current slate state"])
+    ready = []
+    for actor, role in active.get("roster", {}).items():
+        package = work.package(slate, actor, _role_host(request, actor), requested=role)
+        if package["actions"]:
+            subjects = list(dict.fromkeys(_subject(row["input"]) for row in package["actions"]))
+            ready.append({"seat": actor, "subjects": subjects})
+    return {"ready": ready, "dependencies": [
+        {"path": str(path.relative_to(request["store"])), "fingerprint": after}]}
+
+
+def _subject(value: dict[str, Any]) -> str:
+    coordinates = ("claim", "lens", "angle", "batch", "when", "round")
+    return " ".join([value["action"], *(f"{key} {value[key]}" for key in coordinates if value.get(key))])
+
+
+def _complete(slate: Slate, actor: str, role: str, completion: dict[str, Any],
+              role_host: str) -> dict[str, Any]:
     if completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
         event = {"event": "gap-hunt-done", "as": actor, "seq": len(slate.events) + 1, "ts": ledger.now()}
         if problems := ledger.validate_event(slate, event):
             raise ledger.LedgerError(problems)
         return {"workflow": [event]}
-    current = _offer(slate, actor, role)
+    current = _offer(slate, actor, role, role_host)
     remaining = _focus(current["work"]) & _focus(completion["work"]) if current else set()
     if remaining:
         subjects = set()
@@ -65,8 +106,8 @@ def _focus(work: dict[str, Any]) -> set[str]:
     }
 
 
-def _offer(slate: Slate, actor: str, role: str) -> dict[str, Any] | None:
-    package = work.package(slate, actor, clikit.host() or "claude", requested=role)
+def _offer(slate: Slate, actor: str, role: str, role_host: str) -> dict[str, Any] | None:
+    package = work.package(slate, actor, role_host, requested=role)
     if not package["actions"]:
         return None
     for action in package["actions"]:
@@ -80,11 +121,31 @@ def _offer(slate: Slate, actor: str, role: str) -> dict[str, Any] | None:
     identity = hashlib.sha256(json.dumps(actions, sort_keys=True).encode()).hexdigest()
     public = {key: package[key] for key in ("phase", "items", "definitions", "difficulty_basis",
                                             "caps", "steps", "policies", "patch_limits", "actions")}
-    return {"batch": identity, "receiver": "main", "work": public}
+    return {"batch": identity, "receiver": "main", "message": _description(public, actions), "work": public}
+
+
+def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
+    message = "The work field lists the requested Converge actions. Complete them, then complete this assignment."
+    if package["phase"] == "gap-hunt":
+        return ("Find gaps in the assigned scope. Complete the work, then complete this assignment. "
+                "Completing this assignment records gap-hunt-done, even with zero claims. "
+                "The --last flag closes only a fresh-eye batch.")
+    if not any(action.get("batch") == "fresh-eye" for action in actions):
+        return message
+    cap = package.get("caps", {}).get("angles_per_claim", 5)
+    return ("The work field lists the fresh-eye checks. attacks lists prior fresh-eye checks, including attack "
+            "and clean rows. "
+            "angles is empty because fresh-eye names are free-form; used lists names already used on each claim. "
+            f"The cap is {cap} checks. Each attack and each clean check row counts once. "
+            "Use --last on the final fresh-eye action to close the batch below its cap. "
+            "The --last flag does not close a gap hunt. Then complete this assignment.")
 
 
 def main() -> None:
-    if clikit.event_help("converge", "plan", "stdin JSON from a coordination planner call.",
+    if clikit.event_help("converge", "plan",
+                         "stdin JSON from coordination: slate, store, seat, role, and optional seats. "
+                         "discover=true requires a monotonic deadline and returns ready owners and dependency fingerprints. "
+                         "Otherwise, complete validates completion; ordinary calls return an offer, launch, or null.",
                          {"slate": {"id": "review-example", "workflow": []},
                           "store": "<store>", "seat": "main", "role": "main"}):
         return

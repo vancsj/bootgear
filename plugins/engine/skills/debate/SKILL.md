@@ -159,3 +159,6 @@ Use a native subagent for a native seat. Treat a spawn timeout as unavailability
 Use direct advice when the settlement selects `direct`.
 For persistent advice, send the first request to the debate seat and run the approved launcher.
 Reuse the seat for later requests. Report a missing listener through the unavailable-party path.
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.

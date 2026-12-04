@@ -123,6 +123,9 @@ review angle packs <slate>: <names or none>; <reason>
 ### Run Converge
 
 Use Converge's seat roster. Ask each role to poll and submit its evidence with `act`.
+Main keeps exactly one `poll --wait 300` active during coordinated work and restarts it after each return.
+Native roles may end after an idle non-waiting poll. Resume exact saved owners when ready work appears.
+Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
 Read the changed behavior checks that apply. Give the cutter its selected cut dimensions. Skip unused lens rows.
 Require find coverage for every selected angle. In full review, run gap hunt after find coverage, before escalation and cut.
@@ -221,3 +224,9 @@ Use `claude` and `CLAUDE_CODE_SESSION_ID` on Claude Code. Use `codex` and `CODEX
 Keep `session_dir`. Omit `--dir` for `~/.bootgear/session`. Add it for a custom directory.
 If the CLI is absent, install `cli@bootgear` through the host.
 On Codex, report `cli:setup` for `review` if a sibling is missing. Resume after verification.
+
+### Codex
+
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.

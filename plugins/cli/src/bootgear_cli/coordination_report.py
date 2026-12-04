@@ -1,0 +1,116 @@
+"""Combine open work with calculated participant liveness and activeness."""
+
+from __future__ import annotations
+
+import time
+
+from bootgear_cli import clikit, coordination, coordination_discovery
+
+
+def active(store: coordination.Store) -> bool:
+    return bool(store.state["active_slate"] or any(row["status"] == "open"
+                for row in store.state["assignments"].values())
+                or any(not row["ack"] for row in store.state["deliveries"]))
+
+
+def _work(store: coordination.Store, ready: list[coordination.Record]) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {}
+    for row in ready:
+        result.setdefault(row["seat"], []).extend(row["subjects"])
+    for assignment in store.state["assignments"].values():
+        if assignment["status"] == "open":
+            result.setdefault(assignment["executor_seat"], []).append(
+                f"{assignment['assignment_id']}: {assignment.get('message') or assignment.get('work', {}).get('phase', 'work')}")
+    for row in store.state["deliveries"]:
+        if not row["ack"]:
+            result.setdefault(row["recipient"], []).append(
+                f"{row['body']['message_id']}: unread {row['body']['kind']}")
+    return {seat: list(dict.fromkeys(subjects)) for seat, subjects in result.items()}
+
+
+def _recovery(seat: str, entry: coordination.Record) -> str:
+    identity = entry["occupant"]
+    if identity is None:
+        return f"start the participant reserved for seat {seat} with its invitation"
+    if identity.get("participant"):
+        return f"resume saved native agent {identity['participant']} for seat {seat}"
+    return f"resume the advisor for seat {seat}; replace its seat only after resume fails"
+
+
+def compute(store: coordination.Store, deadline: float, *, publish: bool = False) -> coordination.Record:
+    from bootgear_cli import native_activity
+
+    errors = []
+    try:
+        discovery = coordination_discovery.read(store, deadline, publish=publish)
+    except (clikit.Refusal, OSError, ValueError) as error:
+        errors.append(error.message if isinstance(error, clikit.Refusal) else str(error))
+        discovery = {"ready": [], "dependencies": []}
+    try:
+        sample = native_activity.read_all(
+            store, deadline, pending_seats={row["seat"] for row in discovery["ready"]})
+    except (OSError, TimeoutError, ValueError) as error:
+        errors.append(str(error))
+        sample = {"participants": {}, "refreshes": []}
+
+    participants = sample["participants"]
+    blocked, unknown, main_work = [], [], []
+    now = time.time()
+    for seat, subjects in _work(store, discovery["ready"]).items():
+        if seat == "main":
+            main_work.extend(subjects)
+            continue
+        entry = store.state["seats"][seat]
+        identity = entry["occupant"]
+        observation = participants.get(seat, {
+            "liveness": "unknown", "activeness": "unknown", "diagnostic": "participant evidence is unavailable",
+            "poll_at": None,
+        })
+        if identity is not None and observation["activeness"] == "active":
+            continue
+        row = {"seat": seat, "identity": identity, "subjects": subjects,
+               "recovery": _recovery(seat, entry), "liveness": observation["liveness"],
+               "activeness": observation["activeness"], "pending": observation.get("pending", False)}
+        if identity is not None and (observation["liveness"] == "unknown"
+                                     or observation["activeness"] == "unknown"):
+            unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
+        else:
+            polled = observation.get("poll_at")
+            age = max(0, now - polled) if polled is not None else None
+            blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
+
+    result = {"status": "idle", "participants": participants}
+    if main_work:
+        result.update(status="main-work", main_work=main_work)
+    if blocked:
+        result.update(status="blocked", blocked=blocked)
+    if unknown:
+        result["unknown"] = unknown
+        if not blocked:
+            result["status"] = "unknown"
+    if sample["refreshes"]:
+        result["refreshes"] = sample["refreshes"]
+        result.update(status="native-status-refresh", **sample["refreshes"][0])
+    if errors:
+        result["diagnostics"] = errors
+        if result["status"] == "idle":
+            result["status"] = "unavailable"
+    return result
+
+
+def lines(result: coordination.Record) -> list[str]:
+    output = [f"status: {result['status']}"]
+    for row in result.get("blocked", []):
+        age = "never-polled" if row["last_poll_age"] is None else f"last poll {row['last_poll_age']:.1f}s ago"
+        flag = " STALE" if row["stale"] else ""
+        output.append(f"seat: {row['seat']} liveness: {row['liveness']} activeness: {row['activeness']} "
+                      f"pending: {row['pending']}; "
+                      f"owes: {'; '.join(row['subjects'])}; {age}{flag}")
+        output.append(f"recovery: {row['recovery']}")
+    for row in result.get("unknown", []):
+        output.append(f"unknown: {row['seat']} pending: {row['pending']}: {row['diagnostic']}; {row['recovery']}")
+    output.extend(f"main: open work: {subject}" for subject in result.get("main_work", []))
+    for refresh in result.get("refreshes", []):
+        output.append(f"refresh: call {refresh['tool']} for root {refresh['root_id']}")
+    output.extend(f"diagnostic: {error}" for error in result.get("diagnostics", []))
+    return output

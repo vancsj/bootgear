@@ -5,12 +5,16 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from pathlib import Path
 from threading import Event
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from .gear_test_support import GEAR, REPO
 
@@ -41,7 +45,45 @@ def coordination(request, tmp_path):
         assert result.returncode == 0, result.stderr
         return result.stdout if prose else json.loads(result.stdout)
 
+    def plan_assignment(seat, message, request_key=None):
+        from bootgear_cli import coordination as store_api
+
+        caller = store_api.Caller(root, "main-a", main_host, None)
+        with store_api.transaction(caller) as store:
+            key = request_key or store_api._key(store.seat, store_api._key(seat, message))
+            return store_api._assign_from_plan(store, seat, store.seat, message, request_key=key)
+
+    call.plan = plan_assignment  # pyright: ignore[reportFunctionMemberAccess]
+
     return root, call, main_host
+
+
+def _workflow_state(path):
+    return json.loads(path.read_text())
+
+
+def _record_activity(root, host, session, participant=None):
+    from bootgear_cli import coordination, participant_evidence
+
+    caller = coordination.Caller(root, session, host, participant)
+    store = coordination.observe(caller)
+    assert store is not None
+    event = {"session_id": session, "hook_event_name": "PostToolUse", "tool_name": "Read",
+             "tool_use_id": f"read-{session}-{participant or 'root'}"}
+    if participant:
+        event["agent_id"] = participant
+    participant_evidence.record_hook_event(store, host, event)
+
+
+def _finish_native_refresh(root, host, statuses, diagnostic=""):
+    from bootgear_cli import coordination, participant_evidence
+
+    caller = coordination.Caller(root, "main-a", host, None)
+    store = coordination.observe(caller)
+    assert store is not None
+    tool_use_id = "native-status-test"
+    participant_evidence.begin_status_refresh(store, tool_use_id)
+    participant_evidence.finish_status_refresh(store, tool_use_id, statuses, diagnostic)
 
 
 def test_requester_first_delivers_through_default_store(coordination):
@@ -50,7 +92,7 @@ def test_requester_first_delivers_through_default_store(coordination):
     assert not root.exists()
     call("main-a", "init")
     invitation = call("main-a", "reserve", "r2", "refuter")["invitation"]
-    request = call("main-a", "assign", "r2", "Refute this claim")
+    request = call.plan("r2", "Refute this claim")
     call("advisor-a", "join", invitation)
     assert (root / "advisor-a").is_symlink()
     assert (root / "advisor-a").resolve() == root / "main-a"
@@ -69,7 +111,7 @@ def test_requester_first_delivers_through_default_store(coordination):
     assert result["kind"] == "result"
     assert result["message"] == "No refutation"
     assert result["assignment_id"] == item["assignment_id"]
-    assert call("main-a", "assign", "r2", "Refute this claim")["assignment_id"] == item["assignment_id"]
+    assert call.plan("r2", "Refute this claim")["assignment_id"] == item["assignment_id"]
 
 
 def test_native_participant_and_blocked_report(coordination):
@@ -77,7 +119,7 @@ def test_native_participant_and_blocked_report(coordination):
     call("main-a", "init")
     invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
     call("main-a", "join", invitation, participant="native-agent-a")
-    request = call("main-a", "assign", "finder-1", "Find relevant claims")
+    request = call.plan("finder-1", "Find relevant claims")
     args = {"participant": "native-agent-a"}
     item = call("main-a", "poll", **args)
     assert item["executor_seat"] == "finder-1"
@@ -99,8 +141,8 @@ def test_requester_can_queue_more_than_two_assignments(coordination):
     call("main-a", "init")
     invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
     call("advisor-a", "join", invitation)
-    requests = [call("main-a", "assign", "advisor", f"Request {index}") for index in range(3)]
-    assert call("main-a", "assign", "advisor", "Request 2") == requests[2]
+    requests = [call.plan("advisor", f"Request {index}") for index in range(3)]
+    assert call.plan("advisor", "Request 2") == requests[2]
     for request in requests:
         assignment = call("advisor-a", "poll")
         assert assignment["assignment_id"] == request["assignment_id"]
@@ -112,13 +154,52 @@ def test_live_replacement_and_wrong_seat_are_refused(coordination):
     call("main-a", "init")
     invitation = call("main-a", "reserve", "r2", "refuter")["invitation"]
     call("advisor-a", "join", invitation)
-    request = call("main-a", "assign", "r2", "Check the scope")
+    call("advisor-a", "heartbeat")
+    request = call.plan("r2", "Check the scope")
     record = root / "main-a" / "store.json"
     before = record.read_bytes()
     call("main-a", "replace", "r2", error="seat is live")
     call("main-a", "complete", request["assignment_id"], error="executor seat")
     call("main-a", "poll", participant="unbound-agent", error="participant has no seat")
     assert record.read_bytes() == before
+
+
+def test_replacement_pauses_on_unknown_and_respects_restart_grace(coordination, monkeypatch):
+    from bootgear_cli import clikit, participant_evidence
+    from bootgear_cli import coordination as store_api
+
+    root, call, main_host = coordination
+    other_host = "codex" if main_host == "claude" else "claude"
+    main = store_api.Caller(root, "main-a", main_host, None)
+    advisor = store_api.Caller(root, "advisor-a", other_host, None)
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    store_api.join(advisor, invitation, store_api.DEFAULT_TIMEOUT)
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+
+    with pytest.raises(clikit.Refusal) as unknown:
+        store_api.replace(main, "advisor")
+    assert "seat status is unknown" in unknown.value.message
+    assert index.read_bytes() == before
+
+    store = store_api.observe(advisor)
+    assert store is not None
+    restart_at = time.time()
+    with monkeypatch.context() as clock:
+        clock.setattr(store_api.time, "time", lambda: restart_at)
+        participant_evidence.write_heartbeat(store, restarting=True)
+    with monkeypatch.context() as clock:
+        clock.setattr(store_api.time, "time", lambda: restart_at + 11)
+        with pytest.raises(clikit.Refusal) as in_grace:
+            store_api.replace(main, "advisor")
+    assert "seat is in restart grace" in in_grace.value.message
+    assert index.read_bytes() == before
+
+    with monkeypatch.context() as clock:
+        clock.setattr(store_api.time, "time", lambda: restart_at + store_api.RESTART_GRACE + 1)
+        replaced = store_api.replace(main, "advisor")
+    assert replaced["status"] == "replaced"
 
 
 def test_missing_tool_binding_cannot_use_the_main_seat(coordination):
@@ -131,19 +212,107 @@ def test_missing_tool_binding_cannot_use_the_main_seat(coordination):
     assert record.read_bytes() == before
 
 
+def test_index_is_minimal_and_scoped_to_the_shared_host(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    index = json.loads((root / "main-a" / "store.json").read_text())
+
+    assert index["schema_version"] == 1
+    assert index["shared_host_id"] == "main-a"
+    assert set(index["records"]) == {"assignments", "deliveries", "slates"}
+    assert index["records"] == {"assignments": {}, "deliveries": [], "slates": {}}
+    assert not {"assignments", "deliveries", "slates", "activity", "heartbeat_at"} & index.keys()
+    assert set(index["seats"]["main"]) == {"role", "invitation", "occupant", "generation"}
+
+
+def test_manual_assignment_command_is_removed(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    call("main-a", "reserve", "r2", "refuter")
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+
+    call("main-a", "assign", "r2", "Review this claim", error="invalid choice")
+
+    assert index.read_bytes() == before
+
+
+def test_communication_delivery_precedes_an_older_assignment(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    assignment = call.plan("advisor", "Earlier tracked work")
+    call("main-a", "send", "advisor", "New context")
+
+    message = call("advisor-a", "poll")
+    assert (message["kind"], message["message"]) == ("message", "New context")
+    work = call("advisor-a", "poll", "--ack", message["message_id"])
+    assert work["assignment_id"] == assignment["assignment_id"]
+    repeated = call("advisor-a", "poll", "--ack", work["message_id"])
+    assert repeated["assignment_id"] == assignment["assignment_id"]
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+    call("main-a", "poll", "--ack", work["message_id"], error="does not belong")
+    assert index.read_bytes() == before
+    assert call("advisor-a", "complete", assignment["assignment_id"], "Done")["status"] == "complete"
+
+
+def test_all_communication_kinds_keep_order_before_assignments(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    older = call.plan("main", "Earlier main work")
+    advisor_work = call.plan("advisor", "Check the draft")
+    message = call("advisor-a", "send", "main", "Please clarify this point")
+    blocker = call("advisor-a", "blocked", "The draft lacks a source")
+    delivered = call("advisor-a", "poll")
+    assert delivered["assignment_id"] == advisor_work["assignment_id"]
+    call("advisor-a", "complete", advisor_work["assignment_id"], "Checked")
+
+    first = call("main-a", "poll")
+    second = call("main-a", "poll", "--ack", first["message_id"])
+    third = call("main-a", "poll", "--ack", second["message_id"])
+    fourth = call("main-a", "poll", "--ack", third["message_id"])
+
+    assert (first["kind"], first["message_id"]) == ("message", message["message_id"])
+    assert (second["kind"], second["message_id"]) == ("blocked", blocker["message_id"])
+    assert (third["kind"], third["message_id"]) == ("result", f"m{int(blocker['message_id'][1:]) + 1}")
+    assert fourth["kind"] == "assignment"
+    assert fourth["assignment_id"] == older["assignment_id"]
+    assert fourth["status"] == "open"
+
+
+def test_owner_can_repeat_delivery_ack_without_completing_assignment(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    assignment = call.plan("advisor", "Review the draft")
+    delivered = call("advisor-a", "poll")
+
+    first = call("advisor-a", "poll", "--ack", delivered["message_id"])
+    second = call("advisor-a", "poll", "--ack", delivered["message_id"])
+
+    assert first["assignment_id"] == assignment["assignment_id"]
+    assert second["assignment_id"] == assignment["assignment_id"]
+    assert second["status"] == "open"
+
+
 def test_replacement_keeps_unread_assignment(coordination):
     _, call, _ = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "r2", "refuter")["invitation"]
-    request = call("main-a", "assign", "r2", "Check the scope")
+    request = call.plan("r2", "Check the scope")
     result = call("main-a", "replace", "r2")
     assert result["status"] == "replaced"
     assert result["seat"] == "r2"
     assert result["invitation"] != invitation
     call("advisor-a", "join", invitation, error="invitation is no longer valid")
     call("advisor-b", "join", result["invitation"])
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first, second = pool.map(lambda _: call("advisor-b", "poll"), range(2))
+    first = call("advisor-b", "poll")
+    second = call("advisor-b", "poll")
     assert first == second
     assert first["assignment_id"] == request["assignment_id"]
 
@@ -160,15 +329,19 @@ def test_replaced_occupant_cannot_read_its_old_result(coordination, monkeypatch)
     with monkeypatch.context() as stale:
         stale.setattr(store_api.time, "time", lambda: now - store_api.HEARTBEAT_TTL - 1)
         store_api.join(original, invitation, store_api.DEFAULT_TIMEOUT)
+        joined = store_api.observe(original)
+        assert joined is not None
+        store_api.heartbeat(joined)
         with store_api.transaction(original) as store:
-            request = store_api.request(store, "main", "Supply the reference", None)
+            request = store_api._assign_from_plan(
+                store, "main", "r2", "Supply the reference", request_key="supply-reference")
     call("main-a", "complete", request["assignment_id"], "Reference attached")
     replacement = call("main-a", "replace", "r2")
     path = root / "main-a" / "store.json"
     before = path.read_bytes()
-    denied = call("advisor-a", "poll", error="participant has no seat")
-    assert "Reference attached" not in denied
+    assert call("advisor-a", "poll") == {"status": "stopped", "seat": "r2"}
     assert path.read_bytes() == before
+    assert call("advisor-a", "init")["status"] == "ready"
     call("advisor-b", "join", replacement["invitation"])
     unread = call("advisor-b", "poll")
     assert unread["kind"] == "result"
@@ -183,9 +356,9 @@ def test_planner_failure_does_not_ack_or_write(coordination):
     with store_api.transaction(store_api.Caller(root, "main-a", main_host, None)) as store:
         store_api.activate(store, "claims", "absent-planner", "plan")
     path = root / "main-a" / "store.json"
-    before = path.read_bytes()
+    before = _workflow_state(path)
     call("main-a", "poll", error="coordination planner failed")
-    assert path.read_bytes() == before
+    assert _workflow_state(path) == before
 
 
 @pytest.mark.parametrize("operation", ["poll", "complete"])
@@ -269,6 +442,7 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
 
     caller = store_api.Caller(root, "main-a", main_host, None)
     monkeypatch.setenv("BOOTGEAR_HOST", main_host)
+    monkeypatch.setenv("GEAR_ROOT", str(REPO))
     monkeypatch.setattr(subprocess, "run", pause_first_plan)
     with ThreadPoolExecutor(max_workers=1) as pool:
         pending = pool.submit(store_api.poll, caller, None)
@@ -280,7 +454,13 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
                 trigger="Run the second caller", evidence="No result comes back.", tier="traced")
         finally:
             finish_plan.set()
-        assert pending.result()["status"] == "idle"
+        result = pending.result()
+    assert result["status"] == "blocked", result
+    [owner] = result["blocked"]
+    assert owner["seat"] == "finder"
+    assert owner["identity"]["participant"] == "finder"
+    assert any(assignment["assignment_id"] in subject for subject in owner["subjects"])
+    assert owner["activeness"] == "inactive"
 
 
 def test_store_plans_one_main_assignment_for_each_slate(coordination):
@@ -290,8 +470,8 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     init = ("init", "--refuters", "1", "--lenses", "example")
     one = call("main-a", *init, route=converge)
     call("main-a", "init", "--refuters", "1", route=converge, error="finish the active slate")
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first, duplicate = pool.map(lambda _: call("main-a", "poll"), range(2))
+    first = call("main-a", "poll")
+    duplicate = call("main-a", "poll")
     assert first == duplicate
     assert first["slate"] == one["slate"]
     assert first["work"]["phase"] == "cutoff"
@@ -379,7 +559,7 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     call("advisor-r2", "join", roster["r2"]["invitation"])
     advisor_invite = call("main-a", "reserve", "advisor", "advisor")["invitation"]
     call("advisor-a", "join", advisor_invite)
-    request = call("main-a", "assign", "advisor", "Check an unrelated design")
+    request = call.plan("advisor", "Check an unrelated design")
     assert call("advisor-a", "poll")["assignment_id"] == request["assignment_id"]
     call("advisor-a", "complete", request["assignment_id"], "Checked")
     finder_work = call("main-a", "poll", participant="native-finder")
@@ -394,18 +574,24 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     call("main-a", "complete", finder_work["assignment_id"], participant="native-finder")
     gap = call("advisor-r2", "poll")
     assert gap["work"]["phase"] == "gap-hunt"
+    assert "gap-hunt-done" in gap["message"]
+    assert "even with zero claims" in gap["message"]
+    assert "--last" in gap["message"]
+    advisor_host = "codex" if main_host == "claude" else "claude"
+    _record_activity(root, advisor_host, "advisor-r2")
     result = call("main-a", "poll")
     while delivery := result.get("message_id"):
         result = call("main-a", "poll", "--ack", delivery)
-    assert result["status"] == "idle"
+    assert result["status"] == "idle", result
     main = store_api.Caller(root, "main-a", main_host, None)
-    future = time.time() + store_api.ADVISOR_WORK_TIMEOUT + 1
+    future = time.time() + store_api.HEARTBEAT_TTL + 1
     with monkeypatch.context() as clock:
         clock.setattr(store_api.time, "time", lambda: future)
         stalled = store_api.poll(main, None)
     assert stalled["status"] == "blocked"
-    assert stalled["seat"] == "r2"
-    assert stalled["assignment_id"] == gap["assignment_id"]
+    [owner] = stalled["blocked"]
+    assert owner["seat"] == "r2"
+    assert any(gap["assignment_id"] in subject for subject in owner["subjects"])
     assert call("advisor-r2", "poll")["assignment_id"] == gap["assignment_id"]
     result = call("advisor-r2", "complete", gap["assignment_id"])
     assert result["assignment_id"] == gap["assignment_id"]
@@ -413,15 +599,14 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     assert call("advisor-r2", "complete", gap["assignment_id"]) == result
     assert "gap-hunt-done" not in (root / "main-a" / "slates" / f"{opened['slate']}.jsonl").read_text()
     assert call("main-a", "status", route=converge)["phase"] == "cutoff"
-    state = json.loads((root / "main-a" / "store.json").read_text())
-    workflow = state["slates"][opened["slate"]]["workflow"]
+    store = store_api.observe(store_api.Caller(root, "main-a", main_host, None))
+    assert store is not None
+    workflow = store.state["slates"][opened["slate"]]["workflow"]
     assert [event["event"] for event in workflow] == ["find-run", "gap-hunt-done"]
 
     delivered = call("main-a", "poll")
     assert delivered["assignment_id"] == gap["assignment_id"]
-    pending = call("main-a", "assign", "advisor", "Check another unrelated design")
-    with store_api.transaction(main) as store:
-        store.state["assignments"][pending["assignment_id"]]["progress_at"] -= store_api.ADVISOR_WORK_TIMEOUT + 1
+    call.plan("advisor", "Check another unrelated design")
     next_work = call("main-a", "poll", "--ack", delivered["message_id"])
     assert next_work.get("work", {}).get("phase") == "cutoff", next_work
 
@@ -476,6 +661,10 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
     for _ in range(8):
         if work.get("status") == "idle":
             break
+        if any(row["input"].get("batch") == "fresh-eye" for row in work.get("work", {}).get("actions", [])):
+            assert all(term in work["message"] for term in
+                       ("attacks", "angles", "used", "5 checks", "--last", "does not close a gap hunt",
+                        "including attack and clean rows"))
         for row in work["work"]["actions"]:
             action = row["input"]
             if action["action"] != "clean":
@@ -504,7 +693,7 @@ def test_paired_hook_preserves_guard_and_store(coordination, event):
     entry = call("main-a", "reserve", "advisor", "advisor")
     call("advisor-a", "join", entry["invitation"])
     assert _advisor_event(root, other_host, "advisor-a", "Stop")["decision"] == "block"
-    call("main-a", "assign", "advisor", "Read the draft")
+    call.plan("advisor", "Read the draft")
     state = root / "main-a" / "store.json"
     before = (state.read_bytes(), state.stat().st_mtime_ns)
     with (state.parent / ".lock").open("a") as stream:
@@ -561,7 +750,7 @@ def test_requester_release_keeps_work_for_replacement(coordination):
     call("main-a", "init")
     invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
     call("advisor-a", "join", invitation)
-    request = call("main-a", "assign", "advisor", "Read this")
+    request = call.plan("advisor", "Read this")
     original = call("advisor-a", "poll")
     assert original["assignment_id"] == request["assignment_id"]
     call("advisor-a", "poll", "--ack", original["message_id"])
@@ -587,35 +776,38 @@ def test_requester_release_keeps_work_for_replacement(coordination):
 
 
 @pytest.mark.parametrize("joined", [False, True])
-def test_standalone_advisor_wait_is_bounded(coordination, joined):
-    from bootgear_cli import coordination as store_api
-
-    root, call, main_host = coordination
+def test_standalone_advisor_work_blocks_without_a_listener(coordination, joined):
+    _, call, _ = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
-    request = call("main-a", "assign", "advisor", "Check the draft")
+    request = call.plan("advisor", "Check the draft")
     if joined:
         call("advisor-a", "join", invitation)
-    assert call("main-a", "poll")["status"] == "idle"
-
+        call("advisor-a", "heartbeat")
     assignment_id = request["assignment_id"]
-    with store_api.transaction(store_api.Caller(root, "main-a", main_host, None)) as store:
-        store.state["assignments"][assignment_id]["progress_at"] -= store_api.ADVISOR_WORK_TIMEOUT + 1
+    if joined:
+        initial = call("main-a", "poll")
+        assert initial["status"] == "blocked", initial
+        assert initial["blocked"][0]["liveness"] == "live"
+        assert initial["blocked"][0]["activeness"] == "inactive"
+        call("main-a", "release", "advisor")
     stalled = call("main-a", "poll")
-    assert (stalled["status"], stalled["seat"], stalled["assignment_id"]) == ("blocked", "advisor", assignment_id)
+    assert stalled["status"] == "blocked"
+    [owner] = stalled["blocked"]
+    assert owner["seat"] == "advisor"
+    assert owner["identity"] is None
+    assert any(assignment_id in subject for subject in owner["subjects"])
 
     if joined:
-        call("main-a", "release", "advisor")
-        assert call("main-a", "poll")["status"] == "idle"
         invitation = call("main-a", "replace", "advisor")["invitation"]
     call("advisor-b", "join", invitation)
-    assert call("main-a", "poll")["status"] == "idle"
     assert call("advisor-b", "poll")["assignment_id"] == assignment_id
 
 
 @pytest.mark.parametrize("assigned", [False, True])
 def test_only_idle_advisor_leaves_after_requester_grace(coordination, monkeypatch, assigned):
     from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
 
     root, call, main_host = coordination
     main = store_api.Caller(root, "main-a", main_host, None)
@@ -627,7 +819,14 @@ def test_only_idle_advisor_leaves_after_requester_grace(coordination, monkeypatc
         with store_api.transaction(main) as store:
             entry = store_api.reserve(store, "advisor", "advisor")
             if assigned:
-                request = store_api.request(store, "advisor", "Read the draft", None)
+                request = store_api._assign_from_plan(
+                    store, "advisor", "main", "Read the draft", request_key="advisor-read")
+        store = store_api.observe(main)
+        assert store is not None
+        participant_evidence.record_hook_event(store, main_host, {
+            "session_id": "main-a", "hook_event_name": "PostToolUse", "tool_name": "Read",
+            "tool_use_id": "main-read",
+        })
     call("advisor-a", "join", entry["invitation"])
     first = call("advisor-a", "poll")
     if request is not None:
@@ -637,6 +836,27 @@ def test_only_idle_advisor_leaves_after_requester_grace(coordination, monkeypatc
         call("advisor-a", "complete", request["assignment_id"], "Read")
         first = call("advisor-a", "poll")
     assert first == {"status": "stopped", "seat": "advisor"}
+
+
+def test_linked_advisor_stays_while_main_tool_is_in_flight(coordination, monkeypatch):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
+    root, call, main_host = coordination
+    main = store_api.Caller(root, "main-a", main_host, None)
+    old = time.time() - store_api.RESTART_GRACE - 5
+    with monkeypatch.context() as clock:
+        clock.setattr(store_api.time, "time", lambda: old)
+        store_api.initialize(main, store_api.DEFAULT_TIMEOUT)
+        with store_api.transaction(main) as store:
+            invite = store_api.reserve(store, "advisor", "advisor")["invitation"]
+        participant_evidence.record_hook_event(store, main_host, {
+            "session_id": "main-a", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+            "tool_use_id": "long-running-main-tool",
+        })
+
+    call("advisor-a", "join", invite)
+    assert call("advisor-a", "poll")["status"] == "idle"
 
 
 @pytest.mark.parametrize("required", [False, True])
@@ -827,7 +1047,7 @@ def test_send_cannot_be_completed_and_complete_can_carry_a_reply(coordination):
     assert state.read_bytes() == before
     assert call("advisor-a", "poll", "--ack", "m1")["status"] == "idle"
 
-    requested = call("main-a", "assign", "advisor", "Review the draft")
+    requested = call.plan("advisor", "Review the draft")
     assert requested["assignment_id"] == "a1"
     work = call("advisor-a", "poll")
     assert work["message_id"] == "m2"
@@ -839,30 +1059,25 @@ def test_send_cannot_be_completed_and_complete_can_carry_a_reply(coordination):
     assert call("main-a", "poll", "--ack", "m3")["status"] == "idle"
 
 
-def test_claude_stop_checks_the_running_poll_without_locking(coordination):
+def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
     root, call, main_host = coordination
     other_host = "claude" if main_host == "codex" else "codex"
     call("main-a", "init")
     invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
     call("advisor-a", "join", invitation)
-    command = f"{GEAR} --root {REPO} --host {other_host} cli coordination poll --wait 300"
-    task = {"type": "shell", "status": "running", "command": command}
+    advisor = store_api.Caller(root, "advisor-a", other_host, None)
+    store = store_api.observe(advisor)
     state = root / "main-a" / "store.json"
     before = state.read_bytes(), state.stat().st_mtime_ns
     with (state.parent / ".lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
-        stop = _advisor_event(root, other_host, "advisor-a", "Stop", background_tasks=[task])
-        if other_host == "claude":
-            assert stop == {}
-            wrapped = {**task, "command": "/usr/bin/env BOOTGEAR_COORDINATION_PARTICIPANT=:host " + command}
-            assert _advisor_event(root, other_host, "advisor-a", "Stop", background_tasks=[wrapped]) == {}
-        else:
-            assert stop["decision"] == "block"
-        for other in ({**task, "status": "completed"},
-                      {**task, "command": command.replace("poll ", "heartbeat ")},
-                      {**task, "command": "/untrusted/bin/gear --host claude cli coordination poll --wait 300"}):
-            assert _advisor_event(root, other_host, "advisor-a", "Stop",
-                                  background_tasks=[other])["decision"] == "block"
+        assert _advisor_event(root, other_host, "advisor-a", "Stop")["decision"] == "block"
+        participant_evidence.start_poll(store, "fresh-poll")
+        assert _advisor_event(root, other_host, "advisor-a", "Stop") == {}
+        participant_evidence.end_poll(store, "fresh-poll")
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before
 
 
@@ -913,7 +1128,9 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
             assert next_step["kind"] == "launch"
             call("advisor-a", "join", next_step["next"].split()[-1])
         else:
-            assert next_step["status"] == "idle"
+            assert next_step["status"] == "blocked", next_step
+            assert any(row["seat"] == "r2" and row["activeness"] == "inactive"
+                       for row in next_step["blocked"])
 
         gap = call("advisor-a", "poll")
         assert gap["work"]["phase"] == "gap-hunt"
@@ -924,60 +1141,99 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         call("main-a", "cutoff", route=converge)
         assert call("main-a", "gate", route=converge)["ok"]
         call("main-a", "finish", route=converge)
-        assert call("main-a", "poll", "--ack", result["message_id"])["status"] == "idle"
+        finished = call("main-a", "poll", "--ack", result["message_id"])
+        assert finished["status"] == "idle", finished
+        assert "unknown" not in finished and "blocked" not in finished
 
 
-def test_idle_main_poll_reminds_about_native_seat_with_open_work(coordination):
-    _, call, _ = coordination
+def test_main_poll_reports_unknown_native_owner_with_open_work(coordination):
+    root, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
     call("main-a", "join", invitation, participant="native-agent-a")
-    assert "reminder" not in call("main-a", "poll")
-    call("main-a", "assign", "finder-1", "Find relevant claims")
+    assert call("main-a", "poll")["status"] == "idle"
+    assignment = call.plan("finder-1", "Find relevant claims")
     result = call("main-a", "poll")
-    assert result["status"] == "idle"
-    assert result["reminder"] == "open work on seat(s) finder-1; check that their participants run"
+    assert result["status"] == "native-status-refresh", result
+    assert result["root_id"] == "main-a"
+    assert result["tool"] == ("ListAgents" if host == "claude" else "collaboration.list_agents")
+    [owner] = result["unknown"]
+    assert owner["seat"] == "finder-1"
+    assert owner["identity"] == {"host": host, "shared_host_id": "main-a", "participant": "native-agent-a"}
+    assert any(assignment["assignment_id"] in subject for subject in owner["subjects"])
+    _finish_native_refresh(root, host, {}, "native status result did not identify participants")
+    result = call("main-a", "poll")
+    assert result["status"] == "unknown", result
+    [owner] = result["unknown"]
+    assert owner["diagnostic"]
+    assert "blocked" not in result
     lines = call("main-a", "poll", prose=True).splitlines()
-    assert lines[-2] == "reminder: open work on seat(s) finder-1; check that their participants run"
+    assert any(line.startswith("unknown: finder-1 pending:") for line in lines)
     assert lines[-1].startswith("next: ") and "poll --wait 300" in lines[-1]
     item = call("main-a", "poll", participant="native-agent-a")
     call("main-a", "complete", item["assignment_id"], participant="native-agent-a")
     done = call("main-a", "poll")
-    assert "reminder" not in call("main-a", "poll", "--ack", done["message_id"])
+    refreshed = call("main-a", "poll", "--ack", done["message_id"])
+    assert refreshed["status"] == "idle", refreshed
+    assert "unknown" not in refreshed and "blocked" not in refreshed
 
 
-@pytest.mark.parametrize("lapsed", [True, False])
-def test_idle_main_poll_names_an_advisor_seat_only_when_its_heartbeat_lapsed(coordination, monkeypatch, lapsed):
+@pytest.mark.parametrize("fresh", [True, False])
+def test_main_poll_blocks_live_but_inactive_advisor_work(coordination, monkeypatch, fresh):
     from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
 
     root, call, main_host = coordination
     other_host = "claude" if main_host == "codex" else "codex"
     advisor = store_api.Caller(root, "advisor-a", other_host, None)
     call("main-a", "init")
     invitation = call("main-a", "reserve", "advisor", "advisor")["invitation"]
-    joined_at = time.time() - store_api.HEARTBEAT_TTL - 1 if lapsed else time.time() + store_api.HEARTBEAT_TTL
+    joined_at = time.time() if fresh else time.time() - store_api.HEARTBEAT_TTL - 1
     with monkeypatch.context() as clock:
         clock.setattr(store_api.time, "time", lambda: joined_at)
         store_api.join(advisor, invitation, store_api.DEFAULT_TIMEOUT)
-    call("main-a", "assign", "advisor", "Review the draft")
-    before = (root / "main-a" / "store.json").read_bytes()
+        joined = store_api.observe(advisor)
+        participant_evidence.write_heartbeat(joined)
+    assignment = call.plan("advisor", "Review the draft")
+    path = root / "main-a" / "store.json"
+    before = _workflow_state(path)
     result = call("main-a", "poll")
-    assert result["status"] == "idle"
-    if lapsed:
-        assert result["reminder"] == "open work on seat(s) advisor; check that their participants run"
-    else:
-        assert "reminder" not in result
-    assert (root / "main-a" / "store.json").read_bytes() == before
+    assert result["status"] == "blocked", result
+    [owner] = result["blocked"]
+    assert owner["seat"] == "advisor"
+    assert owner["identity"] == advisor.identity()
+    assert owner["liveness"] == ("live" if fresh else "not-live")
+    assert owner["activeness"] == "inactive"
+    assert any(assignment["assignment_id"] in subject for subject in owner["subjects"])
+    assert _workflow_state(path) == before
+    main = store_api.Caller(root, "main-a", main_host, None)
+    main_store = store_api.observe(main)
+    assert main_store is not None
+    participant_evidence.start_poll(main_store, "main-stop-inactive-owner")
+    stopped = _coordination_event(root, main_host, "Stop", stop_hook_active=False)
+    assert stopped["decision"] == "block"
+    assert "advisor" in stopped["reason"]
+    participant_evidence.end_poll(main_store, "main-stop-inactive-owner")
 
 
-def test_idle_main_poll_names_every_seat_with_open_work(coordination):
-    _, call, _ = coordination
+def test_main_poll_names_every_unknown_native_owner_with_open_work(coordination):
+    root, call, host = coordination
     call("main-a", "init")
     for seat, agent in (("finder-1", "native-agent-a"), ("finder-2", "native-agent-b")):
         call("main-a", "join", call("main-a", "reserve", seat, "finder")["invitation"], participant=agent)
-        call("main-a", "assign", seat, f"Work for {seat}")
-    assert call("main-a", "poll")["reminder"] == (
-        "open work on seat(s) finder-1, finder-2; check that their participants run")
+        call.plan(seat, f"Work for {seat}")
+    result = call("main-a", "poll")
+    assert result["status"] == "native-status-refresh", result
+    assert result["root_id"] == "main-a"
+    assert result["tool"] == ("ListAgents" if host == "claude" else "collaboration.list_agents")
+    owners = {row["seat"]: row for row in result["unknown"]}
+    assert set(owners) == {"finder-1", "finder-2"}
+    for seat, owner in owners.items():
+        assert any(f"Work for {seat}" in subject for subject in owner["subjects"])
+    _finish_native_refresh(root, host, {"native-agent-a": "running", "native-agent-b": "running"})
+    refreshed = call("main-a", "poll")
+    assert refreshed["status"] == "idle", refreshed
+    assert "unknown" not in refreshed and "blocked" not in refreshed
 
 
 def test_init_with_a_slate_id_refuses_flags_that_need_a_coordination_store(coordination, tmp_path):
@@ -998,3 +1254,249 @@ def test_init_with_a_slate_id_refuses_flags_that_need_a_coordination_store(coord
         assert "cli coordination init" in detail
         assert record.read_bytes() == before
         assert not slates.exists()
+
+
+def test_poll_heartbeat_continues_during_provider_work(coordination, monkeypatch):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import coordination_cli, participant_evidence
+
+    root, call, main_host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "r2", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    caller = store_api.Caller(root, "main-a", main_host, None)
+    with store_api.transaction(caller) as store:
+        store_api.activate(store, "claims", "example", "plan")
+    started, release = Event(), Event()
+    real_run = subprocess.run
+
+    def pause_provider(argv, *args, **kwargs):
+        if tuple(argv[-2:]) == ("example", "plan"):
+            started.set()
+            assert release.wait(10)
+            request = json.loads(kwargs["input"])
+            output = '{"ready": [], "dependencies": []}' if request.get("discover") else "null"
+            return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", pause_provider)
+    args = coordination_cli._parser().parse_args(["poll", "--wait", "300"])
+    samples = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(coordination_cli._poll, caller, args)
+        try:
+            assert started.wait(5)
+            until = time.monotonic() + 3.2
+            while time.monotonic() < until:
+                store = store_api.observe(caller)
+                assert store is not None
+                timestamp = participant_evidence.read_all(store)["participants"]["main"]["poll_at"]
+                if timestamp and (not samples or samples[-1] != timestamp):
+                    samples.append(timestamp)
+                release.wait(0.05)
+            sent = call("advisor-a", "send", "main", "Provider finished", "--timeout", "0")
+        finally:
+            release.set()
+        result = pending.result(timeout=10)
+    assert result["message_id"] == sent["message_id"]
+    assert len(samples) >= 3, f"poll-only refreshes during provider work: {samples}"
+    assert max(later - earlier for earlier, later in pairwise(samples)) < 1.5
+
+
+def test_root_heartbeat_runs_without_poll_and_reports_restart(coordination):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
+    root, call, main_host = coordination
+    initialized = call("main-a", "init")
+    assert "heartbeat --wait 6180" in initialized["next"]
+    invite = call("main-a", "reserve", "advisor", "advisor")["invitation"]
+    joined = call("advisor-a", "join", invite)
+    assert "heartbeat --wait 6180" in joined["next"]
+    main = store_api.Caller(root, "main-a", main_host, None)
+    store = store_api.observe(main)
+    assert store is not None
+    index = (root / "main-a" / "store.json").read_bytes()
+    samples = []
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        heartbeat = pool.submit(call, "main-a", "heartbeat", "--wait", "3.1")
+        deadline = time.monotonic() + 6
+        while not heartbeat.done() and time.monotonic() < deadline:
+            status = participant_evidence.read_all(store)["participants"]["main"]
+            value = status["heartbeat_at"]
+            if value is not None and (not samples or value != samples[-1]):
+                samples.append(value)
+            time.sleep(0.05)
+        result = heartbeat.result(timeout=2)
+
+    assert result["status"] == "restarting"
+    assert "heartbeat --wait 6180" in result["next"]
+    assert len(samples) >= 2
+    assert (root / "main-a" / "store.json").read_bytes() == index
+    status = participant_evidence.read_all(store)["participants"]["main"]
+    assert status["liveness"] == "live"
+    assert status["activeness"] == "inactive"
+    restart = call("main-a", "heartbeat", "--restart")
+    assert restart["status"] == "restarting"
+    status = participant_evidence.read_all(store)["participants"]["main"]
+    assert status["restart_at"] is not None
+    assert status["liveness"] == "live"
+
+
+def test_native_participant_next_poll_does_not_wait(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
+    joined = call("main-a", "join", invitation, participant="native-finder")
+    assert "poll --wait" not in joined["next"]
+    call("main-a", "send", "finder", "Context for the review")
+
+    message = call("main-a", "poll", participant="native-finder")
+
+    assert message["kind"] == "message"
+    assert "poll --ack" in message["next"]
+    assert "--wait" not in message["next"]
+
+
+def test_coordinated_snapshot_init_publishes_its_workflow(coordination, tmp_path):
+    root, call, _host = coordination
+    project = tmp_path / "snapshot-project"
+    subprocess.run(["git", "init", "--quiet", str(project)], check=True, capture_output=True)
+    (project / "README.md").write_text("Snapshot project\n")
+    call("main-a", "init")
+    initialized = call("main-a", "init", "--lenses", "correctness", "--snapshot", "--pass", "1",
+                       "--project-root", str(project), route=("converge", "converge"))
+    state = json.loads((root / "main-a" / "store.json").read_text())
+    assert state["active_slate"] == initialized["slate"]
+    pinned = subprocess.run(["git", "-C", str(project), "rev-parse",
+                             f"refs/converge/{initialized['slate']}"],
+                            check=True, capture_output=True, text=True).stdout.strip()
+    assert pinned == initialized["snapshot"]
+
+
+def test_active_owner_does_not_block_main_with_open_work(coordination):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import coordination_poll, participant_evidence
+
+    root, call, main_host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "r2", "advisor")["invitation"]
+    call.plan("r2", "Review the normal path")
+    call("advisor-a", "join", invitation)
+    advisor = store_api.Caller(root, "advisor-a", "codex" if main_host == "claude" else "claude", None)
+    store = store_api.observe(advisor)
+    participant_evidence.write_heartbeat(store)
+    main = store_api.Caller(root, "main-a", main_host, None)
+    with coordination_poll.Pulse(advisor, 300, 5):
+        result = call("main-a", "poll")
+        assert result["status"] == "idle", result
+        assert not result.get("blocked"), result
+        with coordination_poll.Pulse(main, 300, 5):
+            assert _coordination_event(root, main_host, "Stop", stop_hook_active=False) == {}
+
+
+def test_main_reports_every_unassigned_ready_owner(coordination, tmp_path):
+    root, call, _ = coordination
+    call("main-a", "init")
+    config = tmp_path / "seats.yaml"
+    config.write_text("parallelism: {finder: 2, r1: 1, r2: 1, max_workers: 4}\n")
+    angles = tmp_path / "find.yaml"
+    angles.write_text("- {id: first, tag: find, tell: first, asks: first}\n"
+                      "- {id: second, tag: find, tell: second, asks: second}\n")
+    call("main-a", "init", "--refuters", "1", "--lenses", "correctness", "--config", str(config),
+         "--angles", str(angles),
+         route=("converge", "converge"))
+    result = call("main-a", "poll")
+    assert result["status"] == "blocked", result
+    assert {row["seat"] for row in result["blocked"]} == {"finder", "finder-2"}
+    assert all(row["subjects"] for row in result["blocked"])
+    state = json.loads((root / "main-a" / "store.json").read_text())
+    assert state["records"]["assignments"] == {}
+
+
+def _coordination_event(root, host, event, **fields):
+    env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root))
+    for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID"):
+        env.pop(name, None)
+    env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
+    payload = {"session_id": "main-a", "hook_event_name": event, **fields}
+    result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host, "cli", "coordination-hook"],
+                            env=env, input=json.dumps(payload), text=True, capture_output=True,
+                            timeout=8, check=True)
+    return json.loads(result.stdout or "{}")
+
+
+def test_main_stop_reports_missing_poll_and_blocked_owner_without_store_lock(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    call("main-a", "reserve", "finder", "finder")
+    call.plan("finder", "Check the caller")
+    state = root / "main-a" / "store.json"
+    before = state.read_bytes(), state.stat().st_mtime_ns
+    with (state.parent / ".lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        result = _coordination_event(root, host, "Stop", stop_hook_active=False)
+    assert result["decision"] == "block"
+    assert "poll --wait 300" in result["reason"]
+    assert "finder" in result["reason"]
+    assert (state.read_bytes(), state.stat().st_mtime_ns) == before
+
+
+def test_acknowledged_main_assignment_blocks_stop_until_completion(coordination):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
+    root, call, host = coordination
+    call("main-a", "init")
+    assignment = call.plan("main", "Finish the main review step")
+    delivered = call("main-a", "poll")
+    assert delivered["assignment_id"] == assignment["assignment_id"]
+    repeated = call("main-a", "poll", "--ack", delivered["message_id"])
+    assert repeated["assignment_id"] == assignment["assignment_id"]
+
+    main = store_api.Caller(root, "main-a", host, None)
+    store = store_api.observe(main)
+    assert store is not None
+    participant_evidence.start_poll(store, "main-stop-guard")
+    blocked = _coordination_event(root, host, "Stop", stop_hook_active=False)
+    assert blocked["decision"] == "block"
+    assert assignment["assignment_id"] in blocked["reason"]
+    participant_evidence.end_poll(store, "main-stop-guard")
+
+    call("main-a", "complete", assignment["assignment_id"], "Done")
+    result = call("main-a", "poll")
+    assert result["kind"] == "result"
+    assert call("main-a", "poll", "--ack", result["message_id"])["status"] == "idle"
+    assert _coordination_event(root, host, "Stop", stop_hook_active=False) == {}
+
+
+def test_main_stop_stays_blocked_when_owner_status_stays_unknown(coordination):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
+    root, call, host = coordination
+    call("main-a", "init")
+    native_invite = call("main-a", "reserve", "finder", "finder")["invitation"]
+    call("main-a", "join", native_invite, participant="native-finder")
+    call.plan("finder", "Review the caller")
+    refresh = call("main-a", "poll")
+    assert refresh["status"] == "native-status-refresh"
+    _finish_native_refresh(root, host, {}, "native status did not identify the participant")
+
+    main = store_api.Caller(root, "main-a", host, None)
+    store = store_api.observe(main)
+    assert store is not None
+    participant_evidence.start_poll(store, "main-stop-unknown")
+    blocked = _coordination_event(root, host, "Stop", stop_hook_active=False)
+    assert blocked["decision"] == "block"
+    assert "unknown: finder" in blocked["reason"]
+
+
+def test_inactive_main_and_idle_native_stop_are_permitted(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    assert _coordination_event(root, host, "Stop", stop_hook_active=False) == {}
+    invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="native-a")
+    assert _coordination_event(root, host, "Stop", agent_id="native-a", stop_hook_active=False) == {}

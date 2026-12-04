@@ -172,7 +172,7 @@ def cmd_fallback(args: argparse.Namespace) -> None:
         else:
             if entry["occupant"] or not ready:
                 _refuse(["fallback needs an unoccupied advisor seat with ready work"])
-            reservation = coordination.replace(store, args.seat)
+            reservation = coordination.rotate_reservation(store, args.seat)
             store.state["seats"][args.seat]["mechanism"] = "native_subagent"
             gaps[args.seat] = diagnostic
         result = {**reservation, "mechanism": "native_subagent", "diagnostic": gaps[args.seat],

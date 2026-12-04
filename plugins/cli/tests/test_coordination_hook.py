@@ -5,19 +5,31 @@ import os
 import shlex
 import subprocess
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
 from .gear_test_support import GEAR, REPO
 
 
-def _hook(host: str, command: str, participant: str | None = None) -> dict[str, Any]:
-    event: dict[str, Any] = {"tool_input": {"command": command}}
+@pytest.fixture(autouse=True)
+def isolated_coordination_events(tmp_path, monkeypatch):
+    monkeypatch.setenv("BOOTGEAR_COORDINATION_DIR", str(tmp_path / "coordination"))
+    monkeypatch.setenv("BOOTGEAR_SESSION_ID", "hook-fixture")
+
+
+def _hook(host: str, command: str, participant: str | None = None, *,
+          env: dict[str, str] | None = None) -> dict[str, Any]:
+    environment = env if env is not None else dict(os.environ)
+    event: dict[str, Any] = {"session_id": environment["BOOTGEAR_SESSION_ID"],
+                             "cwd": str(REPO), "hook_event_name": "PreToolUse",
+                             "tool_name": "Bash", "tool_use_id": f"call-{uuid4().hex}",
+                             "tool_input": {"command": command}}
     if participant is not None:
         event["agent_id"] = participant
     result = subprocess.run(
         [str(GEAR), "--root", str(REPO), "--host", host, "cli", "coordination-hook"],
-        input=json.dumps(event), text=True, capture_output=True, timeout=15, check=True,
+        input=json.dumps(event), env=environment, text=True, capture_output=True, timeout=15, check=True,
     )
     return json.loads(result.stdout).get("hookSpecificOutput", {}) if result.stdout else {}
 
@@ -26,7 +38,7 @@ def _run_native(tmp_path, host, args):
     store = tmp_path / "coordination"
     env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(store), BOOTGEAR_SESSION_ID=f"help-{host}")
     command = shlex.join([str(GEAR), "--host", host, *args])
-    decision = _hook(host, command, "native")
+    decision = _hook(host, command, "native", env=env)
     assert decision.get("permissionDecision") == "allow", decision
     result = subprocess.run(["bash", "-c", decision["updatedInput"]["command"]], env=env, text=True,
                             capture_output=True, timeout=15, check=False)
@@ -92,10 +104,10 @@ def test_native_hook_binds_public_gear_forms(tmp_path, host, form):
                                 timeout=15, check=True)
         return json.loads(result.stdout)
 
-    main = _hook(host, f"{gear} init --json")
+    main = _hook(host, f"{gear} init --json", env=env)
     assert main["permissionDecision"] == "allow"
     run(main["updatedInput"]["command"])
-    reserve = _hook(host, f"{gear} reserve worker finder --json")
+    reserve = _hook(host, f"{gear} reserve worker finder --json", env=env)
     invitation = run(reserve["updatedInput"]["command"])["invitation"]
 
     prefix = ""
@@ -106,17 +118,17 @@ def test_native_hook_binds_public_gear_forms(tmp_path, host, form):
         directory = tmp_path / "worker directory"
         directory.mkdir()
         prefix = f"cd -- {shlex.quote(str(directory))} && "
-    worker = _hook(host, f"{prefix}{gear} join {shlex.quote(invitation)} --json", "native")
+    worker = _hook(host, f"{prefix}{gear} join {shlex.quote(invitation)} --json", "native", env=env)
     assert worker.get("permissionDecision") == "allow", worker
     assert run(worker["updatedInput"]["command"])["seat"] == "worker"
 
-    blocked = _hook(host, f"{prefix}{gear} reserve unexpected finder", "native")
+    blocked = _hook(host, f"{prefix}{gear} reserve unexpected finder", "native", env=env)
     assert blocked["permissionDecision"] == "deny"
-    assert _hook(host, f"true && {gear} reserve unexpected finder", "native") == {}
-    assert _hook(host, f"cd /tmp '&&' {gear} poll", "native") == {}
+    assert _hook(host, f"true && {gear} reserve unexpected finder", "native", env=env) == {}
+    assert _hook(host, f"cd /tmp '&&' {gear} poll", "native", env=env) == {}
     other = shlex.join([str(GEAR), "--root", str(tmp_path / "other root"),
                        "cli", "coordination", "poll"])
-    assert _hook(host, other, "native") == {}
+    assert _hook(host, other, "native", env=env) == {}
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
@@ -127,7 +139,7 @@ def test_native_replacement_joins_with_the_returned_command(tmp_path, host):
     coordination = f"{gear} cli coordination"
 
     def call(command, participant=None):
-        decision = _hook(host, f"{command} --json", participant)
+        decision = _hook(host, f"{command} --json", participant, env=env)
         assert decision["permissionDecision"] == "allow", decision
         result = subprocess.run(["bash", "-c", decision["updatedInput"]["command"]], env=env,
                                 text=True, capture_output=True, timeout=15, check=True)
@@ -156,3 +168,15 @@ def test_native_replacement_joins_with_the_returned_command(tmp_path, host):
 def test_native_main_controls_remain_denied(host, args):
     command = shlex.join([str(GEAR), "--host", host, *args.split()])
     assert _hook(host, command, "native")["permissionDecision"] == "deny"
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_uninitialized_session_has_no_coordination_warning(host):
+    result = subprocess.run(
+        [str(GEAR), "--root", str(REPO), "--host", host, "cli", "coordination-hook"],
+        input=json.dumps({"session_id": "hook-fixture", "hook_event_name": "PostToolUse",
+                          "tool_name": "Bash", "tool_input": {"command": "true"}}),
+        text=True, capture_output=True, timeout=15, check=True,
+    )
+    assert result.stdout == ""
+    assert result.stderr == ""

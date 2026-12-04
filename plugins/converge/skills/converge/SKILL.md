@@ -31,8 +31,9 @@ Get Gear through `cli:gear`. Run each bare verb in this doc with its route prefi
 <gear> --host <host> cli coordination <verb>
 ```
 
-Use the coordination prefix for `init` of the store, `reserve`, `join`, `replace`, `release`, `heartbeat`, `assign`, `send`, `poll`, `complete`, and `blocked`.
+Use the coordination prefix for `init` of the store, `reserve`, `join`, `replace`, `release`, `heartbeat`, `send`, `poll`, `complete`, and `blocked`.
 Use the Converge prefix for all other verbs.
+Only the Converge planner creates tracked assignments. Main uses `send` for messages.
 
 Initialize the coordination store once.
 Open a slate with Converge `init`. Pass the lenses, angles, config, and settlement that apply.
@@ -47,7 +48,7 @@ Keep advisor seats while the outer review has more visits. Release them when the
 If a participant disconnects, try to resume it before replacing its stale seat.
 Use the new invitation to give the replacement the same seat.
 For a native replacement, put the returned `join_command` in its private brief.
-Ask it to run the command in a separate Bash call.
+Ask it to run the command in a separate command tool call.
 
 Main records seat, agent ID, and invitation in a seat table at spawn. Main resumes only an agent from that table.
 Do not resume an agent whose `join` printed another seat name, or whose ID is not in the table.
@@ -69,39 +70,52 @@ Use `none recorded` when absent. Tell roles to skip covered runs and probe uncov
 
 ### Get current work
 
-Join the assigned seat. Run the same coordination poll as main and the other roles.
+Join the assigned seat. Native participants run a non-waiting coordination poll.
 Use the assignment's evidence, angles, and action inputs. Fill only evidence and judgment fields.
-Main runs the heartbeat for its own seat. A native sub-agent runs no heartbeat and starts no background task.
-A participant on another host keeps its own heartbeat.
+Main starts its root heartbeat after init. A root on another host starts its heartbeat after join.
+Keep the root heartbeat independent of poll. Restart it when the command returns.
+A native sub-agent runs no heartbeat and starts no background task.
 Save one polled action input with its assignment ID and evidence to a JSON file.
-Run Converge `act --input FILE` in a separate plain Bash call. Follow its recovery output.
+Run Converge `act --input FILE` in a separate command tool call. Follow its recovery output.
 Complete the assignment even when the work found zero claims. Poll again for work or results.
-Use `poll --ack` with the message ID. Use `complete` with the assignment ID and reply.
+Poll returns unread messages before assignments.
+Use `poll --ack` with the message ID to acknowledge delivery. It does not close an assignment.
+Use `complete` with the assignment ID and reply to close work. The owner can repeat an acknowledgement.
 Use `blocked` for blockers and `send` for information.
+Use `send` for questions to main. Never ask the end user from an advisor seat.
 
-### Keep every seat polling
+### Keep main polling and resume ready owners
 
-- Main always has exactly one poll running. After each result, the first action is `poll --ack <id>`.
-- Every seat that the slate lists has a running participant from the start. A seat with no participant keeps its share of the work and stalls the slate.
-- A native participant runs the poll command exactly as the `next:` line prints it. It runs it in the foreground, with the tool timeout above the wait.
-  It never stops polling until Gear returns `stopped`.
-- When the host moves a native poll to the background, the participant waits for that poll. It starts no second copy. That poll counts as the running poll.
-- Main resumes an ended participant with the host message tool.
-- After an idle main poll, main reads the `PLAN` lines of `status`. Main resumes the participant that owns each planned item.
+- Main keeps exactly one `poll --wait 300` active during coordinated work.
+- After each return, start the next main poll. Acknowledge returned message IDs and handle the returned work.
+- Native participants poll without a wait after joining, completing work, or resuming. They may end their turns after `idle`.
+- Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
+- Resume each exact owner from the seat table. Try resume before replacement. Keep its seat and independent role.
+- Follow native status refresh requests. Report failed tools with their diagnostics and follow the printed recovery step.
+- Keep advisor listeners and their heartbeats active until Gear stops their pairing.
+- Read liveness and activeness as separate values. A fresh heartbeat proves liveness only.
+- Active also means live. A live but inactive owner with open work blocks main Stop.
+- If status stays unknown after one refresh, pause only dependent work. Keep other work moving.
 
 ### Apply the role rules
 
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
 - **Gap hunter:** find what lenses missed. Complete the assignment even with zero claims.
+  Completing the assignment records `gap-hunt-done`, even with zero claims.
+  `gap-hunt-done` closes the gap hunt. `--last` closes only a fresh-eye batch.
   Gap-hunt angles are free-form: use any one-line label.
   Handle finder replies for your own gap-hunt claims.
 - **Claim finder:** check for higher severity and record the check even if the claim stays the same.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
-  For fresh eyes, choose unused names, including outside the fixed list.
-  Follow printed cap and completion rules.
+  For fresh eyes, choose one-line names that do not appear in `used`.
+  `attacks` lists prior fresh-eye checks, including attack and clean rows.
+  `angles` is empty because names are free-form.
+  Each attack and each clean row counts toward the cap.
+  Use `--last` on the final fresh-eye action to close the batch below its cap.
+  `--last` does not close a gap hunt. Then complete the assignment.
   Group clean angles for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
 - **Cutter:** default to cut. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
@@ -139,7 +153,7 @@ For missing siblings, report cli:setup for converge. Resume after setup and rest
 ## Host mechanics
 
 Get the absolute path from `cli:gear`. Read only the current host's section.
-Run one plain Gear command per Bash tool call. A literal `cd` path can precede Gear.
+Run one plain Gear command per command tool call. A literal `cd` path can precede Gear.
 Use public Gear commands to inspect coordination.
 
 ### Claude Code
@@ -148,7 +162,7 @@ Use `--host claude` for Claude commands.
 Use Agent and SendMessage for native roles. Run waits through Bash. Main runs the heartbeat for its own seat through Bash.
 A native sub-agent runs no heartbeat and starts no background task.
 Run main waits as background Bash tasks. Use the task completion notification.
-Set the Bash timeout of a native poll above the `--wait` of the `next:` line, which is 300 seconds.
+Run native polls without a wait.
 Resume an ended participant from the seat table with SendMessage to its agent ID.
 Install missing `cli@bootgear` through the host.
 
@@ -156,9 +170,11 @@ Install missing `cli@bootgear` through the host.
 
 Use `--host codex` for Codex commands.
 Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible.
-Run main waits and advisor polls as background tool calls. Collect their output and notify main.
+Run each Gear coordination command directly through native command tools.
+Use native completion notifications and collect each completed result once.
+Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
 Main runs the heartbeat for its own seat. A native sub-agent runs none and starts no background task.
-Run a native poll as a foreground tool call with its timeout above the `--wait` of the `next:` line.
+Run native polls without a wait.
 Resume an ended participant from the seat table with host messaging to its agent ID.
 Install missing plugins with `codex plugin add cli@bootgear` or `codex plugin add advisor@bootgear`.
 A fresh approval in a headless role makes that role unavailable.
