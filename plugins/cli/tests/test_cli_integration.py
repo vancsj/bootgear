@@ -40,7 +40,7 @@ class ResolveCommandTests(unittest.TestCase):
 
 
 class HookManifestPopulationTests(unittest.TestCase):
-    def test_cli_and_engine_declare_pre_tool_use_hooks(self) -> None:
+    def test_tool_observers_declare_pre_tool_use_hooks(self) -> None:
         manifests = sorted(REPO.glob("plugins/*/hooks/*.json"))
         self.assertTrue(manifests)
         declaring = [str(path.relative_to(REPO)) for path in manifests
@@ -50,6 +50,8 @@ class HookManifestPopulationTests(unittest.TestCase):
             "plugins/cli/hooks/hooks.json",
             "plugins/engine/hooks/codex-hooks.json",
             "plugins/engine/hooks/hooks.json",
+            "plugins/memory-ledger/hooks/codex-hooks.json",
+            "plugins/memory-ledger/hooks/hooks.json",
         })
 
 

@@ -6,9 +6,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -299,124 +297,6 @@ class CodexCompatibilityTests(unittest.TestCase):
         warnings = json.loads(self.run_direct("doctor", "--json").stdout)["warnings"]
         self.assertTrue(warnings)
 
-    def test_resolve_starts_and_renews_cooldown_on_both_hosts(self) -> None:
-        for host, hook in (("claude", CLAUDE_HOOK), ("codex", CODEX_HOOK)):
-            with self.subTest(host=host):
-                session = f"{host}-lookup-session"
-                payload = {"session_id": session, "cwd": str(self.caller),
-                           "hook_event_name": "PostToolUse", "tool_name": "Read"}
-                lookup = ("--host", host, "--session-id", session, "resolve",
-                          "A question with no matches", "--data")
-                result = self.run_direct(*lookup)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIsNone(json.loads(result.stdout)["exact"])
-                self.assertEqual(json.loads(result.stdout)["candidates"], [])
-                self.assertEqual(self.run_hook(hook, payload).stdout, "")
-
-                marker = self.home / ".memory-ledger" / ".nudge-state" / f"{session}.last"
-                early = time.time() - 250
-                os.utime(marker, (early, early))
-                self.assertEqual(self.run_direct(*lookup).returncode, 0)
-                self.assertGreater(marker.stat().st_mtime, early)
-                self.assertEqual(self.run_hook(hook, payload).stdout, "")
-
-                other = self.run_hook(hook, {**payload, "session_id": f"{session}-other"})
-                self.assertIn("additionalContext", json.loads(other.stdout)["hookSpecificOutput"])
-                expired = time.time() - 301
-                os.utime(marker, (expired, expired))
-                resumed = self.run_hook(hook, payload)
-                self.assertIn("additionalContext", json.loads(resumed.stdout)["hookSpecificOutput"])
-
-    def test_show_starts_and_renews_cooldown_on_both_hosts(self) -> None:
-        slug = "tech/show-cooldown"
-        created = self.run_direct(
-            "--host", "codex", "--session-id", "show-fixture-author",
-            "new", slug, "--shared", "--q", "When do reminders resume?",
-            "--claim", "Reminders resume after the cooldown.",
-            "--because", "A lookup starts the cooldown.", "--evidence", "true",
-        )
-        self.assertEqual(created.returncode, 0, created.stderr)
-
-        for host, hook in (("claude", CLAUDE_HOOK), ("codex", CODEX_HOOK)):
-            for renew in (False, True):
-                with self.subTest(host=host, renew=renew):
-                    session = f"{host}-show-{'renewal' if renew else 'standalone'}"
-                    context = ("--host", host, "--session-id", session)
-                    payload = {"session_id": session, "cwd": str(self.caller),
-                               "hook_event_name": "PostToolUse", "tool_name": "Read"}
-                    marker = self.home / ".memory-ledger" / ".nudge-state" / f"{session}.last"
-                    if renew:
-                        resolved = self.run_direct(*context, "resolve", slug, "--data")
-                        self.assertEqual(resolved.returncode, 0, resolved.stderr)
-                        earlier = time.time() - 250
-                        os.utime(marker, (earlier, earlier))
-
-                    result = self.run_direct(*context, "show", slug, "--data")
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(json.loads(result.stdout)["slug"], slug)
-                    if renew:
-                        self.assertGreater(marker.stat().st_mtime, earlier)
-                    reply = self.run_hook(hook, payload)
-                    self.assertEqual(reply.returncode, 0, reply.stderr)
-                    self.assertEqual(reply.stdout, "")
-
-                    previous_marker = (marker.read_bytes(), marker.stat().st_mtime_ns)
-                    refused = self.run_direct(*context, "show", slug, "--data", "--all-sigs")
-                    self.assertNotEqual(refused.returncode, 0)
-                    self.assertIn("show --data has no signature list", refused.stderr)
-                    self.assertEqual(refused.stdout, "")
-                    self.assertEqual((marker.read_bytes(), marker.stat().st_mtime_ns), previous_marker)
-
-    def test_failed_resolve_leaves_session_eligible_on_both_hosts(self) -> None:
-        for host, hook in (("claude", CLAUDE_HOOK), ("codex", CODEX_HOOK)):
-            with self.subTest(host=host):
-                session = f"{host}-failed-lookup"
-                result = self.run_direct("--host", host, "--session-id", session, "resolve",
-                                         "A question", "--in", "missing-folder")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("no such folder", result.stderr)
-                reply = self.run_hook(hook, {"session_id": session, "cwd": str(self.caller),
-                                             "hook_event_name": "PostToolUse"})
-                self.assertIn("additionalContext", json.loads(reply.stdout)["hookSpecificOutput"])
-
-    def test_resolve_preserves_result_when_marker_storage_is_unavailable(self) -> None:
-        marker_dir = self.home / ".memory-ledger" / ".nudge-state"
-        marker_dir.parent.mkdir()
-        marker_dir.touch()
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                result = self.run_direct("--host", host, "--session-id", f"{host}-blocked-marker",
-                                         "resolve", "A question with no matches", "--data")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIsNone(json.loads(result.stdout)["exact"])
-
-    def test_codex_hook_suppresses_second_reminder(self) -> None:
-        payload = {
-            "session_id": "hook-session-full-1234",
-            "cwd": str(self.caller),
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {"file_path": "x.py"},
-        }
-        first = self.run_hook(CODEX_HOOK, payload)
-        self.assertEqual(first.returncode, 0, first.stderr)
-        first_output = json.loads(first.stdout)
-        self.assertIn("additionalContext", first_output["hookSpecificOutput"])
-
-        second = self.run_hook(CODEX_HOOK, {**payload, "tool_name": "Bash"})
-        self.assertEqual(second.stdout, "")
-
-    def test_codex_hook_does_not_guess_what_wrapped_tool_text_ran(self) -> None:
-        payload = {
-            "session_id": "hook-session-wrapper-1234",
-            "cwd": str(self.caller),
-            "hook_event_name": "PostToolUse",
-            "tool_name": "exec_command",
-            "tool_input": {"cmd": GEAR_COMMAND + " resolve x"},
-        }
-        result = json.loads(self.run_hook(CODEX_HOOK, payload).stdout)
-        self.assertIn("additionalContext", result["hookSpecificOutput"])
-
     def test_gear_is_executable_and_prints_prose_on_a_pipe(self) -> None:
         self.assertTrue(os.access(GEAR, os.X_OK))
         doctor = self.run_wrapper("doctor")
@@ -442,44 +322,22 @@ class CodexCompatibilityTests(unittest.TestCase):
         self.assertEqual(created.returncode, 0, created.stderr)
         self.assertEqual(created.stdout.splitlines()[-1], f"next: {GEAR_COMMAND} save")
 
-    def test_codex_hook_reports_unconfigured_without_nudging(self) -> None:
-        bare_home = self.temp / "bare-home"
-        bare_caller = self.temp / "bare-caller"
-        bare_home.mkdir()
-        bare_caller.mkdir()
-        payload = {
-            "session_id": "hook-session-full-1234",
-            "cwd": str(bare_caller),
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {},
-        }
-        result = subprocess.run(
-            [sys.executable, str(CODEX_HOOK)], cwd=bare_caller,
-            env={**self.env(), "HOME": str(bare_home)}, input=json.dumps(payload),
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"systemMessage": "memory-ledger: unconfigured"})
-
-    def test_concurrent_codex_hooks_emit_at_most_one_nudge(self) -> None:
-        payload = {
-            "session_id": "hook-session-concurrent-1234",
-            "cwd": str(self.caller),
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {},
-        }
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda _: self.run_hook(CODEX_HOOK, payload), range(4)))
-        outputs = [result.stdout for result in results if result.stdout.strip()]
-        self.assertLessEqual(sum("additionalContext" in output for output in outputs), 1)
+    def test_direct_lookup_does_not_write_hook_clocks(self) -> None:
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                lookup = ("--host", host, "--session-id", "cli-lookup-fixture",
+                          "resolve", "A question with no matches")
+                self.assertEqual(self.run_direct(*lookup, "--data").returncode, 0)
+                failed = self.run_direct(*lookup, "--in", "missing-folder")
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("no such folder", failed.stderr)
+                self.assertFalse((self.home / ".memory-ledger" / ".nudge-state").exists())
 
     def test_codex_package_selects_one_explicit_hook_runtime(self) -> None:
         manifest = json.loads((PLUGIN / ".codex-plugin" / "plugin.json").read_text())
         self.assertEqual(manifest["hooks"], "./hooks/codex-hooks.json")
         hooks = json.loads((PLUGIN / "hooks" / "codex-hooks.json").read_text())
-        command = hooks["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+        command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         self.assertIn("${PLUGIN_ROOT}", command)
         marketplace = json.loads((REPOSITORY / ".agents" / "plugins" / "marketplace.json").read_text())
         entries = [plugin for plugin in marketplace["plugins"] if plugin["name"] == "memory-ledger"]

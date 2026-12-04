@@ -8,6 +8,8 @@ dependencies = [
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0",
     "ruff",
+    "tree-sitter==0.26.0",
+    "tree-sitter-bash==0.25.1",
 ]
 
 [tool.uv]

@@ -1,123 +1,113 @@
-"""Tests for plugins/memory-ledger/hooks/nudge.py.
-
-Drives the hook as a subprocess, the same way it actually runs — stdin JSON
-in, stdout hook-output JSON (or nothing) out. Isolates HOME per test so the
-marker file and `_ledger_configured` check never touch the real machine's
-memory-ledger state.
-"""
+"""Run both native adapters with isolated ledgers and a deterministic clock."""
 import json
+import os
 import subprocess
-import tempfile
-import unittest
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-HOOK = Path(__file__).resolve().parents[1] / "hooks" / "nudge.py"
-CLI_SOURCE = Path(__file__).resolve().parents[2] / "cli" / "src"
+import pytest
+
+PLUGIN = Path(__file__).resolve().parents[1]
+CLI = PLUGIN.parent / "cli" / "src"
+RUN = "import sys,runpy; from ledgerlib import nudge; instant=float(sys.argv[2]); nudge.time.time=lambda:instant; sys.argv=[sys.argv[1]]; runpy.run_path(sys.argv[0],run_name='__main__')"
 
 
-class NudgeHookTest(unittest.TestCase):
-    def setUp(self):
-        self.home = Path(tempfile.mkdtemp(prefix="nudge-hook-test-"))
-        shared = self.home / ".memory-ledger" / "shared"
-        shared.mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", str(shared)], check=True)
-        self.session_id = "test-session"
+@pytest.fixture(params=[("claude", "nudge.py"), ("codex", "codex_nudge.py")])
+def hook(request, tmp_path):
+    host, script = request.param
+    shared = tmp_path / "shared"
+    subprocess.run(["git", "init", "-q", str(shared)], check=True)
+    env = {**os.environ, "HOME": str(tmp_path), "LEDGER_ROOT": str(shared),
+           "LEDGER_LOCAL_ROOT": str(tmp_path / "local"), "LEDGER_DEPUTY_ROOT": str(tmp_path / "deputy"),
+           "PYTHONPATH": os.pathsep.join([str(CLI), str(PLUGIN / "scripts")])}
 
-    def _run(self, tool_name: str, tool_input: dict | None = None,
-              event: str = "PostToolUse") -> dict:
-        payload = {
-            "session_id": self.session_id,
-            "hook_event_name": event,
-            "tool_name": tool_name,
-            "tool_input": tool_input or {},
-        }
-        result = subprocess.run(
-            ["python3", str(HOOK)],
-            input=json.dumps(payload),
-            capture_output=True, text=True,
-            env={"HOME": str(self.home), "PATH": "/usr/bin:/bin",
-                 "PYTHONPATH": str(CLI_SOURCE)}, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        if not result.stdout.strip():
-            return {}
-        return json.loads(result.stdout)
-
-    def _marker(self) -> dict:
-        marker_path = self.home / ".memory-ledger" / ".nudge-state" / f"{self.session_id}.last"
-        return json.loads(marker_path.read_text())
-
-    def test_nudges_on_any_tool_no_filter(self):
-        # A plain Write call (not search-shaped) must still nudge: there is
-        # no tool filter.
-        out = self._run("Write", {"file_path": "/tmp/x.py", "content": "x"})
-        self.assertIn("hookSpecificOutput", out)
-        self.assertIn("memory-ledger", out["hookSpecificOutput"]["additionalContext"])
-
-    def test_cooldown_suppresses_second_nudge(self):
-        self._run("Write", {"file_path": "/tmp/x.py"})
-        out = self._run("Bash", {"command": "ls"})
-        self.assertEqual(out, {})
-
-    def test_command_text_without_a_lookup_still_nudges(self):
-        out = self._run("Bash", {"command": "gear memory-ledger ledger resolve q"})
-        self.assertIn("additionalContext", out["hookSpecificOutput"])
-        self.assertEqual(self._marker()["event"], "nudged")
-
-    def test_direct_ledger_script_does_not_count_as_a_gear_invocation(self):
-        self._run("Bash", {"command": 'python3 "/x/scripts/ledger.py" resolve q'})
-        self.assertEqual(self._marker()["event"], "nudged")
-
-    def test_ledger_word_inside_a_name_is_not_an_invocation(self):
-        self._run("Bash", {"command": "cat ledgerlib/x.py my-ledger.pyc"})
-        self.assertEqual(self._marker()["event"], "nudged")
-
-    def test_repeated_unfollowed_nudges_stay_ordinary_wording(self):
-        # nudge.py deliberately carries no escalation logic (unlike engine's
-        # state_nudge_reminder.py): its trigger set is broad enough that a
-        # firing streak has little analytical value, so every unfollowed
-        # nudge reads identically.
-        marker_path = self.home / ".memory-ledger" / ".nudge-state" / f"{self.session_id}.last"
-        import os
-        import time
-
-        first = self._run("Write", {"file_path": "/tmp/a.py"})
-        self.assertEqual(self._marker()["event"], "nudged")
-
-        past = time.time() - 301
-        os.utime(marker_path, (past, past))
-        second = self._run("Bash", {"command": "ls"})
-
-        self.assertEqual(
-            first["hookSpecificOutput"]["additionalContext"],
-            second["hookSpecificOutput"]["additionalContext"],
-        )
-        self.assertEqual(self._marker()["event"], "nudged")
-
-    def test_reports_unconfigured_without_nudging(self):
-        bare_home = Path(tempfile.mkdtemp(prefix="nudge-hook-test-bare-"))
-        payload = {
-            "session_id": self.session_id,
-            "hook_event_name": "PostToolUse",
-            "tool_name": "Write",
-            "tool_input": {},
-        }
-        result = subprocess.run(
-            ["python3", str(HOOK)],
-            input=json.dumps(payload),
-            capture_output=True, text=True,
-            env={"HOME": str(bare_home), "PATH": "/usr/bin:/bin",
-                 "PYTHONPATH": str(CLI_SOURCE)}, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            json.loads(result.stdout),
-            {"hookSpecificOutput": {
-                "hookEventName": "PostToolUse",
-                "additionalContext": "memory-ledger: unconfigured",
-            }},
-        )
+    def invoke(now=1000, tool="Read", inputs=None, **extra):
+        payload = {"session_id": "fixture-session", "cwd": str(tmp_path),
+                   "hook_event_name": "PreToolUse", "tool_name": tool,
+                   "tool_input": {} if inputs is None else inputs, **extra}
+        result = subprocess.run([sys.executable, "-c", RUN, str(PLUGIN / "hooks" / script), str(now)],
+            input=json.dumps(payload), capture_output=True, text=True, env=env, cwd=tmp_path, check=False)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout) if result.stdout.strip() else {}
+    return host, invoke, tmp_path, env
 
 
-if __name__ == "__main__":
-    unittest.main()
+def context(output):
+    assert set(output) == {"hookSpecificOutput"}
+    envelope = output["hookSpecificOutput"]
+    assert set(envelope) == {"hookEventName", "additionalContext"}
+    assert envelope["hookEventName"] == "PreToolUse"
+    return envelope["additionalContext"]
+
+
+def test_real_adapter_timing_lookup_and_combined_delivery(hook):
+    _, invoke, _, _ = hook
+    assert "resolve" in context(invoke())
+    assert invoke(1299.999) == {}
+    assert "resolve" in context(invoke(1300))
+    assert invoke(2160, "Bash", {"command": "gear memory-ledger ledger resolve q --in missing"}) == {}
+    assert "whole session" in context(invoke(2260, "Write"))
+    assert "resolve" in context(invoke(2460))
+    combined = context(invoke(3520))
+    assert "resolve" in combined and "whole session" in combined
+
+
+def test_saved_actor_paths_and_native_ids_are_separate(hook):
+    _, invoke, _, _ = hook
+    assert context(invoke(transcript_path="root.jsonl"))
+    assert context(invoke(transcript_path="review.jsonl"))
+    assert invoke(transcript_path="root.jsonl") == {}
+    assert context(invoke(agent_id="child", transcript_path="child.jsonl"))
+    assert invoke(agent_id="child", transcript_path="another.jsonl") == {}
+
+
+def test_completion_compaction_and_prompt_callbacks_do_not_advance(hook):
+    _, invoke, root, _ = hook
+    invoke()
+    states = {path: path.read_bytes() for path in root.rglob("*.json")}
+    for event in ("PostToolUse", "PostToolUseFailure", "SessionStart", "PreCompact", "UserPromptSubmit"):
+        assert invoke(9000, hook_event_name=event) == {}
+        assert all(path.read_bytes() == value for path, value in states.items())
+    assert "whole session" in context(invoke(2260))
+
+
+def test_invalid_tool_input_is_silent(hook):
+    _, invoke, _, _ = hook
+    assert invoke(inputs=[]) == {}
+    assert invoke(tool="") == {}
+
+
+def test_failed_non_shell_search_needs_no_completion(hook):
+    _, invoke, _, _ = hook
+    assert "resolve" in context(invoke(tool="mcp__fixture__search_fixture"))
+    assert invoke(1001, tool="mcp__fixture__search_fixture") == {}
+    assert "resolve" in context(invoke(1300, tool="mcp__fixture__search_fixture"))
+
+
+def test_multiple_processes_emit_due_messages_once(hook):
+    _, invoke, _, _ = hook
+    invoke(tool="Write")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        outputs = list(pool.map(lambda _: invoke(2260), range(4)))
+    assert sum(bool(output) for output in outputs) == 1
+
+
+def test_registration_observes_only_pretooluse(hook):
+    host, _, _, _ = hook
+    name = "hooks.json" if host == "claude" else "codex-hooks.json"
+    hooks = json.loads((PLUGIN / "hooks" / name).read_text())["hooks"]
+    assert set(hooks) == {"PreToolUse"}
+    assert hooks["PreToolUse"][0]["matcher"] == ".*"
+
+
+def test_unconfigured_status_and_silent_lookup(hook):
+    host, invoke, root, env = hook
+    env["LEDGER_ROOT"] = str(root / "absent")
+    assert invoke(tool="Bash", inputs={"command": "gear memory-ledger ledger resolve q"}) == {}
+    output = invoke()
+    if host == "codex":
+        assert output == {"systemMessage": "memory-ledger: unconfigured"}
+    else:
+        assert context(output) == "memory-ledger: unconfigured"
+    assert not (root / ".memory-ledger" / ".nudge-state").exists()

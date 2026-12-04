@@ -142,10 +142,22 @@ ledger has no remote or carries unportable evidence paths.
 
 ## Nudge hook
 
-Each successful `resolve` or `show` starts or renews its session's 300-second reminder cooldown.
-Each `PostToolUse` hook emits `memory-ledger: <status>` for an unconfigured or broken ledger.
-For a configured ledger, it emits a reminder once the cooldown since the last lookup or reminder ends.
-Lookups and reminders update the locked session marker in `~/.memory-ledger/.nudge-state/`.
+Observed `PreToolUse` callbacks drive two independent clocks for each actor.
+Recognized investigation attempts can emit query reminders every 300 seconds.
+Visible `resolve` or `show` attempts renew only query time, silently, even before later failure or denial.
+Ledger help and bookkeeping emit no reminder. CLI results never update hook clocks.
+
+The first observed attempt starts recording time. After 1,260 seconds, the next non-ledger attempt emits recording.
+Recording reviews the actor's whole available session for verified facts useful for at least a couple days.
+Both due messages share one context envelope. Tools and permission handling remain unchanged.
+Context reaches the next model request; the selected tool still runs.
+
+Locked, atomic JSON files preserve actor clocks across compaction.
+Keys use host, session, and native agent ID, else opaque transcript path, else root fallback.
+The hook never reads transcripts. Anonymous ephemeral Codex reviews can share fallback clocks.
+Codex hosted tools, raw Custom and ToolSearch payloads, and write_stdin can omit callbacks.
+Nested Function or MCP calls remain eligible when they emit their own callbacks.
+No reminder fires during a long call; the next observed attempt checks elapsed time.
 
 ## Host differences
 

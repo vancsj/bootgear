@@ -112,7 +112,9 @@ def setup(cli_root: Path = CLI_ROOT, *, repair: bool = False) -> Path:
             run(command, env=env)
             base = run([
                 str(_python(environment)), "-I", "-c",
-                "import sys, yaml; print(sys._base_executable)",
+                ("import sys, yaml, tree_sitter_bash; from tree_sitter import Language, Parser; "
+                "assert not Parser(Language(tree_sitter_bash.language())).parse(b'cat source.py').root_node.has_error; "
+                 "print(sys._base_executable)"),
             ], env=env).strip()
         except SetupError as exc:
             raise RuntimeNotReady(str(exc)) from exc

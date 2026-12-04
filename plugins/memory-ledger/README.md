@@ -223,6 +223,18 @@ doctor    python, git, config, both roots
 
 ## Setup
 
+Tool activity drives two reminders, with separate clocks for each agent.
+Investigation attempts can trigger a query reminder every five minutes.
+Visible ledger lookups renew only query time and stay silent.
+Every 21 minutes, the next non-ledger attempt asks for durable facts from the agent's whole available session.
+Useful dated facts qualify. Progress, wait state, and lookup bookkeeping stay with the task.
+If nothing qualifies, record nothing. Both due messages appear together and leave tool permissions unchanged.
+
+Clocks persist across compaction. No agent-start or user-message event triggers a reminder.
+Codex calls without native tool callbacks cannot advance timers.
+Saved review sessions use their transcript paths as opaque actor IDs; anonymous ephemeral reviews can share fallback clocks.
+The hook never reads transcripts. Context reaches the model after the selected tool attempt.
+
 Claude Code installs `cli` with memory-ledger. On Codex, install both plugins:
 
 ```

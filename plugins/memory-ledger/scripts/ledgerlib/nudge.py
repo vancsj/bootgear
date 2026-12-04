@@ -1,24 +1,32 @@
-"""Shared memory-ledger reminder policy without a host output envelope."""
+"""Per-actor query and recording reminders for observed tool attempts."""
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
+import math
+import os
 import re
+import tempfile
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from .context import InvocationContext
 from .doctor import capability_status
+from .nudge_activity import classify
 
-COOLDOWN_SECONDS = 300
-SESSION_PATH_COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,244}\Z")
-NUDGE_MESSAGE = (
-    "Before continuing: has this been settled in memory-ledger already? "
-    "Invoke the `memory-ledger:ledger` skill to check, and to record "
-    "anything durable found so far."
+QUERY_SECONDS = 300
+RECORD_SECONDS = 1260
+SESSION_COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,244}\Z")
+QUERY_MESSAGE = "Use memory-ledger:ledger to resolve the investigation question before further searching or reading."
+RECORD_MESSAGE = (
+    "Review what you learned across your whole session's available context, including earlier work, not just recent activity. "
+    "Use memory-ledger:ledger to save verified facts useful for at least a couple days, including useful dated facts. "
+    "Skip facts already recorded. Keep session progress, agent wait state, and lookup bookkeeping with the task. "
+    "If nothing qualifies, record nothing."
 )
 
 
@@ -28,17 +36,26 @@ class NudgeEvent:
     cwd: Path
     event: str
     host: str
+    tool_name: str
+    tool_input: dict
+    agent_id: str = ""
+    transcript_path: str = ""
 
     @classmethod
     def from_payload(cls, payload: dict, *, host: str) -> NudgeEvent | None:
-        session_id = payload.get("session_id")
-        if not isinstance(session_id, str) or not SESSION_PATH_COMPONENT.fullmatch(session_id):
-            return None
-        if not isinstance(payload.get("tool_input") or {}, dict):
-            return None
+        session = payload.get("session_id")
+        tool = payload.get("tool_name")
+        inputs = payload.get("tool_input")
         cwd = payload.get("cwd") or str(Path.cwd())
-        return cls(session_id, Path(cwd).expanduser().resolve(),
-                   str(payload.get("hook_event_name") or ""), host)
+        if (not isinstance(session, str) or not SESSION_COMPONENT.fullmatch(session)
+                or not isinstance(tool, str) or not tool.strip()
+                or not isinstance(inputs, dict) or not isinstance(cwd, str)):
+            return None
+        agent = payload.get("agent_id")
+        transcript = payload.get("transcript_path")
+        return cls(session, Path(cwd).expanduser().resolve(), str(payload.get("hook_event_name") or ""),
+                   host, tool, inputs, agent if isinstance(agent, str) else "",
+                   transcript if isinstance(transcript, str) else "")
 
 
 @dataclass(frozen=True)
@@ -48,54 +65,73 @@ class NudgeResult:
     visible_status: bool = False
 
 
-def _cooldown_path(session_id: str) -> Path:
-    directory = Path.home() / ".memory-ledger" / ".nudge-state"
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory / f"{session_id}.last"
-
-
-def _in_cooldown(path: Path, now: float) -> bool:
-    try:
-        marker = json.loads(path.read_text(encoding="utf-8"))
-        return isinstance(marker, dict) and now - path.stat().st_mtime < COOLDOWN_SECONDS
-    except (OSError, ValueError):
-        return False
+def _state_path(event: NudgeEvent) -> Path:
+    kind, value = ("id", event.agent_id) if event.agent_id else (
+        ("path", event.transcript_path) if event.transcript_path else ("root", ""))
+    identity = json.dumps([event.host, event.session_id, kind, value], separators=(",", ":"))
+    key = hashlib.sha256(identity.encode()).hexdigest()
+    return Path.home() / ".memory-ledger" / ".nudge-state" / f"{key}.json"
 
 
 @contextmanager
 def _locked(path: Path) -> Iterator[None]:
-    lock = path.with_name(path.name + ".lock")
-    with lock.open("a+") as handle:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with path.with_suffix(".lock").open("a+b") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         yield
 
 
-def _touch(path: Path, status: str, now: float) -> None:
-    path.write_text(json.dumps({"at": now, "event": status}, separators=(",", ":")),
-                    encoding="utf-8")
+def _read(path: Path) -> dict[str, float | None]:
+    if not path.exists():
+        return {"query_last": None, "record_last": None}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(state, dict) or set(state) != {"query_last", "record_last"}:
+        raise ValueError("invalid reminder state")
+    for value in state.values():
+        if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+            raise ValueError("invalid reminder timestamp")
+    return state
 
 
-def record_lookup(session_id: str | None) -> None:
-    if session_id is None or not SESSION_PATH_COMPONENT.fullmatch(session_id):
-        return
-    with suppress(OSError):
-        path = _cooldown_path(session_id)
-        with _locked(path):
-            _touch(path, "ledger-used", time.time())
+def _write(path: Path, state: dict[str, float | None]) -> None:
+    descriptor, pending = tempfile.mkstemp(prefix=path.stem + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, separators=(",", ":"), allow_nan=False)
+        os.replace(pending, path)
+    finally:
+        Path(pending).unlink(missing_ok=True)
 
 
 def evaluate(event: NudgeEvent, *, now: float | None = None) -> NudgeResult:
-    if event.event != "PostToolUse":
+    if event.event != "PreToolUse":
         return NudgeResult("cooldown")
-    context = InvocationContext(event.cwd, event.host, event.session_id)
-    status = capability_status(context)
+    activity = classify(event.tool_name, event.tool_input)
+    status = capability_status(InvocationContext(event.cwd, event.host, event.session_id))
     if status != "configured":
-        return NudgeResult(status, visible_status=True)
-
-    path = _cooldown_path(event.session_id)
+        return NudgeResult(status, visible_status=not activity.lookup)
     current = time.time() if now is None else now
-    with _locked(path):
-        if _in_cooldown(path, current):
-            return NudgeResult("cooldown")
-        _touch(path, "nudged", current)
-        return NudgeResult("nudged", NUDGE_MESSAGE)
+    try:
+        path = _state_path(event)
+        with _locked(path):
+            original = _read(path)
+            state = dict(original)
+            if state["record_last"] is None:
+                state["record_last"] = current
+            messages = []
+            if activity.lookup:
+                state["query_last"] = current
+            elif not activity.ledger:
+                query = state["query_last"]
+                record = state["record_last"]
+                if activity.investigation and (query is None or current - query >= QUERY_SECONDS):
+                    messages.append(QUERY_MESSAGE)
+                    state["query_last"] = current
+                if record is not None and current - record >= RECORD_SECONDS:
+                    messages.append(RECORD_MESSAGE)
+                    state["record_last"] = current
+            if state != original:
+                _write(path, state)
+            return NudgeResult("nudged", "\n\n".join(messages)) if messages else NudgeResult("cooldown")
+    except (OSError, ValueError):
+        return NudgeResult("broken reminder state", visible_status=not activity.lookup)

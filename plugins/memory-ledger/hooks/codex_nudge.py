@@ -15,8 +15,8 @@ from ledgerlib.nudge import NudgeEvent, evaluate
 
 
 def main() -> None:
-    if event_help("memory-ledger", "codex-hook", "Codex event JSON on stdin: UUID session_id, hook_event_name, tool_name, and tool_input.",
-                  {"session_id": "00000000-0000-4000-8000-000000000001", "hook_event_name": "PostToolUse", "tool_name": "exec_command", "tool_input": {"cmd": "rg symbol source.py"}}):
+    if event_help("memory-ledger", "codex-hook", "Codex event JSON on stdin: session_id, hook_event_name, tool_name, and tool_input.",
+                  {"session_id": "00000000-0000-4000-8000-000000000001", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "rg symbol source.py"}}):
         return
     try:
         payload = json.load(sys.stdin)
@@ -38,7 +38,7 @@ def main() -> None:
     elif result.status == "nudged":
         print(json.dumps({
             "hookSpecificOutput": {
-                "hookEventName": "PostToolUse",
+                "hookEventName": "PreToolUse",
                 "additionalContext": result.message,
             }
         }, separators=(",", ":")))
