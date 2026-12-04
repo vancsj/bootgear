@@ -39,7 +39,7 @@ def _parser() -> argparse.ArgumentParser:
         "init": "Initialize the store for the current host.",
         "reserve": "Reserve a seat and return an invitation.",
         "join": "Join the seat named by an invitation.",
-        "replace": "Rotate the invitation for a stale seat.",
+        "replace": "Rotate the invitation of a seat whose participant is not live.",
         "release": "Stop a participant and keep its unfinished work on the seat.",
         "heartbeat": "Refresh the liveness of the current participant.",
         "send": "Send a message that its recipient can acknowledge.",

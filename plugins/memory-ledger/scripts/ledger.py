@@ -196,7 +196,7 @@ def build_parser() -> argparse.ArgumentParser:
     only_arg(v)
 
 
-    sh = sub.add_parser("show", help="print one entry: answers, conf, evidence, sigs, debate")
+    sh = sub.add_parser("show", help="print one entry: answers, conf, evidence, sigs")
     sh.add_argument("slug", help="entry path, for example tech/example")
     only_arg(sh)
     sh.add_argument("--data", action="store_true",
@@ -238,8 +238,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("sign", help="record your ✓/✗, or correct the one you already cast")
     s.add_argument("slug", help="entry path, for example tech/example")
     s.add_argument("answer", help="answer id within the entry, for example a1")
-    s.add_argument("--fail", action="store_true", help="record ✗ and open a debate file")
-    s.add_argument("--output", help="the failing output to record in the debate file")
+    s.add_argument("--fail", action="store_true", help="record ✗ and its failing output under the signature")
+    s.add_argument("--output", help="the failing output to record under the signature")
     only_arg(s)
     s.add_argument("--as", dest="as_", metavar="ID",
                    help="signer id (default: this session, from the environment)")
