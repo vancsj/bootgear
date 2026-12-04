@@ -33,12 +33,15 @@ Use `send` to ask main a question. Use `blocked` when work cannot proceed.
 Never ask the end user in listening mode.
 Use `send` for context or reminders. State whether the recipient must act.
 Run poll after compaction. End the turn when poll returns `stopped`.
-An idle advisor can end its pairing after the requester stays offline past the grace period.
+Poll returns `stopped` when two conditions hold. Main has had no activity or poll past the restart grace. The advisor has no open work.
+A main heartbeat alone does not count as activity.
 
 ## Resume
 
-Try to resume a stale advisor. If it cannot resume, replace its seat and give the replacement its invitation.
-The new participant polls for its open work. Report a missing launcher or host to the requester.
+Resume the saved advisor first. Run `replace` only after resume fails.
+`replace` refuses a live seat, a seat in restart grace, and a seat with unknown status. Follow the refusal message.
+Give the replacement its invitation. The new participant polls for its open work.
+Report a missing launcher or host to the requester.
 
 ## Codex
 

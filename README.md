@@ -127,13 +127,13 @@ Use cli:gear to find the literal Gear path.
 |---|---|
 | [cli](plugins/cli) | owns Gear, the shared Python runtime, clikit, discovery, and the public Gear-path skill |
 | [memory-ledger](plugins/memory-ledger) | a ledger of settled questions, where confidence counts independent verifications instead of asserting itself |
-| [engine](plugins/engine) | an autonomous task-execution loop — start a run with `/engine:start` (Codex: `$engine:start`); installs `converge`, `spec`, `test`, `review`, `advisor` and `memory-ledger` with it |
-| [converge](plugins/converge) | settles the facts behind a findings slate: find, refute, and cut each claim with separate agents, then compute what is reported; installs `memory-ledger` and `advisor` with it, and is installed automatically with `engine` and `review` |
-| [review](plugins/review) | PR review: lens finders and a gap hunt, with every finding settled through `converge`; installs `converge` with it |
-| [spec](plugins/spec) | requirements and design for `engine`'s design-doc and ticket-to-pr runs. It works on its own too. |
+| [engine](plugins/engine) | an autonomous task-execution loop — start a run with `/engine:start` (Codex: `$engine:start`); installs `cli`, `converge`, `spec`, `test`, `review`, `advisor`, `memory-ledger` and `deputy` with it |
+| [converge](plugins/converge) | settles the facts behind a findings slate: find, refute, and cut each claim with separate agents, then compute what is reported; installs `memory-ledger`, `advisor`, `deputy` and `cli` with it, and is installed automatically with `engine`, `review` and `spec` |
+| [review](plugins/review) | PR review: lens finders and a gap hunt, with every finding settled through `converge`; installs `converge`, `deputy` and `cli` with it |
+| [spec](plugins/spec) | requirements and design for `engine`'s design-doc, ticket-to-pr and ticket-writing runs. It works on its own too; installs `converge`, `review` and `cli` with it |
 | [test](plugins/test) | test writing, running, and failure triage for `engine`'s triage and ticket-to-pr runs; works on its own too |
 | [advisor](plugins/advisor) | pairs Claude Code and Codex CLI through the coordination store or sends a one-shot request |
-| [deputy](plugins/deputy) | answers a judgement question from your recorded decisions, or escalates it to you, and reminds the AI to ask it before it asks you; installs `memory-ledger` with it on Claude Code, and needs `memory-ledger` installed on Codex |
+| [deputy](plugins/deputy) | answers a judgement question from your recorded decisions, or escalates it to you, and reminds the AI to ask it before it asks you; installs `memory-ledger` and `cli` with it |
 
 ### Codex CLI
 

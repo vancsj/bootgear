@@ -1,6 +1,6 @@
 # State machine
 
-Every engine run moves through a state machine: a YAML graph of named nodes and legal edges. The machine lives in the run's [session ledger](session-ledger.md). `task state transition` is a hard gate: it refuses an illegal move instead of logging it. The machine enforces only which moves are legal. The work inside a node is still done by skills (`execute`, `resolve`, `debate`, the domain `spec`/`test`/`review` skills), which call `transition` when they finish.
+Every engine run moves through a state machine: a YAML graph of named nodes and legal edges. The machine lives in the run's [session ledger](session-ledger.md). `task state transition` refuses an illegal move instead of logging it. `--force` with a recorded reason bypasses the workflow gates only. The machine enforces only which moves are legal. The work inside a node is still done by skills (`execute`, `resolve`, `debate`, the domain `spec`/`test`/`review` skills), which call `transition` when they finish.
 
 `plugins/engine/src/engine/state.py` owns the `transition`, `current`, `amend`, `show`, `validate`, and `diagram` commands.
 `state_machine.py` validates the graph and renders its diagram. `session_ledger.py` handles shared ledger I/O.
@@ -45,7 +45,7 @@ Each node may have these fields:
   - `branches`: one line per destination saying what it means. Its keys must match `next` exactly.
   - `leave`: one line saying what must be true before leaving the node. It turns on the leave gate.
   - `leave_check`: an argv list the engine runs when the node is left. It requires `leave`, and only a node with one exit may use it. Its only braces may be `{name}` placeholders, with `name` matching `[a-z_]+`.
-  - `exit_checks`: a mapping from a `next` node to `{argv, on_refuse}`. It requires `leave`. The engine runs a check only when the run takes that exit, so a node with several exits names each gated exit here. `argv` follows the `leave_check` rules. `on_refuse`, when set, names a `next` node that has no exit check of its own: a non-zero exit moves the run there instead of stopping. Use `leave_check` and `exit_checks` on one node: refused. A built-in `review` node gates only its forward exit; its `fix` and `review-debate` exits run without a check.
+  - `exit_checks`: a mapping from a `next` node to `{argv, on_refuse}`. It requires `leave`. The engine runs a check only when the run takes that exit, so a node with several exits names each gated exit here. `argv` follows the `leave_check` rules. `on_refuse`, when set, names a `next` node that has no exit check of its own: a non-zero exit moves the run there instead of stopping. Use `leave_check` and `exit_checks` on one node: refused.
 
 Every machine has these fixed nodes. `clarify` is the only start node. `succeeded` and `failed` are the only terminal nodes, and they match the two outcomes of `session close`. There is no shared sub-machine. `spec-debate`, `triage-debate` and `review-debate` are ordinary nodes, and each declares its own exits.
 
@@ -65,19 +65,34 @@ Every non-terminal node can move to `failed`, even though no `next:` list names 
 
 `clarify` resolves the machine once, before it writes the settlement:
 
-1. **Built-in**: `plugins/engine/state-machines/<task_type>.yaml`. There is one for each task type: `ticket-writing`, `ticket-to-pr`, `triage`, `change-review`, `design-doc` and `artefact-review`. The files are `ticket-writing.yaml`, `ticket-to-pr.yaml`, `triage.yaml`, `change-review.yaml`, `design-doc.yaml` and `artefact-review.yaml`. Each starts with `clarify -> inspect`. Every `review` node carries a `converge gate` exit check on its forward exit, and every `fix` node, plus `review-debate` in `change-review`, sets `max_visits` so the review and fix loops end.
+1. **Built-in**: `plugins/engine/state-machines/<task_type>.yaml`. There is one for each task type: `ticket-writing`, `ticket-to-pr`, `triage`, `change-review`, `design-doc` and `artefact-review`. The files are `ticket-writing.yaml`, `ticket-to-pr.yaml`, `triage.yaml`, `change-review.yaml`, `design-doc.yaml` and `artefact-review.yaml`. Each starts with `clarify -> inspect`. Exit checks gate the forward exits:
+
+   - Each review node runs `converge gate` on its forward exit.
+   - Each `artefact-review` stage runs the `task artefact gate` for that stage.
+   - A move from code work back to spec review runs `spec-feedback intake`. A move from spec work to implementation or fix runs `spec-feedback gate`.
+   - `design-doc` leaves `spec` only when no `task.md` exists.
+
+   Every `fix` node, plus `review-debate` in `change-review`, sets `max_visits` so the review and fix loops end.
 2. **Project**: `.bootgear/config/state-machine-<task_type>.yaml`. When this file exists, it replaces the built-in machine completely. It is not merged. People own it, and no skill writes it.
 3. **Per-run**: `clarify` can adjust the resolved machine for this run. For example, it can drop `fix` from a review of someone else's PR. It validates the result, shows the diagram and every `leave_check` argv for the user to approve, and records the complete machine in the settlement's `state_machine: |` block scalar.
 
+The settlement requires a skill field only when the machine has a node that calls it:
+
+- `spec_skill` needs a `spec` node.
+- `test_skill` needs a `test-code`, `e2e-test` or `triage` node.
+- `review_skill` needs a `review` node.
+
+A machine that renames these nodes drops the requirement.
+
 After the settlement is written, the tiers are never resolved again. The run's machine starts as the settlement machine, which is v1. Only `amend` can change it.
 
-## Transition: the hard gate
+## Transition
 
 ```text
-task state transition --dir <session-dir> --to <node> --reason "<why>" [--confirm-leave] [--leave-arg name=value ...]
+task state transition --dir <session-dir> --to <node> --reason "<why>" [--confirm-leave] [--leave-arg name=value ...] [--force]
 ```
 
-`transition` reads the machine in force and `current:` from the ledger. It refuses the move in any of these cases:
+`transition` reads the machine in force and `current:` from the ledger. It refuses the move in any of these cases. [Force](#force) lists what `--force` bypasses:
 
 - The ledger is closed.
 - The current node is terminal.
@@ -91,13 +106,27 @@ When the exit taken has an `on_refuse` and its check fails, the move goes to tha
 
 On success, it makes one atomic write. The write updates `current:` and appends `- <ts> <from> -> <to> (<reason>)` to the `## state` log. When a check ran, the log line ends with `[leave_check exit 0: <argv>]`. A refused move with no `on_refuse` writes nothing.
 
-`transition` does not check that `/goal` is actually met. When the destination is terminal, it prints a `CONFIRM` line that asks the caller to confirm the goal's matching condition. It then prints the `session close` command as the next step. `session close` refuses to run until `current:` equals the outcome.
+`transition` does not check that the goal is actually met. When the destination is terminal, it prints a `CONFIRM` line that asks the caller to confirm the goal's matching condition. It then prints the `session close` command as the next step. `session close` refuses to run until `current:` equals the outcome.
+
+### Force
+
+`--force` moves the run past workflow gates. The reason is required. It bypasses these refusals:
+
+- A destination that is not in `next:`.
+- A reached `max_visits` limit.
+- A missing `--confirm-leave`.
+- A `leave_check` or exit check, and its `on_refuse` fallback. The program does not run.
+- A terminal current node on an open ledger.
+
+It keeps these checks. The ledger must be open. The destination must be a node of the machine. The settlement and the `--leave-arg` values must be valid.
+
+The log line ends with `[force requested=<node>; bypassed=<controls>]`. The prose and JSON output show the force, the requested node, the reason and the bypassed controls. A forced move grants no artefact permission.
 
 ### The leave gate
 
 `leave` is enforced only by the caller's word: `--confirm-leave` is a bare flag. The gate guarantees that the model cannot leave a node for any destination other than `failed` without deliberately asserting that the condition holds. `leave_check` adds a check the engine runs itself:
 
-- Each `{name}` placeholder is filled from exactly one `--leave-arg name=value`. `transition` refuses a missing arg, an extra arg, a repeated arg, an empty value, a multi-line value, or a value that starts with `-`. These refusals are skipped for `--to failed`, because the check does not run. `transition` refuses `--leave-arg` when the exit taken has no check.
+- Each `{name}` placeholder is filled from exactly one `--leave-arg name=value`. The reserved `{task_folder}` placeholder is the exception. The engine fills it from the settlement's `task_folder`. `transition` refuses `--leave-arg task_folder=...`. `transition` refuses a missing arg, an extra arg, a repeated arg, an empty value, a multi-line value, or a value that starts with `-`. These refusals are skipped for `--to failed`, because the check does not run. `transition` refuses `--leave-arg` when the exit taken has no check.
 - Registered Gear commands resolve through `gear.toml` on both hosts. Other commands resolve through `PATH`. The check runs without a shell and with no stdin, in its own process group. Its timeout is 120 s, or the value of `ENGINE_LEAVE_CHECK_TIMEOUT`. On a non-zero exit, the move goes to `on_refuse` when set, else `transition` refuses it. A timeout always refuses. A refusal quotes the last 40 lines of output.
 - A passing check never replaces `--confirm-leave`, and `--confirm-leave` never bypasses a failing check.
 
@@ -133,11 +162,13 @@ The machine in force is the newest `## machines` entry. When there is none, it i
 
 - **On entry**: `transition` and `amend` print the node's `do`, `branches`, `leave`, `leave_check` and `exit_checks`. In JSON mode, `do` is returned as `next`.
 - **On demand**: `task state current` prints the current node and its full reminder from disk.
-  - A node with no reminder prints `no reminder: work toward /goal`.
+  - A node with no reminder prints `no reminder: work toward goal`.
   - A terminal node prints `terminal: close the ledger` and the close command.
-  - The `recall` skill runs `current` at the start of every `execute` iteration and after a compaction, so a node's `do` is not lost when the context is compacted.
-- **Hooks** in `plugins/engine/hooks/`:
-  - `SessionStart` with matcher `startup|clear|compact` adds context only with an active ledger (no `## closed` heading). It adds the settlement `goal`, plain text or the `succeeded`/`failed` mapping. It adds the merged principles and a standards block that names each standard file in `.bootgear/config/` with its rule IDs and severities. After a compaction, it also tells the model to run `recall`.
+  - At each iteration and after a compaction, `execute` uses the `recall` skill, which runs `session recall` and `state show`. It then runs `state current`, so a node's `do` is not lost when the context is compacted.
+- **Hooks** in `plugins/engine/hooks/` (see [engine.md](engine.md#hooks)):
+  - `SessionStart` adds the goal, the merged principles and the standards to the context of an open run. After a compaction, it also tells the model to run `recall`.
   - `Stop` tells the model to run `recall` before it ends a turn during an open run.
-  - `PostToolUse` sends a nudge when `## state` has recorded no transition for 5 minutes. If the state still has not changed 15 minutes after that nudge, it sends one escalated nudge, then stays silent for that state. It measures time from the last log line or from `started:`, never from file timestamps, because every ledger write changes those.
-  - Each hook finds the ledger by the host `session_id` under `~/.bootgear/session/`.
+  - `PostToolUse` nudges the model when `## state` has recorded no transition for a while. It measures time from the last log line or from `started:`, never from file timestamps, because every ledger write changes those.
+  - `PreToolUse` on the user-question tool denies a first question when the settlement sets `no_further_questions`.
+  - `PreCompact` and `PostCompact` only observe.
+  - Each hook finds the ledger by the host `session_id`. A run with a custom `--dir` registers in `~/.bootgear/session/.active/<session_id>.json`, so hooks still find it.

@@ -11,13 +11,13 @@ through configuration and registered skills, never by editing the loop.
 | Component | Role |
 |---|---|
 | `start` | Explicit-only entry point; hands the request to `clarify`. |
-| `clarify` | The only stage that asks the user work questions. Writes the settlement once. |
+| `clarify` | The only stage that asks the user work questions. Writes the settlement at `session init`. Also runs a required confirmation checkpoint mid-run. |
 | `execute` | The autonomous loop: act on the current node, transition, report, check `goal`, close. |
 | `recall` | Re-reads settlement, amendments, open todos and current node from disk. Decides nothing. |
 | `resolve` | Settles a disagreement from the settled per-domain source of truth, or escalates. |
 | `debate` | Multi-party argument for choices `resolve` cannot settle. |
-| `task` CLI | `session` (ledger), `state` (state machine), `config` (layered config). The only writer of the ledger. |
-| hooks, machines | Three reminder hooks; one built-in state machine per task type. |
+| `task` CLI | `session` (ledger), `state` (state machine), `config` (layered config), `artefact` (bound artefact review). The only writer of the ledger. |
+| hooks, machines | Reminder and question-boundary hooks, plus an observe-only compaction hook; one built-in state machine per task type. |
 
 ## Control flow
 
@@ -41,22 +41,29 @@ start -> clarify --(goal confirmed, settlement written)--> execute
 - **execute** first runs `task session validate`; a refusal fails the run. Each
   iteration then recalls, resumes any open debate question, does the current
   node's work, and transitions only when a branch destination is reached.
-- A run ends `failed` only when the goal is undoable, or when every unit of work
-  is exhausted (recorded as a gap in `goal`). A stall is not an outcome.
+- A run ends `failed` when the failed condition holds, or when every unit of work
+  is exhausted (recorded as a gap in `goal`). It also ends `failed` when it stops: a
+  validation refusal, a missing dependency, an identity amendment, blocked work
+  or a missing permission, with no authorized path left. A stall is not an outcome.
 
 ## Settlement
 
-Written once by `clarify` into the session ledger and never rewritten. It holds:
+`clarify` writes the settlement into the session ledger at `session init`. After that, only `session write-ticket` changes it, and only `ticket_path` and `owned_artifacts`. It holds:
 
 - `task_type` (one of `ticket-writing`, `ticket-to-pr`, `triage`,
   `change-review`, `design-doc`, `artefact-review`), `request_assessment`, and the complete
   resolved `state_machine`;
 - `triage_cutoff` (`product` or `one-user`), required for a `triage` run;
+  `one-user` needs the project's `cutoff-one-user.yaml`;
 - `work_dir` (an absolute path or a path that starts with `~`), required for a `design-doc` run;
+- `task_folder` (an absolute path or a path that starts with `~`), required for a
+  `ticket-to-pr`, `change-review` or `artefact-review` run; `init` creates it;
+- `artefact_review` (`request`, local `inputs` and an optional `config`), required
+  for an `artefact-review` run and refused for any other type;
 - `approach` (workflow steps) and `principles` (run-wide constraints);
 - `source_of_truth` per domain: scope and outcome, current behavior,
   implementation approach, correctness;
-- debate settings: `debate_threshold`, `debate_round_cap` (default 10),
+- debate settings: `debate_threshold`, `debate_round_cap`,
   `convergence_policy` (`unanimous`), `consented_stop_allowed`, custom
   `debate_parties`, and the resolved `debate_party_config` snapshot (party
   `label`/`prompt`/`mechanism`/`enabled` only; model and profile stay in the
@@ -68,26 +75,28 @@ Written once by `clarify` into the session ledger and never rewritten. It holds:
   absent means all `native_subagent`). Only `r2` may be `advisor`. `refuter` or
   `gap-hunter` needs `r2: advisor`; a named reviewer role needs that party in
   `debate_roster`, not disabled, with `mechanism: advisor`. `session init` and
-  `session validate` refuse every violation in one message; a `codex_role`
-  string is accepted unchecked. `task config resolve --name converge-seats`
-  prints the five-seat mapping;
-  startup is the user's `early` or `deferred` choice. Deferred advisor startup stores
-  the approved single-line `launcher`. Early listeners are paired during clarify; deferred
-  listeners start at their first advisor task. Direct calls need no paired listener;
+  `session validate` refuse every violation in one message. `task config resolve
+  --name converge-seats` prints the five-seat mapping. `startup` is the user's
+  `direct` or `deferred` choice. A direct call is one-shot advice and needs no
+  paired listener. Deferred startup stores the approved single-line `launcher`;
+  the listener starts at its first advisor task;
 - `autonomy`: `no_further_questions` and an explicit list of permitted mutations;
 - domain overrides `spec_override` / `test_override` / `review_override`, a
   skill name or a `{sub-task-label: skill}` map, optional
   `spec_review_skill` / `spec_review_override`, and `debate_mode`;
 - the run manifest: `spec_skill` / `spec_review_skill` / `test_skill` /
   `review_skill`,
-  `debate_roster`, `debate_admission`, `review_fix_mode`;
+  `debate_roster`, `debate_admission`, `review_fix_mode`. A skill field is
+  required only when the machine has a node that calls it: `spec_skill` for a
+  node named `spec`, `test_skill` for `test-code`, `e2e-test` or `triage`, and
+  `review_skill` for `review`;
 - `goal` and `session_dir` (written by `init` as the resolved absolute path).
 
-`ticket_path` and `owned_artifacts` are not settlement fields. `session write-ticket` writes them to the run ledger, and `init` refuses them in the settlement.
+`ticket_path` and `owned_artifacts` belong to a `ticket-writing` run. `init` refuses them in the settlement. `session write-ticket` writes them. The ticket body has one legal path inside the run's session directory. The command never replaces a file that the run does not own.
 
 A user-requested change is a `solo` decision `AMENDMENT <field>: <old> -> <new>`;
 the latest valid one wins from the next recall. `state_machine` changes only
-through `task state amend`; `session_dir` cannot change.
+through `task state amend`; `session_dir` and `task_folder` cannot change.
 
 ## Resolve and debate
 
@@ -95,7 +104,8 @@ Most decisions are made solo. A decision at or above `debate_threshold`
 (reversibility and blast radius by default) goes to `resolve`, which classifies
 its domain and applies that domain's settled source. When no source decides
 it, `resolve` hands `debate` the decision, domains, full `source_of_truth`,
-threshold, `task_type`, `goal` and merged principles.
+threshold, `task_type`, `goal` and merged principles. The order of `resolve`,
+the deputy and `debate` is in [decisions.md](decisions.md).
 
 `debate` argues only choices: factual disputes go back to converge. From a
 caller's converge render, only `survived` findings and killed claims are briefed
@@ -105,7 +115,8 @@ then:
 - tags every entry of one question with a stable `[qN]` id, and opens with a
   round 0 on scope, principles and cutoff, closed by `scope-settled`;
 - polls the enabled parties in `debate_roster` (default `main-agent`,
-  `independent-reviewer`, `adversarial-reviewer`; at most five) using
+  `independent-reviewer`, `adversarial-reviewer`; two to five parties, always
+  including `main-agent`) using
   `debate_party_config`; round 1 positions are independent, later rounds answer
   each other party. On both hosts a party's `mechanism` is `native_subagent`
   (a fresh sub-agent) or `advisor` (the other vendor's host). On Claude Code an
@@ -124,15 +135,23 @@ Only skills listed in `debate_admission` may call `debate` directly.
 ## Delegation
 
 - Each machine node's `reminder.do` names the skill that does its work:
-  `spec` for authoring nodes, `spec-review` for independent artifact review,
-  `test` for test and triage nodes, `review` for review
-  nodes, `resolve`/`debate` for `*-debate` nodes.
+  `spec` for spec authoring nodes, `spec-review` for independent artifact review,
+  `test` for test and triage nodes, `review` for review nodes, and
+  `resolve`/`debate` for `*-debate` nodes. A `triage` review node runs converge
+  directly. A `ticket-writing` ticket node writes the body through
+  `session write-ticket`.
 - `execute` invokes domain skills by public name and passes `<engine-root>`
   and `<session-dir>`. The run id comes from the environment. Each
   domain skill checks its own `*_override` (including amendments) and hands off
   to a project skill when one is set. A missing required domain skill fails the run.
 - `review` files every finding through converge; `converge gate`, as the
   review node's exit check on its forward exit, blocks that exit until the slate is complete.
+  Other exit checks guard other exits: the artefact gate on each forward exit of
+  an artefact review, and the spec-feedback gate and intake.
+- An authoring path runs a bounded author self-check before independent review.
+  Only a closed check permits the review. A code stage that finds a requirement
+  or design gap returns to spec review through a validated spec-feedback intake.
+  A spec-feedback gate guards the return.
 - `memory-ledger:ledger` is asked before investigating an unknown fact and
   after settling a durable one; the decision carries `ledger:<slug>`,
   `ledger-worthy-unrecorded:<why>` or `no-ledger:not-installed`. Its absence
@@ -140,15 +159,18 @@ Only skills listed in `debate_admission` may call `debate` directly.
 
 ## Hooks
 
-All hooks read only `~/.bootgear/session/<session_id>.md`, the ledger's default
-directory. A run started with a custom `--dir` gets no hook reminders. No hook
-writes the ledger.
+Hooks find the ledger by the host `session_id`. The ledger is in the default
+directory `~/.bootgear/session/`, or in the custom `--dir` that `session init`
+registered in `.active/<session_id>.json`. `session close` removes that
+registration. No hook writes the ledger.
 
 | Hook | Fires on | Reads | Emits |
 |---|---|---|---|
 | session-start recall | Claude: startup, clear and compaction; Codex: startup, resume, clear, fork and compaction | hook `session_id`, `cwd`, `source`; ledger existence and `## closed`; the ledger's settlement `goal` and `principles`; user `principles.md` in the host config dir; `.bootgear/config/principles.md`; `.bootgear/config/review-standard.md` and `test-standard.md` | Codex: the session id, always. With an active ledger only: the run's `goal` (a plain string, or the `succeeded`/`failed` mapping); merged `[user]`/`[project]`/`[task]` principles; a standards block that names each standard file present with its rule IDs and severities and tells the model to read each file in full; and, only when `source` is `compact`, a recall nudge. Without an active ledger: nothing else. A read failure drops only that part |
-| stop reminder | turn stop (Codex: also post-tool fallback) | ledger existence and `## closed`; marker `.<run-id>.stop_reminder_state` | a recall reminder on the 1st, 3rd, 5th … stop while stops keep coming within 30 s of the last reminder; the stops between are silent; silent when `stop_hook_active` |
+| stop reminder | turn stop (Codex: also post-tool fallback) | ledger existence and `## closed`; marker `.<run-id>.stop_reminder_state` | a recall reminder on the 1st, 3rd, 5th … stop while stops keep coming within 30 s of the last reminder; the stops between are silent; silent when `stop_hook_active` or while a sub-agent of the run is running |
 | state nudge | every tool call by the main agent | `task session read --section state --json`; marker `.<run-id>.state_nudge_state` (flock-guarded) | a transition reminder once the current node has been idle for 5 min, rechecked at most every 60 s; one escalated reminder after 15 more min for the same (node, activity time, transition count); nothing on terminal nodes or closed ledgers |
+| question boundary | before a user-question tool call: Claude `AskUserQuestion`, Codex `request_user_input` | settlement `autonomy.no_further_questions`; marker `.<run-id>.question_retry_state` | with `no_further_questions: true`, a deny on the first call; one retry inside the retry window passes; a call after the window ends starts a new window; nothing without an active ledger |
+| compaction observe | before and after a compaction | nothing | nothing; the event is observed only |
 
 Host differences: the Claude stop hook adds context and never blocks. The Codex
 stop hook returns a one-round `block` continuation, and a `PostToolUse`
@@ -158,7 +180,7 @@ fires on startup, resume, clear, fork and compaction. On both hosts it adds the 
 principles and standards only while a run is active, and the recall nudge only
 after a compaction in an active run. The Codex hook always prints the host
 `session_id`, which is the run id. On both hosts, engine commands read the run id from the environment.
-No hook injects the run id into a Bash command.
+No Engine hook injects the run id into a Bash command.
 
 ## State and invariants
 
@@ -168,7 +190,7 @@ transitions and machine amendments are its `## state` and `## machines`
 sections ([state-machine.md](state-machine.md)). Hook markers sit beside it.
 Project config is under `.bootgear/config/` ([README.md](README.md)).
 
-- No work question after `clarify`, except recovering a lost `session_dir`.
+- No work question after `clarify`, except recovering a lost `session_dir` and a required confirmation checkpoint.
 - Skills read the ledger only through `task session` / `task state`, never from
   model memory or by editing the file.
 - Skills retain the settled session directory. The default directory needs no explicit `--dir`; custom directories do.

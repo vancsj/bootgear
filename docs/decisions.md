@@ -29,6 +29,7 @@ open question
         |
         v
       threshold check: below debate_threshold in threshold mode --> solo in execute
+        |                  (a narrow, reversible choice asks deputy:ask first)
         |  at or above debate_threshold
         v
       resolve: does a source_of_truth domain settle it?
@@ -47,7 +48,9 @@ open question
 ```
 
 A choice below `debate_threshold` in `threshold` mode is decided solo in
-`execute`. It does not reach `resolve`.
+`execute`. It does not reach `resolve`. For a narrow, reversible choice,
+`execute` first asks `deputy:ask`. An `answered` result is recorded as `solo`
+with its cited slugs. Any other result leaves the threshold path unchanged.
 
 ## Hard gates
 
@@ -98,8 +101,8 @@ conflicting or unrelated. The rules apply in this order:
 1. **Assertion.** A pinned assertion that covers the question returns
    `answered` at confidence `1.00`, at any stakes.
 2. **Decisions at `well-confirmed`.** The deputy answers only when the agreeing
-   answer has the `well-confirmed` band and no conflicting answer has an equal
-   or higher band. The confidence is that answer's `conf` value.
+   answer has the `well-confirmed` band and no conflicting answer has equal or
+   higher confidence. The confidence is that answer's `conf` value.
 3. **Other decisions.** The deputy returns `escalate`, and lists the agreeing
    and conflicting slugs as the basis for debate.
 
@@ -120,6 +123,8 @@ conversation before `deputy.py assert` pins it.
   the caller is listed, the decision is stated plainly, at least two live
   alternatives conflict, the caller checked its own sources, those sources did
   not decide the issue, and the decision passes the threshold.
+  An admitted direct call asks `deputy:ask` before any party runs. An
+  assertion answers the call without a debate.
 - **Parties.** `debate_roster` lists the stable party ids. At most five parties
   run, including `main-agent`. At least two parties run.
 - **Round 0** settles topic, scope, principles and cutoff. It closes with
@@ -129,9 +134,13 @@ conversation before `deputy.py assert` pins it.
 - **Stuck round.** A round with no progress goes to `resolve` again. The
   debate then continues toward `debate_round_cap`.
 
-A debate hands back exactly one of: `Refused` (a factual dispute; nothing
-recorded), `inconclusive` (a fact no source can settle; nothing debated), or a
-closed question.
+A debate hands back exactly one of:
+
+- `Refused`: a factual dispute or a failed admission check. Nothing is recorded.
+- `inconclusive`: a fact no source can settle. Nothing is recorded.
+- A deputy assertion: an admitted direct call that the deputy answered with an
+  assertion. No party runs.
+- A closed question.
 
 Each closing outcome maps to one ledger mode:
 

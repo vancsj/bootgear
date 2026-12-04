@@ -1,6 +1,6 @@
 {
   "name": "engine",
-  "version": "0.31.3",
+  "version": "0.31.6",
   "description": "Autonomous task execution through a clarified goal, session ledger, and validated state machine.",
   "author": {
     "name": "vancsj",

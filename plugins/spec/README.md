@@ -9,40 +9,44 @@ the implementation: each is a decision nobody reviewed. `spec` separates finding
 needed from deciding how to build it, and makes the final checklist something that needs no
 further decision.
 
-It runs up to five stages, and skips the ones a small task does not need:
+It runs five stages, and skips the design stage when a small task has one obvious path:
 
 ```mermaid
 flowchart LR
-    R["1 · requirements<br/>requirements.md"] -->|"real trade-off"| D["2 · design<br/>design.md"]
+    R["1 · investigate<br/>requirements.md"] -->|"real trade-off"| D["2 · design<br/>design.md"]
     R -->|"one obvious path"| S
-    D --> S["3 · review package<br/>completeness check"]
+    D --> S["3 · completeness check"]
+    S -->|"a change fails a criterion"| R
     S -->|"a change fails a criterion"| D
-    S -->|"passes"| T["4 · task breakdown<br/>task.md"]
+    S -->|"passes"| T["4 · derive tasks<br/>task.md"]
     T -->|"a step cannot be derived"| X["refuse: name the gap,<br/>return no task.md"]
+    T --> A["5 · author check<br/>and return"]
 ```
 
 | Stage | Returns |
 |---|---|
-| requirements | `requirements.md`: what the task must do, constraints, out-of-scope items, current behaviour and where it lives, the compatibility target; plus a list of open questions |
-| design | `design.md`: what changes, where, and in what order, with the options considered and what each rejected one would have cost |
-| review package | complete requirements/design/task artifacts and the specific trade-offs for independent review |
-| task breakdown | `task.md`: an ordered checklist, each step traceable to one statement in the signed-off doc |
+| investigate and write requirements | `investigation.md` and `requirements.md`: what the task must do, constraints, boundaries, acceptance checks; plus a list of open questions |
+| write design | `design.md`: material choices, what changes, in what order, with rejected options and their cost |
+| check completeness | a pass, or the failed criterion and change; a failure revises requirements or design before tasks |
+| derive tasks | `task.md`: an ordered checklist, each step traceable to one statement in the primary documents |
+| author check and return | the self-review result, then one outcome: `package`, `package-design`, `blocked`, `delegated` or `ready` |
 
-Each stage returns its artifact and a suggested path; the caller decides where files live.
+The optional input `stop_after: design` stops after design. The outcome is `package-design`,
+with no `task.md`. Each stage returns its artifact; the caller fixes the task folder.
 
 ## The completeness check
 
-The review package reads the skeleton doc (`design.md`, or `requirements.md` when design was skipped)
+The check reads the primary documents (`requirements.md` and `design.md` when present)
 against four criteria, each checked by reading:
 
-1. Every change names a file and the function, section or heading within it.
+1. Every change names the affected boundary or location clearly enough to implement.
 2. Every change states the resulting behaviour, not only the edit.
 3. The changes have a stated order, or are declared order-independent.
 4. No change is left open, such as "TBD", "depends on", or "either X or Y".
 
-A failure sends the doc back to design, naming the criterion and the change. Because only a
-passing doc reaches the task breakdown, that stage never makes a judgement call: it derives
-the checklist, or refuses and names the missing statement.
+A failure names the criterion and the change. The author revises requirements or design
+before tasks. Because only a passing doc reaches task derivation, that stage never makes a
+judgement call: it derives the checklist, or refuses and names the missing statement.
 
 ## Skeleton and notes
 
@@ -68,6 +72,7 @@ An override must return the same artifacts each stage defines. See
 | | |
 |---|---|
 | `/spec:spec` (Codex: `$spec:spec`) | run the stages for a ticket, bug report or request |
+| `/spec:spec-review` (Codex: `$spec:spec-review`) | review requirements, design or a ticket independently, before implementation or ticket delivery |
 
 ## Setup
 
@@ -83,7 +88,7 @@ Call `cli:setup` with target `spec` to prepare its declared dependencies and sha
 
 ## Standalone, or as bootgear gear
 
-`spec` works on its own, with `cli` as a dependency; a standalone caller answers the open questions itself. Installed
+`spec` works on its own, with `converge`, `review` and `cli` as dependencies; a standalone caller answers the open questions itself. Installed
 with `engine`, it drafts the spec in `design-doc` and `ticket-to-pr` runs. Those artifacts
 pass through the independent `spec-review` gate before implementation or final design delivery, and `ticket-writing` ticket bodies pass through it too;
 only unresolved material choices go to `engine`'s `spec-debate` node, which settles them through

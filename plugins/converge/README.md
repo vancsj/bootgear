@@ -11,7 +11,8 @@ Each participant joins once, polls the store, records claim actions, and complet
 Poll returns communication before assignments. Acknowledgement marks delivery; completion closes work.
 Completing a gap-hunt assignment records `gap-hunt-done`. `--last` closes a fresh-eye batch.
 
-Main reads results through the same poll command. Before finishing, main renders the slate and runs its gate.
+Main reads results through the same poll command. Main renders the slate and runs its gate.
+Main then closes the slate with `gear converge converge finish`. It needs phase `done`.
 A later review opens a new slate in the same store.
 
 The [Converge skill](skills/converge/SKILL.md) describes the role rules and handback.

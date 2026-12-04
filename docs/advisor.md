@@ -1,9 +1,14 @@
 # Advisor
 
 Advisor supports one-shot prompts and persistent advice between Claude Code and Codex CLI.
-Persistent advice uses the coordination store for requests, open assignments, and results.
-One host requests work. The other host joins an advisor seat and polls it.
 
+A one-shot prompt calls the peer CLI once. The call uses a fresh directory and a fresh conversation.
+The peer runs read-only and cannot write. Work that needs writes uses persistent advice.
+
+Persistent advice uses the coordination store ([coordination.md](coordination.md)).
+One session requests work. Another session joins an advisor seat and polls it.
 The requester can reserve a seat before the advisor starts.
-The requester starts an advisor when work is ready and supplies its seat invitation.
-The same store can accept standalone advice while a Converge slate is active.
+The requester starts the advisor when work is ready, and gives it the seat invitation.
+The store can also accept standalone advice while a Converge slate is active.
+A linked advisor must keep polling. The Stop hook blocks it until a poll is active.
+It stops itself when the requester is inactive and the advisor has no open work.

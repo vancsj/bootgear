@@ -47,7 +47,7 @@ in both directions (asked but missing, present but unasked). An unlabelled call 
 
 **Find angles** are specific questions with a *tell*, the sign in the diff that makes the
 question worth asking: `changed-contract`, `removed-behavior`, `boundary-input`,
-`test-cant-fail`, `ticket-diff` and seven more. The `security`, `tests`, `simplicity` and
+`test-cant-fail`, `ticket-diff` and ten more. The `security`, `tests`, `simplicity` and
 `consistency` lenses each add their own angles. The `architecture` lens adds a catalog of 39
 design failure patterns (`layer-leak`, `hidden-coupling`, `premature-abstraction`,
 `god-object`, ...), each with the cost it makes harder. **Angle packs** are optional angle
@@ -75,7 +75,7 @@ A new review loops (review, apply what the mode permits, re-review) and ends wit
 | `comment_only` | in an engine run whose node has no `fix` edge; every finding and `fix-now` claim is reported and none applied |
 | `clean` | no finding, no `fix-now` claim and no follow-up remains |
 | `below_cutoff` | no finding and no `fix-now` claim remains; only cut claims, listed as follow-ups |
-| `blocked` | a role or coverage is missing, a finding is `disputed`, or a finding or `fix-now` claim needs an acceptance, a decision or a permission that is not there |
+| `blocked` | an author check, a role or coverage is missing, a finding is `disputed`, or a finding or `fix-now` claim needs an acceptance, a decision or a permission that is not there |
 | `no_progress` | the same claim came back unchanged after a fix, with no new information |
 | `iteration_cap` | the cap (default 5) ended the loop with live claims |
 
@@ -102,6 +102,8 @@ standalone it uses the current project's own review skill when one fits. See
 | | |
 |---|---|
 | `/review:review` (Codex: `$review:review`) | review a diff, branch or PR, or apply its accepted comments |
+| `/review:self-review` (Codex: `$review:self-review`) | check and correct authored work before independent review, or check prose sentence limits |
+| `gear review self-review` | CLI of that skill: `settings`, `status`, `open`, `configure`, `pass`, `check` record bounded author checkpoints and run the prose check |
 
 ## Setup
 
@@ -116,7 +118,7 @@ Call `cli:setup` with target `review` to prepare its declared dependencies and s
 
 ## Standalone, or as bootgear gear
 
-`review` works on its own, with `converge` and `cli` as its dependencies; a standalone caller answers
+`review` works on its own, with `converge`, `deputy` and `cli` as its dependencies; a standalone caller answers
 the claims that carry a `choice` itself. Installed with `engine`, it runs the review step of
 a run: `engine` gates leaving that step on `converge gate`, applies the fix list in its `fix`
 node, and sends each `choice` to its `review-debate` node.

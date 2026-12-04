@@ -22,14 +22,14 @@ project-specific knowledge; each project customizes them through
 
 | Plugin | What it is | Durable state |
 |---|---|---|
-| `cli` | Shared Gear CLI, plugin discovery and Python runtime setup. | shared runtime under `~/.bootgear/runtimes/`; host plugin store under `~/.bootgear/host-plugins/` |
+| `cli` | Shared Gear CLI, plugin discovery, Python runtime setup, and the coordination store ([coordination.md](coordination.md)). | shared runtime under `~/.bootgear/runtimes/`; managed Python record under `~/.bootgear/`; host plugin store under `~/.bootgear/host-plugins/`; coordination store under `~/.bootgear/coordination/` (`BOOTGEAR_COORDINATION_DIR` overrides the root) |
 | `engine` | Autonomous task loop: clarify once, then execute a state machine to `succeeded`/`failed`. | `~/.bootgear/session/<run-id>.md` |
-| `converge` | Settles facts through independent finding, attack, and cutting. | Claim slates under the coordination store |
+| `converge` | Settles facts through independent finding, attack, and cutting. | Claim slates under the coordination store, or under `~/.bootgear/converge` for a standalone slate |
 | `review` | Review domain skill: lens finders plus converge attack and cut, and applying accepted feedback. | via converge |
-| `spec` | Requirements domain skill: requirements, design, sign-off, task breakdown. | none |
+| `spec` | Requirements domain skill: requirements, design, completeness check, task derivation, and an author check; plus independent spec review. | none |
 | `test` | Testing domain skill: write, run, and triage test results. | none |
 | `memory-ledger` | Append-only ledger of settled questions, each with a runnable evidence check and per-session signatures. | shared team ledger, a machine-local ledger and a deputy ledger |
-| `advisor` | Pairs Claude Code and Codex CLI or sends a one-shot prompt. | `~/.bootgear/coordination/` |
+| `advisor` | Pairs Claude Code and Codex CLI or sends a one-shot prompt. | the coordination store of `cli` |
 | `deputy` | Answers a judgement question from the user's recorded decisions, or escalates it; hooks remind the AI to ask it and to record the user's answer. | deputy ledger |
 
 Dependencies:
@@ -64,7 +64,7 @@ plugins/<name>/
 
 Both marketplaces load the same directory for every plugin.
 Native manifests use the same release version for each plugin.
-Claude resolves declared dependencies. Explicit Codex setup reads those declarations and installs missing peers.
+Claude resolves declared dependencies. Explicit setup reads those declarations and installs missing peers on both hosts.
 Normal commands and hooks never install dependencies.
 
 Host mechanics retain native hook registrations, output envelopes, identity delivery, configuration paths, and advisor dispatch.
@@ -93,7 +93,7 @@ discovers registrations from `gear.toml` and does not use a fixed plugin list.
   nearest `claude` or `codex` ancestor process, else `claude`.
 - **Runtime.** Python commands use the prepared shared interpreter and imports.
   `cli:setup` prepares selected plugins and their dependencies. It records the managed Python path.
-  Codex setup installs missing peers through the native CLI and refreshes enabled installed roots.
+  Setup installs missing peers through the native CLI of the host and refreshes enabled installed roots.
 - **Events.** `<gear> --host <host> event <event>` runs every matching reminder in
   (`order`, plugin name, `dedupe`) order, skipping repeated `dedupe` keys. A
   failing `gate` reminder stops the run and returns its code. A failing
@@ -129,7 +129,8 @@ file is absent, the built-in default applies.
 | `principles.md` | engine (clarify, execute, session-start hook), spec; named in the role briefs of spec-review, review, test, and execute sub-agents | Project principles, merged `[user]` → `[project]` → `[task]`; task wins a real conflict. |
 | `test-standard.md`, `review-standard.md` | test, review, spec, engine (clarify, execute after a compaction, session-start hook lists rule IDs); named in the role briefs of spec-review, review, test, debate, and execute sub-agents | Rules `## R### [severity]` with `severities:`, `cutoff:`, `iteration_cap:`; checked by `validate_standard.py`. |
 | `state-machine-<task_type>.yaml` | engine clarify | Wholly replaces the built-in machine for that task type. |
-| `<name>.yaml` (e.g. `debate-parties.yaml`, `converge-seats.yaml`, `converge.yaml`) | `task config resolve`, converge | Layered config: user file in the host config dir, then this project file, then an optional task file. Mappings merge recursively; scalars and lists replace. `converge.yaml` rule lists follow "Config layers" in [converge.md](converge.md). |
+| `<name>.yaml` (e.g. `debate-parties.yaml`, `converge-seats.yaml`) | `task config resolve` | Layered config: user file in the host config dir, then this project file, then an optional task file. Mappings merge recursively; scalars and lists replace. |
+| `converge.yaml` | converge | Layers: built-in defaults, caller, user, project, task. A rule list can use the append form. See "Config layers" in [converge.md](converge.md). `task config resolve` does not expand the append form. |
 
 ## Docs index
 
@@ -142,9 +143,10 @@ file is absent, the built-in default applies.
   transitions and the leave gate.
 - [session-ledger.md](session-ledger.md): the per-run ledger file and the
   `task session` commands.
-- [converge.md](converge.md): the claims ledger, angles, cutoff and gate.
+- [converge.md](converge.md): the claims ledger, config layers, roles and phases, angles, cutoff and gate.
+- [coordination.md](coordination.md): the coordination store, seats, assignments, liveness and hooks.
 - [memory-ledger.md](memory-ledger.md): the durable cross-session fact
   ledger.
-- [advisor.md](advisor.md): persistent advice and one-shot calls.
+- [advisor.md](advisor.md): one-shot calls and persistent advice through the coordination store.
 - [skill-authoring.md](skill-authoring.md): rules for writing skills in this
   repository.

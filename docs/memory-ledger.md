@@ -9,9 +9,9 @@ a cache for facts that are expensive to derive, not a note store.
 
 | Part | Role |
 |---|---|
-| `plugins/memory-ledger/scripts/ledger.py` | CLI: `resolve`, `show`, `list`, `new`, `rival`, `add-evidence`, `sign`, `refute`, `assert`, `promote`, `set-repo`, `hash`, `lint`, `save`, `audit`, `doctor`, `resolve-roots`, `selftest` |
+| `plugins/memory-ledger/scripts/ledger.py` | CLI. Read: `resolve`, `show`, `list`. Write: `new`, `rival`, `vote`, `add-evidence`, `set-repo`, `promote`. Signatures: `sign`, `refute`, `assert`, `hash`. Upkeep: `lint`, `save`, `audit`, `rules`, `doctor`, `resolve-roots`, `selftest`. Deputy ledger: `deputy-index`, `deputy-preference` |
 | `plugins/memory-ledger/gear.toml` | Registers the ledger command and both host hook handlers. |
-| `scripts/ledgerlib/` | `config` (roots), `context`/`identity` (host, signer), `model` (hash, confidence, refs), `store` (parsing, identity cache), `scoring` (resolver), `read`, `write`, `gates` (write-time checks), `lint`, `gitops` (save), `audit`, `doctor`, `nudge` |
+| `scripts/ledgerlib/` | `config` (roots), `constants` (tunables), `context`/`identity` (host, signer), `model` (hash, confidence, refs), `store` (parsing, identity cache), `scoring` (resolver), `read`, `write`, `signatures` (sign, refute, assert), `gates` (write-time checks), `lint`, `gitops` (save), `audit`, `doctor`, `rules` (per-ledger WHAT-BELONGS.txt), `preference` (deputy commands), `selftest`, `nudge` |
 | `skills/ledger/` | Usage skill; `references/mechanics.md` (commands, formats), `references/judgement.md` (choosing, verifying, contesting) |
 | `skills/setup/` | Checks dependencies, creates both ledgers, wires the config; asks before any write outside the ledgers |
 | `hooks/` | `nudge.py` (Claude) and `codex_nudge.py` (Codex), thin adapters over `ledgerlib.nudge` |
@@ -31,10 +31,11 @@ append-only: a local fact committed to a repo that later gains a remote cannot b
 - **Config file.** The first that exists of `./.memory-ledger/config.yaml`,
   `./.bootgear/config.yaml`, `~/.memory-ledger/config.yaml`, `~/.bootgear/config.yaml`. Flat
   YAML, one level of nesting; it may also set `repo` and `ref`.
-- **Invariants.** The two roots must differ, or the CLI refuses. A root missing on disk is
-  skipped. When both ledgers exist, `new` requires exactly one of `--shared` or `--local`,
-  with no default; with only one ledger, it writes there. Slug commands look in
-  both ledgers, and a slug in both is an error (`TWO-HOMES`), never a first match.
+- **Invariants.** The shared and local roots must differ. The deputy root must differ from
+  both. Otherwise the CLI refuses. A root missing on disk is skipped. `new` requires exactly
+  one of `--shared`, `--local` or `--deputy`, with no default; with only one ledger open, it
+  writes there. Slug commands look in both ledgers. A slug in both is an error, never a
+  first match: the command refuses, and `lint` reports it as `TWO-HOMES`.
 - **Capability status** (`doctor --json`): `configured` when the shared root is a git repo,
   the local root is absent or a git repo, and the roots differ; `unconfigured` when there is
   no config file and no root exists; `broken` otherwise.
@@ -84,8 +85,8 @@ Evidence: test -f example.cfg
 - **Write gates.** `new` and `rival` run each shell check (180 s timeout) and report the
   result without refusing on it, then record the author's `✓ (author)`. They refuse a claim
   over 40 words and (on `new`) a blatant restatement of an existing question. `new`,
-  `rival`, `add-evidence` and `promote` refuse, on any write not to the local ledger, an
-  evidence path that is absolute or `~`-relative, except fixed system paths (`/usr/`,
+  `rival`, `add-evidence` and `promote` refuse, on any write not to the local or deputy
+  ledger, an evidence path that is absolute or `~`-relative, except fixed system paths (`/usr/`,
   `/etc/`, …) and tool caches (`~/.cache/`, `~/.m2/`, …). `--force` / `--anyway` override.
   `new`, `rival` and `set-repo` refuse a machine-path `Repo:` on a shared answer; `--force`
   overrides, on `set-repo` too.

@@ -80,8 +80,8 @@ Evidence: test ! -f package-lock.json
     > cat: pnpm-workspace.yaml: No such file or directory
 ```
 
-- **`Q:`** is the entry's identity. Only the question is searched, so two similar claims stay
-  separate entries unless they answer the same question.
+- **`Q:`** is the entry's identity. The resolver searches the question, the slug and
+  `alt_terms`, so two similar claims stay separate entries unless they answer the same question.
 - **`alt_terms:`** are the phrasings someone would type not knowing this entry exists.
 - **`Evidence:`** lines are shell commands or a named tool call. Append-only.
 - **`h=`** covers the claim, `Because:` and `Ref:`. Editing any of them voids every signature

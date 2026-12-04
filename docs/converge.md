@@ -5,7 +5,9 @@ Project rules, lenses, and angles select the required coverage and the reporting
 
 ## Shared workflow
 
-The coordination store owns seat bindings, assignments, messages, coverage, and completion.
+The coordination store owns seat bindings, assignments, messages, and completion.
+Find coverage derives from the events of the slate, not from the store.
+[docs/coordination.md](coordination.md) describes the store.
 The store points to one active slate. Each slate keeps its claim evidence and status separately.
 A session can finish a slate and open another. Unread results stay in the store.
 
@@ -27,3 +29,67 @@ An assignment can complete with zero claims. A blocked report leaves its assignm
 
 The cutoff applies after required claim work and coverage.
 Historical reporting uses the recorded slate. The active slate resolves from the current store.
+
+## Roles and phases
+
+Each slate has these roles. Main opens the slate, computes the cutoff, and finishes the slate.
+The finder files claims, replies to attacks, and accepts cuts.
+Refuter r1 attacks claims in table batches.
+Refuter r2 hunts for gaps and runs the fresh-eye batch. The cutter rates claims before and after the attack.
+A slate can drop r2. Then r1 runs the fresh-eye batch and no gap hunt runs.
+
+The phases run in this order: find, gap-hunt, escalate, cut-before, attack, cut-after, cutoff, done.
+The CLI computes the phase from the first open item.
+`steps.cut` and `steps.escalate` can skip the cut and escalate phases.
+
+The gap hunt searches for what the lenses missed. It starts when find coverage is complete.
+It needs two refuters and `steps.gap_hunt`. Only r2 files gap-hunt claims.
+The phase stays `gap-hunt` until r2 records `gap-hunt-done`, also with zero claims.
+In a coordinated slate, completing the r2 gap-hunt assignment records it.
+
+The cutoff gives each claim a result: fix-now, fixed, finding, follow-up, or killed.
+A passed fix-check turns a fix-now result into fixed.
+The gate passes when coverage is complete, no claim is open, and the cutoff is current.
+A required advisor must also have covered its seat.
+Finish needs phase `done`.
+
+## Config layers
+
+Converge reads `converge.yaml` from five layers. A later layer wins:
+built-in defaults, caller, user, project, and task.
+The caller layer is the file that a skill passes to `init --defaults`.
+The user layer is in the host profile directory.
+The project layer is `.bootgear/config/converge.yaml`. The task layer is the `--config` file.
+A caller or task file must exist. The other layers can be absent.
+
+Mappings merge key by key. Scalars and lists replace the inherited value.
+A lens rule list can instead use the append form `{append: [rule, ...]}`.
+It adds rules after the inherited list. With no inherited list, it starts from an empty list.
+Only `attack_if`, `report_if`, and `choice_if` under `cutoff.lenses.<lens>` accept it.
+Layers refuse it in `cutoff.rereview`. The effective config and slate snapshots hold plain lists only.
+A layer is valid alone. The merged result is also valid as a complete config.
+`init` saves the effective config in the slate. Later file edits do not change it.
+
+A lens table replaces the `default` table for that lens. A missing list in it is empty.
+From review pass 2, `cutoff.rereview.lenses` overlays `cutoff.lenses`.
+An overlaid rule list replaces the list of that lens. Other lists stay.
+The Engine `task config resolve` command does not expand the append form.
+`converge config validate` and `converge config resolve` show the Converge layers.
+
+The effective config has these sections:
+
+- `cutoff`: per-lens rules `attack_if`, `report_if`, and `choice_if`.
+  `report_rules` lists rule IDs that always attack and always report.
+  `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
+- `caps`: limits on cut rounds, findings per lens, agents, angles per claim, and batch size.
+- `angles`: `files` adds angle files. `disable` removes angle IDs.
+  Lenses are not config. They come from `init --lenses`.
+- `steps`: switches for escalate, gap hunt, and the cut phases.
+- `parallelism`: worker counts for finder, r1, and r2. Each count has the ceiling `max_workers`.
+- `finder_routing`: a default model profile and groups of lenses with their own profile and workers.
+  Init refuses a routing that exceeds the finder worker budget.
+- `native_profiles`: model profiles for r1, r2, and cutter. They apply to native-subagent seats only.
+
+Seats are not config. The Engine settlement gives them through `init --settlement`.
+It names a mechanism for each seat: main, finder, r1, r2, and cutter.
+Every seat is a native subagent by default. Only r2 can be an advisor.

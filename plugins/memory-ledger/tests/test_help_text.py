@@ -13,7 +13,7 @@ LEDGER = PLUGIN / "scripts" / "ledger.py"
 class HelpTextTest(unittest.TestCase):
     def help_of(self, *command: str) -> str:
         result = subprocess.run([sys.executable, str(LEDGER), *command, "--help"],
-                                capture_output=True, text=True, check=False)
+                                capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         return " ".join(result.stdout.split())
 
@@ -24,7 +24,7 @@ class HelpTextTest(unittest.TestCase):
 
     def test_top_level_help_names_no_debate_part(self) -> None:
         result = subprocess.run([sys.executable, str(LEDGER), "--help"],
-                                capture_output=True, text=True, check=False)
+                                capture_output=True, text=True, check=False, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("debate", result.stdout.lower())
 

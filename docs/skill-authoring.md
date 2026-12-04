@@ -50,16 +50,20 @@ A shared field vocabulary does not make unrelated operations interchangeable.
 | Skill | Operations or modes | Handback |
 | --- | --- | --- |
 | `engine:start` | Start from the original request. | Hands off to `engine:clarify`. |
-| `engine:clarify` | Assessment, task type, state machine, goal, run manifest. | Confirmed settlement with `session_dir`, `goal`, `state_machine`, permitted mutations; the run id comes from the environment. Or a work question. |
-| `engine:execute` | Run the settled state machine. | Progress handbacks; terminal `succeeded` or `failed`. |
-| `engine:recall` | Read settlement, amendments, todos, current node, pitches. | Current run state; read-only. |
-| `engine:resolve` | Resolve one contested decision from `source_of_truth`. | Resolved from a named source, or escalated to `engine:debate`. |
-| `engine:debate` | Scope, rounds, retries, angle round, convergence. | `unanimous_convergence`, `consented_stop`, `round_cap`, or `degraded_convergence`. |
+| `engine:clarify` | Assessment, task type, state machine, goal, run manifest. Checkpoint mode for `models` and `source-selection`. | Confirmed settlement with `session_dir`, `goal`, `state_machine`, permitted mutations; the run id comes from the environment. In checkpoint mode: `checkpoint-confirmed`, `needs-confirmation`, or `unavailable`. |
+| `engine:execute` | Run the settled state machine. | Final pitch and closed ledger: `succeeded`, or `failed` (condition met, exhausted, or stopped). |
+| `engine:recall` | Read settlement, amendments, todos, current node, pitches. | State restored, validation refusal, no active run, recovered ledger, or terminal node. Read-only except the printed close. |
+| `engine:resolve` | Resolve one contested decision from `source_of_truth`. | Decided from a named source or a deputy assertion, escalated with the `engine:debate` handback unchanged, or not settled in a stuck round. |
+| `engine:debate` | Admission, scope, rounds, retries, angle round, convergence. | `Refused`, `inconclusive`, a deputy assertion, or a closed question with `unanimous_convergence`, `consented_stop`, `round_cap`, or `degraded_convergence`. |
 | `converge` | Slate processing: find, attack and cut; claim statuses `survived`, `disputed`, `unverified`, `killed`. | `converged`, `unconverged`, or `blocked`. |
-| `advisor` | `asking` (`direct`/persistent × `rewrite`/`ask`/`review`/`delegate`) or `listening`. | One reconciled answer, or coordination state. |
-| `memory-ledger:ledger` | Capability, resolve/show, verify, append, sign, rival, hook envelope. | Result for that operation; only write operations append. |
-| `memory-ledger:setup` | Dependency check, roots, config wiring, optional remote, audit. | One result per requested check or mutation. |
-| `spec` | `requirements`, `design`, `sign-off`, `task`. | A stage artifact, an explicit open question, or a structural refusal. |
+| `advisor` | `asking` (`direct`/persistent × `rewrite`/`ask`/`review`/`delegate`) or `listening`. | Asking: one reconciled handback. Listening: each assignment completed or `blocked`. |
+| `memory-ledger:ledger` | Capability, resolve/show, verify, append, sign, rival, hook envelope. | Settled answer used, verdict (`pass`, `fail`, `not-run`), no settled answer, contested answer, capability status, or hook envelope. |
+| `memory-ledger:setup` | Dependency check, roots, config wiring, optional remote, audit. | Complete, stopped, or partial. |
+| `deputy:ask` | Answer one judgment question from saved decisions. | `answered`, `escalate`, or `not-applicable`. |
+| `deputy:record` | Save one confirmed standing decision. | `run-only`, `ASSERTED`, `REFUSED`, or deferral. |
+| `spec` | Stages: requirements, design, completeness check, task derivation, author check. Optional `stop_after: design`. | `package`, `package-design`, `blocked`, `delegated`, or `ready`. |
+| `spec-review` | Review requirements, design, or a ticket. | `blocked`, `revise`, `choices`, `inline`, `unchecked`, `deferred`, `follow-up`, or `ready`. |
+| `self-review` | Author check (`spec` or `code` stage) or mechanical writing check. | Author check: `ready`, `clean`, `limit-reached`, `needs-candidates`, `needs-selection`, `refused`, or `unavailable`. Writing check: `passed`, `needs-reading`, `refused`, or `unavailable`. |
 | `test` | Write cases, run tests, triage reports. | Separate cases-written, run, and triage results with real output. |
 | `review` | New review or applying accepted comments, `quick`/`full` depth. | `handoff`, `comment_only`, `clean`, `below_cutoff`, `blocked`, `no_progress`, or `iteration_cap`. |
 

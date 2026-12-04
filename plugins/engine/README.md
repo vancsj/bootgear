@@ -13,13 +13,13 @@ stuck.
 questions: it investigates the request, and agrees with you on the task type, the workflow, who
 is authoritative on what, which decisions need a debate, what the agent may change without
 asking, and a `goal` with explicit *succeeded when* and *failed when* conditions. That
-agreement, the **settlement**, is written once to a ledger on disk. **`execute`** then runs
+agreement, the **settlement**, is written to a ledger on disk when the run starts. **`execute`** then runs
 unattended against it, re-reading the ledger from disk every iteration, until the goal resolves.
 
 ```mermaid
 flowchart TD
     S["/engine:start"] --> C["clarify<br/>investigate, settle, draft goal"]
-    C -->|"you confirm goal"| I["settlement written once<br/>to the session ledger"]
+    C -->|"you confirm goal"| I["settlement written<br/>to the session ledger"]
     I --> R["recall<br/>re-read settlement and state from disk"]
     R --> A["act on the current node<br/>spec · test · review · implement"]
     A -->|"a contested decision"| RS["resolve<br/>apply the settled source of truth"]
@@ -46,12 +46,14 @@ flowchart TD
 | Debate threshold | which decisions are too hard to reverse or too broad to make alone; reversibility and blast radius by default |
 | Autonomy | an explicit list of permitted mutations (commit, push, open a PR, post review comments, ...) — "go ahead autonomously" is not a list |
 | Domain-skill overrides | a project skill to use in place of `spec`, `spec-review`, `test` or `review`, whole or per sub-task |
+| Task folder | the folder for the run's artefacts, for `ticket-to-pr`, `change-review` and `artefact-review` runs |
 | `goal` | what the task is, and the concrete *succeeded when* and *failed when* conditions |
 
 After you confirm `goal`, Engine tells the agent to handle routine work questions on its own.
+Only a required confirmation checkpoint can still ask you.
 The question hook denies the first call and reminds the agent that `no_further_questions` is true.
-If the agent still needs to ask, one call can pass within 30 seconds, even with a revised question.
-An allowed call uses the retry. A call after expiry starts a new window with a reminder.
+If the agent still needs to ask, one retry call can pass inside the retry window, even with a revised question.
+An allowed call uses the retry. A call after the window ends starts a new window with a reminder.
 
 ---
 
@@ -70,17 +72,20 @@ stateDiagram-v2
     clarify --> inspect
     inspect --> spec
     spec --> spec_review
+    spec --> impl
     spec_review --> spec
     spec_review --> spec_debate
     spec_review --> impl
     spec_debate --> spec
     impl --> test_code
+    impl --> spec_review
     test_code --> e2e_test
     test_code --> review
     test_code --> fix
     e2e_test --> review
     e2e_test --> fix
     fix --> test_code
+    fix --> spec_review
     review --> review_debate
     review --> fix
     review --> delivery
@@ -92,9 +97,10 @@ stateDiagram-v2
 
 Every non-terminal node can also move to `failed`.
 
-`task state transition` is a hard gate, not a log: it refuses a move that is not a legal edge,
+`task state transition` is a gate, not a log: it refuses a move that is not a legal edge,
 a node entered more than its `max_visits`, or leaving a node whose `leave` condition was not
-asserted. A node can also carry a check — a command the engine runs itself, such as
+asserted. `--force --reason` bypasses these workflow controls only, and the ledger records the
+bypass. A node can also carry a check — a command the engine runs itself, such as
 `converge gate` on a review node's forward exit, which passes once the review is complete,
 disputed findings included. The engine runs a check only when the run takes the exit it names,
 and a refused exit can route to a named fallback node. You approve every check command at `clarify`.
@@ -127,7 +133,7 @@ roster is three parties — the main agent, an independent reviewer and an adver
 A reviewer runs as a native subagent or through the advisor, the other vendor's host: Codex
 on Claude Code, a Claude Code listener on Codex. `clarify` asks which roles the advisor takes
 (debate reviewer, or refuter and gap hunter on converge seat `r2`) and records them with the
-converge seats. For persistent advice, the user chooses early seat binding or deferred startup.
+converge seats. For advice, the user chooses direct one-shot calls or deferred startup.
 A deferred advisor starts for its first assignment through the approved launcher.
 Round 0 settles scope; later rounds answer each other; the debate closes
 by unanimous convergence, a consented stop, the round cap (10 by default), or degraded
@@ -150,9 +156,9 @@ Four hooks keep a long run on track, each reading the active ledger by session i
 | session start | on startup, clear and compaction (Codex: startup, resume, clear, fork and compaction), while a run is open: the run's `goal`, merged principles and the project's standard files with their rule IDs; run `recall` after a compaction. Codex always adds the session id |
 | stop | run `recall` before ending a turn while a run is open |
 | state nudge | transition when the current node has had no transition for 5 minutes |
-| question boundary | block user-input tool calls after the cutoff |
+| question boundary | deny a user-input tool call once `no_further_questions` is set; one retry passes |
 
-A custom `--dir` is registered at session init. Hooks use that ledger path until session close. Codex exposes `request_user_input` in Plan mode, or in Default mode when `default_mode_request_user_input` is enabled.
+A compaction hook only observes. A custom `--dir` is registered at session init. Hooks use that ledger path until session close. Codex exposes `request_user_input` in Plan mode, or in Default mode when `default_mode_request_user_input` is enabled.
 Detail:
 [engine](../../docs/engine.md), [state machine](../../docs/state-machine.md),
 [session ledger](../../docs/session-ledger.md).
@@ -181,6 +187,7 @@ Call `cli:gear` and use its returned absolute path to run `engine task` commands
                writes the run's ticket body; the only writer of ticket_path
 <gear> --host <host> engine task state transition|current|amend|show|validate|diagram
 <gear> --host <host> engine task config resolve
+<gear> --host <host> engine task artefact settings|prepare|record|gate|report
 ```
 
 ---

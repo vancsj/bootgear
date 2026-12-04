@@ -81,11 +81,10 @@ codex plugin add deputy@bootgear
 
 Requirements:
 
-- Python 3.12 and `uv` run the hook with its declared PyYAML dependency.
-
+- Gear runs the hook in the Python that `cli:setup` prepares. That runtime provides PyYAML.
 - Claude Code installs `cli` and `memory-ledger` with `deputy` as declared dependencies.
-- Codex has no dependency mechanism. Install `cli@bootgear` and `memory-ledger@bootgear` yourself.
-  Without it, `deputy:ask` returns `escalate` and `deputy:record` is refused.
+- Codex has no native dependency mechanism. `cli:setup` installs `deputy` with its dependencies, `cli` and `memory-ledger`.
+  Without them, `deputy:ask` returns `escalate` and `deputy:record` is refused.
 
 Codex skips a new or changed hook until you trust it. After you install or update the
 plugin, review the hooks with `/hooks` in Codex and trust them. Until then, no reminder

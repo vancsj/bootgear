@@ -2,11 +2,11 @@
 
 The session ledger is the on-disk record of one engine run. It holds the run's settlement, decision trail, open work, progress reports and state-machine position. A long run compacts its context, and the ledger is what keeps the settled facts outside the model's context. `recall` re-reads the ledger from disk instead of trusting what the model remembers. The ledger belongs to one run and is not shared between runs. Durable facts shared across sessions belong in [memory-ledger](memory-ledger.md).
 
-Code: `plugins/engine/src/engine/session.py`, exposed as `task session init|validate|read|record-decision|next-question-id|update-todo|record-pitch|close`. The `## state` and `## machines` sections are written by `task state`; see [state-machine.md](state-machine.md). Only these commands write the file. No skill edits it directly.
+Code: `plugins/engine/src/engine/session.py`, exposed as `task session init|validate|read|recall|record-decision|next-question-id|update-todo|record-pitch|write-ticket|close`. The `## state` and `## machines` sections are written by `task state`; see [state-machine.md](state-machine.md). Only these commands write the file. No skill edits it directly.
 
 ## Location
 
-The ledger is one Markdown file per run, at `<dir>/<run-id>.md`. The directory `<dir>` defaults to `~/.bootgear/session/` and can be changed with `--dir`. That default is outside every repo, so the ledger is never committed. `<run-id>` is the host's session id, and it may contain only letters, digits, `.`, `_` and `-`. The engine hooks find the ledger by that session id in the default directory. A single writer is assumed, and the file is never locked.
+The ledger is one Markdown file per run, at `<dir>/<run-id>.md`. The directory `<dir>` defaults to `~/.bootgear/session/` and can be changed with `--dir`. That default is outside every repo, so the ledger is never committed. `<run-id>` is the host's session id, and it may contain only letters, digits, `.`, `_` and `-`. The engine hooks find the ledger by that session id. A ledger in a custom `--dir` is registered at `init` in `<default dir>/.active/<run-id>.json`, and `close` removes the registration. `init` refuses a second open ledger for the same run id, in the default or a registered directory. A single writer is assumed, and the file is never locked.
 
 ## Layout
 
@@ -52,12 +52,12 @@ The file always has five sections, in this order: `settlement`, `decisions`, `to
 
 ## Sections
 
-**Settlement.** This is the YAML output of `clarify`. It holds the task type, request assessment, approach, principles, per-domain `source_of_truth`, the debate rules and roster, the domain-skill manifest, autonomy scope, `goal`, the resolved `state_machine` (a block scalar) and `session_dir`.
+**Settlement.** This is the YAML output of `clarify`. It holds the task type, request assessment, approach, principles, per-domain `source_of_truth`, the debate rules and roster, the domain-skill manifest, autonomy scope, `goal`, the resolved `state_machine` (a block scalar) and `session_dir`. A task type can add `work_dir`, `task_folder`, `triage_cutoff` or `artefact_review`. A `ticket-writing` run also gets `ticket_path` and `owned_artifacts`; see below.
 
-- `init` writes the settlement once. It refuses when a ledger for that run already exists, unless `--force` is passed; `--force` overwrites the existing ledger, closed or not. It also refuses a settlement that has a line which looks like a section heading.
+- `init` writes the settlement once. It refuses when a ledger for that run already exists, unless `--force` is passed; `--force` overwrites the existing ledger, closed or not. `--force` is refused when the ledger lists `owned_artifacts`. `init` also refuses a settlement that has a line which looks like a section heading.
 - `init` always replaces any `session_dir:` value in the settlement with the directory it resolved itself.
-- `init` refuses a settlement that `session validate` refuses, and writes no ledger. Both check that every required field is present, the value and type of each field, that `autonomy.no_further_questions` is true, that `autonomy.permitted_mutations` is a non-empty list, that `goal` has `succeeded` and `failed`, and that `state_machine` passes `state validate`. `validate --settlement-file` checks the file as written, so its `session_dir:` line must be the resolved directory; `init` adds that line itself.
-- The settlement is never rewritten after `init`.
+- `init` refuses a settlement that `session validate` refuses, and writes no ledger. Both check that every required field is present, the value and type of each field, that `autonomy.no_further_questions` is true, that `autonomy.permitted_mutations` is a non-empty list, that `goal` has `succeeded` and `failed`, and that `state_machine` passes `state validate`. `validate --settlement-file` binds `session_dir` the same way `init` does, so the file needs no `session_dir:` line.
+- After `init`, only `write-ticket` rewrites the settlement. It sets `ticket_path` and `owned_artifacts` and nothing else. `init` and `validate --settlement-file` refuse those two fields in a settlement file.
 
 **Decisions.** This section is append-only. Each entry has the form `- <ts> [<mode>] [<qN>] <summary>`. The mode is `solo`, `resolve`, `debate`, `debate-capped`, `debate-degraded` or `scope-settled`. Only the four debate modes carry a question tag, and they must carry one. The debate rules are:
 
@@ -65,7 +65,7 @@ The file always has five sections, in this order: `settlement`, `decisions`, `to
 - A question starts with `round 0, party '<role>': ...` for scoping. It must be closed with `scope-settled` before any round 1 or later entry. Round numbers never go down.
 - A question closes once, with `unanimous_convergence:` (mode `debate`), `round_cap:` or `consented_stop:` (mode `debate-capped`), or `degraded_convergence:` (mode `debate-degraded`). Each prefix must be followed by content. Nothing more is recorded for that question after it closes.
 
-**Amendments.** Settlement fields change only through decisions. An amendment is a `solo` entry `AMENDMENT <field>: <old> -> <new>` with exactly one ` -> ` and a non-empty value on each side. The latest valid amendment of a field overrides the settlement from the next `recall` onward. `session_dir` cannot be amended, because `recall` needs it to find the ledger. A change to `session_dir` needs a new run. `state_machine` can be amended only by `task state amend`, which writes its own `AMENDMENT state_machine` decision.
+**Amendments.** Settlement fields change only through decisions. An amendment is a `solo` entry `AMENDMENT <field>: <old> -> <new>` with exactly one ` -> ` and a non-empty value on each side. The latest valid amendment of a field overrides the settlement from the next `recall` onward. `session_dir` and `task_folder` cannot be amended. `recall` needs `session_dir` to find the ledger. A change to either needs a new run. `state_machine` can be amended only by `task state amend`, which writes its own `AMENDMENT state_machine` decision.
 
 **Todos.** Each entry is exactly `- [ ] <text>` or `- [x] <text>`. This section is the only one edited in place, apart from the `current:` line in `## state`.
 
@@ -91,7 +91,7 @@ After close, every write is refused except an `init --force` overwrite, but the 
 
 ## Reading
 
-`read` prints the whole ledger or one `--section`. It can also print only open todos (`--open-only`), the last N decisions and pitches (`--last N`), or one debate's entries (`--question qN`). `--json` returns section lines; only `--section state --json` also parses `## state` into `current`, `started` and `transitions`. The state-nudge hook reads the ledger through `read --section state --json`. The session-start and stop hooks read the ledger file directly, for the settlement and the `## closed` heading.
+`read` prints the whole ledger or one `--section`. It can also print only open todos (`--open-only`), the last N decisions and pitches (`--last N`), or one debate's entries (`--question qN`). `--json` returns section lines; only `--section state --json` also parses `## state` into `current`, `started` and `transitions`. `recall` prints the settlement, all decisions, open todos, the state, the current node and the latest pitches. The state-nudge hook reads the ledger through `read --section state --json`. The session-start and stop hooks read the ledger file directly, for the settlement and the `## closed` heading.
 
 ## Validation
 

@@ -36,14 +36,16 @@ advisor, coordination store, or memory-ledger implementation modules.
 |---|---|---|---|---|
 | Claude | `SessionStart` | `startup\|clear\|compact` | `session_recall` | native context with an active ledger only: goal, principles and standards block; compact adds recall |
 | Claude | `Stop` | none | `stop_reminder` | native context |
+| Claude | `PreToolUse` | `^AskUserQuestion$` | `question_boundary` | native deny, or no controlling output |
 | Claude | `PostToolUse` | `.*` | `state_nudge` | native context |
-| Claude | `PreCompact` | `manual|auto` | `compaction_observe` | observe only |
-| Claude | `PostCompact` | `manual|auto` | `compaction_observe` | observe only |
+| Claude | `PreCompact` | `manual\|auto` | `compaction_observe` | observe only |
+| Claude | `PostCompact` | `manual\|auto` | `compaction_observe` | observe only |
 | Codex | `SessionStart` | `^(startup\|resume\|clear\|compact\|fork)$` | `session_recall` | session id always; with an active ledger only: goal, principles and standards block; compact adds recall |
 | Codex | `Stop` | none | `stop_reminder` | continuation-compatible output |
+| Codex | `PreToolUse` | `^request_user_input$` | `question_boundary` | native deny, or no controlling output |
 | Codex | `PostToolUse` | `.*` | `state_nudge`, `stop_reminder` | independent context handlers |
-| Codex | `PreCompact` | `manual|auto` | `compaction_observe` | observe only |
-| Codex | `PostCompact` | `manual|auto` | `compaction_observe` | observe only |
+| Codex | `PreCompact` | `manual\|auto` | `compaction_observe` | observe only |
+| Codex | `PostCompact` | `manual\|auto` | `compaction_observe` | observe only |
 
 Each manifest command supplies fixed `--handler` and `--matcher-pattern`
 arguments. An empty matcher pattern represents an event without matcher support.
@@ -62,7 +64,9 @@ Policies return one of:
 - `add_context` — host-native `hookSpecificOutput` context;
 - `continue` — only Codex `Stop`, rendered as its existing continuation-compatible
   `decision: "block"` response;
-- `error` — bounded stderr, no controlling stdout, exit 0.
+- `deny` — only `PreToolUse`, rendered as `permissionDecision: "deny"` with a reason;
+- `error` — bounded stderr, no controlling stdout, exit 0. On `PreToolUse`, an
+  error renders as a `deny` instead, so a failed check blocks the tool call.
 
 Policy evaluation is side-effect-free. Existing marker and ledger updates occur
 only in the apply phase after validation and capability checks. Marker updates
@@ -83,7 +87,9 @@ and exit status; prompts, tool inputs, transcripts, and paths are excluded.
 Hook manifests invoke each plugin's `hooks/gear` loader. The loader derives the
 provider name from its own `gear.toml` and forwards the event through Gear.
 
-No hook injects the session identity into a Bash command. Gear CLIs read it from
+No Engine hook injects the session identity into a Bash command. The `cli`
+coordination hook binds only the coordination participant to Gear coordination
+commands. Gear CLIs read the session identity from
 `BOOTGEAR_SESSION_ID`, then `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID` for
 the declared host, then the other one. An explicit argument wins.
 
