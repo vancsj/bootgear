@@ -4,8 +4,8 @@
 - id: layer-leak
   tag: find
   lens: architecture
-  tell: A controller or UI calls the repository or database, or domain code imports a framework or transport.
-  asks: "Does a layer bypass the one below it?"
+  tell: "A lower layer imports a type from a higher layer or from a vendor SDK. Or a controller or UI reaches the repository or database directly."
+  asks: "Does each layer use only the layer below it and its own types? Name the import or call that crosses the boundary."
   cost: Swapping the store or transport touches domain code.
 - id: wrong-owner
   tag: find
@@ -22,14 +22,14 @@
 - id: circular-dependency
   tag: find
   lens: architecture
-  tell: A new import points back into a caller.
-  asks: "Does the dependency graph now have a cycle?"
+  tell: "A new import, injection or constant closes a cycle between modules, packages or components."
+  asks: "Does the dependency graph now have a cycle? Name the edge that closes it. Does a lazy or late binding hide it?"
   cost: "Tests or deployments cannot isolate the parts."
 - id: shotgun-change
   tag: find
   lens: architecture
-  tell: "One concept changes in five or more files."
-  asks: "Do separate copies of one concept need changes together?"
+  tell: "The same logic, literal or rule is written out in three or more places. A change to one place must change the others."
+  asks: "Do the copies need changes together? Does a test fail when one copy drifts? If yes, report nothing."
   cost: The next change misses a copy.
 - id: feature-envy
   tag: find
@@ -60,8 +60,8 @@
 - id: god-object
   tag: find
   lens: architecture
-  tell: A large class or file gains another responsibility.
-  asks: Does the unit now own unrelated concerns?
+  tell: "The diff leaves a class, file or SQL block with two or more concerns, and it added one. The added concern needs its own reason to change, and it is written here, not copied from elsewhere."
+  asks: "Which concerns does the unit hold after the diff, and which one is new? Does the new concern serve a job that the unit's name or purpose does not cover? Was the new code copied from another unit?"
   cost: Unrelated changes conflict.
 - id: flag-parameters
   tag: find
@@ -92,8 +92,8 @@
 - id: stringly-typed
   tag: find
   lens: architecture
-  tell: A status or kind is a free string or magic value.
-  asks: Does anything reject a value outside the known set?
+  tell: "A raw string, number or literal picks a branch or a stored value. An unknown value reaches a default branch, or is stored with no check."
+  asks: "Does anything reject a value outside the known set?"
   cost: A typo becomes a new state.
 - id: invalid-states-representable
   tag: find
@@ -110,16 +110,16 @@
 - id: mutable-shared-state
   tag: find
   lens: architecture
-  tell: Module globals or singletons hold mutable state.
-  asks: Can two tests or requests see each other's writes?
+  tell: "Module globals, singletons, static caches or fixed shared paths, such as temp files, hold state. Two tests, requests or runs can read or write that state."
+  asks: "Can two tests, requests or runs see each other's writes? Name the reset, key, lock or cleanup that stops it."
   cost: Tests or requests interfere with each other.
 
 # Contracts and interfaces
 - id: unversioned-breaking-change
   tag: find
   lens: architecture
-  tell: "A public API, schema, or event shape changes."
-  asks: "Do existing clients work during deployment?"
+  tell: "A stored record, message, cache entry or client reads a shape that another version writes. The break appears during a rollout, or while an old version stays in use."
+  asks: "During the rollout, which old reader or writer fails? Does a version check already prevent it?"
   cost: "Deployment breaks clients."
 - id: wide-interface
   tag: find
@@ -130,8 +130,8 @@
 - id: temporal-coupling
   tag: find
   lens: architecture
-  tell: One call must precede another, such as `init()` before `use()`.
-  asks: What enforces the call order?
+  tell: "Steps must run in an order that no code, test or tool enforces. The order can sit in code calls, rollout or deploy steps, or plan dependencies."
+  asks: "What enforces the call order?"
   cost: The wrong order fails at runtime.
 - id: implied-output-shape
   tag: find
@@ -142,8 +142,8 @@
 - id: inconsistent-error-contract
   tag: find
   lens: architecture
-  tell: "One module mixes throwing, returning null, and returning error codes."
-  asks: "Does each caller handle the form it receives?"
+  tell: "The diff adds a failure path to a module. The path signals failure in another form than the module's other paths: throw, null, exit code or stdout marker."
+  asks: "Does each caller handle the form it receives? Name a caller that misreads it. Downgrade a pre-existing mix. Do not drop it."
   cost: "Callers miss an error form."
 
 # Failure handling
@@ -188,8 +188,8 @@
 - id: config-sprawl
   tag: find
   lens: architecture
-  tell: A new flag or environment variable has no owner or removal plan.
-  asks: "Who owns the setting? When can the owner remove it?"
+  tell: "A new setting has no code that reads it, names no user, or is temporary with no removal. Duplicate or untested settings belong to other angles."
+  asks: "Which code reads the setting and applies its value? Does the artifact name a user for it? If it is temporary, what removes it?"
   cost: "Tests miss setting combinations."
 - id: hardcoded-environment
   tag: find
@@ -220,7 +220,7 @@
 - id: tests-of-the-mock
   tag: find
   lens: architecture
-  tell: A test only asserts that stubs were called.
+  tell: "A test still passes if the code under test returns a fixed value, does nothing or is a stub."
   asks: "Would the test pass with a broken implementation?"
   cost: The test passes with a broken implementation.
 - id: rationale-misplaced

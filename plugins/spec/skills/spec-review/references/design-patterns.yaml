@@ -46,6 +46,6 @@
 - id: config-sprawl
   tag: find
   lens: architecture-fit
-  tell: A new flag or environment variable has no owner or removal plan.
-  asks: "Who owns the setting? When can the owner remove it?"
+  tell: "A new setting has no code that reads it, names no user, or is temporary with no removal. Duplicate or untested settings belong to other angles."
+  asks: "Which code reads the setting and applies its value? Does the artifact name a user for it? If it is temporary, what removes it?"
   cost: "Tests miss setting combinations."

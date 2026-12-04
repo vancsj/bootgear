@@ -42,16 +42,16 @@
   asks: "What work from the ticket does the diff omit? What work does the diff add beyond the ticket?"
 - id: odd-old-code
   tag: find
-  tell: The changed old code looked odd.
-  asks: "Check `git log -S` and blame for the reason before removal."
+  tell: "The diff keeps, edits or skips an old guard, pin, permission, installed package, rule, constant, setting or reference. The old item is itself unsafe, dead, redundant, stale or against a written rule, not just misused by new code."
+  asks: "Is the old item unsafe or wrong on its own? Name what gets through or breaks. Does anything in the repo still use or need it? Does git log -S or blame show why the old line exists, and does that reason still hold?"
 - id: inverse-pr-text
   tag: find
   tell: The description claims a behavior.
   asks: "Reverse the claim. Does the diff still fit?"
 - id: external-limits
   tag: find
-  tell: "Changed code calls an external service with quotas, rate limits, or payload caps."
-  asks: "Does the call meet documented limits at expected volume and payload size?"
+  tell: "Changed code calls an external API with paged results, a rate limit, a quota or a payload cap."
+  asks: "Does the call read every page, or stay inside the documented limit at the expected volume? Cite the vendor limit."
 - id: timing-env-dependent-test
   tag: find
   tell: A test sets a timeout, sleeps, or reads environment variables or machine state.

@@ -41,8 +41,8 @@
   asks: Which claims depend on it? If a dependent is independently known true, is this claim refuted?
 - id: positive-control
   tag: attack
-  tell: the claim rests on finding nothing
-  asks: Does the search work? Search for something known to be present.
+  tell: "The claim says that something is missing, undefined, untested or unhandled. Its support is a search that found nothing."
+  asks: "Does the item exist under another name, in another file, or in a test? Search with two or more wordings and by behaviour. Search every file the claim names, and the tests and code for the same concept. Quote each hit."
 - id: inherited-bounds
   tag: attack
   tell: the artifact said where to look
@@ -57,8 +57,8 @@
   asks: Does a test, comment, ADR or memory-ledger entry settle it as intended?
 - id: real-referent
   tag: attack
-  tell: the claim names a symbol, line or behaviour
-  asks: Does it exist in the artifact? If not, record the attack as refuted.
+  tell: "The claim names a file and line, a symbol, a test, a quoted sentence or a command output."
+  asks: "Does the named thing exist at the cited place? Check the artifact and the source the claim cites, such as a request, ticket, record or probe output. If it exists nowhere in them, record the attack as refuted. Do not judge what it says."
 
 # evaluate: evidence for a cut field; `values` holds the test for each value of the field
 - id: blast-radius

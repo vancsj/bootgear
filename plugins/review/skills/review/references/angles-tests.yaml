@@ -38,8 +38,8 @@
 - id: unstable-negative-assertion
   tag: find
   lens: tests
-  tell: A test asserts that something is absent or empty after an asynchronous step.
-  asks: "Does the test check absence or emptiness only after the async step finishes and the condition stays stable?"
+  tell: "A test waits a fixed time, such as a sleep, and then checks a result or an absence."
+  asks: "Does the test wait for a signal, such as a completed future or a polled state? Would it pass under CI load?"
 - id: disabled-or-bypassed-test
   tag: find
   lens: tests

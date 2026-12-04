@@ -3,20 +3,10 @@
 - id: defensive-check-on-guaranteed
   tag: find
   lens: simplicity
-  tell: "A guard, default, or null check handles a case the type or caller contract excludes."
+  tell: "A guard or default cannot fire for the types or the caller contract. If it fired, it would hide a failure or accept an unsafe value."
   asks: "Can the case happen? If no, does the check hide a real failure or mislead the reader?"
-- id: nested-condition-chain
-  tag: find
-  lens: simplicity
-  tell: "Conditions nest at least three levels, or else-if branches test one value."
-  asks: "Would early returns, a lookup, or a flat branch keep behavior with less code to read?"
-- id: mixed-concerns-block
-  tag: find
-  lens: simplicity
-  tell: A function, block or test body does two unrelated things.
-  asks: "Which concerns does it mix? Does the mix hide a bug or make a path hard to test?"
 - id: parameter-sprawl
   tag: find
   lens: simplicity
-  tell: "A function adds a parameter and now takes at least five."
-  asks: "Do the parameters travel together in a way one request object can express?"
+  tell: "A call site or hand-built call passes five or more arguments, or this diff adds one that makes five. Constructor parameters filled by dependency injection do not count."
+  asks: "Do some arguments always travel together? Could one value object carry them? If a request object already holds them, report nothing."

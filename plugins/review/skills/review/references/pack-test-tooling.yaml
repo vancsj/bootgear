@@ -7,8 +7,8 @@
 - id: assert-call-not-value
   tag: find
   lens: tests
-  tell: A test asserts that a save or send was called.
-  asks: Does it read back what was saved or sent and assert the value?
+  tell: "A test checks that a save, send, delete or other write happened. It does not read back the value written."
+  asks: "Does the test read back the stored or sent value and assert it? Would it fail if the value or a filter were wrong?"
 - id: test-resource-leak
   tag: find
   lens: tests
