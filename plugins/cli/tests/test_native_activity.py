@@ -57,6 +57,42 @@ def test_status_refresh_uses_hook_ids_and_keeps_evidence_out_of_the_index(partic
     assert (root / "root" / "store.json").read_bytes() == index
 
 
+@pytest.mark.parametrize("reply_after_stop", [False, True], ids=["cached-before-stop", "query-crosses-stop"])
+def test_stop_ends_native_running_observations(participants, monkeypatch, reply_after_stop):
+    _root, host, _main, _child, store = participants
+    now = 100.0
+    monkeypatch.setattr(participant_evidence.time, "time", lambda: now)
+    response = ({"sections": [{"kind": "subagents",
+                               "rows": [{"id": "agent-1", "status": "running"}]}]}
+                if host == "claude" else
+                {"agents": [{"agent_id": "agent-1", "agent_status": "running"}]})
+    native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
+    if not reply_after_stop:
+        now = 101.0
+        native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
+        assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
+
+    now = 102.0
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStop",
+    })
+    if reply_after_stop:
+        now = 103.0
+        native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
+
+    status = participant_evidence.read_all(store)["participants"]["child"]
+    assert status["activeness"] == "inactive"
+    assert status["liveness"] == "not-live"
+
+    now = 104.0
+    native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
+    now = 105.0
+    native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
+    status = participant_evidence.read_all(store)["participants"]["child"]
+    assert status["activeness"] == "active"
+    assert status["liveness"] == "live"
+
+
 def test_native_status_refresh_names_the_host_tool_and_root(participants):
     _root, host, main, _child, store = participants
     with coordination.transaction(main) as current:

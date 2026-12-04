@@ -133,10 +133,15 @@ def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
     if not any(action.get("batch") == "fresh-eye" for action in actions):
         return message
     cap = package.get("caps", {}).get("angles_per_claim", 5)
-    return ("The work field lists the fresh-eye checks. attacks lists prior fresh-eye checks, including attack "
-            "and clean rows. "
-            "angles is empty because fresh-eye names are free-form; used lists names already used on each claim. "
+    return ("The work field lists the fresh-eye checks. "
+            "attacks lists prior checks for this claim and batch, including attack and clean rows. "
+            "An empty attacks list means no checks are recorded for this claim and batch. "
+            "angles is empty because fresh-eye names are free-form. "
+            "used lists names already used for the claim across batches; choose a name outside used. "
+            "Ask main which reviewers are assigned to this claim. "
+            "Use clean for checks that do not refute the claim. Use attack only for a refutation. "
             f"The cap is {cap} checks. Each attack and each clean check row counts once. "
+            "The batch closes automatically at the cap. "
             "Use --last on the final fresh-eye action to close the batch below its cap. "
             "The --last flag does not close a gap hunt. Then complete this assignment.")
 

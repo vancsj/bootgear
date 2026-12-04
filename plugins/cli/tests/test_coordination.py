@@ -547,6 +547,7 @@ def test_parallel_finders_can_use_their_poll_action_files(coordination):
 
 def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
 
     root, call, main_host = coordination
     converge = ("converge", "converge")
@@ -584,7 +585,7 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
         result = call("main-a", "poll", "--ack", delivery)
     assert result["status"] == "idle", result
     main = store_api.Caller(root, "main-a", main_host, None)
-    future = time.time() + store_api.HEARTBEAT_TTL + 1
+    future = time.time() + participant_evidence.ACTIVITY_TTL + 1
     with monkeypatch.context() as clock:
         clock.setattr(store_api.time, "time", lambda: future)
         stalled = store_api.poll(main, None)
@@ -1286,7 +1287,7 @@ def test_poll_heartbeat_continues_during_provider_work(coordination, monkeypatch
         pending = pool.submit(coordination_cli._poll, caller, args)
         try:
             assert started.wait(5)
-            until = time.monotonic() + 3.2
+            until = time.monotonic() + 8
             while time.monotonic() < until:
                 store = store_api.observe(caller)
                 assert store is not None
@@ -1320,15 +1321,15 @@ def test_root_heartbeat_runs_without_poll_and_reports_restart(coordination):
     samples = []
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        heartbeat = pool.submit(call, "main-a", "heartbeat", "--wait", "3.1")
-        deadline = time.monotonic() + 6
+        heartbeat = pool.submit(call, "main-a", "heartbeat", "--wait", "6.1")
+        deadline = time.monotonic() + 10
         while not heartbeat.done() and time.monotonic() < deadline:
             status = participant_evidence.read_all(store)["participants"]["main"]
             value = status["heartbeat_at"]
             if value is not None and (not samples or value != samples[-1]):
                 samples.append(value)
             time.sleep(0.05)
-        result = heartbeat.result(timeout=2)
+        result = heartbeat.result(timeout=8)
 
     assert result["status"] == "restarting"
     assert "heartbeat --wait 6180" in result["next"]

@@ -110,8 +110,9 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
+  Use `clean` for checked angles that do not refute the claim. Use `attack` only for a refutation.
   For fresh eyes, choose one-line names that do not appear in `used`.
-  `attacks` lists prior fresh-eye checks, including attack and clean rows.
+  `attacks` lists prior checks for this claim and batch, including attack and clean rows.
   `angles` is empty because names are free-form.
   Each attack and each clean row counts toward the cap.
   Use `--last` on the final fresh-eye action to close the batch below its cap.

@@ -1,6 +1,6 @@
 {
   "name": "cli",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "description": "Shared Gear CLI, plugin discovery, and runtime setup for Bootgear.",
   "author": {
     "name": "vancsj",

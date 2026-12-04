@@ -134,18 +134,19 @@ def finish_status_refresh(store, tool_use_id: str | None,
     if store.seat != "main" or not tool_use_id:
         return
     root_identity, root_generation = _binding(store, "main")
-    matched = False
+    observed_at: float | None = None
 
     def finish_root(value: Record, timestamp: float) -> None:
-        nonlocal matched
+        nonlocal observed_at
         query = value.get("status_query")
         if not isinstance(query, dict) or query.get("tool_use_id") != tool_use_id:
             return
-        matched = True
+        # Use query start so delayed replies cannot revive activity ended by Stop.
+        observed_at = query["started_at"]
         value.update(status_query=None, native_check_at=timestamp)
 
     _update(store.path, root_identity, root_generation, finish_root)
-    if not matched:
+    if observed_at is None:
         return
     for entry in store.state["seats"].values():
         identity = entry.get("occupant")
@@ -155,7 +156,7 @@ def finish_status_refresh(store, tool_use_id: str | None,
 
         def finish_child(value: Record, timestamp: float, status=native_status) -> None:
             value.update(native_check_at=timestamp, native_status=status,
-                         native_status_at=timestamp if status else None,
+                         native_status_at=observed_at if status else None,
                          native_diagnostic=diagnostic or ("native status did not identify this participant"
                                                           if status is None else ""))
 
@@ -258,7 +259,8 @@ def _derive_status(identity: Record, value: Record, now: float) -> Record:
                        and 0 <= now - poll_at < POLL_TTL)
     native_status_at = value.get("native_status_at")
     native_status_fresh = isinstance(native_status_at, (int, float)) and 0 <= now - native_status_at < ACTIVITY_TTL
-    native_active = native_status_fresh and value.get("native_status") == "running"
+    native_active = (native_status_fresh and native_status_at is not None
+                     and native_status_at > ended_at and value.get("native_status") == "running")
     active = bool(value.get("lifecycle_active")) or active_request or recent_activity or poll_active or native_active
     heartbeat_at = value.get("heartbeat_at")
     live_heartbeat = isinstance(heartbeat_at, (int, float)) and 0 <= now - heartbeat_at <= HEARTBEAT_TTL
