@@ -60,7 +60,7 @@ def test_shared_angles_find_uses_caller_and_config_files(tmp_path: Path) -> None
     assert "find changed-contract" in configured.stdout
 
 
-def test_shared_init_refuses_the_removed_mode_flag(tmp_path: Path) -> None:
+def test_shared_init_refuses_an_unknown_mode(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
     err = _ok(tmp_path, "init", "s1", "--dir", str(slate.dir), "--as", MAIN, "--mode", "full",
               "--angles", str(slate.angles), code=2).stderr
@@ -381,4 +381,4 @@ def test_shared_status_prints_claims_plan_and_next(tmp_path: Path) -> None:
     assert data["difficulty_basis"] == "artifact"
     assert all(row["artifact_patch_eligible"] is False for row in data["claims"])
     assert data["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                            "angles_per_claim": 5, "batch_items": 30}
+                            "angles_per_claim": 5, "batch_items": 30, "claims": 20}

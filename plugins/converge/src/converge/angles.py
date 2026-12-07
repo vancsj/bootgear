@@ -16,6 +16,8 @@ import yaml
 from . import model
 
 BUILTIN = Path(__file__).resolve().parent / "angles" / "builtin.yaml"
+# Built-in find angles of lens `claims`, loaded only for modes claim and both.
+CLAIMS = BUILTIN.with_name("claims.yaml")
 TAGS = ("find", "attack", "evaluate", "decide")
 KEY_RE = re.compile(r"\A[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 REQUIRED = ("id", "tag", "tell", "asks")
@@ -119,12 +121,13 @@ def load_file(path: Path) -> list[dict[str, Any]]:
 
 
 def resolve(files: list[Path], config: dict[str, Any] | None = None,
-            project_root: Path | None = None) -> list[dict[str, Any]]:
-    """builtin + `files` + config `angles.files` − config `angles.disable`."""
+            project_root: Path | None = None, mode: str = "finding") -> list[dict[str, Any]]:
+    """builtin + (claims, for modes claim and both) + `files` + config `angles.files` −
+    config `angles.disable`."""
     config = config or {}
     angles_cfg = config.get("angles", {})
     root = project_root or Path.cwd()
-    paths = [BUILTIN, *files]
+    paths = [BUILTIN, *([CLAIMS] if mode in ("claim", "both") else []), *files]
     for name in angles_cfg.get("files", []):
         path = Path(name).expanduser()
         paths.append(path if path.is_absolute() else root / path)

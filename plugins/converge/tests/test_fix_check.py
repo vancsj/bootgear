@@ -194,3 +194,39 @@ def test_rate_help_points_to_the_evaluate_angles(cv: Converge) -> None:
     assert "call sites" not in out and "production queries" not in out
     expected = f"{GEAR_COMMAND} angles --tag evaluate --angles <file>"
     assert "".join(expected.split()) in "".join(out.split())
+
+
+def test_fix_check_pass_ignores_assertion_rows(cv: Converge) -> None:
+    """A patch-only review slate in claim mode holds upheld, refuted and disputed assertions
+    and no finding."""
+    _fix_now(cv, cheap(patch(lines=4)))
+    slate = "assertions"
+    task = {"steps": {"cut": "none", "gap_hunt": False, "escalate": False},
+            "angles": {"disable": DISABLED}}
+    cv.init(slate, "", MAIN, "--mode", "claim", config=task)
+    for text in ("kept", "dropped", "contested"):
+        cv.file(slate=slate, lens="claims", angle="load-bearing-assertions", claim=text)
+    cv.ok("angle-na", slate, "--as", FINDER, "--phase", "find", "--angle",
+          "load-bearing-assertions", "--lens", "claims", "--reason", "nothing to find")
+    for cid in ("F001", "F002", "F003"):
+        for angle in BATCH_1:
+            outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "clean"
+            assert cv.check(cid, angle, slate=slate, outcome=outcome) == []
+    assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="decline") == []
+    for step in ("first", "second"):
+        evidence = f"{step} b.py:1"
+        assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
+                         evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
+        if step == "first":
+            assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
+                             verdict="disagree", evidence="no b.py:2") == []
+    for cid in ("F001", "F003"):
+        assert cv.check(cid, "retry timing", agent=R2, batch="fresh-eye", last=True,
+                         slate=slate) == []
+    cv.ok("cutoff", slate)
+    rows = {row.claim.id: row.result
+            for row in protocol.compute_cutoff(ledger.read(cv.path(slate), slate))}
+    assert rows == {"F001": "upheld", "F002": "refuted", "F003": "disputed"}
+    out = _check(cv, "pass", "--review-slate", slate).stdout.splitlines()
+    assert out[0].endswith(" F001 outcome=pass")
+    assert _results(cv) == {"F001": ("fixed", "fix-check passed")}

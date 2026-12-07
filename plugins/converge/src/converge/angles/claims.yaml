@@ -1,0 +1,6 @@
+# find: the artifact's own assertions, for lens claims
+- id: load-bearing-assertions
+  tag: find
+  lens: claims
+  tell: the artifact states a fact, a number, a reference or a behaviour that its conclusion or its reader relies on
+  asks: Which statements of fact, such as a citation, a count, a named file or symbol, a quoted output or a claim about current behaviour, would change the artifact's meaning if false? File each one as a claim with lens claims. Quote the artifact's own words, name where it says them, and give the evidence that you read the statement there. Skip a statement that is opinion, a plan or a definition. File at most caps.claims claims.

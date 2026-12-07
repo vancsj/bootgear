@@ -214,7 +214,7 @@ def cmd_cutoff(args: argparse.Namespace) -> None:
         slate = _read(args)
     assert slate.cutoff is not None
     rows = protocol.compute_cutoff(slate)
-    counts = render.counts(rows)
+    counts = render.counts(rows, slate.mode)
     emit(args.output_mode,
          {"seq": slate.cutoff["seq"], "rows": protocol.cutoff_results(rows)},
          [f"CUTOFF seq={slate.cutoff['seq']} {counts}",
@@ -237,7 +237,7 @@ def _fix_baseline(slate: Slate) -> dict[str, Any] | None:
 def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str], bool]:
     """Every failed check of `--review-slate`, and whether it holds findings: it reads from
     the same --dir, has a current cutoff no older than this slate's last cutoff before its
-    first fix-check, and reports no claim with `cut: no` that is not killed."""
+    first fix-check, and reports no claim with `cut: no` that is not killed or an assertion result."""
     name = args.review_slate
     try:
         path = ledger.slate_path(args.dir, name)
@@ -259,7 +259,7 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
                         f"than {args.slate}'s cutoff seq={baseline['seq']} ({baseline['ts']}), "
                         f"its last before the first fix-check; re-review the patch")
     found = [row["claim"] for row in review.cutoff["results"]
-             if row["cut"] == "no" and row["result"] != "killed"]
+             if row["cut"] == "no" and row["result"] not in ("killed", *model.ASSERTION_RESULTS)]
     if found:
         problems.append(f"--review-slate: slate {name!r} holds findings ({', '.join(found)}); "
                         f"the patch fails check 7")

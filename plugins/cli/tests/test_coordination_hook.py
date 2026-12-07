@@ -10,6 +10,10 @@ from uuid import uuid4
 import pytest
 
 from .gear_test_support import GEAR, REPO
+from .test_coordination import _coordination_event, coordination
+from .test_poll_reporting import ANGLE_NAMES, LENS_NAMES, _crowded_finder
+
+__all__ = ["coordination"]
 
 
 @pytest.fixture(autouse=True)
@@ -180,3 +184,19 @@ def test_uninitialized_session_has_no_coordination_warning(host):
     )
     assert result.stdout == ""
     assert result.stderr == ""
+
+
+def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(coordination):
+    root, call, host = coordination
+    assignment_id, _ = _crowded_finder(call, root)
+    reason = _coordination_event(root, host, "Stop", stop_hook_active=False)["reason"]
+    [owes] = [line for line in reason.splitlines() if line.startswith("seat: finder liveness")]
+    subjects = call("main-a", "poll")["blocked"][0]["subjects"]
+    for action in ("file", "find-run", "angle-na"):
+        assert f"{action} x{sum(s.startswith(action + ' ') for s in subjects)}" in owes
+    assert f"{assignment_id}: Check the normal caller" in owes
+    assert "m1: unread assignment; m2: unread message" in owes
+    for name in (*LENS_NAMES, *ANGLE_NAMES):
+        assert name not in reason
+    assert any(" angle " in subject for subject in
+               call("main-a", "poll")["blocked"][0]["subjects"])

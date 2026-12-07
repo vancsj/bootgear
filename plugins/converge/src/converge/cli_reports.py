@@ -144,7 +144,7 @@ def cmd_status(args: argparse.Namespace) -> None:
                 ready.append(member)
     if args.json:
         data: dict[str, Any] = {
-            "slate": slate.slate_id, "lenses": slate.lenses, "refuters": slate.init_refuters,
+            "slate": slate.slate_id, "mode": slate.mode, "lenses": slate.lenses, "refuters": slate.init_refuters,
             "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
             "cutoff": cutoff, "agents": agents, "agent_cap": slate.agent_cap,
             "parallelism": slate.parallelism,
@@ -160,7 +160,8 @@ def cmd_status(args: argparse.Namespace) -> None:
         emit(args.output_mode, {}, [], json_text=json.dumps(data, indent=2))
         return
     advisor = ",".join(seat for seat in slate.seats if slate.mechanism(seat) == "advisor")
-    lines = [(f"SLATE {slate.slate_id} lenses={','.join(slate.lenses) or '-'} "
+    mode = f"mode={slate.mode} " if slate.mode != "finding" else ""
+    lines = [(f"SLATE {slate.slate_id} {mode}lenses={','.join(slate.lenses) or '-'} "
               f"phase={phase} cutoff={cutoff} claims={len(claims)} "
               f"difficulty_basis={slate.config['cutoff']['difficulty_basis']} "
               f"agents={len(agents)}/{slate.agent_cap} advisor={advisor or '-'}"),
@@ -196,8 +197,8 @@ def cmd_converged(args: argparse.Namespace) -> None:
         emit(args.output_mode, data, "CONVERGED", "end the slate with outcome converged")
         return
     if phase == "done":
-        step = ("end the slate with outcome unconverged; disputed findings: "
-                + ", ".join(disputed))
+        what = "findings" if slate.mode == "finding" else "claims"
+        step = f"end the slate with outcome unconverged; disputed {what}: " + ", ".join(disputed)
     else:
         step = _next_step(args, slate)
     emit(args.output_mode, data, [f"OPEN phase={phase} claims={len(pending)}", *pending], step)

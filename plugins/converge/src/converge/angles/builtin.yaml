@@ -59,6 +59,14 @@
   tag: attack
   tell: "The claim names a file and line, a symbol, a test, a quoted sentence or a command output."
   asks: "Does the named thing exist at the cited place? Check the artifact and the source the claim cites, such as a request, ticket, record or probe output. If it exists nowhere in them, record the attack as refuted. Do not judge what it says."
+- id: decision-record
+  tag: attack
+  tell: the claim states what was decided, agreed, chosen or rejected
+  asks: What do the records of the decision say, such as a ticket, a PR thread, an ADR or a memory-ledger entry? Does a later or different record settle it the other way? Quote the record.
+- id: sibling-capability
+  tag: attack
+  tell: the claim says a capability, option or path is missing or unsupported
+  asks: Does a sibling component, plugin, host or command that does the same job provide it under another name or path? Quote the hit.
 
 # evaluate: evidence for a cut field; `values` holds the test for each value of the field
 - id: blast-radius

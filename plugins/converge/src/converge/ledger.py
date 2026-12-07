@@ -35,7 +35,7 @@ def _program() -> str:
     return current_program("converge", "converge")
 
 REQUIRED: dict[str, tuple[str, ...]] = {
-    "init": ("lenses", "angles", "config", "refuters"),
+    "init": ("mode", "lenses", "angles", "config", "refuters"),
     "file": ("id", "loc", "claim", "trigger", "evidence", "tier", "origin"),
     "escalate": ("claim",),
     "find-run": ("lens", "angle", "tell", "searches", "positive_control", "result"),
@@ -170,8 +170,13 @@ def angle(slate: Slate, tag: str, angle_id: Any, problems: list[str]) -> dict[st
 
 
 def angle_lens(row: dict[str, Any] | None, lens: Any, problems: list[str]) -> None:
-    if row is not None and row.get("lens") and row["lens"] != lens:
+    if row is None:
+        return
+    if row.get("lens") and row["lens"] != lens:
         problems.append(f"angle {row['id']!r} belongs to lens {row['lens']!r}, not {lens!r}")
+    elif lens == model.CLAIM_LENS and not row.get("lens"):
+        problems.append(f"angle {row['id']!r} has no lens; lens {lens} uses only angles of "
+                        f"lens {lens}")
 
 
 def roles(slate: Slate, claim: Claim, agent: Any, kind: str, problems: list[str]) -> None:
@@ -233,12 +238,18 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
     from .config import validate_config
 
     lenses = event.get("lenses")
+    mode = event.get("mode") if "mode" in event else None
+    if "mode" in event and mode not in model.MODES:
+        problems.append(f"`mode` must be one of {', '.join(model.MODES)}; got {mode!r}")
+        mode = None
     if not isinstance(lenses, list) or not all(isinstance(x, str) and model.ID_RE.match(x) for x in lenses):
         problems.append(f"`lenses` must be a list of ids matching {model.ID_RE.pattern}")
     elif len(set(lenses)) != len(lenses):
         problems.append("`lenses` contains duplicates")
     elif not lenses:
         problems.append("init: a slate needs at least one lens")
+    elif mode is not None:
+        problems.extend(_mode_lens_problems(mode, lenses))
     angles = event.get("angles")
     if not isinstance(angles, list):
         problems.append("`angles` must be the resolved angle snapshot (a list)")
@@ -259,8 +270,8 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
     config_problems = validate_config(config, "snapshot", complete=True, native_host=native_host)
     problems.extend(f"config snapshot: {p}" for p in config_problems)
     if not problems:
-        initial = Slate("init", lenses=event["lenses"], angles=event["angles"], config=event["config"],
-                        init_refuters=event["refuters"])
+        initial = Slate("init", mode=event["mode"], lenses=event["lenses"], angles=event["angles"],
+                        config=event["config"], init_refuters=event["refuters"])
         if routed:
             initial.finder_plan = assignments.finder_plan(initial, event["native_host"])
             problems.extend(initial.finder_plan.problems)
@@ -295,6 +306,18 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
         if "snapshot" not in event:
             problems.append("init: `since` needs `snapshot`")
     _validate_seats(event, problems)
+
+
+def _mode_lens_problems(mode: str, lenses: list[str]) -> list[str]:
+    """The init event's lens list must be the one its mode builds."""
+    claims = model.CLAIM_LENS in lenses
+    if mode == "finding" and claims:
+        return [f"init: mode finding takes no `{model.CLAIM_LENS}` lens"]
+    if mode == "claim" and lenses != [model.CLAIM_LENS]:
+        return [f"init: mode claim takes only the `{model.CLAIM_LENS}` lens"]
+    if mode == "both" and not (claims and len(lenses) > 1):
+        return [f"init: mode both needs the `{model.CLAIM_LENS}` lens and another lens"]
+    return []
 
 
 def _validate_seats(event: dict[str, Any], problems: list[str]) -> None:
@@ -339,6 +362,7 @@ def apply_event(slate: Slate, event: dict[str, Any]) -> None:
     if event["event"] != "init":
         protocol_replay.apply_event(slate, event)
         return
+    slate.mode = event["mode"]
     slate.lenses = list(event["lenses"])
     slate.angles = event["angles"]
     slate.config = event["config"]

@@ -30,6 +30,20 @@ An assignment can complete with zero claims. A blocked report leaves its assignm
 The cutoff applies after required claim work and coverage.
 Historical reporting uses the recorded slate. The active slate resolves from the current store.
 
+## Modes
+
+A slate declares at `init --mode` what it converges on. The mode is `finding`, `claim`, or `both`.
+The default is `finding`. The init event stores the mode.
+Mode `finding` converges on finder findings and needs `--lenses`.
+Mode `claim` converges on the assertions of the artifact and takes no `--lenses`.
+Mode `both` converges on both and needs `--lenses`.
+The reserved lens `claims` marks assertions. Modes `claim` and `both` add it. A caller never passes it.
+Lens `claims` uses only find angles of its own lens.
+An assertion takes no cut. Every assertion is attacked, and none takes a wider claim at escalate.
+`caps.claims` limits the assertions of one slate.
+A live assertion is `upheld` or `disputed`. A killed assertion is `refuted`.
+None of the three is a finding or a follow-up. A disputed assertion blocks `converged`.
+
 ## Roles and phases
 
 Each slate has these roles. Main opens the slate, computes the cutoff, and finishes the slate.
@@ -47,7 +61,8 @@ It needs two refuters and `steps.gap_hunt`. Only r2 files gap-hunt claims.
 The phase stays `gap-hunt` until r2 records `gap-hunt-done`, also with zero claims.
 In a coordinated slate, completing the r2 gap-hunt assignment records it.
 
-The cutoff gives each claim a result: fix-now, fixed, finding, follow-up, or killed.
+The cutoff gives each finding a result: fix-now, fixed, finding, follow-up, or killed.
+Each assertion gets upheld, refuted, or disputed.
 A passed fix-check turns a fix-now result into fixed.
 The gate passes when coverage is complete, no claim is open, and the cutoff is current.
 A required advisor must also have covered its seat.
@@ -81,9 +96,9 @@ The effective config has these sections:
 - `cutoff`: per-lens rules `attack_if`, `report_if`, and `choice_if`.
   `report_rules` lists rule IDs that always attack and always report.
   `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
-- `caps`: limits on cut rounds, findings per lens, agents, angles per claim, and batch size.
+- `caps`: limits on cut rounds, findings per lens, agents, angles per claim, batch size, and assertions.
 - `angles`: `files` adds angle files. `disable` removes angle IDs.
-  Lenses are not config. They come from `init --lenses`.
+  Lenses are not config. They come from `init --lenses` and `init --mode`.
 - `steps`: switches for escalate, gap hunt, and the cut phases.
 - `parallelism`: worker counts for finder, r1, and r2. Each count has the ceiling `max_workers`.
 - `finder_routing`: a default model profile and groups of lenses with their own profile and workers.

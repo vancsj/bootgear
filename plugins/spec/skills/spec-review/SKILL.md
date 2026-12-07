@@ -67,7 +67,7 @@ Native roles may end after an idle non-waiting poll. Resume exact saved owners w
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
 
-Supply the project root and lenses.
+Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`. Never list it.
 
 ```text
 request-fit,clarity-completeness,architecture-fit,simplicity,proportionality,testability
@@ -112,6 +112,7 @@ Use these rules for lens and gap-hunt claims.
 - Set `loc` to the primary artifact's absolute path and line.
 - In `claim`, state expected behavior, dependent party, and visible consequence. In `trigger`, name the action or input.
 - In `evidence`, cite the governing requirement or contract and each path step. Name unverified links. Set the checked tier.
+- For lens `claims`, file each load-bearing statement of the artifact as one claim. Quote it in `claim` and cite its line in `evidence`. The cutter rates no assertion.
 - Keep context on replacement. Include any new anchors, trigger details, and unverified links.
 
 Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
@@ -136,7 +137,7 @@ Round 2 retains security, data loss, and wrong output. Only request fit retains 
 Read public status. Apply the cutoff, then map in order.
 
 1. Missing role, coverage, evidence, open claim work, or failed gate gives `blocked`.
-2. A disputed finding gives `revise` except simplicity or proportionality under rules 4–5.
+2. A disputed finding gives `revise` except simplicity or proportionality under rules 4–5. A refuted or disputed assertion gives `revise`. Include its refuting attack.
 3. A survived `implementation-level:` trigger gives `deferred` only when the current claim preserves the contract.
 4. A simplicity or proportionality finding without choice goes to follow-up.
 5. A choice in the cut goes to `choices` even when `revise` also has claims.

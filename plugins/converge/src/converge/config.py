@@ -43,14 +43,14 @@ DEFAULTS: dict[str, Any] = {
                                  "**/*.spec.*"]},
     },
     "caps": {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": model.MAX_AGENTS,
-             "angles_per_claim": 5, "batch_items": 30},
+             "angles_per_claim": 5, "batch_items": 30, "claims": 20},
     "angles": {"files": [], "disable": []},
     "steps": {"escalate": True, "gap_hunt": True, "cut": "both"},
     "parallelism": model.DEFAULT_PARALLELISM.copy(),
 }
 SCHEMA = {
     "cutoff": ("report_rules", "lenses", "rereview", "cheap", "difficulty_basis"),
-    "caps": ("cut_rounds", "per_lens", "agents", "angles_per_claim", "batch_items"),
+    "caps": ("cut_rounds", "per_lens", "agents", "angles_per_claim", "batch_items", "claims"),
     "angles": ("files", "disable"),
     "steps": ("escalate", "gap_hunt", "cut"),
     "parallelism": tuple(model.DEFAULT_PARALLELISM),

@@ -1,20 +1,21 @@
 ---
 name: converge
-description: Verify factual claims through independent finding, attack, and cutting. Use for artifact review or factual disputes.
+description: Verify the assertions of an artifact, its findings, or both through independent finding, attack, and cutting. Use for artifact review, to check what an artifact states, or for factual disputes.
 ---
 
 ## Inputs and outcomes
 
-Take the artifact, lenses, find-angle paths, principles, standards, and optional config.
+Take the artifact, mode, lenses, find-angle paths, principles, standards, and optional config.
 In Engine, take the settlement. The caller can select one refuter or supply a gap-hunt brief.
 
 Return the final render to the caller. Include counts for findings, fix-now, fixed, follow-up, and killed.
+In mode `claim` or `both`, also include counts for upheld, refuted, and disputed assertions, with each refuted assertion's refuting attack.
 Keep finding choices and follow-up statuses and choices. Include fix-now patches and recorded fix checks.
 
 | Outcome | Condition or handback |
 |---|---|
-| `converged` | No reported finding remains disputed. |
-| `unconverged` | List disputed findings. |
+| `converged` | No reported finding or assertion remains disputed. |
+| `unconverged` | List disputed findings and assertions. |
 | `blocked` | Name the unavailable seat or role and pending claims. |
 
 Follow-ups keep their status and do not change the outcome.
@@ -36,7 +37,11 @@ Use the Converge prefix for all other verbs.
 Only the Converge planner creates tracked assignments. Main uses `send` for messages.
 
 Initialize the coordination store once.
-Open a slate with Converge `init`. Pass the lenses, angles, config, and settlement that apply.
+Open a slate with Converge `init`. Pass the mode, lenses, angles, config, and settlement that apply.
+Mode `finding` (default) converges on findings and needs lenses.
+Mode `claim` converges on the assertions of the artifact and takes no lenses.
+Mode `both` converges on both and needs lenses.
+Never pass lens `claims`. The mode adds it.
 For an active slate, resume through `poll`.
 
 Use the returned seats, invitations, and native profiles. Give each invitation only to its participant.
@@ -106,6 +111,8 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   `gap-hunt-done` closes the gap hunt. `--last` closes only a fresh-eye batch.
   Gap-hunt angles are free-form: use any one-line label.
   Handle finder replies for your own gap-hunt claims.
+- **Assertion finder (lens `claims`):** file each load-bearing statement of the artifact as one claim.
+  Quote the artifact and name where it says it. `caps.claims` limits the count. Do not widen an assertion at escalate.
 - **Claim finder:** check for higher severity and record the check even if the claim stays the same.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
@@ -119,7 +126,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   `--last` does not close a gap hunt. Then complete the assignment.
   Group clean angles for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
-- **Cutter:** default to cut. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
+- **Cutter:** an assertion takes no cut. Default to cut for findings. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
   Give choice options when facts hold but the remedy needs a decision.
 
 Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence and judgment only.
@@ -128,6 +135,7 @@ Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence an
 
 Follow requester `poll` for work. Use cutoff, render, and gates for final checks.
 Keep survived, disputed, killed, and unverified status separate from cutoff. Keep follow-ups visible.
+Upheld, refuted, and disputed assertions are not findings or follow-ups. Report a refuted or disputed assertion with its refuting attack.
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.
 After a failed fix check, the caller reverts within its permissions.
 Finish the slate after the gate and handback. Record durable facts with `memory-ledger:ledger`. Keep run decisions and todos with the task.

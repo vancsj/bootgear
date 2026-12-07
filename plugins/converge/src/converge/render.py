@@ -49,23 +49,39 @@ def _coverage_lines(slate: Slate) -> list[str]:
     return lines
 
 
+def _refutation(claim: model.Claim, word: str) -> str:
+    """`word` by the refuted attack the claim's finder declined to rebut, and the refuter's
+    disagree evidence when the decline answered it."""
+    batch = next(b for b, replies in claim.state.replies.items()
+                 if any(r["stance"] == "decline" for r in replies))
+    attack = next(e for e in claim.state.attacks[batch] if e["outcome"] == "refuted")
+    line = (f"- **{claim.id}** {word} by {attack['as']} ({attack['angle']}, batch {batch}) "
+            f"— {_cell(claim.text)} — evidence: {_cell(attack['evidence'])}")
+    disagree = [v for v in claim.state.verdicts.get(batch, []) if v["verdict"] == "disagree"]
+    if disagree:
+        line += f" · verdict disagree: {_cell(disagree[0]['evidence'])}"
+    return line
+
+
 def _killed_lines(slate: Slate) -> list[str]:
-    """Each killed claim with the refuted attack its finder declined to rebut, and the
-    refuter's disagree evidence when the decline answered it."""
+    """Each killed finding; an assertion appears in the Claims section."""
+    return [_refutation(claim, "killed") for claim in slate.claims.values()
+            if not claim.live and not claim.is_assertion]
+
+
+def _claim_lines(slate: Slate, rows: list[model.CutoffRow]) -> list[str]:
+    """Each assertion with its result; a refuted one names the refuting attack and evidence."""
     lines = []
-    for claim in slate.claims.values():
-        if claim.live:
+    for row in rows:
+        claim = row.claim
+        if not claim.is_assertion:
             continue
-        batch = next(b for b, replies in claim.state.replies.items()
-                     if any(r["stance"] == "decline" for r in replies))
-        attack = next(e for e in claim.state.attacks[batch] if e["outcome"] == "refuted")
-        line = (f"- **{claim.id}** killed by {attack['as']} ({attack['angle']}, batch {batch}) "
-                f"— {_cell(claim.text)} — evidence: {_cell(attack['evidence'])}")
-        disagree = [v for v in claim.state.verdicts.get(batch, []) if v["verdict"] == "disagree"]
-        if disagree:
-            line += f" · verdict disagree: {_cell(disagree[0]['evidence'])}"
-        lines.append(line)
-    return lines
+        if row.result == "refuted":
+            lines.append(_refutation(claim, "refuted"))
+        else:
+            lines.append(f"- **{claim.id}** {row.result} — {_cell(claim.text)} — "
+                         f"{_cell(claim.loc)}")
+    return lines or ["None."]
 
 
 def _check_lines(slate: Slate) -> list[str]:
@@ -114,12 +130,15 @@ FIX_COLUMNS = ("rank", "claim", "lens", "loc", "text", "impact", "reach", "diffi
 # The result counts of the summary and of `converge cutoff`, in this order.
 RESULT_COUNTS = (("fix-now", "fix-now"), ("fixed", "fixed"), ("findings", "finding"),
                  ("follow-up", "follow-up"), ("killed", "killed"))
+ASSERTION_COUNTS = tuple((name, name) for name in model.ASSERTION_RESULTS)
 
 
-def counts(rows: list[model.CutoffRow]) -> str:
-    """`fix-now=N fixed=N findings=N follow-up=N killed=N`."""
+def counts(rows: list[model.CutoffRow], mode: str) -> str:
+    """`fix-now=N fixed=N findings=N follow-up=N killed=N`, then `upheld=N refuted=N
+    disputed=N` when the mode is not finding."""
+    shown = RESULT_COUNTS if mode == "finding" else (*RESULT_COUNTS, *ASSERTION_COUNTS)
     return " ".join(f"{label}={sum(row.result == result for row in rows)}"
-                    for label, result in RESULT_COUNTS)
+                    for label, result in shown)
 
 
 def _fix_table(slate: Slate, rows: list[model.CutoffRow]) -> list[str]:
@@ -167,13 +186,13 @@ def render(slate: Slate) -> str:
     choices = [r for r in findings if (r.claim.state.rating or {}).get("choice")]
     lines = [f"# converge slate `{slate.slate_id}`", "",
              f"difficulty_basis: {slate.config['cutoff']['difficulty_basis']}", "",
-             f"{counts(rows)} converged={'yes' if converged(slate) else 'no'}", "",
+             f"{counts(rows, slate.mode)} converged={'yes' if converged(slate) else 'no'}", "",
              (f"lenses: {', '.join(slate.lenses)} · claims: {len(slate.claims)} · "
               f"phase: {slate_phase(slate)} · cutoff: {cutoff_state}"), "",
              *_snapshot_lines(slate)]
     lines += ["## Artifact patches", "",
               *[f"- {c.id}: artifact_patch_eligible={str(protocol.artifact_patch_eligible(slate, c)).lower()}"
-                for c in slate.claims.values()], ""]
+                for c in slate.claims.values() if not c.is_assertion], ""]
     lines += ["## Findings", "", *_table(findings, with_cut=True)]
     lines += ["", "## Fix now", "", *_fix_table(slate, fix_now)]
     lines += ["", "## Fixed", "", *_fix_table(slate, fixed)]
@@ -181,6 +200,8 @@ def render(slate: Slate) -> str:
     lines += [f"- **{r.claim.id}** ({r.result}) — {(r.claim.state.rating or {}).get('choice')}"
               for r in choices] or ["None."]
     lines += ["", "## Follow-up", "", *_table(follow_up, with_cut=False)]
+    if slate.mode != "finding":
+        lines += ["", "## Claims", "", *_claim_lines(slate, rows)]
     lines += ["", "## Killed", "", *(_killed_lines(slate) or ["None."])]
     lines += [""] + _check_lines(slate)
     lines += [""] + _coverage_lines(slate)

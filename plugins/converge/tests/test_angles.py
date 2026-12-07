@@ -7,7 +7,8 @@ from conftest import PLUGIN_DIR, Converge
 
 ATTACK = {"cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
           "downstream-consumer", "inverse-reading", "carve-out", "boundary", "dependents",
-          "positive-control", "inherited-bounds", "guarded-elsewhere", "deliberate", "real-referent"}
+          "positive-control", "inherited-bounds", "guarded-elsewhere", "deliberate", "real-referent",
+          "decision-record", "sibling-capability"}
 EVALUATE = {"blast-radius": "impact", "reversibility": "impact", "who-notices": "impact",
             "affected-count": "size", "entry-points": "reach", "crafted-only": "reach",
             "call-site-count": "rate", "prod-traffic": "rate",

@@ -195,7 +195,9 @@ def package(slate: Slate, actor: str, role_host: str,
                 add("file", {"lens": lens, "angle": angle, "origin": "lens", "loc": "",
                              "claim": "", "trigger": "", "evidence": "", "tier": ""},
                     ["loc", "claim", "trigger", "evidence", "tier"],
-                    ["tier: reproduced, traced, or inferred; file each supported claim"])
+                    ["tier: reproduced, traced, or inferred; file each supported claim",
+                     *(["lens claims: file one artifact assertion per claim, up to caps.claims"]
+                       if lens == model.CLAIM_LENS else [])])
                 add("find-run", {"lens": lens, "angle": angle, "tell": "", "searches": "",
                                  "positive_control": "", "result": ""},
                     ["tell", "searches", "positive_control", "result"],
@@ -204,7 +206,12 @@ def package(slate: Slate, actor: str, role_host: str,
                     ["reason"], ["use only when the angle's tell does not apply"])
 
     if actor == "r2" and phase == "gap-hunt":
-        items.append({"action": "gap-hunt", "rule": "find what the lenses missed; report when done"})
+        rule = "find what the lenses missed; report when done"
+        if slate.mode != "finding":
+            rule += (f"; this slate's mode is {slate.mode}; lens {model.CLAIM_LENS} is for the "
+                     "artifact's own assertions"
+                     + ("; file every claim with lens claims" if slate.mode == "claim" else ""))
+        items.append({"action": "gap-hunt", "rule": rule})
         definitions.update(("find", angle["id"]) for angle in slate.angles if angle["tag"] == "find")
         add("file", {"origin": "gap-hunt", "lens": "", "angle": "", "loc": "", "claim": "",
                      "trigger": "", "evidence": "", "tier": ""},
@@ -234,8 +241,9 @@ def package(slate: Slate, actor: str, role_host: str,
                 base["batch"] = batch
             if kind == "escalate":
                 add("escalate", base, conditions=["no widening: submit this action without wider or evidence"])
-                add("escalate", {**base, "wider": "", "evidence": ""}, ["wider", "evidence"],
-                    ["widening needs a concrete route in evidence"])
+                if not claim.is_assertion:
+                    add("escalate", {**base, "wider": "", "evidence": ""}, ["wider", "evidence"],
+                        ["widening needs a concrete route in evidence"])
             elif kind == "attack":
                 names = row["angles"] if batch != protocol.FRESH_EYE else [""]
                 definitions.update(("attack", name) for name in row["angles"])

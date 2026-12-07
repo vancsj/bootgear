@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 
 from bootgear_cli import clikit, coordination, coordination_discovery
@@ -98,6 +99,23 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
     return result
 
 
+# An assignment or message subject, as `_work` writes it: `a12: <text>`, `m13: <text>`.
+_ID_SUBJECT = re.compile(r"[am]\d+: ")
+
+
+def _owes(subjects: list[str]) -> str:
+    """Subjects grouped by first word with a count; an assignment or message subject stays as
+    written."""
+    groups: dict[str, int | None] = {}
+    for subject in subjects:
+        if _ID_SUBJECT.match(subject):
+            groups[subject] = None
+        else:
+            action = subject.split(maxsplit=1)[0]
+            groups[action] = (groups.get(action) or 0) + 1
+    return "; ".join(key if count is None else f"{key} x{count}" for key, count in groups.items())
+
+
 def lines(result: coordination.Record) -> list[str]:
     output = [f"status: {result['status']}"]
     for row in result.get("blocked", []):
@@ -105,7 +123,7 @@ def lines(result: coordination.Record) -> list[str]:
         flag = " STALE" if row["stale"] else ""
         output.append(f"seat: {row['seat']} liveness: {row['liveness']} activeness: {row['activeness']} "
                       f"pending: {row['pending']}; "
-                      f"owes: {'; '.join(row['subjects'])}; {age}{flag}")
+                      f"owes: {_owes(row['subjects'])}; {age}{flag}")
         output.append(f"recovery: {row['recovery']}")
     for row in result.get("unknown", []):
         output.append(f"unknown: {row['seat']} pending: {row['pending']}: {row['diagnostic']}; {row['recovery']}")

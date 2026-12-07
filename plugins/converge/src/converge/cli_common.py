@@ -33,7 +33,7 @@ _MISSING = "continue the finder with the missing angles, then "
 
 # Leaf command -> runnable argv after the program, shown in every refusal.
 EXAMPLES = {
-    "init": "init --lenses <a,b> --angles <file> --settlement <file>",
+    "init": "init --mode both --lenses <a,b> --angles <file> --settlement <file>",
     "file": "file <slate> --dir <dir> --as finder --lens <lens> --angle <angle> --origin lens "
             '--loc <path:line> --claim "<claim>" --trigger "<trigger>" --evidence "<evidence>" '
             "--tier <tier>",

@@ -239,7 +239,7 @@ def test_status_prints_claims_plan_and_next(cv: Converge) -> None:
     assert data["phase"] == "attack"
     assert data["steps"] == TASK["steps"]
     assert data["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                            "angles_per_claim": 5, "batch_items": 30}
+                            "angles_per_claim": 5, "batch_items": 30, "claims": 20}
     assert data["plan"] == [[{"claim": "F001", "action": "attack", "agent_role": "r1",
                               "batch": 1, "angles": list(BATCH_1[1:])}]]
     assert {key: data["by_id"]["F001"][key]

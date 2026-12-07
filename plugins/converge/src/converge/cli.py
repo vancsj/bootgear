@@ -92,6 +92,13 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     fallback = command("fallback", cmd_fallback, slate=False)
     fallback.add_argument("seat", help="advisor seat whose launch failed")
     fallback.add_argument("diagnostic", help="observed launch diagnostic")
+    p.description = ("Open a slate. --mode finding (default) converges on finder findings and needs "
+                     "--lenses. --mode claim converges on the artifact's own assertions and takes "
+                     "no --lenses. --mode both converges on both and needs --lenses. Every mode "
+                     "except finding adds the reserved lens claims; never pass claims in --lenses.")
+    p.add_argument("--mode", choices=model.MODES, default="finding", metavar="{finding,claim,both}",
+                   help="what the slate converges on; finding needs --lenses, claim takes no "
+                        "--lenses, both needs --lenses")
     p.add_argument("--lenses", default="")
     p.add_argument("--angles", nargs="*", type=caller_path, default=[])
     p.add_argument("--snapshot", action="store_true",
@@ -239,7 +246,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--claim", required=True)
     p.add_argument("--outcome", required=True, metavar="{pass,fail}",
                    help="pass: the patch passed the tests and checks and the review slate "
-                        "holds no finding; fail: it did not, and the patch is reverted")
+                        "holds no finding (upheld, refuted and disputed assertions are not "
+                        "findings); fail: it did not, and the patch is reverted")
     p.add_argument("--evidence", required=True, help="the checks run and their result")
     p.add_argument("--review-slate", metavar="SLATE",
                    help="the slate that re-reviewed only the patch; required with pass")
@@ -279,7 +287,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     guidance = {
         "slate": "saved slate id; lowercase letters, digits, dots, underscores, and hyphens",
         "dir": "slate directory; default ~/.bootgear/converge; gate requires an absolute path",
-        "lenses": "comma-separated lens ids; at least one is required",
+        "lenses": "comma-separated lens ids; required for modes finding and both, refused for mode claim",
         "angles": "YAML angle files; saved with effective built-in definitions during init",
         "lens": "lens id; required for every claim and phase=find",
         "angle": "saved angle id; fresh-eye attacks instead use a new printable one-line name",

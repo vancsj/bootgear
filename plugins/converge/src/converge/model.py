@@ -21,7 +21,13 @@ TIER = ("reproduced", "traced", "inferred")
 DIFFICULTY = ("trivial", "local", "cross-cutting", "redesign")
 # A live claim's status as gate 2 reads it.
 STATUS = ("survived", "disputed")
-RESULT = ("fix-now", "fixed", "finding", "follow-up", "killed")
+RESULT = ("fix-now", "fixed", "finding", "follow-up", "killed", "upheld", "refuted", "disputed")
+# What a slate converges on: findings, the artifact's own assertions, or both.
+MODES = ("finding", "claim", "both")
+# The reserved lens of the artifact's own assertions; the mode adds it, a caller never passes it.
+CLAIM_LENS = "claims"
+# The results of an assertion; none of them is a finding or a follow-up.
+ASSERTION_RESULTS = ("upheld", "refuted", "disputed")
 # The phases an `angle-na` event is recorded in.
 PHASE = ("find", "attack")
 ORIGIN = ("lens", "gap-hunt")
@@ -93,10 +99,15 @@ class Claim:
     def live(self) -> bool:
         return self.state.status != "killed"
 
+    @property
+    def is_assertion(self) -> bool:
+        return self.lens == CLAIM_LENS
+
 
 @dataclass
 class Slate:
     slate_id: str
+    mode: str = "finding"
     lenses: list[str] = field(default_factory=list)
     angles: list[dict[str, Any]] = field(default_factory=list)
     config: dict[str, Any] = field(default_factory=dict)

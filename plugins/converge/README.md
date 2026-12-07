@@ -4,7 +4,7 @@ Converge checks factual claims through independent finding, refutation, and eval
 It records evidence and verdicts in a slate and computes which findings meet the cutoff.
 
 Get Gear through the CLI plugin. Initialize one coordination store per shared host.
-Open a slate with `gear converge converge init` and the applicable lenses and angles.
+Open a slate with `gear converge converge init`, a `--mode` (`finding`, `claim`, or `both`), and the applicable lenses and angles.
 Give the returned invitations to their assigned participants.
 Only the Converge planner creates tracked assignments. Main sends messages for other communication.
 Each participant joins once, polls the store, records claim actions, and completes its assignments.

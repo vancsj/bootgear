@@ -10,6 +10,7 @@ For authoring, take the context, fixed task folder, and current self-review chec
 
 Each iteration, return the slate ID, Converge directory, render, and iteration count to `execute` or the standalone user.
 Include ranked findings, status and choices, follow-ups with status, killed claims with evidence, `fix-now` patches, and `fix-checks`.
+Include each refuted or disputed assertion with its refuting attack.
 Report angle packs, including none, and the reason or previous slate source. Return follow-ups for caller recording.
 
 | Outcome | Condition and handback |
@@ -78,6 +79,7 @@ Run each bare verb in this doc with its route prefix.
 Open the active slate in the coordination store. Use the slate ID and path from init for historical checks.
 
 Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1`.
+Pass `--mode both` when the input has a PR body or ticket text. Otherwise pass `--mode finding`. The mode adds lens `claims`. Never list it.
 Pass [find-angles.yaml](references/find-angles.yaml) and each selected `references/angles-<lens>.yaml` when present.
 For architecture, also pass [design-patterns.yaml](references/design-patterns.yaml) and [evaluate-angles.yaml](references/evaluate-angles.yaml).
 Use the absolute [cutoff.yaml](references/cutoff.yaml) path as `--defaults`. Let Converge load these YAML files.
@@ -135,6 +137,7 @@ Tell each role to read applicable files first.
 
 Give finder, gap hunter, and cutter these claim rules.
 
+- For lens `claims`, file each load-bearing statement of the PR body or ticket text as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
 - In `claim`, name expected behavior, who relies on it, and the observable consequence.
 - In `trigger`, name the caller action, input, or state.
 - In `evidence`, cite the requirement or contract and the source path to the result. Mark any unverified link.

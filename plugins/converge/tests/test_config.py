@@ -12,7 +12,7 @@ from converge import ledger, model
 from conftest import HOST, MAIN, Converge
 
 DEFAULT_CAPS = {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                "angles_per_claim": 5, "batch_items": 30}
+                "angles_per_claim": 5, "batch_items": 30, "claims": 20}
 
 
 def _effective(cv: Converge, *args: str, env: dict[str, str] | None = None) -> dict:
@@ -31,7 +31,7 @@ def _validate(cv: Converge, text: str, code: int = 2) -> str:
 def _init_event(**fields: Any) -> dict[str, Any]:
     event = {"seq": 1, "ts": "2026-10-09T00:00:00Z", "event": "init", "as": MAIN,
              "lenses": ["correctness"], "angles": [], "config": copy.deepcopy(config_mod.DEFAULTS),
-             "refuters": 2, **fields}
+             "refuters": 2, "mode": "finding", **fields}
     return {k: v for k, v in event.items() if v is not None}
 
 
@@ -70,7 +70,7 @@ def test_layers_merge_later_wins(cv: Converge) -> None:
                     "cutoff: {lenses: {security: {report_if: [{impact: [security]}]}}}\n")
     eff = _effective(cv, "--config", str(task))
     assert eff["caps"] == {"cut_rounds": 4, "per_lens": {"default": 5, "security": 2},
-                           "agents": 5, "angles_per_claim": 2, "batch_items": 30}
+                           "agents": 5, "angles_per_claim": 2, "batch_items": 30, "claims": 20}
     assert eff["steps"] == {"escalate": False, "gap_hunt": True, "cut": "after"}
     assert eff["cutoff"]["lenses"]["security"] == {"report_if": [{"impact": ["security"]}]}
     assert eff["cutoff"]["lenses"]["default"] == config_mod.DEFAULTS["cutoff"]["lenses"]["default"]
@@ -134,7 +134,7 @@ def test_caps_are_positive_integers(cv: Converge) -> None:
 def test_caps_keys(cv: Converge) -> None:
     err = _validate(cv, "caps: {retries: 3}\n")
     assert ("unknown key caps.retries (allowed: cut_rounds, per_lens, agents, angles_per_claim, "
-            "batch_items)") in err
+            "batch_items, claims)") in err
 
 
 def test_per_lens_map_merges_across_layers(cv: Converge) -> None:
@@ -205,7 +205,8 @@ def test_init_snapshots_the_config_and_refuters(cv: Converge) -> None:
     init = cv.events()[0]
     assert init["config"] == config_mod.DEFAULTS
     assert init["refuters"] == 2
-    assert "mode" not in init and "version" not in init
+    assert init["mode"] == "finding"
+    assert "version" not in init
     slate = ledger.read(cv.path(), "s1")
     assert slate.init_refuters == 2
 
@@ -216,11 +217,10 @@ def test_refuters_option_is_recorded(cv: Converge) -> None:
     assert ledger.read(cv.path(), "s1").init_refuters == 1
 
 
-def test_init_has_no_mode_or_version_option(cv: Converge) -> None:
-    for flag, value in (("--mode", "full"), ("--version", "3")):
-        err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
-                         "--project-root", str(cv.project), flag, value)
-        assert f"unrecognized arguments: {flag} {value}" in err
+def test_init_has_no_version_option(cv: Converge) -> None:
+    err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
+                     "--project-root", str(cv.project), "--version", "3")
+    assert "unrecognized arguments: --version 3" in err
     assert not cv.path().exists()
 
 
@@ -247,18 +247,18 @@ def test_init_event_validates_refuters_and_config() -> None:
             "{default: <n>}") in problem for problem in problems)
 
 
-def test_init_with_mode_and_version_fails_replay(cv: Converge) -> None:
-    """An init event with `mode`, `version` and a scalar `per_lens` is refused on replay."""
+def test_init_with_version_and_no_refuters_fails_replay(cv: Converge) -> None:
+    """An init event with `version`, no `refuters` and a scalar `per_lens` is refused on replay."""
     config = copy.deepcopy(config_mod.DEFAULTS)
     config["caps"]["per_lens"] = 3
     del config["steps"]["cut"]
-    event = _init_event(mode="full", version=2, config=config, refuters=None)
+    event = _init_event(version=2, config=config, refuters=None)
     cv.dir.mkdir()
     cv.path().write_text(json.dumps(event) + "\n")
     err = cv.refused("status", "s1")
     assert "ledger is corrupt or out of order; every command refuses it:" in err
     for fragment in ("line 1: init: missing required field `refuters`",
-                     "line 1: init: unknown field `mode`", "line 1: init: unknown field `version`"):
+                     "line 1: init: unknown field `version`"):
         assert fragment in err
 
 

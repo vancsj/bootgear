@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -181,10 +182,74 @@ def test_hook_reports_active_slate_with_store_lock_held(coordination, published)
         report = _coordination_event(root, host, "Stop", stop_hook_active=False)
     assert report["decision"] == "block"
     assert "finder" in report["reason"]
-    assert "sample" in report["reason"]
+    assert "owes: file x1; find-run x1; angle-na x1;" in report["reason"]
+    assert "sample" not in report["reason"]
     assert "poll --wait 300" in report["reason"]
     assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in before} == before
     if published:
         assert (cache.read_bytes(), cache.stat().st_mtime_ns) == cached
     else:
         assert not cache.exists()
+
+
+LENS_NAMES = ("correctness", "security", "architecture")
+ANGLE_NAMES = ("first-angle", "second-angle", "third-angle")
+
+
+def _crowded_finder(call, root):
+    """The finder seat owes find work on three lenses and three angles, one assignment, and
+    one unread message."""
+    call("main-a", "init")
+    config = root.parent / "crowded-config.yaml"
+    config.write_text("steps: {cut: none, escalate: false, gap_hunt: false}\n")
+    angles = root.parent / "crowded-angles.yaml"
+    angles.write_text("".join(f"- {{id: {name}, tag: find, tell: {name} tell, asks: {name} ask}}\n"
+                              for name in ANGLE_NAMES))
+    call("main-a", "init", "--refuters", "1", "--lenses", ",".join(LENS_NAMES), "--angles", str(angles),
+         "--config", str(config), route=CONVERGE)
+    assignment = call.plan("finder", "Check the normal caller")
+    message = call("main-a", "send", "finder", "Context only")
+    return assignment["assignment_id"], message["message_id"]
+
+
+def test_blocked_poll_prose_groups_owed_work_by_action_and_keeps_ids(coordination):
+    root, call, _host = coordination
+    assignment_id, _ = _crowded_finder(call, root)
+    prose = call("main-a", "poll", prose=True)
+    [owes] = [line for line in prose.splitlines() if line.startswith("seat: finder liveness")]
+    assert owes.count("owes:") == 1
+    for name in (*LENS_NAMES, *ANGLE_NAMES):
+        assert name not in prose
+    for detail in (" lens ", " angle ", " claim ", " batch "):
+        assert detail not in owes
+    result = call("main-a", "poll")
+    [owner] = [row for row in result["blocked"] if row["seat"] == "finder"]
+    for action in ("file", "find-run", "angle-na"):
+        count = sum(subject.startswith(f"{action} ") for subject in owner["subjects"])
+        assert count >= 6
+        assert f"{action} x{count}" in owes
+    assert f"{assignment_id}: Check the normal caller" in owes
+    assert re.search(r"m\d+: unread ", owes)
+
+
+def test_blocked_poll_json_keeps_every_subject(coordination):
+    root, call, _host = coordination
+    assignment_id, _ = _crowded_finder(call, root)
+    result = call("main-a", "poll")
+    [owner] = [row for row in result["blocked"] if row["seat"] == "finder"]
+    subjects = owner["subjects"]
+    assert sum(" angle " in subject for subject in subjects) >= 18
+    assert any(f"lens {lens} angle {angle}" in subject for lens in LENS_NAMES for angle in ANGLE_NAMES
+               for subject in subjects)
+    assert f"{assignment_id}: Check the normal caller" in subjects
+    assert any(re.fullmatch(r"m\d+: unread \w+", subject) for subject in subjects)
+
+
+def test_owes_line_leaves_plain_subjects_as_written():
+    lines = coordination_report.lines({"status": "blocked", "blocked": [{
+        "seat": "r1", "liveness": "live", "activeness": "inactive", "pending": False,
+        "subjects": ["a2: Refute the claim", "m3: unread message", "escalate claim F001",
+                     "escalate claim F002", "clean claim F001 batch 1"],
+        "last_poll_age": 1.0, "stale": False, "recovery": "resume"}]})
+    assert ("owes: a2: Refute the claim; m3: unread message; escalate x2; clean x1; "
+            "last poll 1.0s ago") in lines[1]

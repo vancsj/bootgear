@@ -14,6 +14,7 @@ from .protocol import (
     WHEN,
     _first_match,
     _live,
+    _no_assertion,
     _program,
     _rule_values,
 )
@@ -140,7 +141,7 @@ def _validate_cut(slate: Slate, event: dict[str, Any], problems: list[str]) -> N
     for key in ("choice", "patch"):
         if key in event:
             ledger.nonempty(event, key, problems)
-    claim = _live(claim, problems)
+    claim = _no_assertion(_live(claim, problems), "cut", problems)
     counts_rate = claim is not None and slate.counts_rate(claim.lens)
     fields = tuple(f for f in model.CUT_FIELDS if f != "rate" or counts_rate)
     _cut_evidence(slate, event, (*fields, *model.AFTER_FIELDS) if when == "after" else fields,
@@ -174,7 +175,7 @@ def _validate_accept(slate: Slate, event: dict[str, Any], problems: list[str]) -
     claim = ledger.known_claim(slate, event, problems)
     when = ledger.enum(event, "when", WHEN, problems)
     rnd = ledger.round_number(event, problems)
-    claim = _live(claim, problems)
+    claim = _no_assertion(_live(claim, problems), "accept", problems)
     if claim is None or rnd is None or when is None:
         return
     if agent != claim.finder:
@@ -198,7 +199,7 @@ def _validate_rebut(slate: Slate, event: dict[str, Any], problems: list[str]) ->
     claim = ledger.known_claim(slate, event, problems)
     when = ledger.enum(event, "when", WHEN, problems)
     evidence = ledger.rebut_evidence(event, problems)
-    claim = _live(claim, problems)
+    claim = _no_assertion(_live(claim, problems), "rebut", problems)
     if claim is None or when is None:
         return
     if agent != claim.finder:

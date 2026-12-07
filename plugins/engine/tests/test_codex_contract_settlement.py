@@ -362,7 +362,7 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
         )
         self.assertEqual(attack.returncode, 0, attack.stderr)
         attack_ids = {row["id"] for row in json.loads(attack.stdout)["angles"]}
-        self.assertEqual(len(attack_ids), 20)
+        self.assertEqual(len(attack_ids), 22)
         self.assertLessEqual(
             {"request-quote", "settled-elsewhere", "negative-oracle", "wrong-outcome-test", "style-not-defect"},
             attack_ids,

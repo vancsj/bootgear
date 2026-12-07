@@ -212,8 +212,10 @@ def _cut_steps(slate: Slate) -> tuple[str, ...]:
 
 
 def claim_open(slate: Slate, claim: Claim, phase: str, unverified: set[str]) -> bool:
-    """The claim has an open item of `phase`."""
+    """The claim has an open item of `phase`; an assertion has none in a cut phase."""
     if not claim.live:
+        return False
+    if claim.is_assertion and phase in ("cut-before", "cut-after"):
         return False
     if phase == "escalate":
         return bool(slate.config["steps"]["escalate"]) and claim.escalation is None
@@ -296,7 +298,9 @@ def _report_rule(slate: Slate, claim: Claim) -> str | None:
 def gate1(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[bool, str]:
     """Attack or skip, from the `before` rating: (attacked, reason). A claim under
     `report_rules` or with no before rating is attacked; otherwise the lens's `attack_if`
-    decides."""
+    decides. An assertion is always attacked."""
+    if claim.is_assertion:
+        return True, "assertion"
     reported = _report_rule(slate, claim)
     if reported is not None:
         return True, reported
@@ -353,13 +357,18 @@ def unverified_ids(slate: Slate) -> set[str]:
 
 
 def gate_results(slate: Slate) -> dict[str, tuple[str, str]]:
-    """Per live claim, its result and reason: unverified claims are follow-ups; the rest take
-    gate 2 in rank order, and a finding past its lens's `caps.per_lens` is a follow-up. Only
-    findings count toward the cap, and a `report_rules` finding takes no slot."""
+    """Per live claim, its result and reason: an assertion is `upheld` or `disputed`;
+    unverified claims are follow-ups; the rest take gate 2 in rank order, and a finding past
+    its lens's `caps.per_lens` is a follow-up. Only findings count toward the cap, and a
+    `report_rules` finding takes no slot."""
     unverified = unverified_ids(slate)
     counts: dict[str | None, int] = {}
     results: dict[str, tuple[str, str]] = {}
     for claim in sorted(slate.live_claims(), key=model.rank_key):
+        if claim.is_assertion:
+            results[claim.id] = (("disputed", "rebutted twice") if claim.state.status == "disputed"
+                                 else ("upheld", "survived the attack"))
+            continue
         if claim.id in unverified:
             results[claim.id] = ("follow-up", "unverified")
             continue
@@ -415,7 +424,8 @@ def compute_cutoff(slate: Slate) -> list[model.CutoffRow]:
     rows: list[model.CutoffRow] = []
     for rank, claim in enumerate([*live, *killed], start=1):
         if not claim.live:
-            rows.append(model.CutoffRow(claim, "killed", "no", "killed", rank, "killed"))
+            result = "refuted" if claim.is_assertion else "killed"
+            rows.append(model.CutoffRow(claim, "killed", "no", result, rank, result))
             continue
         result, reason = results[claim.id]
         rows.append(model.CutoffRow(claim, status(slate, claim, unverified),
@@ -501,5 +511,13 @@ def batch_plan(slate: Slate) -> list[list[dict[str, Any]]]:
 def _live(claim: Claim | None, problems: list[str]) -> Claim | None:
     if claim is not None and not claim.live:
         problems.append(f"{claim.id} is killed; it accepts nothing")
+        return None
+    return claim
+
+
+def _no_assertion(claim: Claim | None, kind: str, problems: list[str]) -> Claim | None:
+    """Refuse a cut event on an assertion; return the claim when it takes one."""
+    if claim is not None and claim.is_assertion:
+        problems.append(f"{kind}: {claim.id} is an assertion; assertions take no cut")
         return None
     return claim

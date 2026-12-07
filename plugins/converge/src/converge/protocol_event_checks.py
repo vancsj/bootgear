@@ -222,6 +222,7 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
             if dep not in slate.claims:
                 problems.append(f"`depends` names unknown claim {dep!r}")
     lens = ledger.nonempty(event, "lens", problems)
+    _mode_lens(slate, lens, problems)
     row = None
     if origin == "gap-hunt":
         angle = ledger.one_line(event, "angle", problems)
@@ -237,6 +238,21 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
         problems.append("file: only r2 can file during the open parallel gap hunt")
     if origin == "lens" and lens is not None and row is not None:
         _find_owner(slate, event.get("as"), lens, row["id"], "file", problems)
+
+
+def _mode_lens(slate: Slate, lens: str | None, problems: list[str]) -> None:
+    """The lens a claim may take in the slate's mode, and the `caps.claims` limit."""
+    if lens == model.CLAIM_LENS:
+        if slate.mode == "finding":
+            problems.append(f"file: lens {lens} is for assertions; this slate's mode is "
+                            f"{slate.mode}")
+            return
+        filed = sum(claim.is_assertion for claim in slate.claims.values())
+        cap = slate.cap("claims")
+        if filed >= cap:
+            problems.append(f"file: caps.claims is {cap}; {filed} assertions are filed")
+    elif lens is not None and slate.mode == "claim":
+        problems.append(f"file: mode claim takes only lens {model.CLAIM_LENS}; got {lens!r}")
 
 
 def _validate_escalate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
@@ -256,6 +272,8 @@ def _validate_escalate(slate: Slate, event: dict[str, Any], problems: list[str])
         problems.append(f"escalate: only {claim.id}'s finder {claim.finder} may escalate")
     if claim.escalation is not None:
         problems.append(f"escalate: {claim.id} is already escalated")
+    if claim.is_assertion and "wider" in event:
+        problems.append(f"escalate: {claim.id} is an assertion; it takes no widening")
 
 
 def _validate_find_run(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:

@@ -15,7 +15,7 @@ from bootgear_cli import coordination
 from bootgear_cli.clikit import argv_template, emit, gear_command
 
 from . import angles as angles_mod
-from . import assignments, ledger, native_profiles, seats
+from . import assignments, ledger, model, native_profiles, seats
 from . import config as config_mod
 from .cli_common import (
     CATALOG,
@@ -216,7 +216,26 @@ def cmd_init(args: argparse.Namespace) -> None:
         _init(args, store)
 
 
+def _mode_problems(mode: str, lenses: list[str]) -> list[str]:
+    """Every way `--lenses` breaks the rule of `--mode`."""
+    if mode == "claim":
+        return [f"mode claim takes no --lenses; claims is its only lens; got {', '.join(lenses)}"] if lenses else []
+    problems = []
+    if model.CLAIM_LENS in lenses:
+        problems.append(f"`{model.CLAIM_LENS}` is reserved: mode {mode} "
+                        + ("takes it from the mode, not from --lenses" if mode == "both"
+                           else "never takes it"))
+    if not [lens for lens in lenses if lens != model.CLAIM_LENS]:
+        problems.append(f"mode {mode} needs at least one lens in --lenses")
+    return problems
+
+
 def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> None:
+    lenses = _ids(args.lenses)
+    if problems := _mode_problems(args.mode, lenses):
+        _refuse(problems)
+    if args.mode != "finding":
+        lenses = [*lenses, model.CLAIM_LENS]
     seat_fields, notes = _init_seats(args)
     if args.artifact is not None or args.advisor_brief is not None:
         if store is None or args.artifact is None or args.advisor_brief is None:
@@ -249,12 +268,12 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         _refuse(["--report-rule requires a nonempty rule ID"])
     counts = effective["parallelism"]
     try:
-        rows = angles_mod.resolve(args.angles, effective, Path(resolved["project_root"]))
+        rows = angles_mod.resolve(args.angles, effective, Path(resolved["project_root"]), args.mode)
     except angles_mod.AngleError as exc:
         _refuse(exc.problems, "invalid angles")
     if args.review_pass is not None and args.review_pass >= 2:
         effective = config_mod.rereview(effective)
-    event: dict[str, Any] = {"event": "init", "lenses": _ids(args.lenses), "angles": rows,
+    event: dict[str, Any] = {"event": "init", "mode": args.mode, "lenses": lenses, "angles": rows,
                              "config": effective, "refuters": args.refuters,
                              "project_root": resolved["project_root"]}
     if store is not None:
@@ -263,7 +282,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         event["task_config"] = str(task_config.resolve())
     if effective.get("finder_routing") is not None:
         host = os.environ.get("BOOTGEAR_HOST", "claude")
-        initial = Slate(args.slate, lenses=event["lenses"], angles=rows, config=effective)
+        initial = Slate(args.slate, mode=args.mode, lenses=lenses, angles=rows, config=effective)
         plan = assignments.finder_plan(initial, host)
         if plan.problems:
             _refuse(plan.problems, "finder capacity")
@@ -293,7 +312,8 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
                             "path": str(path),
                             "parallelism": effective["parallelism"]}
     workers = " ".join(f"{seat}={counts[seat]}" for seat in ("finder", "r1", "r2"))
-    head = (f"INIT {args.slate} lenses={','.join(event['lenses']) or '-'} "
+    mode = f"mode={args.mode} " if args.mode != "finding" else ""
+    head = (f"INIT {args.slate} {mode}lenses={','.join(event['lenses']) or '-'} "
             f"angles={len(rows)} {workers} path={path}")
     for key in ("pass", "snapshot"):
         if key in event:

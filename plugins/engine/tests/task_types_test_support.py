@@ -58,7 +58,8 @@ steps: {cut: none, gap_hunt: false, escalate: false}
 angles:
   disable: [cited-but-unread, point-in-time, provenance, reachability, absent-vs-default,
             downstream-consumer, inverse-reading, carve-out, boundary, dependents,
-            positive-control, inherited-bounds, guarded-elsewhere, deliberate, real-referent]
+            positive-control, inherited-bounds, guarded-elsewhere, deliberate, real-referent,
+            decision-record, sibling-capability]
 """
 CUT_EVIDENCE = ("--evidence", "entry-points=no caller reaches it",
                 "--evidence", "blast-radius=one row per call",

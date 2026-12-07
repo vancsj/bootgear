@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import finder_routing
+from . import finder_routing, model
 from .model import Claim, Slate
 
 
@@ -23,8 +23,10 @@ def workers(slate: Slate) -> dict[str, str]:
 
 
 def find_angles(slate: Slate, lens: str) -> list[str]:
+    """The find angles of `lens`; lens `claims` takes only angles of its own lens."""
+    own = (lens,) if lens == model.CLAIM_LENS else (None, lens)
     return [row["id"] for row in slate.angles
-            if row["tag"] == "find" and row.get("lens") in (None, lens)]
+            if row["tag"] == "find" and row.get("lens") in own]
 
 
 def find_owners(slate: Slate) -> dict[tuple[str, str], str]:
