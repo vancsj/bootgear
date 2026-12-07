@@ -9,12 +9,14 @@ At each entry into `impl`, do these steps in order.
 
 1. Initialize the coordination store once. Reserve the seat `impl` once per run and reuse it on re-entry.
 2. Start the impl agent as a native sub-agent on that seat. Give it the brief below.
-3. Lock the invariants. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
+3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
+   When a lock exists, run the check command and never lock again. Follow Invariant change if the check fails.
 4. Keep exactly one `poll --wait 300` active. Restart it after each return. Acknowledge each returned message ID.
 
 ```text
 <gear> --host <host> cli coordination reserve impl impl
 <gear> --host <host> spec spec-feedback invariants lock --task-folder <task-folder>
+<gear> --host <host> spec spec-feedback invariants check --task-folder <task-folder>
 ```
 
 The brief names these items:
