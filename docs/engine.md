@@ -146,12 +146,18 @@ Only skills listed in `debate_admission` may call `debate` directly.
   to a project skill when one is set. A missing required domain skill fails the run.
 - `review` files every finding through converge; `converge gate`, as the
   review node's exit check on its forward exit, blocks that exit until the slate is complete.
-  Other exit checks guard other exits: the artefact gate on each forward exit of
-  an artefact review, and the spec-feedback gate and intake.
+  Other exit checks guard other exits. The artefact gate guards each forward exit of
+  an artefact review. The spec-feedback gate and intake and the round check guard others.
 - An authoring path runs a bounded author self-check before independent review.
-  Only a closed check permits the review. A code stage that finds a requirement
+  Only a closed check permits the review. A `fix` node that finds a requirement
   or design gap returns to spec review through a validated spec-feedback intake.
   A spec-feedback gate guards the return.
+- In `ticket-to-pr`, main is the spec-author during `impl`. The impl agent reports
+  a spec problem through a coordination seat. Main files a blocking observation in
+  the spec plugin's store, revises the spec and closes the observation. The invariant
+  text of `requirements.md` is locked, and a change needs the user's decision.
+  `impl` leaves for its validation node only when no observation is open and the lock
+  matches. It leaves for `spec-review` only after the fifth observation of the run.
 - `memory-ledger:ledger` is asked before investigating an unknown fact and
   after settling a durable one; the decision carries `ledger:<slug>`,
   `ledger-worthy-unrecorded:<why>` or `no-ledger:not-installed`. Its absence

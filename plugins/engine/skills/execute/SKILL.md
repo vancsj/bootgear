@@ -65,6 +65,7 @@ Follow the printed reminders. Read only the section for the active handoff.
 - For review claim handback or fixes, use [Review claims and fixes](references/handoffs.md#review-claims-and-fixes).
 - For a contract gap or repeated finding, use [Contract gaps and repeated rounds](references/handoffs.md#contract-gaps-and-repeated-rounds).
 - For artefact assessment or challenge, use [Artefact review](references/handoffs.md#artefact-review).
+- For the `impl` node of a ticket-to-PR run, use [impl-loop.md](references/impl-loop.md).
 
 ### Check durable facts
 

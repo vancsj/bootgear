@@ -124,7 +124,7 @@ A decision from a settled source is solo. Keep the threshold choice out of deput
 
 ### 7. Set autonomy
 
-After sign-off, set `no_further_questions: true`. Leave only required checkpoints and unclear run identity recovery.
+After sign-off, set `no_further_questions: true`. Leave only required checkpoints, unclear run identity recovery, and the invariant question of the impl loop.
 Get a specific `permitted_mutations` list, including which Git, PR, ticket, or review actions are allowed.
 A general instruction to act autonomously supplies no mutation list.
 

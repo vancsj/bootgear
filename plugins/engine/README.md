@@ -65,6 +65,7 @@ carries a reminder saying what to do there and which skill does it. The ticket-t
 ```mermaid
 stateDiagram-v2
     state "spec-debate" as spec_debate
+    state "spec-cap" as spec_cap
     state "test-code" as test_code
     state "e2e-test" as e2e_test
     state "review-debate" as review_debate
@@ -75,8 +76,11 @@ stateDiagram-v2
     spec --> impl
     spec_review --> spec
     spec_review --> spec_debate
+    spec_review --> spec_cap
     spec_review --> impl
     spec_debate --> spec
+    spec_cap --> spec
+    spec_cap --> impl
     impl --> test_code
     impl --> spec_review
     test_code --> e2e_test
@@ -108,11 +112,15 @@ and a refused exit can route to a named fallback node. You approve every check c
 | Task type | Built-in path |
 |---|---|
 | `ticket-writing` | inspect → ticket → ticket-review → (ticket-debate) → succeeded |
-| `ticket-to-pr` | inspect → spec → spec-review → impl → test-code → (e2e-test, fix) → review → delivery → succeeded |
+| `ticket-to-pr` | inspect → spec → spec-review → (spec-cap) → impl → test-code → (e2e-test, fix) → review → delivery → succeeded |
 | `triage` | inspect → triage → triage-review → (triage-debate) → succeeded (a refused gate goes back to triage) |
 | `change-review` | inspect → review → (review-debate, fix) → succeeded |
 | `design-doc` | inspect → spec → spec-review → (spec-debate) → succeeded |
 | `artefact-review` | inspect → criteria → assess → challenge → verify-facts → judge → coverage → report → succeeded |
+
+In `ticket-to-pr`, each excursion from `impl` or `fix` through `spec` and `spec-review` has at most 2 rounds.
+A loop-back exit past the limit lands in `spec-cap`, which settles the open choices and leaves for `impl`.
+During `impl`, main files each blocking spec problem in a store and revises the spec before the run goes on.
 
 A project can replace a built-in machine wholesale with
 `.bootgear/config/state-machine-<task_type>.yaml`, and `clarify` can adjust it for one run —
@@ -185,7 +193,10 @@ Call `cli:gear` and use its returned absolute path to run `engine task` commands
 <gear> --host <host> engine task session init|validate|read|recall|record-decision|next-question-id|update-todo|record-pitch|write-ticket|close
 <gear> --host <host> engine task session write-ticket --dir <session-dir> --body-file <file>
                writes the run's ticket body; the only writer of ticket_path
-<gear> --host <host> engine task state transition|current|amend|show|validate|diagram
+<gear> --host <host> engine task state transition|current|amend|show|validate|diagram|rounds
+<gear> --host <host> engine task state rounds --dir <session-dir> --node <node> --limit <n> [--entry-node <node>] [--at-limit]
+               counts entries into a node since an entry node; exit 0 below the limit,
+               1 at it, 2 for bad input; `--at-limit` swaps exits 0 and 1
 <gear> --host <host> engine task config resolve
 <gear> --host <host> engine task artefact settings|prepare|record|gate|report
 ```

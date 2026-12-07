@@ -2,7 +2,7 @@
 
 Every engine run moves through a state machine: a YAML graph of named nodes and legal edges. The machine lives in the run's [session ledger](session-ledger.md). `task state transition` refuses an illegal move instead of logging it. `--force` with a recorded reason bypasses the workflow gates only. The machine enforces only which moves are legal. The work inside a node is still done by skills (`execute`, `resolve`, `debate`, the domain `spec`/`test`/`review` skills), which call `transition` when they finish.
 
-`plugins/engine/src/engine/state.py` owns the `transition`, `current`, `amend`, `show`, `validate`, and `diagram` commands.
+`plugins/engine/src/engine/state.py` owns the `transition`, `current`, `amend`, `show`, `validate`, and `diagram` commands. `state_rounds.py` owns `rounds`.
 `state_machine.py` validates the graph and renders its diagram. `session_ledger.py` handles shared ledger I/O.
 
 ## Schema
@@ -70,6 +70,7 @@ Every non-terminal node can move to `failed`, even though no `next:` list names 
    - Each review node runs `converge gate` on its forward exit.
    - Each `artefact-review` stage runs the `task artefact gate` for that stage.
    - A move from code work back to spec review runs `spec-feedback intake`. A move from spec work to implementation or fix runs `spec-feedback gate`.
+   - In `ticket-to-pr`, each exit of `spec-review` toward `spec` or `spec-debate` runs the [round check](#the-round-check) and falls back to `spec-cap`. `impl` leaves for its validation node through `spec-feedback impl-gate`. `impl` leaves for `spec-review` through `spec-feedback intake --store-limit-reached`.
    - `design-doc` leaves `spec` only when no `task.md` exists.
 
    Every `fix` node, plus `review-debate` in `change-review`, sets `max_visits` so the review and fix loops end.
@@ -126,11 +127,25 @@ The log line ends with `[force requested=<node>; bypassed=<controls>]`. The pros
 
 `leave` is enforced only by the caller's word: `--confirm-leave` is a bare flag. The gate guarantees that the model cannot leave a node for any destination other than `failed` without deliberately asserting that the condition holds. `leave_check` adds a check the engine runs itself:
 
-- Each `{name}` placeholder is filled from exactly one `--leave-arg name=value`. The reserved `{task_folder}` placeholder is the exception. The engine fills it from the settlement's `task_folder`. `transition` refuses `--leave-arg task_folder=...`. `transition` refuses a missing arg, an extra arg, a repeated arg, an empty value, a multi-line value, or a value that starts with `-`. These refusals are skipped for `--to failed`, because the check does not run. `transition` refuses `--leave-arg` when the exit taken has no check.
+- Each `{name}` placeholder is filled from exactly one `--leave-arg name=value`. The reserved placeholders `{task_folder}` and `{session_dir}` are the exception. The engine fills `{task_folder}` from the settlement's `task_folder`. It fills `{session_dir}` from the directory of the run's ledger. `transition` refuses `--leave-arg task_folder=...` and `--leave-arg session_dir=...`. `transition` refuses a missing arg, an extra arg, a repeated arg, an empty value, a multi-line value, or a value that starts with `-`. These refusals are skipped for `--to failed`, because the check does not run. `transition` refuses `--leave-arg` when the exit taken has no check.
 - Registered Gear commands resolve through `gear.toml` on both hosts. Other commands resolve through `PATH`. The check runs without a shell and with no stdin, in its own process group. Its timeout is 120 s, or the value of `ENGINE_LEAVE_CHECK_TIMEOUT`. On a non-zero exit, the move goes to `on_refuse` when set, else `transition` refuses it. A timeout always refuses. A refusal quotes the last 40 lines of output.
 - A passing check never replaces `--confirm-leave`, and `--confirm-leave` never bypasses a failing check.
 
 A `leave_check` is code that the engine runs, so the approval of the check at `clarify` is the point of trust.
+
+### The round check
+
+```text
+task state rounds --dir <session-dir> --node <node> --limit <n> [--entry-node <node>] [--at-limit]
+```
+
+`rounds` is read-only. It counts the entries into `--node` in the `## state` log after the latest entry into `--entry-node`. Without `--entry-node`, it counts from the run start. The count includes the current visit.
+
+- Exit 0 below the limit. Exit 1 at or over it. Exit 2 for bad input, with grouped problems.
+- With `--at-limit`, exit 0 at or over the limit and exit 1 below it.
+- The output names the round number on a `ROUND` line.
+
+A machine uses `rounds` as an exit check. A refusal takes the exit's `on_refuse` fallback. In `ticket-to-pr`, the `spec-review` exits use `--node spec-review --limit 2 --entry-node impl`, so each excursion from `impl` has 2 rounds. The `spec-cap` node leaves to `impl` with `--at-limit` and to `spec` without it.
 
 ## Amend
 

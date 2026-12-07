@@ -25,7 +25,7 @@ flowchart LR
 
 | Stage | Returns |
 |---|---|
-| investigate and write requirements | `investigation.md` and `requirements.md`: what the task must do, constraints, boundaries, acceptance checks; plus a list of open questions |
+| investigate and write requirements | `investigation.md` and `requirements.md`: what the task must do, constraints, boundaries, acceptance checks; plus a list of open questions. The headings `Goal`, `Acceptance checks` and `Contracts` hold the invariants |
 | write design | `design.md`: material choices, what changes, in what order, with rejected options and their cost |
 | check completeness | a pass, or the failed criterion and change; a failure revises requirements or design before tasks |
 | derive tasks | `task.md`: an ordered checklist, each step traceable to one statement in the primary documents |
@@ -42,7 +42,7 @@ against four criteria, each checked by reading:
 1. Every change names the affected boundary or location clearly enough to implement.
 2. Every change states the resulting behaviour, not only the edit.
 3. The changes have a stated order, or are declared order-independent.
-4. No change is left open, such as "TBD", "depends on", or "either X or Y".
+4. No change is left open, such as "TBD", "depends on", or "either X or Y". A local detail may stay open when the spec names it "impl decides".
 
 A failure names the criterion and the change. The author revises requirements or design
 before tasks. Because only a passing doc reaches task derivation, that stage never makes a
@@ -73,6 +73,25 @@ An override must return the same artifacts each stage defines. See
 |---|---|
 | `/spec:spec` (Codex: `$spec:spec`) | run the stages for a ticket, bug report or request |
 | `/spec:spec-review` (Codex: `$spec:spec-review`) | review requirements, design or a ticket independently, before implementation or ticket delivery |
+
+## Implementation feedback commands
+
+The `spec-feedback` command validates feedback from the code stages and keeps the blocking
+observations of an `impl` run:
+
+| Command | Use |
+|---|---|
+| `settings` | show the task layout, input schemas and available helpers |
+| `intake` | validate raw observations and a destination (`spec` or `spec-review`); `--store-limit-reached` also fails below 5 observations filed by the run |
+| `gate` | verify independent checks cover every observation and the review slate passes the Converge gate |
+| `file` | file one open blocking observation for the current run; the sixth is refused |
+| `close` | close one observation as `reviewed`, `deferred` or `rejected` after independent checks and the Converge gate pass |
+| `invariants lock` | store a digest of the `Goal`, `Acceptance checks` and `Contracts` text of `requirements.md` |
+| `invariants check` | pass when that text matches the lock |
+| `impl-gate` | pass when no observation is open and the invariants match the lock |
+
+Call it as `<gear> --host <host> spec spec-feedback <command>`. Every command prints its result and next step last.
+A refused call leaves the state files unchanged.
 
 ## Setup
 

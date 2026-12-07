@@ -28,7 +28,7 @@ On bound Engine paths, reject override output in another folder.
 
 Give the finder raw observations, primary specs, required behavior, standards, and normal Converge evidence.
 Keep private author work with the caller. Pass independent checks without edits.
-Refresh affected tasks, tests, diagrams, checks, and drafts. Keep deferred details, private todos, pass counts, and visit caps.
+Refresh affected tasks, tests, diagrams, checks, and drafts. Keep deferred details, private todos, and pass counts.
 Raw observations, edits, retries, and compaction keep the budget. Renewal needs related independent review or confirmed intent.
 
 Use the public gate before every affected ready exit.
@@ -40,7 +40,9 @@ Use the public gate before every affected ready exit.
 Use the same slate after ready-inline fixes. Complete independent checks and Converge.
 Link independent dispositions to private todos afterward. Require relevant evidence and a disposition before closing a blocking gap.
 An omission, passing rerun, or empty claim list cannot close it alone.
-Resume ticket-to-PR at `impl` and authorized change-review at `fix`. At a cap, retain gaps as blocked or follow-up.
+Resume ticket-to-PR at `impl` and authorized change-review at `fix`.
+Each entry into `spec` or `spec-review` starts a new excursion of two rounds. Round 1 reports clarity findings. Round 2 runs as pass 2.
+Only the user can change the text under `Goal`, `Acceptance checks`, and `Contracts` after `impl` starts. A needed change is a question for the user.
 
 ## Handback
 

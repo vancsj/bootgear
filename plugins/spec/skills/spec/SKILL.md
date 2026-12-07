@@ -53,6 +53,7 @@ Read [investigation-models.md](references/investigation-models.md) for an uncert
 Reuse exact confirmation when it covers the payload and scope. Clear, unchanged models need no new question.
 
 Write concise `requirements.md` with goal, boundaries, required behavior, constraints, and acceptance checks.
+Put the goal, acceptance checks, and contracts under the headings `## Goal`, `## Acceptance checks`, and `## Contracts`.
 Add a compatibility target or feature model only if it defines behavior.
 Use relevant arc42 sections. Keep facts, assumptions, constraints, decisions, and Open questions visible.
 For material assumptions or status distinctions, use [document-status.md](references/document-status.md).
@@ -80,9 +81,10 @@ Read primary requirements and design when present. For each material change, ver
 1. It names the affected boundary or location clearly enough to implement.
 2. It states the result.
 3. It states the order or says order is independent.
-4. It leaves no substantive TBD, competing option, or implementation-time choice.
+4. It leaves no substantive TBD, competing option, or implementation-time choice, except a local detail named "impl decides".
 
 Allow local naming and equivalent structure when behavior is fixed.
+Leave a local detail open only when the spec names it "impl decides". Close all requirements, acceptance criteria, design choices, and contracts.
 Check the literal goal and all constraints in both directions. Resolve assumptions that can invalidate requirements or architecture.
 If a check fails, name the criterion and change. Revise requirements or design before tasks.
 

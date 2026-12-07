@@ -6,7 +6,7 @@ description: Independently review requirements, design, or a ticket. Use before 
 ## Inputs and outcomes
 
 Take the request, confirmed amendments, primary artifacts, base commit, and project root.
-In Engine, take the session directory and cumulative visit `<n>`.
+In Engine, take the session directory and node visit `<n>`.
 Read primary Open questions. Verify current behavior with evidence.
 Accept an optional raw inventory as `observations_path`.
 
@@ -24,7 +24,7 @@ Return the render path, slate, directory, and results to `execute` in Engine or 
 | `ready` | Revise and choices are empty and the required gate passes. |
 
 With observations, also return `observations_path`, `checks_path`, and independent `checks`.
-At visit five, any `revise` or `choices` returns `blocked` with those claims.
+When the machine caps `spec-review` visits, any `revise` or `choices` at the last allowed visit returns `blocked` with those claims.
 
 Use the current machine in Engine. Send choices to debate then drafting. Send revise to drafting.
 Only `ready` permits implementation or ticket delivery.
@@ -75,7 +75,14 @@ request-fit,clarity-completeness,architecture-fit,simplicity,proportionality,tes
 
 Pass absolute [angles.yaml](references/angles.yaml) and [design-patterns.yaml](references/design-patterns.yaml) paths in one `--angles`.
 Pass absolute [cutoff.yaml](references/cutoff.yaml) as `--defaults`. Let the CLI load these files.
-Use `--pass <n>` only in Engine from visit 3. Omit `--snapshot` and `--since`.
+In Engine, read the round number with the round check. Use `--pass <round>` at round 2 and later. Omit it at round 1.
+
+```text
+<gear> --host <host> engine task state rounds --node spec-review --limit 2 --entry-node impl
+```
+
+Read the `ROUND` line and ignore the exit code. Omit `--entry-node` when the machine has no `impl` node.
+Omit `--snapshot` and `--since`.
 In Engine, pass the exported settlement with `--settlement`.
 If the task folder has an approved `converge.yaml`, pass it with `--config` on every visit.
 For standalone advisor reviews, pass the user's approved launcher settings with `--settlement`.
@@ -117,8 +124,8 @@ Use production remedy difficulty from public status. Cite paths, callers, scope,
 Measure artifact patch difficulty separately. Document size cannot determine production remedy difficulty.
 For inline correction, submit a real unified diff. Use only CLI-derived `artifact_patch_eligible`.
 Use no fix-now or fix-check treatment. The cutoff disables automatic cheap fixes.
-Visits 1–2 can report clarity, security, data loss, and wrong output.
-Later visits retain security, data loss, and wrong output. Only request fit retains clarity.
+Round 1 can report clarity, security, data loss, and wrong output.
+Round 2 retains security, data loss, and wrong output. Only request fit retains clarity.
 
 ### Render, map, and gate
 
@@ -137,7 +144,7 @@ Read public status. Apply the cutoff, then map in order.
 7. Other findings go to `revise`.
 
 Send follow-ups with reason `unverified` to `unchecked`. Use `follow-up` for the rest.
-At visit five, block on remaining revise or choices. Before ready, run the public Converge gate.
+At the last allowed visit of a capped machine, block on remaining revise or choices. Before ready, run the public Converge gate.
 If observations apply, run their public gate too. Use only the selected exit's public check inputs.
 Finish the active slate after its gate.
 Keep the slate and directory in all results.

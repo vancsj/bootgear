@@ -25,11 +25,11 @@ Route required model or source selection to `engine:clarify` in checkpoint mode 
 Pass kind, pending payload, task folder, confirmation evidence, Engine root, and session directory.
 On `checkpoint-confirmed`, re-enter the original skill with confirmed values and typed references.
 On `needs-confirmation` or `unavailable`, retain pending work and take the stopped path with the actual diagnostic.
-Allow mid-run questions only for these checkpoints or unclear run identity. Keep routine questions and extra mutations out.
+Allow mid-run questions only for these checkpoints, unclear run identity, or the invariant question of the impl loop. Keep routine questions and extra mutations out.
 
 For other `spec` outcomes of `blocked`, fail and name the missing statement.
 For `spec-review`, pass the original request or ticket, artifact paths, base commit, project root, and node visit `<n>`.
-Use the visit for the slate ID. From visit 3, supply `--pass <n>`.
+Use the visit for the slate ID. The skill reads the round from the round check and sets `--pass`.
 On `blocked`, fail and name missing role or coverage, or claim IDs and evidence.
 Otherwise use `state show` before choosing a node. Use the first match.
 
@@ -41,6 +41,12 @@ Otherwise use `state show` before choosing a node. Use the first match.
 For the first two branches, pass claim IDs, render path, slate, directory, and `revise`, `inline`, `deferred`, and `follow-up` lists.
 For the inline exit, pass the `inline` list. Keep slate and Converge directory even for exits without a check.
 Supply only the selected check's leave arguments.
+
+A loop-back exit that the round check refuses lands in `spec-cap`. Run no review there. Do these steps in order, then move to `impl`:
+
+1. Settle each remaining choice with the run's debate mode.
+2. Apply each eligible `inline` patch through `spec`.
+3. Add each remaining `revise` claim as a `deferred [spec-review]` todo.
 
 ## Review claims and fixes
 
@@ -69,14 +75,15 @@ Append open deferred todos to review's linked-ticket input under `Deferred spec-
 
 ## Contract gaps and repeated rounds
 
-When implementation, tests, fixes, or review reveal a requirement or design gap, keep raw evidence and a blocking caller todo.
-For ticket-to-PR or authorized change-review fixes, use public spec-feedback intake and gate.
-Use the fixed folder and machine destination. Never override the reserved `task_folder` leave token.
+When a ticket-to-PR `impl` node reveals a requirement or design gap, read [impl-loop.md](impl-loop.md).
+When fixes or review reveal a gap at `fix`, keep raw evidence and a blocking caller todo.
+For authorized change-review and ticket-to-PR `fix` gaps, use public spec-feedback intake and gate.
+Use the fixed folder and machine destination. Never override the reserved `task_folder` or `session_dir` leave tokens.
 
 For initial affected reviews, supply empty observations and finder-written checks. For feedback reviews, supply the actual observations.
 The independent finder writes checks. Pass its file unchanged. Exclude the author's hypothesis.
 Refresh affected specs, tasks, tests, diagrams, and checks before the fixed resumption destination.
-Preserve unrelated work, deferred claims, permissions, and cumulative visit caps.
+Preserve unrelated work, deferred claims, and permissions.
 Require a disposition for the required behavior. A passing rerun alone cannot close the gap.
 If authoring is forbidden, keep the gap pending with evidence and a next step.
 
