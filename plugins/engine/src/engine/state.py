@@ -11,6 +11,7 @@ Handles state commands and writes changes to the state and machines sections.
     show         print the run's machine in force and its version
     validate     check a state machine YAML file's structure
     diagram      print Mermaid stateDiagram-v2 source for a valid machine
+    rounds       count entries into a node since an entry node (read-only)
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from pathlib import Path
 import yaml
 from bootgear_cli.clikit import caller_path, emit, refuse
 
-from engine import state_machine
+from engine import state_machine, state_rounds
 from engine.session_ledger import (
     MACHINES_SECTION,
     RUN_ID_HELP,
@@ -153,13 +154,15 @@ def cmd_transition(args: argparse.Namespace) -> None:
         log_line += f" [force requested={dest}; bypassed={','.join(bypassed) or 'none'}]"
     elif leave_check and dest != "failed":
         try:
-            argv = _run_leave_check(current, leave_check, args.leave_arg or [], task_folder)
+            argv = _run_leave_check(current, leave_check, args.leave_arg or [],
+                                    task_folder, str(path.parent))
         except LeaveRefused as refused:
             sys.exit(refused.message)
         log_line += f" [leave_check exit 0: {' '.join(argv)}]"
     elif exit_check is not None:
         try:
-            argv = _run_leave_check(current, exit_check["argv"], args.leave_arg or [], task_folder)
+            argv = _run_leave_check(current, exit_check["argv"], args.leave_arg or [],
+                                    task_folder, str(path.parent))
         except LeaveRefused as refused:
             fallback = exit_check.get("on_refuse")
             if fallback is None:
@@ -436,6 +439,8 @@ def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.Argumen
                                         "for a valid machine")
     s.add_argument("path", type=caller_path, help="path to a state machine YAML file")
     s.set_defaults(func=cmd_diagram)
+
+    state_rounds.add_subparsers(sub, dir_parent)
 
 
 def main() -> None:

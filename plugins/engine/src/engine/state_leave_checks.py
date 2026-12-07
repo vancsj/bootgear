@@ -18,6 +18,8 @@ LEAVE_ARG_RE = re.compile(r"\A(?P<name>[a-z_]+)=(?P<value>.*)\Z", re.DOTALL)
 LEAVE_CHECK_TIMEOUT_ENV = "ENGINE_LEAVE_CHECK_TIMEOUT"
 LEAVE_CHECK_DEFAULT_TIMEOUT = 120.0
 LEAVE_CHECK_OUTPUT_TAIL_LINES = 40
+# Placeholders that the engine fills. A caller cannot pass them.
+RESERVED_PLACEHOLDERS = ("task_folder", "session_dir")
 
 
 def _parse_leave_args(raw: list[str]) -> tuple[dict[str, str], list[str]]:
@@ -80,16 +82,20 @@ class LeaveRefused(Exception):
         self.message = message
 
 
-def _run_leave_check(current: str, template: list[str],
-                     raw_args: list[str], task_folder: str | None = None) -> list[str]:
+def _run_leave_check(current: str, template: list[str], raw_args: list[str],
+                     task_folder: str | None = None,
+                     session_dir: str | None = None) -> list[str]:
     """Substitute --leave-arg values into `template`, run it without a
     shell, and return the executed argv. Exits with every argument problem
     listed; a non-zero check raises LeaveRefused."""
     leave_args, problems = _parse_leave_args(raw_args)
-    if "task_folder" in leave_args:
-        problems.append("task_folder is reserved; omit the caller override")
+    for reserved in RESERVED_PLACEHOLDERS:
+        if reserved in leave_args:
+            problems.append(f"{reserved} is reserved; omit the caller override")
     if task_folder is not None:
         leave_args["task_folder"] = task_folder
+    if session_dir is not None:
+        leave_args["session_dir"] = session_dir
     placeholders: list[str] = []
     for part in template:
         for m in LEAVE_CHECK_PLACEHOLDER_RE.finditer(part):
@@ -100,7 +106,7 @@ def _run_leave_check(current: str, template: list[str],
             problems.append(f"leave_check placeholder '{{{name}}}' has no "
                             f"--leave-arg {name}=<value>")
     for name in leave_args:
-        if name not in placeholders and name != "task_folder":
+        if name not in placeholders and name not in RESERVED_PLACEHOLDERS:
             problems.append(f"--leave-arg '{name}' matches no placeholder in "
                             f"'{current}''s leave_check")
     if problems:

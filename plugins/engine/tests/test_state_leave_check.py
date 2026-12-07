@@ -55,6 +55,7 @@ CHECK_SCRIPT = """\
 #!/bin/sh
 : > "$CHECK_ARGV_FILE"
 printf '%s' "${BOOTGEAR_OUTPUT:-}" > "$CHECK_ARGV_FILE.mode"
+printf '%s|%s' "${CLAUDE_CODE_SESSION_ID:-}" "${CODEX_SESSION_ID:-}" > "$CHECK_ARGV_FILE.session"
 for a in "$@"; do printf '%s\\n' "$a" >> "$CHECK_ARGV_FILE"; done
 i=1
 while [ "$i" -le "${CHECK_LINES:-0}" ]; do echo "line $i"; i=$((i + 1)); done
@@ -413,6 +414,83 @@ class ExitCheckTransitionTest(_LeaveCheckLedger):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("current: retry", self.ledger.read_text())
         self.assertNotIn("max_visits", result.stderr)
+
+
+def _session_dir_machine(kind):
+    check = f'[{PROGRAM}, --dir, "{{session_dir}}"]'
+    if kind == "leave_check":
+        reminder = f'leave: "ok"\n      leave_check: {check}'
+        nexts = "[done]"
+        other = ""
+    else:
+        reminder = f'leave: "ok"\n      exit_checks:\n        done:\n          argv: {check}'
+        nexts = "[done, other]"
+        other = "  other:\n    next: [succeeded]\n"
+    return f"""\
+name: gated
+nodes:
+  clarify:
+    next: [gate]
+  gate:
+    reminder:
+      {reminder}
+    next: {nexts}
+  done:
+    next: [succeeded]
+{other}  succeeded:
+    terminal: true
+  failed:
+    terminal: true
+"""
+
+
+class SessionDirPlaceholderTest(_LeaveCheckLedger):
+    """`{session_dir}` is filled by the engine, like `{task_folder}`."""
+
+    def _init_kind(self, kind):
+        self._init(_session_dir_machine(kind))
+
+    def test_machine_validation_accepts_the_placeholder(self):
+        for kind in ("leave_check", "exit_checks"):
+            with self.subTest(kind=kind):
+                path = self.tmp / f"{kind}.yaml"
+                path.write_text(_session_dir_machine(kind))
+                result = subprocess.run([*TASK_COMMAND, "state", "validate", str(path)],
+                                        capture_output=True, text=True, check=False,
+                                        env=self.env)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def _check_receives_session_dir(self, kind):
+        variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID"}[HOST]
+        self._init_kind(kind)
+        result = self._leave(**{variable: "host-session-7"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv_file.read_text().splitlines(),
+                         ["--dir", str(self.session_dir.resolve())])
+        claude, codex = Path(f"{self.argv_file}.session").read_text().split("|")
+        self.assertEqual(claude if HOST == "claude" else codex, "host-session-7")
+
+    def _caller_leave_arg_is_refused(self, kind):
+        self._init_kind(kind)
+        result = self._assert_refused_unchanged(
+            "--leave-arg", "session_dir=x", "--leave-arg", "other=y")
+        self.assertIn("2 problem(s) found", result.stderr)
+        self.assertIn("session_dir is reserved; omit the caller override", result.stderr)
+        self.assertIn("--leave-arg 'other' matches no placeholder", result.stderr)
+        self.assertNotIn("'session_dir' matches no placeholder", result.stderr)
+        self.assertFalse(self.argv_file.exists())
+
+    def test_leave_check_receives_the_session_dir_and_host_session_variable(self):
+        self._check_receives_session_dir("leave_check")
+
+    def test_exit_check_receives_the_session_dir_and_host_session_variable(self):
+        self._check_receives_session_dir("exit_checks")
+
+    def test_caller_leave_arg_is_refused_for_a_leave_check(self):
+        self._caller_leave_arg_is_refused("leave_check")
+
+    def test_caller_leave_arg_is_refused_for_an_exit_check(self):
+        self._caller_leave_arg_is_refused("exit_checks")
 
 
 class ExitChecksSchemaTest(unittest.TestCase):

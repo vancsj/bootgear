@@ -3,7 +3,7 @@
 
     task session init|validate|read|recall|record-decision|update-todo|next-question-id|
                  record-pitch|close|write-ticket ...
-    task state   transition|current|amend|show|validate|diagram ...
+    task state   transition|current|amend|show|validate|diagram|rounds ...
 
 `session` is the ledger (settlement, decisions, todos, pitches, close) —
 see engine.session. `state` is the state machine (transition the run's
@@ -48,6 +48,8 @@ EXAMPLES = {
     "state show": "state show --dir <session-dir>",
     "state validate": "state validate <machine.yaml>",
     "state diagram": "state diagram <machine.yaml>",
+    "state rounds": ("state rounds --dir <session-dir> --node <node> --limit <n> "
+                     "--entry-node <node>"),
     "config resolve": "config resolve --name <name> --project-root <dir>",
 }
 CATALOG = Catalog(prog=PROG, examples=EXAMPLES,
@@ -70,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     session.add_subparsers(session_sub, dir_parent)
 
     state_parser = top.add_parser("state", help="state machine: transition, "
-                                                  "current, amend, show, validate, diagram")
+                                                  "current, amend, show, validate, diagram, rounds")
     state_sub = state_parser.add_subparsers(dest="cmd", required=True)
     state.add_subparsers(state_sub, dir_parent)
 
