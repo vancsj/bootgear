@@ -11,10 +11,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
 from gear_commands import TASK as TASK_COMMAND
 from settlement_fixture import valid_settlement
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = PLUGIN_DIR.parents[1]
+SHIPPED_TICKET_TO_PR = (PLUGIN_DIR / "state-machines" / "ticket-to-pr.yaml",
+                        REPO_ROOT / ".bootgear" / "config" / "state-machine-ticket-to-pr.yaml")
 
 # `loop` may be entered twice; `clarify` twice counting init's implicit entry.
 MACHINE = """\
@@ -75,6 +79,18 @@ class MaxVisitsSchemaTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("node 'succeeded': `max_visits` is not allowed on a terminal node",
                       result.stdout)
+
+
+class ShippedTicketToPrCapsTest(unittest.TestCase):
+    """The spec loop is bounded by the round check, not by a visit cap."""
+
+    def test_no_visit_cap_limits_entry_into_the_spec_loop(self):
+        for path in SHIPPED_TICKET_TO_PR:
+            with self.subTest(path=str(path)):
+                nodes = yaml.safe_load(path.read_text())["nodes"]
+                for name in ("spec", "spec-review", "spec-debate", "spec-cap", "impl"):
+                    self.assertNotIn("max_visits", nodes[name], name)
+                self.assertEqual(nodes["fix"]["max_visits"], 5)
 
 
 class MaxVisitsTransitionTest(unittest.TestCase):

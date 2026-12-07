@@ -48,7 +48,6 @@ nodes:
     - spec-review
     - impl
   spec-review:
-    max_visits: 5
     reminder:
       do: Run spec-review. Independently check request fit, clarity and completeness, architecture fit, best practices,
         simpler alternatives, proportionality, testability, and generic converge coverage; do not use the author transcript
@@ -73,14 +72,45 @@ nodes:
           - '{observations}'
           - --checks
           - '{checks}'
+        spec:
+          argv:
+          - task
+          - state
+          - rounds
+          - --node
+          - spec-review
+          - --limit
+          - '2'
+          - --entry-node
+          - impl
+          - --dir
+          - '{session_dir}'
+          on_refuse: spec-cap
+        spec-debate:
+          argv:
+          - task
+          - state
+          - rounds
+          - --node
+          - spec-review
+          - --limit
+          - '2'
+          - --entry-node
+          - impl
+          - --dir
+          - '{session_dir}'
+          on_refuse: spec-cap
       branches:
         spec: '`revise` is non-empty, or the review is ready with a non-empty `inline` list; carry the claim IDs,
           evidence and the `revise`, `choices`, `inline` and `deferred` lists back to spec.'
         spec-debate: '`choices` remain (carry the `revise`, `inline` and `deferred` lists along).'
+        spec-cap: The second round ended with work left; the round check sends the run here when it refuses
+          the exit to spec or spec-debate.
         impl: '`revise`, `choices` and `inline` are empty.'
     next:
     - spec
     - spec-debate
+    - spec-cap
     - impl
   spec-debate:
     reminder:
@@ -89,9 +119,49 @@ nodes:
       branches:
         spec: "The decision is settled or changes the artifacts; return to spec and then spec-review."
     next: [spec]
+  spec-cap:
+    reminder:
+      do: Settle each remaining `choices` claim by the debate rules of this run. Apply the eligible `inline` patches.
+        Record each remaining `revise` claim as a `deferred [spec-review]` todo. Run no review.
+      leave: The remaining choices are settled and recorded in the run ledger, the eligible inline patches are applied,
+        and each remaining revise claim is a deferred todo.
+      exit_checks:
+        impl:
+          argv:
+          - task
+          - state
+          - rounds
+          - --node
+          - spec-review
+          - --limit
+          - '2'
+          - --entry-node
+          - impl
+          - --dir
+          - '{session_dir}'
+          - --at-limit
+        spec:
+          argv:
+          - task
+          - state
+          - rounds
+          - --node
+          - spec-review
+          - --limit
+          - '2'
+          - --entry-node
+          - impl
+          - --dir
+          - '{session_dir}'
+      branches:
+        impl: The limit of 2 rounds is reached; the run goes on with the spec as it is.
+        spec: The limit of 2 rounds is not reached; another round is allowed.
+    next:
+    - impl
+    - spec
   impl:
     reminder:
-      do: Implement the reviewed design.
+      do: Implement the reviewed design. Follow the impl loop in the execute skill; main is the spec-author.
       leave: Every item in the task breakdown is implemented with its failing-first test recorded in the run ledger.
         Alternatively, a requirement or design gap has raw evidence and is ready for intake.
       branches:
@@ -99,6 +169,12 @@ nodes:
         spec-review: A requirement or design gap is recorded; public intake validates this destination within the
           authorized scope.
       exit_checks:
+        test-code:
+          argv:
+          - spec-feedback
+          - impl-gate
+          - --task-folder
+          - '{task_folder}'
         spec-review:
           argv:
           - spec-feedback
@@ -109,6 +185,7 @@ nodes:
           - '{observations}'
           - --destination
           - spec-review
+          - --store-limit-reached
     next:
     - test-code
     - spec-review

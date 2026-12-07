@@ -21,6 +21,15 @@ SPEC_REVIEW_GRAPHS = {
     "ticket-writing": ("ticket-review", "ticket", "ticket-debate", "succeeded"),
 }
 
+GATE_ARGV = ["spec-feedback", "gate", "--task-folder", "{task_folder}", "--slate", "{slate}",
+             "--converge-dir", "{converge_dir}", "--observations", "{observations}",
+             "--checks", "{checks}"]
+ROUNDS_ARGV = ["task", "state", "rounds", "--node", "spec-review", "--limit", "2",
+               "--entry-node", "impl", "--dir", "{session_dir}"]
+IMPL_GATE_ARGV = ["spec-feedback", "impl-gate", "--task-folder", "{task_folder}"]
+INTAKE_ARGV = ["spec-feedback", "intake", "--task-folder", "{task_folder}",
+               "--observations", "{observations}", "--destination", "spec-review"]
+
 
 class SharedStateMachineTest(unittest.TestCase):
     def _task(self, *args):
@@ -52,24 +61,73 @@ class SharedStateMachineTest(unittest.TestCase):
                     nodes = yaml.safe_load(path.read_text())["nodes"]
                     for name in ("spec", "spec-review", "spec-debate"):
                         self.assertIn(name, nodes)
-                    self.assertEqual(nodes["spec-review"]["max_visits"], 5)
                     self.assertEqual(nodes["spec-debate"]["next"], ["spec"])
+                    if kind == "change-review":
+                        self.assertEqual(nodes["spec-review"]["max_visits"], 5)
+                    else:
+                        self.assertNotIn("max_visits", nodes["spec-review"])
                     for name in ("spec", "spec-review"):
                         argv = nodes[name]["reminder"]["exit_checks"][resume]["argv"]
-                        self.assertEqual(argv, ["spec-feedback", "gate", "--task-folder", "{task_folder}",
-                                                "--slate", "{slate}", "--converge-dir", "{converge_dir}",
-                                                "--observations", "{observations}", "--checks", "{checks}"])
+                        self.assertEqual(argv, GATE_ARGV)
                     entries = (("impl", "spec-review"), ("fix", "spec-review")) if kind == "ticket-to-pr" else (("fix", "spec"), ("fix", "spec-review"))
                     for source, destination in entries:
                         self.assertIn(destination, nodes[source]["next"])
                         argv = nodes[source]["reminder"]["exit_checks"][destination]["argv"]
-                        self.assertEqual(argv, ["spec-feedback", "intake", "--task-folder", "{task_folder}",
-                                                "--observations", "{observations}", "--destination", destination])
+                        expected = [*INTAKE_ARGV[:-1], destination]
+                        if (source, kind) == ("impl", "ticket-to-pr"):
+                            expected.append("--store-limit-reached")
+                        self.assertEqual(argv, expected)
                     if kind == "change-review":
                         self.assertIn("fix", nodes["review"]["next"])
                         self.assertIn("fix", nodes["review-debate"]["next"])
                         self.assertEqual(nodes["fix"]["max_visits"], 4)
                         self.assertEqual(nodes["review-debate"]["max_visits"], 3)
+
+    def _ticket_to_pr_machines(self):
+        return [
+            (PLUGIN_DIR / "state-machines" / "ticket-to-pr.yaml", "test-code"),
+            (REPO_ROOT / ".bootgear/config/state-machine-ticket-to-pr.yaml", "quality"),
+        ]
+
+    def test_spec_review_loop_backs_run_the_round_check_and_fall_back_to_spec_cap(self):
+        for path, _ in self._ticket_to_pr_machines():
+            with self.subTest(path=str(path)):
+                nodes = yaml.safe_load(path.read_text())["nodes"]
+                checks = nodes["spec-review"]["reminder"]["exit_checks"]
+                self.assertIn("spec-cap", nodes["spec-review"]["next"])
+                self.assertIn("spec-cap", nodes["spec-review"]["reminder"]["branches"])
+                self.assertNotIn("spec-cap", checks)
+                for destination in ("spec", "spec-debate"):
+                    self.assertEqual(checks[destination],
+                                     {"argv": ROUNDS_ARGV, "on_refuse": "spec-cap"}, destination)
+                self.assertEqual(checks["impl"], {"argv": GATE_ARGV})
+
+    def test_spec_cap_exits_are_gated_by_the_round_check_in_both_directions(self):
+        for path, _ in self._ticket_to_pr_machines():
+            with self.subTest(path=str(path)):
+                cap = yaml.safe_load(path.read_text())["nodes"]["spec-cap"]
+                self.assertEqual(cap["next"], ["impl", "spec"])
+                self.assertNotIn("max_visits", cap)
+                self.assertEqual(cap["reminder"]["exit_checks"], {
+                    "impl": {"argv": [*ROUNDS_ARGV, "--at-limit"]},
+                    "spec": {"argv": ROUNDS_ARGV}})
+                do = cap["reminder"]["do"]
+                for word in ("choices", "inline", "revise", "deferred [spec-review]"):
+                    self.assertIn(word, do)
+                self.assertIn("no review", do.lower())
+
+    def test_impl_gates_its_validation_exit_and_its_spec_review_exit(self):
+        for path, validation in self._ticket_to_pr_machines():
+            with self.subTest(path=str(path)):
+                impl = yaml.safe_load(path.read_text())["nodes"]["impl"]
+                checks = impl["reminder"]["exit_checks"]
+                self.assertEqual(impl["next"], [validation, "spec-review"])
+                self.assertEqual(checks[validation], {"argv": IMPL_GATE_ARGV})
+                self.assertEqual(checks["spec-review"],
+                                 {"argv": [*INTAKE_ARGV, "--store-limit-reached"]})
+                do = impl["reminder"]["do"]
+                self.assertIn("impl loop in the execute skill", do)
+                self.assertIn("main is the spec-author", do)
 
     def test_every_v1_task_type_has_a_valid_shared_builtin(self):
         for task_type in TASK_TYPES:
@@ -89,16 +147,21 @@ class SharedStateMachineTest(unittest.TestCase):
                 nodes = yaml.safe_load(machine_path.read_text())["nodes"]
                 review = nodes[review_name]
                 self.assertEqual(nodes[draft]["next"], [review_name, exit_node])
-                self.assertEqual(review["max_visits"], 5)
+                capped = machine_path.stem.endswith("ticket-to-pr")
+                if capped:
+                    self.assertNotIn("max_visits", review)
+                else:
+                    self.assertEqual(review["max_visits"], 5)
                 self.assertIn(exit_node, review["next"])
                 for name, node in nodes.items():
-                    if name not in (draft, review_name):
+                    if name not in (draft, review_name, *(("spec-cap",) if capped else ())):
                         self.assertNotIn(exit_node, node.get("next", []), f"node '{name}'")
                 branch = nodes[draft]["reminder"]["branches"][exit_node]
                 self.assertIn(f"ready {review_name}", branch)
                 self.assertIn("`inline`", branch)
                 self.assertEqual(nodes[debate]["next"], [draft])
-                self.assertEqual(list(review["reminder"]["exit_checks"]), [exit_node])
+                checked = [exit_node, draft, debate] if capped else [exit_node]
+                self.assertEqual(list(review["reminder"]["exit_checks"]), checked)
         for machine_path in self._ticket_writing_machines():
             nodes = yaml.safe_load(machine_path.read_text())["nodes"]
             for name in ("spec", "spec-review", "spec-debate"):
