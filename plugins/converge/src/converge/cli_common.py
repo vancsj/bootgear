@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from bootgear_cli import coordination
 from bootgear_cli.clikit import (
     Catalog,
     Refusal,
@@ -25,7 +26,7 @@ from bootgear_cli.clikit import (
 )
 
 from . import assignments, ledger, protocol, render
-from .model import Slate
+from .model import CLAIM_LENS, Slate
 
 EXIT_NO = 1
 EXIT_REFUSED = 2
@@ -58,7 +59,7 @@ EXAMPLES = {
     "rebut": 'rebut <slate> --dir <dir> --as finder --claim F001 --when after '
              '--evidence "<new evidence>"',
     "accept": "accept <slate> --dir <dir> --as finder --claim F001 --when after --round 1",
-    "fix-check": 'fix-check <slate> --dir <dir> --as main --claim F001 --outcome pass '
+    "fix-check": 'fix-check <slate> --claim F001 --outcome pass '
                  '--evidence "<checks run and their result>" --review-slate <slate>',
     "status": "status <slate> --dir <dir> --json",
     "converged": "converged <slate> --dir <dir>",
@@ -82,6 +83,12 @@ CATALOG = Catalog(prog=current_program("converge", "converge"), examples=EXAMPLE
 FIND_CATALOG = dataclasses.replace(CATALOG, examples={**EXAMPLES, "angle-na": ANGLE_NA_FIND})
 # A call that names --kind or --report shows the triage form of the gate example.
 TRIAGE_CATALOG = dataclasses.replace(CATALOG, examples={**EXAMPLES, "gate": GATE_TRIAGE})
+# A standalone slate's fix-check refusal shows the explicit --dir form.
+STANDALONE_FIX_CHECK = ('fix-check <slate> --dir <dir> --as main --claim F001 --outcome pass '
+                        '--evidence "<checks run and their result>" --review-slate <slate>')
+STANDALONE_CATALOG = dataclasses.replace(CATALOG, examples={**EXAMPLES, "fix-check": STANDALONE_FIX_CHECK})
+# Commands that main runs on a coordinated slate without --dir.
+MAIN_MUTATIONS = {"cutoff", "fix-check"}
 
 
 def _refuse(problems: list[str], what: str = "refused", code: int = EXIT_REFUSED) -> NoReturn:
@@ -95,9 +102,10 @@ def _refuse_next(args: argparse.Namespace, message: str, problems: list[str],
     buffer = io.StringIO()
     refusal = Refusal(f"converge: {message}:", [("", p) for p in problems], code=EXIT_REFUSED)
     find = args.command == "angle-na" and args.phase == "find"
+    standalone = args.command == "fix-check" and not _coordinated(args)
     with contextlib.redirect_stderr(buffer):
-        render_refusal(catalog or (FIND_CATALOG if find else CATALOG), args.command, refusal,
-                       args.output_mode)
+        render_refusal(catalog or (FIND_CATALOG if find else STANDALONE_CATALOG if standalone else CATALOG),
+                       args.command, refusal, args.output_mode)
     if args.output_mode == "json":
         error = json.loads(buffer.getvalue())
         error["error"]["next"] = next_step
@@ -107,11 +115,16 @@ def _refuse_next(args: argparse.Namespace, message: str, problems: list[str],
     sys.exit(EXIT_REFUSED)
 
 
-def _step(args: argparse.Namespace, name: str, *rest: str) -> str:
-    """Runnable `converge <name>` on this slate and dir, for a `next:` line."""
+def _coordinated(args: argparse.Namespace) -> bool:
+    return getattr(args, "coordination_store", None) is not None
+
+
+def _step(args: argparse.Namespace, name: str, *rest: str, slate: str | None = None) -> str:
+    """Runnable `converge <name>` on this slate (or `slate`) and dir, for a `next:` line. The
+    commands that main runs on a coordinated slate take no --dir."""
     tail = "".join(f" {part}" for part in rest)
-    return CATALOG.command(f"{name} {shlex.quote(args.slate)} "
-                           f"--dir {shlex.quote(str(args.dir))}{tail}")
+    where = "" if _coordinated(args) and name in MAIN_MUTATIONS else f" --dir {shlex.quote(str(args.dir))}"
+    return CATALOG.command(f"{name} {shlex.quote(slate or args.slate)}{where}{tail}")
 
 
 def _path(args: argparse.Namespace) -> Path:
@@ -190,6 +203,11 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
     """The next legal action on the slate, from `protocol.slate_phase`."""
     phase = protocol.slate_phase(slate)
     if slate.coordinated:
+        store = args.coordination_store if _coordinated(args) else None
+        with (contextlib.nullcontext(store) if store else coordination.saved_store(_path(args))) as saved:
+            active = coordination.active_slate(saved) if saved else None
+        if phase == "cutoff" and saved and (active is None or active["id"] != slate.slate_id):
+            return CATALOG.command(f"cutoff {shlex.quote(slate.slate_id)}")
         return (f"{gear_command('converge', 'converge')} render" if phase == "done"
                 else f"{gear_command('cli', 'coordination')} poll")
     if phase == "find":
@@ -201,6 +219,15 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
     if phase == "gap-hunt":
         step = "give r2 its gap hunt assignment on its executing host, including the completion action"
     return step
+
+
+def rereview_step(slate: Slate) -> str:
+    """The step that opens the patch-only slate after `slate`; the caller adds the review inputs."""
+    lenses = ",".join(lens for lens in slate.lenses if lens != CLAIM_LENS)
+    command = f"{gear_command('converge', 'converge')} init --lenses {lenses}"
+    if slate.snapshot is not None and slate.review_pass is not None:
+        command += f" --snapshot --pass {slate.review_pass + 1} --since {slate.slate_id}"
+    return f"re-review only the patch in a new slate with {command} and the review inputs of the first pass"
 
 
 def _ids(text: str) -> list[str]:

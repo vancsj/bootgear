@@ -16,7 +16,7 @@ from . import (
 )
 from .model import Claim, Slate
 
-ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind != "init")
+ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
@@ -297,18 +297,6 @@ def package(slate: Slate, actor: str, role_host: str,
         items.extend({"action": "dispatch", **row} for chunk in protocol.batch_plan(slate) for row in chunk)
         if phase == "cutoff":
             add("cutoff", {})
-        if slate.cutoff_valid:
-            for row in protocol.compute_cutoff(slate):
-                if row.result == "fix-now" and row.claim.fix_check is None:
-                    rating = row.claim.state.rating or {}
-                    items.append({**_claim(row.claim, {"action": "fix-check"}),
-                                  "patch": rating.get("patch"), "rating": rating,
-                                  "rule": "the applying caller runs checks and an independent patch review before recording pass"})
-                    for outcome in ("pass", "fail"):
-                        values = {"claim": row.claim.id, "outcome": outcome, "evidence": ""}
-                        if outcome == "pass":
-                            values["review_slate"] = ""
-                        add("fix-check", values, ["evidence", *(["review_slate"] if outcome == "pass" else [])])
 
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
     result: dict[str, Any] = {
@@ -377,9 +365,9 @@ def event(slate: Slate, value: dict[str, Any], actor: str) -> dict[str, Any]:
         built["id"] = model.claim_id(len(slate.claims) + 1)
     if kind in ("reply", "rebut") and isinstance(built.get("evidence"), str):
         built["evidence_sha256"] = ledger.evidence_hash(built["evidence"])
-    if kind in ("cutoff", "fix-check") and actor != slate.events[0]["as"]:
-        problems.append(f"action: only main {slate.events[0]['as']} may record {kind}")
     if kind == "cutoff":
+        if actor != slate.events[0]["as"]:
+            problems.append(f"action: only main {slate.events[0]['as']} may record cutoff")
         built["as"] = model.CONVERGE_AGENT
         built["results"] = protocol.cutoff_results(protocol.compute_cutoff(slate))
     problems.extend(ledger.validate_event(slate, built))

@@ -41,6 +41,7 @@ from .cli_common import (
     CATALOG,
     EXAMPLES,  # noqa: F401
     FIND_CATALOG,
+    MAIN_MUTATIONS,
     TRIAGE_CATALOG,
     _refuse,
 )
@@ -328,7 +329,6 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
 
 
 REPORTS = {"status", "converged", "cutoff", "coverage", "gate", "render", "fix-check"}
-MAIN_MUTATIONS = {"cutoff", "fix-check"}
 
 
 def _dispatch(args: argparse.Namespace) -> None:

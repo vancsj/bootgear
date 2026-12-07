@@ -14,8 +14,7 @@ from typing import Any, NoReturn
 from bootgear_cli import clikit, coordination
 
 from . import ledger, native_profiles, protocol, work
-from .cli_actions import _review_problems
-from .cli_common import CATALOG, EXAMPLES, _refuse, _refuse_next
+from .cli_common import CATALOG, EXAMPLES, _refuse, _refuse_next, rereview_step
 
 ACTIVE_ACT_CATALOG = replace(CATALOG, examples={"act": EXAMPLES["act"]}, frequent=())
 
@@ -70,14 +69,7 @@ def _work_action(store: coordination.Store, value: dict[str, Any]) -> dict[str, 
     data.update(slate=slate_id, role=store.seat)
 
     def event(current):
-        built = work.event(current, data, store.seat)
-        if built["event"] == "fix-check" and built["outcome"] == "pass":
-            review_args = argparse.Namespace(dir=path.parent, slate=slate_id, review_slate=built["review_slate"],
-                                             coordination_store=store)
-            problems, _ = _review_problems(review_args, current)
-            if problems:
-                raise ledger.LedgerError(problems)
-        return {**built, "action_id": action_id, "action_hash": action_hash}
+        return {**work.event(current, data, store.seat), "action_id": action_id, "action_hash": action_hash}
 
     workflow_event = kind in {"find-run", "gap-hunt-done"} or (kind == "angle-na" and value.get("phase") == "find")
     written = ledger.append(path, slate_id, {}, build=event, workflow=active["workflow"],
@@ -201,4 +193,14 @@ def cmd_finish(args: argparse.Namespace) -> None:
         if active.get("advisor_required") and not advisor_covered(store, active):
             _refuse(["this task requires an external advisor"])
         coordination.finish(store)
-    clikit.emit(args.output_mode, {"slate": slate_id, "status": "finished"}, f"FINISHED {slate_id}")
+    data: dict[str, Any] = {"slate": slate_id, "status": "finished"}
+    fix_now = [row.claim.id for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]
+    if not fix_now:
+        clikit.emit(args.output_mode, data, f"FINISHED {slate_id}")
+        return
+    record = (f"{clikit.gear_command('converge', 'converge')} fix-check {slate_id} --claim <id> "
+              '--outcome pass|fail --evidence "<checks run and their result>"')
+    next_step = (f"apply and test the patches, then {rereview_step(slate)}. "
+                 f"Then record the result for each claim: {record}")
+    clikit.emit(args.output_mode, {**data, "fix_now": fix_now}, [f"FINISHED {slate_id}", f"FIX-NOW {' '.join(fix_now)}"],
+                next_step)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shlex
 import sys
 from typing import Any
 
@@ -17,7 +16,7 @@ from bootgear_cli.clikit import (
 
 from . import ledger, model, protocol, render, work
 from .cli_common import (
-    CATALOG,
+    _coordinated,
     _coverage_problems,
     _ids,
     _next_step,
@@ -29,6 +28,7 @@ from .cli_common import (
     _workflow,
     _write,
     _written,
+    rereview_step,
 )
 from .model import Slate
 
@@ -165,16 +165,8 @@ def cmd_action(args: argparse.Namespace) -> None:
     if args.command == "clean" and value.get("action") != "clean":
         _refuse_next(args, "invalid action", ["clean requires action=clean"], args.action_next)
 
-    def build(slate: Slate) -> dict[str, Any]:
-        event = work.event(slate, value, args.agent)
-        if event["event"] == "fix-check" and event.get("outcome") == "pass":
-            review_args = argparse.Namespace(**vars(args), review_slate=event["review_slate"])
-            problems, _ = _review_problems(review_args, slate)
-            if problems:
-                raise ledger.LedgerError(problems)
-        return event
-
-    written = _write(args, {"event": value.get("action")}, build=build)
+    written = _write(args, {"event": value.get("action")},
+                     build=lambda slate: work.event(slate, value, args.agent))
     data = {key: field for key, field in written.items() if key not in ("ts", "as")}
     _written(args, data, f"{written['event'].upper()} seq={written['seq']} "
              + str(written.get("claim", "")))
@@ -250,7 +242,7 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
     except ledger.LedgerError as exc:
         return [f"--review-slate: slate {name!r} is unreadable: " + "; ".join(exc.problems)], False
     if not review.cutoff_valid or review.cutoff is None:
-        cutoff = CATALOG.command(f"cutoff {shlex.quote(name)} --dir {shlex.quote(str(args.dir))}")
+        cutoff = _step(args, "cutoff", slate=name)
         return [f"--review-slate: slate {name!r} has no current cutoff; run {cutoff}"], False
     problems = []
     baseline = _fix_baseline(slate)
@@ -267,6 +259,9 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
 
 
 def cmd_fix_check(args: argparse.Namespace) -> None:
+    if args.outcome == "pass" and args.review_slate is None and _coordinated(args):
+        args.action_next = (f"{rereview_step(_read(args))}. If the patch-only slate is already "
+                            "finished, rerun fix-check with --review-slate <that slate>")
     if args.outcome == "pass" and args.review_slate is not None and args.review_slate != args.slate:
         slate = _read(args)
         problems, found = _review_problems(args, slate)

@@ -67,6 +67,8 @@ A passed fix-check turns a fix-now result into fixed.
 The gate passes when coverage is complete, no claim is open, and the cutoff is current.
 A required advisor must also have covered its seat.
 Finish needs phase `done`.
+Finish names each fix-now claim and the command that opens the patch-only re-review slate.
+Main records fix-check on the finished slate while the re-review slate is active.
 
 ## Config layers
 

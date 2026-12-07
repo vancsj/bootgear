@@ -299,25 +299,6 @@ def test_work_does_not_offer_judgment_on_the_actors_own_claim(cv: Converge) -> N
     assert package["items"] == []
 
 
-def test_structured_fix_check_keeps_the_review_slate_gate(cv: Converge) -> None:
-    from test_effort import cheap, patch
-    from test_fix_check import _fix_now, _review
-
-    _fix_now(cv, cheap(patch(lines=4)))
-    package = work(cv, actor=MAIN)
-    assert any(item.get("patch") == patch(lines=4) for item in package["items"])
-    value = next(row["input"] for row in package["actions"] if row["input"]["outcome"] == "pass")
-    value.update(evidence="focused checks passed", review_slate="missing-review")
-    before = cv.path().read_bytes()
-    result = submit(cv, value, code=2)
-    assert "no slate 'missing-review'" in result.stderr
-    assert cv.path().read_bytes() == before
-    _review(cv, "clean-review")
-    value["review_slate"] = "clean-review"
-    submit(cv, value)
-    assert cv.events()[-1]["event"] == "fix-check"
-
-
 class Coordinated:
     """One coordinated finder assignment, driven through the public commands."""
 
