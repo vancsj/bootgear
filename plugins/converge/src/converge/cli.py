@@ -56,7 +56,7 @@ from .cli_reports import (
     cmd_status,
 )
 from .cli_setup import cmd_init
-from .coordination_commands import cmd_fallback, cmd_finish
+from .coordination_commands import cmd_abort, cmd_fallback, cmd_finish
 
 # ---------------------------------------------------------------------------
 # parser
@@ -90,6 +90,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
 
     p = command("init", cmd_init, write=True, coordinated=True)
     command("finish", cmd_finish, slate=False)
+    abort = command("abort", cmd_abort, slate=False)
+    abort.add_argument("slate", nargs="?", help="active slate, or a named aborted slate for a retry")
+    abort.add_argument("--reason", required=True, help="nonempty cancellation reason; keeps coverage incomplete")
     fallback = command("fallback", cmd_fallback, slate=False)
     fallback.add_argument("seat", help="advisor seat whose launch failed")
     fallback.add_argument("diagnostic", help="observed launch diagnostic")
@@ -97,6 +100,10 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                      "--lenses. --mode claim converges on the artifact's own assertions and takes "
                      "no --lenses. --mode both converges on both and needs --lenses. Every mode "
                      "except finding adds the reserved lens claims; never pass claims in --lenses.")
+    p.add_argument("--corrects", metavar="SOURCE_SLATE",
+                   help="start a fresh coordinated review linked to a finished or aborted source; use its mode and lenses")
+    p.add_argument("--correction-reason", metavar="REASON",
+                   help="nonempty reason for --corrects; supply the normal review inputs for independent new checks")
     p.add_argument("--mode", choices=model.MODES, default="finding", metavar="{finding,claim,both}",
                    help="what the slate converges on; finding needs --lenses, claim takes no "
                         "--lenses, both needs --lenses")
@@ -189,7 +196,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--choice", help="decision options; required when choice_if matches or cheap policy requires a noncheap decision")
 
     p = command("attack", cmd_attack, write=True)
-    p.description = "Record one refuted angle. Use clean for checked angles that do not refute the claim."
+    p.description = "Record one refuted angle. Use no-refutation for checked angles that do not refute the claim."
     p.add_argument("--claim", required=True)
     p.add_argument("--batch", required=True, type=_batch_arg)
     for flag in ("--angle", "--tell", "--evidence", "--searches",
@@ -198,15 +205,15 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--last", action="store_true",
                    help="close the fresh-eye batch with this attack")
 
-    for name in ("clean", "act"):
+    for name in ("no-refutation", "act"):
         p = command(name, cmd_action, write=True, coordinated=name == "act")
         p.formatter_class = argparse.RawDescriptionHelpFormatter
         p.description = ("Submit a generated JSON action from work. Its envelope has slate, source_seq, role, and action. "
-                         "Clean also has claim, batch, and checks. "
+                         "No-refutation also has claim, batch, and checks. "
                          "Each check has angle, tell, evidence, searches, and positive_control. "
                          "Use last=true only to finish a fresh-eye batch below its cap. "
                          "Replace example context with current work and supply your own checked evidence.\n"
-                         'JSON example: {"slate":"s1","source_seq":1,"role":"r1","action":"clean",'
+                         'JSON example: {"slate":"s1","source_seq":1,"role":"r1","action":"no-refutation",'
                          '"claim":"F001","batch":1,"checks":[{"angle":"cited-but-unread",'
                          '"tell":"claim cites a source","evidence":"a.py:1 defines the cited entry",'
                          '"searches":"rg entry a.py","positive_control":"entry found at a.py:1"}]}')
@@ -219,7 +226,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                              + p.description)
 
     p = command("reply", cmd_reply, write=True)
-    p.description = "Reply to the batch's refutation. rebut requires new evidence; decline carries no evidence or text."
+    p.description = "Reply to the batch's refutation. rebut requires new evidence; withdraw carries no evidence or text."
     p.add_argument("--claim", required=True)
     p.add_argument("--batch", required=True, type=_batch_arg)
     p.add_argument("--stance", required=True)
@@ -227,7 +234,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--text", help="the clarified claim text, with stance rebut")
 
     p = command("verdict", cmd_verdict, write=True)
-    p.description = "Answer the finder's rebuttal. disagree requires evidence; agree does not require evidence."
+    p.description = "Answer the finder's rebuttal. reject-reply requires evidence; accept-reply does not require evidence."
     p.add_argument("--claim", required=True)
     p.add_argument("--batch", required=True, type=_batch_arg)
     p.add_argument("--verdict", required=True)
@@ -311,8 +318,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
         "size": "affected user or record count class",
         "reach": "which caller can reach the trigger",
         "batch": "positive integer for a table batch, or fresh-eye",
-        "stance": "rebut needs new evidence; decline kills the claim",
-        "verdict": "agree ends the dispute; disagree requires evidence",
+        "stance": "rebut needs new evidence; withdraw kills the claim",
+        "verdict": "accept-reply closes this batch; reject-reply requires evidence",
         "last": "finish this fresh-eye batch below its cap; invalid for numeric batches",
         "tag": "return definitions for this angle purpose",
         "action": "validate checks configuration; resolve prints the effective layers",

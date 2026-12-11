@@ -155,7 +155,7 @@ def test_refuter_continues_other_assigned_claims_during_a_dispute(cv: Converge) 
     assert dispute["waiting_for_reply"] == ["F001"]
     cv.ok("reply", "s1", "--as", "finder", "--claim", "F001", "--batch", "1",
           "--stance", "rebut", "--evidence", "new counterexample evidence")
-    cv.ok("verdict", "s1", "--as", "r1", "--claim", "F001", "--batch", "1", "--verdict", "agree")
+    cv.ok("verdict", "s1", "--as", "r1", "--claim", "F001", "--batch", "1", "--verdict", "accept-reply")
     assert _work(cv, "r1")["state"] == "complete"
 
 

@@ -455,8 +455,10 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
         finally:
             finish_plan.set()
         result = pending.result()
-    assert result["status"] == "blocked", result
-    [owner] = result["blocked"]
+    assert result["status"] == "retry", result
+    current = store_api.poll(caller, None)
+    assert current["status"] == "blocked", current
+    [owner] = current["blocked"]
     assert owner["seat"] == "finder"
     assert owner["identity"]["participant"] == "finder"
     assert any(assignment["assignment_id"] in subject for subject in owner["subjects"])
@@ -644,7 +646,7 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
         positive_control="Read the repair.", result=claims)
     call("main-a", "complete", finding["assignment_id"], participant="finder")
     first = call("main-a", "poll", participant="r1")
-    first_checks = [row["input"] for row in first["work"]["actions"] if row["input"]["action"] == "clean"]
+    first_checks = [row["input"] for row in first["work"]["actions"] if row["input"]["action"] == "no-refutation"]
     assert len(first_checks) == 3
     call("main-a", "complete", first["assignment_id"], participant="r1", error="finish the assignment")
 
@@ -657,7 +659,7 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
     second = call("main-a", "poll", participant="r1")
     assert second["assignment_id"] != first["assignment_id"]
     assert {row["input"]["batch"] for row in second["work"]["actions"]
-            if row["input"]["action"] == "clean"} == {2}
+            if row["input"]["action"] == "no-refutation"} == {2}
     work = second
     for _ in range(8):
         if work.get("status") == "idle":
@@ -665,10 +667,10 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
         if any(row["input"].get("batch") == "fresh-eye" for row in work.get("work", {}).get("actions", [])):
             assert all(term in work["message"] for term in
                        ("attacks", "angles", "used", "5 checks", "--last", "does not close a gap hunt",
-                        "including attack and clean rows"))
+                        "including attack and no-refutation rows"))
         for row in work["work"]["actions"]:
             action = row["input"]
-            if action["action"] != "clean":
+            if action["action"] != "no-refutation":
                 continue
             checks = [{**check, "tell": "No contrary evidence.", "evidence": "Read the caller.",
                        "searches": "Read paths.", "positive_control": "Read the control."}
@@ -1008,20 +1010,20 @@ def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
 
     attack = work("r1")
     checks = next(row["input"]["checks"] for row in attack["work"]["actions"]
-                  if row["input"]["action"] == "clean")
+                  if row["input"]["action"] == "no-refutation")
     first, *remaining = checks
     evidence = {"tell": "Read the other path", "searches": "Read callers",
                 "evidence": "The caller keeps its result.", "positive_control": "Read the control"}
     act("r1", attack, "attack", **{**first, **evidence})
     if remaining:
-        act("r1", attack, "clean", checks=[{**check, **evidence} for check in remaining])
+        act("r1", attack, "no-refutation", checks=[{**check, **evidence} for check in remaining])
     complete("r1", attack)
 
     first_reply = work("finder")
     act("finder", first_reply, "reply", evidence="A separate caller loses the result.")
     complete("finder", first_reply)
     verdict = work("r1")
-    act("r1", verdict, "verdict", verdict="disagree", evidence="The caller rejects this route.")
+    act("r1", verdict, "verdict", verdict="reject-reply", evidence="The caller rejects this route.")
     complete("r1", verdict)
 
     second_reply = work("finder")

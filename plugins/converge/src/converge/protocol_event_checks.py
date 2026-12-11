@@ -38,7 +38,7 @@ def validate_event(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     """Every problem with appending `event`, a kind other than init, to `slate`."""
     {"file": _validate_file, "escalate": _validate_escalate, "find-run": _validate_find_run,
      "gap-hunt-done": _validate_gap_hunt_done,
-     "angle-na": _validate_angle_na, "clean": _validate_clean, "attack": _validate_attack, "reply": _validate_reply,
+     "angle-na": _validate_angle_na, "no-refutation": _validate_no_refutation, "attack": _validate_attack, "reply": _validate_reply,
      "verdict": _validate_verdict, "cut": _validate_cut, "accept": _validate_accept,
      "rebut": _validate_rebut, "cutoff": ledger.validate_cutoff,
      "fix-check": _validate_fix_check,
@@ -53,7 +53,7 @@ def _needed_phase(event: dict[str, Any]) -> str | None:
     if kind in ("cut", "accept", "rebut"):
         when = event.get("when")
         return f"cut-{when}" if when in WHEN else None
-    if kind in ("clean", "attack", "reply", "verdict") or (kind == "angle-na"
+    if kind in ("no-refutation", "attack", "reply", "verdict") or (kind == "angle-na"
                                                   and event.get("phase") == "attack"):
         return "attack"
     return None
@@ -92,7 +92,7 @@ def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[
         problems.append(f"{kind}: {claim.id} {when} cut is {state}; it takes no more {kind}")
 
 
-ITEM_STATES = {"clean": ("open",), "attack": ("open",), "angle-na": ("open",),
+ITEM_STATES = {"no-refutation": ("open",), "attack": ("open",), "angle-na": ("open",),
                "reply": ("awaiting-reply-1", "awaiting-reply-2"),
                "verdict": ("awaiting-verdict",)}
 
@@ -194,7 +194,7 @@ def _validate_gap_hunt_done(slate: Slate, event: dict[str, Any], problems: list[
 
 
 def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
-    if _written(slate, ("escalate", "cut", "clean", "attack")):
+    if _written(slate, ("escalate", "cut", "no-refutation", "attack")):
         problems.append("file: claims are filed before the first escalate, cut or attack event")
     expected = model.claim_id(len(slate.claims) + 1)
     if event.get("id") != expected:
@@ -257,7 +257,7 @@ def _mode_lens(slate: Slate, lens: str | None, problems: list[str]) -> None:
 
 def _validate_escalate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     """The finder widens its claim, or confirms it, once, before any cut or attack."""
-    if _written(slate, ("cut", "clean", "attack")):
+    if _written(slate, ("cut", "no-refutation", "attack")):
         problems.append("escalate: escalate comes before the first cut or attack event")
     agent = event.get("as")
     claim = ledger.known_claim(slate, event, problems)
@@ -370,10 +370,10 @@ def _validate_attack(slate: Slate, event: dict[str, Any], problems: list[str]) -
 CHECK_FIELDS = ("angle", "tell", "evidence", "searches", "positive_control")
 
 
-def _validate_clean(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
+def _validate_no_refutation(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     rows = event.get("checks")
     if not isinstance(rows, list) or not rows:
-        problems.append("clean: `checks` must be a non-empty list")
+        problems.append("no-refutation: `checks` must be a non-empty list")
         return
     claim = ledger.known_claim(slate, event, problems)
     batch = event.get("batch")
@@ -381,11 +381,11 @@ def _validate_clean(slate: Slate, event: dict[str, Any], problems: list[str]) ->
         used = len(claim.state.attacks.get(FRESH_EYE, []))
         cap = slate.cap("angles_per_claim")
         if used + len(rows) > cap:
-            problems.append(f"clean: {used} prior checks plus {len(rows)} checks exceed "
+            problems.append(f"no-refutation: {used} prior checks plus {len(rows)} checks exceed "
                             f"the fresh-eye cap {cap}")
     seen: set[str] = set()
     for index, row in enumerate(rows):
-        prefix = f"clean: checks[{index}]"
+        prefix = f"no-refutation: checks[{index}]"
         if not isinstance(row, dict):
             problems.append(f"{prefix}: must be an object")
             continue
@@ -416,9 +416,9 @@ def _validate_reply(slate: Slate, event: dict[str, Any], problems: list[str]) ->
         evidence = ledger.rebut_evidence(event, problems)
         if "text" in event:
             ledger.nonempty(event, "text", problems)
-    elif stance == "decline":
+    elif stance == "withdraw":
         if "evidence" in event or "evidence_sha256" in event:
-            problems.append("reply: decline carries no evidence")
+            problems.append("reply: withdraw carries no evidence")
         if "text" in event:
             problems.append("reply: `text` is given only with stance rebut")
     claim = _live(claim, problems)
@@ -438,8 +438,8 @@ def _validate_verdict(slate: Slate, event: dict[str, Any], problems: list[str]) 
     claim = ledger.known_claim(slate, event, problems)
     batch = _batch(event, problems)
     verdict = ledger.enum(event, "verdict", VERDICT, problems)
-    if verdict == "disagree" and not ledger.given(event, "evidence"):
-        problems.append("verdict: disagree needs `evidence`")
+    if verdict == "reject-reply" and not ledger.given(event, "evidence"):
+        problems.append("verdict: reject-reply needs `evidence`")
     elif "evidence" in event:
         ledger.nonempty(event, "evidence", problems)
     claim = _live(claim, problems)

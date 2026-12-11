@@ -41,7 +41,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "find-run": ("lens", "angle", "tell", "searches", "positive_control", "result"),
     "angle-na": ("phase", "angle", "reason"),
     "gap-hunt-done": (),
-    "clean": ("claim", "batch", "checks"),
+    "no-refutation": ("claim", "batch", "checks"),
     "attack": ("claim", "batch", "angle", "tell", "evidence", "searches",
                "positive_control"),
     "reply": ("claim", "batch", "stance"),
@@ -54,13 +54,13 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "init": ("snapshot", "pass", "since", "seats", "advisor", "project_root", "task_config",
-             "native_host", "coordinated"),
+             "native_host", "coordinated", "correction"),
     "file": ("lens", "angle", "depends", "rule"),
     "escalate": ("wider", "evidence"),
     "find-run": (),
     "angle-na": ("lens", "claim"),
     "gap-hunt-done": (),
-    "clean": ("last",),
+    "no-refutation": ("last",),
     "attack": ("last",),
     "reply": ("evidence", "evidence_sha256", "text"),
     "verdict": ("evidence",),
@@ -187,7 +187,7 @@ def roles(slate: Slate, claim: Claim, agent: Any, kind: str, problems: list[str]
         problems.append(f"{kind}: {agent} filed {claim.id} and may not {kind} it")
     if agent == slate.events[0]["as"]:
         problems.append(f"{kind}: {agent} wrote init; the orchestrator never writes {kind}")
-    if kind in ("clean", "attack", "verdict") and agent in state.cutters:
+    if kind in ("no-refutation", "attack", "verdict") and agent in state.cutters:
         problems.append(f"{kind}: {agent} cut {claim.id}; refuters and cutters are disjoint")
     if kind == "cut" and agent in state.refuters:
         problems.append(f"cut: {agent} attacked {claim.id}; refuters and cutters are disjoint")
@@ -305,6 +305,12 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
                             f"got {since!r}")
         if "snapshot" not in event:
             problems.append("init: `since` needs `snapshot`")
+    if "correction" in event:
+        link = event["correction"]
+        if (not isinstance(link, dict) or set(link) != {"slate", "reason"}
+                or not isinstance(link["slate"], str) or not model.ID_RE.fullmatch(link["slate"])
+                or not isinstance(link["reason"], str) or not link["reason"].strip()):
+            problems.append("init: correction requires a source slate and nonempty reason")
     _validate_seats(event, problems)
 
 
@@ -375,6 +381,7 @@ def apply_event(slate: Slate, event: dict[str, Any]) -> None:
     slate.seats = event.get("seats") or {}
     slate.advisor = event.get("advisor")
     slate.coordinated = bool(event.get("coordinated"))
+    slate.correction = event.get("correction")
     if slate.config.get("finder_routing") is not None:
         slate.finder_plan = assignments.finder_plan(slate, event["native_host"])
 

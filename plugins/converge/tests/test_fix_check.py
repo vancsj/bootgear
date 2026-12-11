@@ -26,7 +26,7 @@ def _fix_now(cv: Converge, *ratings: dict[str, Any]) -> None:
     """One claim per rating, attacked and rated after the attack, then the cutoff."""
     ids = cv.ready(cut="after", claims=len(ratings))
     for cid in ids:
-        cv.clean(cid)
+        cv.no_refutation(cid)
     for cid, rating in zip(ids, ratings, strict=True):
         cv.rate(cid, **rating)
     cv.ok("cutoff", "s1")
@@ -62,7 +62,7 @@ def _set_event_timestamp(cv: Converge, slate: str, event_name: str, timestamp: s
     cv.path(slate).write_text("".join(json.dumps(event) + "\n" for event in events))
 
 
-def test_fix_check_pass_needs_clean_review_slate(cv: Converge) -> None:
+def test_fix_check_pass_needs_no_refutation_review_slate(cv: Converge) -> None:
     _fix_now(cv, cheap(patch(lines=4)))
     err = _check(cv, "pass", code=2).stderr
     assert "fix-check: outcome pass needs `review_slate`" in err
@@ -77,8 +77,8 @@ def test_fix_check_pass_needs_clean_review_slate(cv: Converge) -> None:
     err = _check(cv, "pass", "--review-slate", "found", code=2).stderr
     assert "--review-slate: slate 'found' holds findings (F001)" in err
     assert err.splitlines()[-1].startswith("next: record --outcome fail")
-    _review(cv, "clean")
-    out = _check(cv, "pass", "--review-slate", "clean").stdout.splitlines()
+    _review(cv, "no-refutation")
+    out = _check(cv, "pass", "--review-slate", "no-refutation").stdout.splitlines()
     assert out[0].startswith("FIX-CHECK seq=") and out[0].endswith(" F001 outcome=pass")
     assert out[-1] == f"next: {GEAR_COMMAND} cutoff s1 --dir {cv.dir}"
     assert _results(cv) == {"F001": ("fixed", "fix-check passed")}
@@ -109,7 +109,7 @@ def test_fix_check_once_per_claim(cv: Converge) -> None:
 
 def test_fix_check_needs_a_cutoff(cv: Converge) -> None:
     ids = cv.ready(cut="after")
-    cv.clean(ids[0])
+    cv.no_refutation(ids[0])
     cv.rate(ids[0], **cheap(patch(lines=4)))
     assert (f"fix-check: the slate has no cutoff event; run `{GEAR_COMMAND} cutoff` first"
             in _check(cv, "fail", code=2).stderr)
@@ -118,8 +118,8 @@ def test_fix_check_needs_a_cutoff(cv: Converge) -> None:
 def test_fix_check_reopens_cutoff(cv: Converge) -> None:
     _fix_now(cv, cheap(patch(lines=4)))
     assert protocol.slate_phase(_slate(cv)) == "done"
-    _review(cv, "clean")
-    _check(cv, "pass", "--review-slate", "clean")
+    _review(cv, "no-refutation")
+    _check(cv, "pass", "--review-slate", "no-refutation")
     data = cv.status()
     assert (data["phase"], data["cutoff"]) == ("cutoff", "stale")
     out = cv.ok("cutoff", "s1").stdout.splitlines()
@@ -135,15 +135,15 @@ def test_fix_check_reopens_cutoff(cv: Converge) -> None:
 
 def test_status_json_carries_result_and_fix_check(cv: Converge) -> None:
     ids = cv.ready(cut="after")
-    cv.clean(ids[0])
+    cv.no_refutation(ids[0])
     cv.rate(ids[0], **cheap(patch(lines=4)))
     claim = cv.status()["by_id"]["F001"]
     assert "result" not in claim and claim["fix_check"] == "none"
     cv.ok("cutoff", "s1")
     claim = cv.status()["by_id"]["F001"]
     assert (claim["result"], claim["fix_check"]) == ("fix-now", "none")
-    _review(cv, "clean")
-    _check(cv, "pass", "--review-slate", "clean")
+    _review(cv, "no-refutation")
+    _check(cv, "pass", "--review-slate", "no-refutation")
     claim = cv.status()["by_id"]["F001"]
     assert (claim["result"], claim["fix_check"]) == ("fix-now", "pass")
     cv.ok("cutoff", "s1")
@@ -210,16 +210,16 @@ def test_fix_check_pass_ignores_assertion_rows(cv: Converge) -> None:
           "load-bearing-assertions", "--lens", "claims", "--reason", "nothing to find")
     for cid in ("F001", "F002", "F003"):
         for angle in BATCH_1:
-            outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "clean"
+            outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "no-refutation"
             assert cv.check(cid, angle, slate=slate, outcome=outcome) == []
-    assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="decline") == []
+    assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="withdraw") == []
     for step in ("first", "second"):
         evidence = f"{step} b.py:1"
         assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
                          evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
         if step == "first":
             assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
-                             verdict="disagree", evidence="no b.py:2") == []
+                             verdict="reject-reply", evidence="no b.py:2") == []
     for cid in ("F001", "F003"):
         assert cv.check(cid, "retry timing", agent=R2, batch="fresh-eye", last=True,
                          slate=slate) == []

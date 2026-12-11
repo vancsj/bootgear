@@ -129,7 +129,7 @@ def test_gate_attack_needs_the_attack_phase(cv: Converge) -> None:
     assert ("reply: the slate is in phase cut-before; reply needs phase attack"
             in _reply(cv))
     assert ("verdict: the slate is in phase cut-before; verdict needs phase attack"
-            in _verdict(cv, "agree"))
+            in _verdict(cv, "accept-reply"))
 
 
 def test_gate_after_cut_needs_the_cut_after_phase(cv: Converge) -> None:

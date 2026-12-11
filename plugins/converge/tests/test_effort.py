@@ -40,7 +40,7 @@ def _results(cv: Converge) -> dict[str, tuple[str, str]]:
 def _attacked(cv: Converge, claims: int = 1, **config: Any) -> list[str]:
     ids = cv.ready(cut="after", claims=claims, config=config or None)
     for cid in ids:
-        cv.clean(cid)
+        cv.no_refutation(cid)
     return ids
 
 
@@ -195,7 +195,7 @@ def test_cheap_requires_survived(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
     for n, (kind, fields) in enumerate((("reply", {"stance": "rebut"}),
-                                        ("verdict", {"verdict": "disagree", "evidence": "b"}),
+                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}),
                                         ("reply", {"stance": "rebut"}))):
         agent = R1 if kind == "verdict" else FINDER
         if kind == "reply":
@@ -217,7 +217,7 @@ def test_report_rules_claim_is_never_fix_now(cv: Converge) -> None:
     cv.ready(cut="after", config={"cutoff": {"report_rules": ["R002"]}}, claims=0,
              escalate=False)
     cv.file(extra=("--rule", "R002"))
-    cv.clean("F001")
+    cv.no_refutation("F001")
     cv.rate("F001", **cheap(patch(lines=4)))
     assert _results(cv) == {"F001": ("finding", "report_rules[R002]")}
 

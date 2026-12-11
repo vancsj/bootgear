@@ -99,7 +99,7 @@ def test_status_fixed_remaining_empty_is_not_nothing_to_attack(cv: Converge) -> 
 
 def test_cut_after_rows_and_an_empty_plan_at_cutoff(cv: Converge) -> None:
     cv.ready(cut="after")
-    cv.clean()
+    cv.no_refutation()
     assert _plan(cv) == [[_row("F001", "cut-after", "cutter")]]
     cv.rate("F001")
     assert _plan(cv) == []

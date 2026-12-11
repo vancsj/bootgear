@@ -41,7 +41,7 @@ def activate(store: Store, slate_id: str, plugin: str, command: str) -> Record:
     _name(plugin, "planner plugin")
     _name(command, "planner command")
     if store.state["active_slate"] is not None:
-        clikit.refuse("finish the active slate before opening another")
+        clikit.refuse("finish the active slate or abort it before opening another")
     if slate_id in store.state["slates"]:
         clikit.refuse(f"slate ID is already in use: {slate_id}")
     participants = {_identity_key(value["occupant"]): seat for seat, value in store.state["seats"].items()
@@ -263,14 +263,20 @@ def _poll(store: Store, acknowledge: str | None, request: Record | None, result:
 
 def _planned_transaction(caller: Caller, timeout: float,
                          apply: Callable[[Store, Record | None, _PlanResult], Record], *,
-                         accept_stopped: bool = False, deadline: float | None = None) -> Record:
+                         accept_stopped: bool = False, deadline: float | None = None,
+                         retry_changed: bool = False) -> Record:
     deadline = time.monotonic() + timeout if deadline is None else deadline
     request: Record | None = None
     result: _PlanResult = None
     while True:
         try:
             with transaction(caller, max(0, deadline - time.monotonic()), accept_stopped=accept_stopped) as store:
-                return apply(store, request, result)
+                try:
+                    return apply(store, request, result)
+                except _PlanNeeded:
+                    if retry_changed and request is not None:
+                        return {"status": "retry", "reason": "planning inputs changed; poll again"}
+                    raise
         except _PlanNeeded as needed:
             # Leave the lock before running Gear. Recheck work and slate state before committing.
             request = needed.request
@@ -287,26 +293,23 @@ def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEO
     from bootgear_cli import coordination_discovery, coordination_report
 
     deadline = time.monotonic() + timeout
-    while True:
-        result = _planned_transaction(caller, timeout,
-                                      lambda store, request, plan, ack=acknowledge: _poll(store, ack, request, plan),
-                                      accept_stopped=True, deadline=deadline)
-        acknowledge = None
-        if result.get("status") != "idle":
-            return result
-        snapshot = observe(caller)
-        if snapshot is None:
-            clikit.refuse("participant has no seat in this coordination store")
-        if snapshot.seat != "main":
-            return result
-        report = coordination_report.compute(snapshot, deadline, publish=True)
-        with transaction(caller, max(0, deadline - time.monotonic()), accept_stopped=True) as store:
-            if work := _pending(store):
-                return work
-            if coordination_discovery.snapshot_key(store) == coordination_discovery.snapshot_key(snapshot):
-                return report
-        if time.monotonic() >= deadline:
-            clikit.refuse("coordination computation timed out while work changed")
+    result = _planned_transaction(caller, timeout,
+                                  lambda store, request, plan: _poll(store, acknowledge, request, plan),
+                                  accept_stopped=True, deadline=deadline, retry_changed=True)
+    if result.get("status") != "idle":
+        return result
+    snapshot = observe(caller)
+    if snapshot is None:
+        clikit.refuse("participant has no seat in this coordination store")
+    if snapshot.seat != "main":
+        return result
+    report = coordination_report.compute(snapshot, deadline, publish=True)
+    with transaction(caller, max(0, deadline - time.monotonic()), accept_stopped=True) as store:
+        if work := _pending(store):
+            return work
+        if coordination_discovery.snapshot_key(store) == coordination_discovery.snapshot_key(snapshot):
+            return report
+        return {"status": "retry", "reason": "report inputs changed; poll again"}
 
 
 def complete(caller: Caller, assignment_id: str, message: str | None,
@@ -322,6 +325,8 @@ def _complete(store: Store, assignment_id: str, message: str | None,
     assignment = store.state["assignments"].get(assignment_id)
     if assignment is None or assignment["executor_seat"] != store.seat:
         clikit.refuse("assignment can only be completed by its executor seat")
+    if assignment["status"] == "canceled":
+        clikit.refuse("assignment was canceled; poll for current work")
     summary = {"assignment_id": assignment_id, "status": "complete"}
     if assignment["status"] == "complete":
         if assignment["reply"] != message:

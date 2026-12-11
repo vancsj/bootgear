@@ -10,13 +10,13 @@ from conftest import Converge
 
 
 @pytest.mark.parametrize("command,values,conditions", [
-    ("reply", ("rebut", "decline"), ("evidence", "rebut", "fresh-eye")),
-    ("verdict", ("agree", "disagree"), ("evidence", "disagree", "fresh-eye")),
+    ("reply", ("rebut", "withdraw"), ("evidence", "rebut", "fresh-eye")),
+    ("verdict", ("accept-reply", "reject-reply"), ("evidence", "reject-reply", "fresh-eye")),
     ("cut", ("before", "after"), ("choice", "required", "after")),
     ("file", ("lens", "gap-hunt"), ("origin", "required", "lens")),
     ("angle-na", ("find", "attack"), ("lens", "claim", "required")),
     ("attack", (), ("refuted", "fresh-eye", "positive integer")),
-    ("clean", (), ("checks", "positive_control", "stdin")),
+    ("no-refutation", (), ("checks", "positive_control", "stdin")),
     ("act", (), ("source_seq", "role", "stdin")),
 ])
 def test_leaf_help_exposes_values_and_conditions(cv: Converge, command: str,
@@ -118,7 +118,7 @@ def _action_example(text: str) -> dict[str, object]:
             value, _ = decoder.raw_decode(text[offset:])
         except json.JSONDecodeError:
             continue
-        if isinstance(value, dict) and value.get("action") in {"attack", "clean"}:
+        if isinstance(value, dict) and value.get("action") in {"attack", "no-refutation"}:
             return value
     pytest.fail("help must include a JSON action object example")
 
@@ -129,10 +129,10 @@ def _fill_action_context(value: dict[str, object], cv: Converge, claim: str) -> 
     return value
 
 
-def test_clean_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
+def test_no_refutation_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
     [claim] = cv.ready()
-    value = _action_example(cv("clean", "--help").stdout)
-    assert value["action"] == "clean"
+    value = _action_example(cv("no-refutation", "--help").stdout)
+    assert value["action"] == "no-refutation"
     checks = value.get("checks")
     assert isinstance(checks, list) and checks
     check = checks[0]
@@ -142,21 +142,21 @@ def test_clean_help_json_example_runs_against_a_ready_slate(cv: Converge) -> Non
     for field in ("tell", "evidence", "searches", "positive_control"):
         assert isinstance(check.get(field), str) and check[field].strip()
 
-    path = cv.root / "clean-help-example.json"
+    path = cv.root / "no_refutation-help-example.json"
     path.write_text(json.dumps(_fill_action_context(value, cv, claim)))
     before = len(cv.events())
-    result = cv("clean", "s1", "--dir", str(cv.dir), "--as", "r1", "--input", str(path))
+    result = cv("no-refutation", "s1", "--dir", str(cv.dir), "--as", "r1", "--input", str(path))
 
-    assert result.stdout.startswith("CLEAN seq=")
+    assert result.stdout.startswith("NO-REFUTATION seq=")
     assert len(cv.events()) == before + 1
-    assert cv.events()[-1]["event"] == "clean"
+    assert cv.events()[-1]["event"] == "no-refutation"
 
 
 def test_act_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
     [claim] = cv.ready()
     value = _action_example(cv("act", "--help").stdout)
     action = value.get("action")
-    assert isinstance(action, str) and action in {"attack", "clean"}
+    assert isinstance(action, str) and action in {"attack", "no-refutation"}
     if action == "attack":
         assert value.get("angle") in ("cited-but-unread", "point-in-time", "provenance",
                                       "reachability", "absent-vs-default")

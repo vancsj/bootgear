@@ -130,10 +130,10 @@ class Slate:
                           "--round", "1")
 
     def check(self, angle: str, *extra: str, agent: str = R1, batch: str = "1",
-               outcome: str = "clean", code: int = 0, claim: str = "F001") -> list[str]:
-        if outcome == "clean":
+               outcome: str = "no-refutation", code: int = 0, claim: str = "F001") -> list[str]:
+        if outcome == "no-refutation":
             value = {"slate": "s1", "source_seq": len((self.dir / "s1.jsonl").read_text().splitlines()),
-                     "role": agent, "action": "clean", "claim": claim,
+                     "role": agent, "action": "no-refutation", "claim": claim,
                      "batch": int(batch) if batch.isdigit() else batch,
                      "checks": [{"angle": angle, "tell": "tell applies", "evidence": "read a.py:1",
                                  "searches": "rg x", "positive_control": "rg y finds y"}]}
@@ -142,7 +142,7 @@ class Slate:
                 extra = tuple(item for item in extra if item != "--last")
             path = self.root / "check.json"
             path.write_text(json.dumps(value))
-            return self.lines("clean", "--as", agent, "--input", str(path), *extra, code=code)
+            return self.lines("no-refutation", "--as", agent, "--input", str(path), *extra, code=code)
         return self.lines("attack", "--as", agent, "--claim", claim, "--batch", batch,
                           "--angle", angle, "--tell", "tell applies",
                           "--evidence", "read a.py:1", "--searches", "rg x",
@@ -150,7 +150,7 @@ class Slate:
 
     def batch_1(self, refuted: tuple[str, ...] = ()) -> None:
         for angle in BATCH_1:
-            self.check(angle, outcome="refuted" if angle in refuted else "clean")
+            self.check(angle, outcome="refuted" if angle in refuted else "no-refutation")
 
     def status(self) -> dict:
         data = json.loads(self.ok("status", "--json").stdout)

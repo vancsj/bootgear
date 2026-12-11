@@ -68,16 +68,16 @@ def _cut_args(cv: Converge, claim: str, rnd: int, impact: str = "wrong-output") 
 
 
 def _attack_args(cv: Converge, angle: str, agent: str, batch: str, outcome: str) -> list[str]:
-    if outcome == "clean":
+    if outcome == "no-refutation":
         value = {"slate": "s1", "source_seq": len(cv.events()), "role": agent,
-                 "action": "clean", "claim": "F001", "batch": int(batch) if batch.isdigit() else batch,
+                 "action": "no-refutation", "claim": "F001", "batch": int(batch) if batch.isdigit() else batch,
                  "checks": [{"angle": angle, "tell": "t", "evidence": "e", "searches": "s",
                              "positive_control": "p"}]}
         if batch == "fresh-eye":
             value["last"] = True
         path = cv.root / "output-check.json"
         path.write_text(json.dumps(value))
-        return ["clean", "s1", "--dir", str(cv.dir), "--as", agent, "--input", str(path)]
+        return ["no-refutation", "s1", "--dir", str(cv.dir), "--as", agent, "--input", str(path)]
     return ["attack", "s1", "--dir", str(cv.dir), "--as", agent, "--claim", "F001",
             "--batch", batch, "--angle", angle, "--tell", "t",
             "--evidence", "e", "--searches", "s", "--positive-control", "p"]
@@ -133,21 +133,22 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
     _json(cv, "angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find",
           "--angle", "failure-path", "--lens", "correctness", "--reason", "no I/O")
 
+    claim_state = {"claim": "F001", "kind": "finding", "status": "survived"}
     escalate = _json(cv, "escalate", "s1", "--dir", d, "--as", FINDER, "--claim", "F001")
-    assert escalate == {"seq": escalate["seq"], "claim": "F001", "wider": False,
+    assert escalate == {"seq": escalate["seq"], "claim": "F001", "wider": False, "claim_state": claim_state,
                         "next": _writer_next(cv, FINDER)}
     cut = _json(cv, *_cut_args(cv, "F001", 1))
-    assert cut == {"seq": cut["seq"], "claim": "F001", "when": "before", "round": 1,
+    assert cut == {"seq": cut["seq"], "claim": "F001", "when": "before", "round": 1, "claim_state": claim_state,
                    "next": _writer_next(cv, CUTTER)}
     rebut = _json(cv, "rebut", "s1", "--dir", d, "--as", FINDER, "--claim", "F001",
                   "--when", "before", "--evidence", "prod shows every call")
-    assert rebut == {"seq": rebut["seq"], "claim": "F001", "when": "before",
+    assert rebut == {"seq": rebut["seq"], "claim": "F001", "when": "before", "claim_state": claim_state,
                      "next": _writer_next(cv, FINDER)}
     _json(cv, *_cut_args(cv, "F001", 2, "security"))
     accept = _json(cv, "accept", "s1", "--dir", d, "--as", FINDER, "--claim", "F001",
                    "--when", "before", "--round", "2")
     attack_step = f"attack: r1 attack F001 batch 1; plan: {plan}"
-    assert accept == {"seq": accept["seq"], "claim": "F001", "when": "before", "round": 2,
+    assert accept == {"seq": accept["seq"], "claim": "F001", "when": "before", "round": 2, "claim_state": claim_state,
                       "next": _writer_next(cv, FINDER)}
 
     assert _json(cv, "gate", "s1", "--dir", d, code=1) == {
@@ -159,23 +160,26 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
         "converged": False, "phase": "attack", "pending": ["F001 open in attack"],
         "next": attack_step}
     attacks = [_json(cv, *_attack_args(cv, angle, R1, "1",
-                                       "refuted" if angle == BATCH_1[0] else "clean"))
+                                       "refuted" if angle == BATCH_1[0] else "no-refutation"))
                for angle in BATCH_1]
     attack = attacks[-1]
     assert attacks[0]["outcome"] == "refuted"
-    assert attack == {"event": "clean", "seq": attack["seq"], "claim": "F001", "batch": 1,
+    assert attack == {"event": "no-refutation", "seq": attack["seq"], "claim": "F001", "batch": 1,
+                      "claim_state": {**claim_state, "batch": 1, "batch_state": "awaiting-reply-1"},
                       "checks": [{"angle": BATCH_1[-1], "tell": "t", "evidence": "e",
                                   "searches": "s", "positive_control": "p"}],
                       "next": _writer_next(cv, R1, True)}
     reply = _json(cv, "reply", "s1", "--dir", d, "--as", FINDER, "--claim", "F001", "--batch", "1",
                   "--stance", "rebut", "--evidence", "b.py:4 passes None")
     assert reply == {"seq": reply["seq"], "claim": "F001", "batch": 1, "stance": "rebut",
+                     "claim_state": {**claim_state, "batch": 1, "batch_state": "awaiting-verdict"},
                      "next": _writer_next(cv, FINDER)}
     verdict = _json(cv, "verdict", "s1", "--dir", d, "--as", R1, "--claim", "F001",
-                    "--batch", "1", "--verdict", "agree")
-    assert verdict == {"seq": verdict["seq"], "claim": "F001", "batch": 1, "verdict": "agree",
+                    "--batch", "1", "--verdict", "accept-reply")
+    assert verdict == {"seq": verdict["seq"], "claim": "F001", "batch": 1, "verdict": "accept-reply",
+                       "claim_state": {**claim_state, "batch": 1, "batch_state": "done"},
                        "next": _writer_next(cv, R1)}
-    fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "clean"))
+    fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "no-refutation"))
     assert fresh["batch"] == "fresh-eye"
     assert fresh["next"] == _writer_next(cv, R2, True)
 

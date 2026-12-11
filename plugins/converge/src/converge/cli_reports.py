@@ -18,11 +18,12 @@ from bootgear_cli.clikit import (
 
 from . import angles as angles_mod
 from . import config as config_mod
-from . import ledger, model, protocol, render, work
+from . import correction, ledger, model, protocol, render, work
 from .cli_common import (
     _MISSING,
     CATALOG,
     EXIT_NO,
+    _cancellation,
     _coverage_problems,
     _next_step,
     _path,
@@ -114,17 +115,24 @@ def _unresolved_choices(slate: Slate) -> list[dict[str, str]]:
 
 def cmd_status(args: argparse.Namespace) -> None:
     slate = _read(args)
+    cancellation = _cancellation(args)
+    recovery = None
+    if slate.coordinated and any(event["event"] in {"reply", "verdict"} for event in slate.events):
+        recovery = correction.recovery(slate)
+        if cancellation:
+            recovery["before"] = "start a linked fresh review"
+        recovery["before"] = "if a recorded reply or verdict was mistaken, " + recovery["before"]
     flags, unverified = protocol.cut_flags(slate), protocol.unverified_ids(slate)
     claims = [_claim_status(slate, c, flags, unverified) for c in slate.claims.values()]
     cutoff = "current" if slate.cutoff_valid else ("stale" if slate.cutoff else "none")
     agents = slate.agent_ids()
-    phase = protocol.slate_phase(slate)
-    plan = protocol.batch_plan(slate)
+    phase = "aborted" if cancellation else protocol.slate_phase(slate)
+    plan = [] if cancellation else protocol.batch_plan(slate)
     adhoc = protocol.adhoc_angles(slate)
     step = _next_step(args, slate)
     ready = []
     advisor_gaps = {}
-    if (store := getattr(args, "coordination_store", None)) is not None:
+    if (store := getattr(args, "coordination_store", None)) is not None and not cancellation:
         active = coordination.active_slate(store)
         assert active is not None
         advisor_gaps = active.get("advisor_gaps", {})
@@ -153,7 +161,9 @@ def cmd_status(args: argparse.Namespace) -> None:
             "phase": phase, "steps": slate.config["steps"], "caps": slate.config["caps"],
             "plan": plan,
             "seats": slate.seats,
-            "claims": claims, "adhoc_angles": adhoc, "next": step}
+            "claims": claims, "adhoc_angles": adhoc, "next": step,
+            **({"decision_recovery": recovery} if recovery else {}),
+            **({"cancellation": cancellation} if cancellation else {})}
         if store is not None:
             data["ready"] = ready
             data["advisor_gaps"] = advisor_gaps
@@ -168,6 +178,8 @@ def cmd_status(args: argparse.Namespace) -> None:
              *map(_claim_line, claims), _adhoc_line(adhoc), *_plan_lines(plan)]
     if slate.task_config is not None:
         lines[0] += f" task_config={slate.task_config}"
+    if cancellation:
+        lines.extend([f"ABORTED {args.slate} coverage=incomplete", f"reason: {cancellation['reason']}"])
     for seat in ready:
         lines.append(f"READY {seat['seat']} joined={str(seat['joined']).lower()} "
                      f"occupant={occupant_text(seat['occupant'])}")
@@ -175,6 +187,8 @@ def cmd_status(args: argparse.Namespace) -> None:
             lines.append(f"INVITATION {seat['seat']} {invitation}")
         if launch := seat.get("launch"):
             lines.append(f"LAUNCH {seat['seat']} {launch}")
+    if recovery:
+        lines.extend(["DECISION RECOVERY: " + recovery["before"], "CORRECTION: " + recovery["command"]])
     lines.extend(f"ADVISOR GAP {seat} {message}" for seat, message in advisor_gaps.items())
     emit(args.output_mode, {}, lines, step)
 
@@ -271,12 +285,15 @@ def cmd_gate(args: argparse.Namespace) -> None:
         args.coordination_store = saved
         slate = _read(args)
         problems = _coverage_problems(slate)
+        cancellation = saved.state["slates"].get(args.slate, {}).get("cancellation") if saved else None
+        if cancellation:
+            problems.append("slate was aborted; review coverage is incomplete")
         if (saved and (record := saved.state["slates"].get(args.slate))
                 and record.get("advisor_required") and not advisor_covered(saved, record)):
             problems.append("this task requires an external advisor")
     for claim, phase in slate.open_claims():
         problems.append(f"{claim.id} is open in {phase}")
-    if not slate.cutoff_valid:
+    if not slate.cutoff_valid and not cancellation:
         problems.append(f"no current cutoff (run `{CATALOG.display_prog()} cutoff` after the last state change)")
     step = _next_step(args, slate) if problems else None
     if report is not None:
@@ -297,6 +314,11 @@ def cmd_gate(args: argparse.Namespace) -> None:
 def cmd_render(args: argparse.Namespace) -> None:
     slate = _read(args)
     markdown = render.render(slate)
+    cancellation = _cancellation(args)
+    if cancellation:
+        markdown = (f"ABORTED {args.slate}\n\nreason: {cancellation['reason']}\n\n"
+                    "coverage: incomplete\n\n"
+                    + "bypassed: " + ", ".join(cancellation["bypassed"]) + "\n\n" + markdown)
     if args.output_mode == "json":
         fix_now = [{"claim": row.claim.id, "patch": (row.claim.state.rating or {})["patch"]}
                    for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]
@@ -304,7 +326,8 @@ def cmd_render(args: argparse.Namespace) -> None:
                                 "choices": _unresolved_choices(slate),
                                 "claims": render.claim_inputs(slate),
                                 "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
-                                "fix_now": fix_now}, [])
+                                "fix_now": fix_now,
+                                **({"cancellation": cancellation} if cancellation else {})}, [])
         return
     sys.stdout.write(markdown)
 

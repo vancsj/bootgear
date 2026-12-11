@@ -178,5 +178,5 @@ def test_public_fresh_eye_plan_explains_scope_cap_and_closure(cv: Converge, host
     assert "7 checks" in message
     assert "--last" in message
     assert "does not close a gap hunt" in message
-    assert "clean check row" in message
-    assert "including attack and clean rows" in message
+    assert "no-refutation check row" in message
+    assert "including attack and no-refutation rows" in message

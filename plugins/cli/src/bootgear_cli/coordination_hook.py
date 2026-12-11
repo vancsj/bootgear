@@ -26,7 +26,7 @@ from bootgear_cli.gear import DEFAULT_ROOT, command_parser
 COORDINATION = ("cli", "coordination")
 CONVERGE = ("converge", "converge")
 MAIN_COORDINATION_COMMANDS = {"init", "reserve", "replace", "release"}
-REVIEW_COMMANDS = {"init", "act", "finish", "status", "coverage", "cutoff", "converged", "gate",
+REVIEW_COMMANDS = {"init", "act", "finish", "abort", "status", "coverage", "cutoff", "converged", "gate",
                    "render", "fix-check", "fallback"}
 HELP_FLAGS = {"-h", "--help"}
 DIRECTORY_CHANGE = re.compile(

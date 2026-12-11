@@ -73,7 +73,7 @@ def test_capped_cut_takes_no_rebut(cv: Converge) -> None:
 def test_cut_budget_counts_per_when(cv: Converge) -> None:
     cv.ready(cut="both", cut_rounds=1)
     assert cv.append("cut", CUTTER, claim="F001", round=1, when="before", **KEPT) == []
-    cv.clean()
+    cv.no_refutation()
     assert cv.append("cut", CUTTER, claim="F001", round=1, when="after", **KEPT) == []
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
 
@@ -88,7 +88,7 @@ def test_before_cut_claims_are_unverified_and_never_attacked(cv: Converge) -> No
     assert protocol.unverified_ids(_slate(cv)) == {"F002"}
     assert _status(cv, "F002") == "unverified"
     assert (any(("attack: F002 is unverified (cut before the attack); it takes no attack") in problem for problem in cv.check("F002", BATCH_1[0])))
-    cv.clean("F001")
+    cv.no_refutation("F001")
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
     assert _cuts(cv) == {"F001": (False, "report_if[0]"), "F002": (True, "unverified")}
 
@@ -96,7 +96,7 @@ def test_before_cut_claims_are_unverified_and_never_attacked(cv: Converge) -> No
 def test_after_cut_rates_attacked_claims(cv: Converge) -> None:
     cv.ready(cut="after", claims=2)
     for cid in ("F001", "F002"):
-        cv.clean(cid)
+        cv.no_refutation(cid)
     assert protocol.slate_phase(_slate(cv)) == "cut-after"
     cv.rate("F001", **KEPT)
     cv.rate("F002", **BELOW)
@@ -109,7 +109,7 @@ def test_both_rerates_and_may_cut_a_claim_the_first_cut_kept(cv: Converge) -> No
     cv.ready(cut="both", claims=2)
     cv.rate("F001", "before", **KEPT)
     cv.rate("F002", "before", **BELOW)
-    cv.clean("F001")
+    cv.no_refutation("F001")
     assert ("cut: F002 is unverified; it takes no after cut"
             in cv.append("cut", CUTTER, claim="F002", round=1, when="after"))
     cv.rate("F001", **BELOW)
@@ -124,7 +124,7 @@ def test_none_rates_nothing(cv: Converge) -> None:
     cv.ready(cut="none")
     assert ("cut: the slate is in phase attack; cut needs phase cut-before"
             in cv.append("cut", CUTTER, claim="F001", round=1, when="before"))
-    cv.clean()
+    cv.no_refutation()
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
     assert _cuts(cv) == {"F001": (False, "cut none")}
 
@@ -147,7 +147,7 @@ def test_unverified_claims_take_no_cap_slot(cv: Converge) -> None:
     cv.ready(cut="both", claims=2, per_lens={"default": 1})
     cv.rate("F001", "before", impact="cosmetic", reach="unreachable")
     cv.rate("F002", "before", impact="security")
-    cv.clean("F002")
+    cv.no_refutation("F002")
     cv.rate("F002", **KEPT)
     assert _cuts(cv) == {"F001": (True, "unverified"), "F002": (False, "report_if[0]")}
 
@@ -157,7 +157,7 @@ def test_unverified_set_holds_after_a_kill(cv: Converge) -> None:
     cv.rate("F001", "before", impact="security")
     cv.rate("F002", "before", **BELOW)
     cv.batch_1("F001", refuted=(BATCH_1[0],))
-    assert cv.append("reply", FINDER, claim="F001", batch=1, stance="decline") == []
+    assert cv.append("reply", FINDER, claim="F001", batch=1, stance="withdraw") == []
     assert protocol.unverified_ids(_slate(cv)) == {"F002"}
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
 
@@ -170,7 +170,7 @@ def test_per_lens_cap_applies_per_lens(cv: Converge) -> None:
         cv.file(lens=lens, claim=f"supported claim {index}")
     cv.cover()
     for cid in ("F001", "F002", "F003", "F004"):
-        cv.clean(cid)
+        cv.no_refutation(cid)
     for cid in ("F001", "F002", "F003", "F004"):
         cv.rate(cid, **KEPT)
     assert _cuts(cv) == {"F001": (False, "report_if[0]"),

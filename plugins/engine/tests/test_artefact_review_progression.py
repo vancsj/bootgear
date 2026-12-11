@@ -254,12 +254,12 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
                 for angle_id in (['fixture-direct-calculation'] if fresh else action['angles']):
                     tell='The fixture contains a numerical total.' if fresh else attack_rows[angle_id]['tell']
                     checks.append({'angle':angle_id,'tell':tell,'evidence':'20 + 30 = 50, and the supplied total is 70.','searches':'Read the total and both parts.','positive_control':'Present control occurs in the same line.'})
-                value={'slate':'review-facts','source_seq':len((self.root/'facts/review-facts.jsonl').read_text().splitlines()),'role':'r1','action':'clean','claim':claim,'batch':action['batch'],'checks':checks}
+                value={'slate':'review-facts','source_seq':len((self.root/'facts/review-facts.jsonl').read_text().splitlines()),'role':'r1','action':'no-refutation','claim':claim,'batch':action['batch'],'checks':checks}
                 if fresh:
                     value['last']=True
-                action_file=self.root/'clean-action.json'
+                action_file=self.root/'no-refutation-action.json'
                 action_file.write_text(json.dumps(value))
-                self.converge('clean','review-facts','--as','r1','--input',str(action_file))
+                self.converge('no-refutation','review-facts','--as','r1','--input',str(action_file))
         self.assertEqual(self.converge('status','review-facts')['phase'],'cutoff')
         self.converge('cutoff','review-facts')
         facts={'slate':'review-facts','directory':str(self.root/'facts'),'mappings':{'C1':{'claim':claim,'observation':row['observation'],'locator':row['locator'],'disposition':'kept'}}}

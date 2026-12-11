@@ -24,7 +24,7 @@ The seat keeps open assignments and unread messages.
 ## Listen
 
 Use `join <invitation>` to take the seat.
-Poll with a wait interval. Poll again after an empty result or after completion.
+Poll with a wait interval. Poll again after an empty result, a `retry` result, or completion.
 Poll returns messages before assignments. Acknowledge delivery with its `mN` ID.
 Resume open work after an interruption. Acknowledgement does not close an assignment.
 Complete work with its `aN` ID and include your reply in that call.

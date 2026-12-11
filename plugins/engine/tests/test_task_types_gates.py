@@ -154,10 +154,10 @@ class GateChecks(Scratch):
                                          "--searches", "uv run pytest -q",
                                          "--positive-control", "the output names x")
                 self.assertEqual(refuted.returncode, 0, refuted.stderr)
-                declined = self._converge("reply", slate, "--dir", str(self.ledgers), "--as",
+                withdrawn = self._converge("reply", slate, "--dir", str(self.ledgers), "--as",
                                           "finder", "--claim", "F001", "--batch", "1",
-                                          "--stance", "decline")
-                self.assertEqual(declined.returncode, 0, declined.stderr)
+                                          "--stance", "withdraw")
+                self.assertEqual(withdrawn.returncode, 0, withdrawn.stderr)
                 cutoff = self._converge("cutoff", slate, "--dir", str(self.ledgers))
                 self.assertEqual(cutoff.returncode, 0, cutoff.stderr)
                 ledger = self._triage_run(run_id, path, "triage-review")

@@ -9,7 +9,7 @@ from conftest import BATCH_1, CUTTER, FINDER, GEAR_COMMAND, MAIN, R1, R2, Conver
 
 
 def test_event_kinds() -> None:
-    assert model.EVENTS == ("init", "file", "escalate", "find-run", "angle-na", "gap-hunt-done", "clean",
+    assert model.EVENTS == ("init", "file", "escalate", "find-run", "angle-na", "gap-hunt-done", "no-refutation",
                             "attack", "reply", "verdict", "cut", "rebut", "accept", "cutoff", "fix-check")
 
 
@@ -137,7 +137,7 @@ def test_attack_fields(cv: Converge) -> None:
                 f"{batch!r}") in problem for problem in cv.check("F001", BATCH_1[0], batch=batch))
     assert "attack: unknown field `outcome`" in cv.append(
         "attack", R1, claim="F001", batch=1, angle=BATCH_1[0], tell="t",
-        evidence="e", searches="s", positive_control="p", outcome="clean")
+        evidence="e", searches="s", positive_control="p", outcome="no-refutation")
     assert (any(("attack: `last` is given only with batch fresh-eye") in problem for problem in cv.check("F001", BATCH_1[0], last=True)))
     problems = cv.append("attack", R1, claim="F001", batch=1, angle=BATCH_1[0])
     assert any(("attack: missing required field `tell`") in problem for problem in problems)
@@ -253,14 +253,14 @@ def test_reply_rules(cv: Converge) -> None:
     assert ("reply: batch fresh-eye of F001 has no refuted attack"
             in _reply(cv, batch="fresh-eye"))
     assert "reply: only F001's finder finder may reply" in _reply(cv, agent=R1)
-    assert "`stance` must be one of rebut, decline; got 'maybe'" in _reply(cv, stance="maybe")
+    assert "`stance` must be one of rebut, withdraw; got 'maybe'" in _reply(cv, stance="maybe")
     assert "`evidence` must be a non-empty string" in _reply(cv, evidence=None)
     problems = cv.append("reply", FINDER, claim="F001", batch=1, stance="rebut",
                          evidence="new evidence", evidence_sha256="0" * 64)
     assert any(("`evidence_sha256` does not match the evidence") in problem for problem in problems)
-    assert "reply: decline carries no evidence" in _reply(cv, stance="decline")
+    assert "reply: withdraw carries no evidence" in _reply(cv, stance="withdraw")
     assert ("reply: `text` is given only with stance rebut"
-            in _reply(cv, stance="decline", evidence=None, text="narrower"))
+            in _reply(cv, stance="withdraw", evidence=None, text="narrower"))
     assert "`text` must be a non-empty string" in _reply(cv, text=" ")
     assert _reply(cv, text="x breaks y only for None") == []
     assert _claim(cv).text == "x breaks y only for None"
@@ -272,30 +272,30 @@ def test_verdict_rules(cv: Converge) -> None:
     cv.batch_1(refuted=(BATCH_1[1], BATCH_1[3]))
     assert _reply(cv) == []
     assert ("verdict: only r1, who recorded the first refuted attack of F001 batch 1, "
-            "gives the verdict") in _verdict(cv, "agree", agent=R2)
-    assert ("`verdict` must be one of agree, disagree; got 'maybe'"
+            "gives the verdict") in _verdict(cv, "accept-reply", agent=R2)
+    assert ("`verdict` must be one of accept-reply, reject-reply; got 'maybe'"
             in _verdict(cv, "maybe"))
-    assert "verdict: disagree needs `evidence`" in _verdict(cv, "disagree")
+    assert "verdict: reject-reply needs `evidence`" in _verdict(cv, "reject-reply")
     assert ("verdict: batch fresh-eye of F001 has no refuted attack"
-            in _verdict(cv, "agree", batch="fresh-eye"))
-    assert _verdict(cv, "disagree", evidence="b.py:3 still passes None") == []
+            in _verdict(cv, "accept-reply", batch="fresh-eye"))
+    assert _verdict(cv, "reject-reply", evidence="b.py:3 still passes None") == []
 
 
-def test_agree_keeps_the_revised_text_and_survived(cv: Converge) -> None:
+def test_accept_reply_keeps_the_revised_text_and_survived(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
     assert _reply(cv, text="narrower claim") == []
-    assert _verdict(cv, "agree") == []
+    assert _verdict(cv, "accept-reply") == []
     state = _state(cv)
     assert state.status == "survived" and _claim(cv).text == "narrower claim"
-    assert state.verdicts[1][0]["verdict"] == "agree"
+    assert state.verdicts[1][0]["verdict"] == "accept-reply"
 
 
 def test_second_rebut_disputes_and_needs_new_evidence(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
     assert _reply(cv, evidence="first") == []
-    assert _verdict(cv, "disagree", evidence="still wrong") == []
+    assert _verdict(cv, "reject-reply", evidence="still wrong") == []
     assert ("reply: this evidence was already given for F001; a rebut needs new evidence"
             in _reply(cv, evidence="first"))
     assert _reply(cv, evidence="second") == []
@@ -304,10 +304,10 @@ def test_second_rebut_disputes_and_needs_new_evidence(cv: Converge) -> None:
     assert [r["stance"] for r in state.replies[1]] == ["rebut", "rebut"]
 
 
-def test_decline_kills_the_claim(cv: Converge) -> None:
+def test_withdraw_kills_the_claim(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1(refuted=(BATCH_1[0],))
-    assert _reply(cv, stance="decline", evidence=None) == []
+    assert _reply(cv, stance="withdraw", evidence=None) == []
     assert _state(cv).status == "killed"
     assert not _claim(cv).live
     assert "F001 is killed; it accepts nothing" in _cut(cv, "after")

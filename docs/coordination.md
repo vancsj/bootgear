@@ -14,7 +14,8 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 - A writer saves new record revisions first. Then it replaces the index in one atomic step. A failed write leaves the old index in place.
 - Locks have a bounded wait. A busy store refuses the command.
   The root lock covers init and join. The store lock covers each index change. Each evidence file has its own lock.
-- Status readers take no store lock. The planner runs outside the store lock. If the request changes during the run, poll plans again.
+- Status readers take no store lock. The planner runs outside the store lock. If verified inputs change during planning, discovery, or report publication, poll returns `retry`.
+  The requester wait repeats poll while time remains. Stable-input failures keep their diagnostics.
 
 ## Seats and participants
 
@@ -42,7 +43,9 @@ The `cli` plugin owns the store. Converge and Advisor use it.
   The recipient acknowledges its own deliveries. An acknowledgement never closes an assignment.
 - Poll returns unread messages, blocked reports, and results first. Then it returns unread assignments, then open work.
 - A slate record names a planner, keeps the workflow events, and maps participants to seats.
-  One slate is active at a time. Main opens and finishes it. Finish needs all assignments of the slate closed.
+  One slate is active at a time. Main opens, finishes, or aborts it. Finish needs all assignments of the slate closed.
+  Abort cancels its open assignments and acknowledges deliveries linked to its assignments.
+  It records incomplete coverage and frees the active slot.
   Converge keeps its claim ledger for each slate in the store. The slate record does not hold it.
 - The planner decides what work exists. The store checks each plan, authorizes seats, and records the result.
   A plan is a batch, an advisor launch, or a completion workflow.
@@ -51,9 +54,9 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 | Object | Created by | Changed by |
 |---|---|---|
 | Seat | main: init, reserve | main: replace, release. The joiner: join |
-| Assignment | poll that admits a plan | executor: complete |
-| Delivery | send, blocked, complete, admitted plan | recipient: acknowledgement |
-| Slate | main: Converge init | executor: complete adds events. Main: finish |
+| Assignment | poll that admits a plan | executor: complete. Main: slate abort |
+| Delivery | send, blocked, complete, admitted plan | recipient: acknowledgement. Main: slate abort for linked work |
+| Slate | main: Converge init | executor: complete adds events. Main: finish, abort |
 
 ## Liveness
 

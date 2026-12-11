@@ -50,11 +50,11 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
         claim.escalation = event
         if "wider" in event:
             claim.text = event["wider"]
-    elif kind in ("clean", "attack"):
-        rows = event["checks"] if kind == "clean" else [{}]
+    elif kind in ("no-refutation", "attack"):
+        rows = event["checks"] if kind == "no-refutation" else [{}]
         for index, row in enumerate(rows):
             check = {key: value for key, value in event.items() if key not in ("checks", "last")}
-            check.update(row, outcome="clean" if kind == "clean" else "refuted")
+            check.update(row, outcome="no-refutation" if kind == "no-refutation" else "refuted")
             if index == len(rows) - 1 and "last" in event:
                 check["last"] = event["last"]
             state.attacks.setdefault(event["batch"], []).append(check)
@@ -63,7 +63,7 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
     elif kind == "reply":
         replies = state.replies.setdefault(event["batch"], [])
         replies.append(event)
-        if event["stance"] == "decline":
+        if event["stance"] == "withdraw":
             state.status = "killed"
             return
         state.rebut_hashes["reply"].add(event["evidence_sha256"])
@@ -73,7 +73,7 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
             state.status = worst(state.status, "disputed")
     elif kind == "verdict":
         state.verdicts.setdefault(event["batch"], []).append(event)
-        if event["verdict"] == "agree":
+        if event["verdict"] == "accept-reply":
             state.status = worst(state.status, "survived")
     elif kind == "cut":
         # A cut without `rate` rates it 0.

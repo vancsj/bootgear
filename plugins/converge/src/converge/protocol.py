@@ -24,8 +24,8 @@ FRESH_EYE_RULE = ("choose a new angle name not listed in `used`, including names
                   "the fixed list is not a menu for this batch. "
                   "For example, use `retry after timeout`.")
 WHEN = ("before", "after")
-STANCE = ("rebut", "decline")
-VERDICT = ("agree", "disagree")
+STANCE = ("rebut", "withdraw")
+VERDICT = ("accept-reply", "reject-reply")
 # Status ratchet, worst last; `unverified` is outside it.
 STATUS_ORDER = ("survived", "disputed", "killed")
 FIX_CHECK_OUTCOME = ("pass", "fail")
@@ -122,15 +122,15 @@ def batch_state(slate: Slate, claim: Claim, batch: int | str) -> str:
     verdicts = claim.state.verdicts.get(batch, [])
     if not replies:
         return "awaiting-reply-1"
-    if replies[0]["stance"] == "decline":
+    if replies[0]["stance"] == "withdraw":
         return "killed"
     if not verdicts:
         return "awaiting-verdict"
-    if verdicts[0]["verdict"] == "agree":
+    if verdicts[0]["verdict"] == "accept-reply":
         return "done"
     if len(replies) < 2:
         return "awaiting-reply-2"
-    return "killed" if replies[1]["stance"] == "decline" else "done"
+    return "killed" if replies[1]["stance"] == "withdraw" else "done"
 
 
 def next_batch(slate: Slate, claim: Claim) -> int | str | None:
@@ -184,7 +184,7 @@ def role_agents(slate: Slate) -> dict[str, str]:
     """The agent id seen first in each refuter role (`r1`, `r2`)."""
     agents: dict[str, str] = {}
     for event in slate.events:
-        if event["event"] in ("clean", "attack") or (event["event"] == "angle-na" and "claim" in event):
+        if event["event"] in ("no-refutation", "attack") or (event["event"] == "angle-na" and "claim" in event):
             agents.setdefault(_attack_role(slate, event), event["as"])
     return agents
 

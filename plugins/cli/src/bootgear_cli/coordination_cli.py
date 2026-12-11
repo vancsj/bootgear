@@ -90,7 +90,7 @@ def _poll(caller: coordination.Caller, args: argparse.Namespace) -> coordination
             pulse.check()
             result = coordination.poll(caller, acknowledgement, args.timeout)
             pulse.check()
-            if (result.get("status") != "idle" or caller.participant is not None
+            if (result.get("status") not in {"idle", "retry"} or caller.participant is not None
                     or (remaining := deadline - time.monotonic()) <= 0):
                 return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
             acknowledgement = None
@@ -134,6 +134,8 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
 def _next(command: str, result: coordination.Record, caller: coordination.Caller) -> str | None:
     program = CATALOG.display_prog()
     poll = program + " poll" if caller.participant is not None else program + " poll --wait 300"
+    if result.get("status") == "retry":
+        return poll
     if result.get("status") == "stopped":
         return None
     if result.get("kind") == "launch":

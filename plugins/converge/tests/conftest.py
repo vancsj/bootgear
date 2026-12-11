@@ -215,23 +215,23 @@ class Converge:
         return []
 
     def check(self, cid: str, angle: str, agent: str = R1, batch: Any = 1,
-               outcome: str = "clean", slate: str = "s1", **extra: Any) -> list[str]:
+               outcome: str = "no-refutation", slate: str = "s1", **extra: Any) -> list[str]:
         fields = {"angle": angle, "tell": "tell applies", "evidence": "read a.py:10",
                   "searches": "rg foo", "positive_control": "rg bar finds bar"}
-        if outcome == "clean":
+        if outcome == "no-refutation":
             last = {"last": extra.pop("last")} if "last" in extra else {}
-            return self.append("clean", agent, slate=slate, claim=cid, batch=batch,
+            return self.append("no-refutation", agent, slate=slate, claim=cid, batch=batch,
                                checks=[{**fields, **extra}], **last)
         return self.append("attack", agent, slate=slate, claim=cid, batch=batch,
                            **fields, **extra)
 
     def check_cli(self, cid: str, angle: str, *extra: str, agent: str = R1, batch: Any = 1,
-                   outcome: str = "clean", slate: str = "s1",
+                   outcome: str = "no-refutation", slate: str = "s1",
                    code: int = 0) -> subprocess.CompletedProcess[str]:
         """One checked angle through the public event command."""
-        if outcome == "clean":
+        if outcome == "no-refutation":
             value = {"slate": slate, "source_seq": len(self.events(slate)), "role": agent,
-                     "action": "clean", "claim": cid, "batch": batch,
+                     "action": "no-refutation", "claim": cid, "batch": batch,
                      "checks": [{"angle": angle, "tell": "tell applies", "evidence": "read a.py:10",
                                  "searches": "rg foo", "positive_control": "rg bar finds bar"}]}
             if "--last" in extra:
@@ -239,7 +239,7 @@ class Converge:
                 extra = tuple(item for item in extra if item != "--last")
             path = self.root / "check.json"
             path.write_text(json.dumps(value))
-            return self.ok("clean", slate, "--as", agent, "--input", str(path), *extra, code=code)
+            return self.ok("no-refutation", slate, "--as", agent, "--input", str(path), *extra, code=code)
         return self.ok("attack", slate, "--as", agent, "--claim", cid, "--batch", str(batch),
                        "--angle", angle, "--tell", "tell applies",
                        "--evidence", "read a.py:10", "--searches", "rg foo",
@@ -247,14 +247,14 @@ class Converge:
 
     def batch_1(self, cid: str = "F001", refuted: tuple[str, ...] = (), agent: str = R1) -> None:
         for angle in BATCH_1:
-            outcome = "refuted" if angle in refuted else "clean"
+            outcome = "refuted" if angle in refuted else "no-refutation"
             assert self.check(cid, angle, agent=agent, outcome=outcome) == []
 
     def fresh_eye(self, cid: str = "F001", agent: str = R2) -> None:
         assert self.check(cid, "retry timing", agent=agent, batch="fresh-eye", last=True) == []
 
-    def clean(self, cid: str = "F001", fresh_eye_agent: str = R2) -> None:
-        """Every batch of a `ready` slate's claim, all clean."""
+    def no_refutation(self, cid: str = "F001", fresh_eye_agent: str = R2) -> None:
+        """Every batch of a `ready` slate's claim has no refutation."""
         self.batch_1(cid)
         self.fresh_eye(cid, agent=fresh_eye_agent)
 

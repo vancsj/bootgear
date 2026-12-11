@@ -265,7 +265,7 @@ class Scratch(unittest.TestCase):
         action = {
             "slate": slate,
             "source_seq": len((self.ledgers / f"{slate}.jsonl").read_text().splitlines()),
-            "role": agent, "action": "clean", "claim": "F001",
+            "role": agent, "action": "no-refutation", "claim": "F001",
             "batch": batch if batch == "fresh-eye" else int(batch),
             "checks": [{"angle": angle, "tell": "tell applies",
                         "evidence": "re-ran it: 1 failed", "searches": "uv run pytest -q",
@@ -273,9 +273,9 @@ class Scratch(unittest.TestCase):
         }
         if "--last" in extra:
             action["last"] = True
-        path = self.tmp / "clean-action.json"
+        path = self.tmp / "no-refutation-action.json"
         path.write_text(json.dumps(action))
-        return self._converge("clean", slate, "--dir", str(self.ledgers), "--as", agent,
+        return self._converge("no-refutation", slate, "--dir", str(self.ledgers), "--as", agent,
                               "--input", str(path))
 
     def _report(self, rows=(), headings=("Cause", "Impact", "Confidence", "Next action",

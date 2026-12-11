@@ -50,16 +50,15 @@ def _coverage_lines(slate: Slate) -> list[str]:
 
 
 def _refutation(claim: model.Claim, word: str) -> str:
-    """`word` by the refuted attack the claim's finder declined to rebut, and the refuter's
-    disagree evidence when the decline answered it."""
+    """Show the attack behind a withdrawal and any `reject-reply` evidence."""
     batch = next(b for b, replies in claim.state.replies.items()
-                 if any(r["stance"] == "decline" for r in replies))
+                 if any(r["stance"] == "withdraw" for r in replies))
     attack = next(e for e in claim.state.attacks[batch] if e["outcome"] == "refuted")
     line = (f"- **{claim.id}** {word} by {attack['as']} ({attack['angle']}, batch {batch}) "
             f"— {_cell(claim.text)} — evidence: {_cell(attack['evidence'])}")
-    disagree = [v for v in claim.state.verdicts.get(batch, []) if v["verdict"] == "disagree"]
-    if disagree:
-        line += f" · verdict disagree: {_cell(disagree[0]['evidence'])}"
+    rejected_reply = [v for v in claim.state.verdicts.get(batch, []) if v["verdict"] == "reject-reply"]
+    if rejected_reply:
+        line += f" · verdict reject-reply: {_cell(rejected_reply[0]['evidence'])}"
     return line
 
 
@@ -190,6 +189,9 @@ def render(slate: Slate) -> str:
              (f"lenses: {', '.join(slate.lenses)} · claims: {len(slate.claims)} · "
               f"phase: {slate_phase(slate)} · cutoff: {cutoff_state}"), "",
              *_snapshot_lines(slate)]
+    if slate.correction is not None:
+        lines += [f"correction source: `{slate.correction['slate']}`", "",
+                  f"correction reason: {slate.correction['reason']}", ""]
     lines += ["## Artifact patches", "",
               *[f"- {c.id}: artifact_patch_eligible={str(protocol.artifact_patch_eligible(slate, c)).lower()}"
                 for c in slate.claims.values() if not c.is_assertion], ""]

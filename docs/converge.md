@@ -9,7 +9,11 @@ The coordination store owns seat bindings, assignments, messages, and completion
 Find coverage derives from the events of the slate, not from the store.
 [docs/coordination.md](coordination.md) describes the store.
 The store points to one active slate. Each slate keeps its claim evidence and status separately.
-A session can finish a slate and open another. Unread results stay in the store.
+A session can finish or abort a slate and open another. Unrelated unread results stay in the store.
+Abort records its reason and incomplete coverage. It cancels open assignments and acknowledges unread deliveries linked to any assignment of that slate.
+It preserves the claim events and seats. An aborted slate cannot pass its gate.
+A correction links a fresh slate to its source and reason. It uses new assignments and independent checks.
+The correction keeps the source mode and lenses. It does not change source evidence.
 
 Native subagents share their host ID and carry their own participant IDs.
 An advisor joins a seat through a link from its shared host ID.
@@ -22,6 +26,10 @@ An assignment has a numbered `a` ID. Its executor can complete it with a reply.
 Messages have numbered `m` IDs. The recipient acknowledges them in poll.
 Poll also admits the next eligible Converge batch and returns an approved advisor launch.
 The advisor receives the current artifact and brief with its work.
+Work names each claim's kind, truth target, and assigned reviewers.
+Decision actions state their target and effect. Action results show the claim and relevant batch states.
+Withdrawal kills the whole claim. An `accept-reply` verdict accepts the rebuttal and closes its batch.
+An earlier disputed claim state stays disputed.
 The planner reads the current workflow state and claim slate. It uses the configured role and coverage rules.
 The store admits each batch once and records its executor and result receiver.
 Converge validates claim actions under the same lock as seat authorization.

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from converge import ledger
 from converge import work as work_model
-from test_clean import checks, clean
+from test_no_refutation import checks, no_refutation
 
 from conftest import (
     BATCH_1,
@@ -53,15 +53,15 @@ def test_work_scopes_current_batches_and_saved_angle_definitions(cv: Converge) -
     assert package["phase"] == "attack"
     assert [item["id"] for item in package["items"]] == ["F001", "F002"]
     assert {row["id"] for row in package["definitions"]} == set(BATCH_1)
-    value = action(package, "clean")
+    value = action(package, "no-refutation")
     assert [row["angle"] for row in value["checks"]] == list(BATCH_1)
     assert all(row["evidence"] == "" for row in value["checks"])
     assert value["source_seq"] == len(cv.events())
 
 
-def test_saved_clean_action_submits_one_event_and_keeps_evidence(cv: Converge) -> None:
+def test_saved_no_refutation_action_submits_one_event_and_keeps_evidence(cv: Converge) -> None:
     cv.ready()
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     before = len(cv.events())
     submit(cv, value)
@@ -70,30 +70,30 @@ def test_saved_clean_action_submits_one_event_and_keeps_evidence(cv: Converge) -
     assert work(cv)["state"] == "waiting"
 
 
-def test_direct_clean_accepts_the_generated_envelope(cv: Converge) -> None:
+def test_direct_no_refutation_accepts_the_generated_envelope(cv: Converge) -> None:
     cv.ready()
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
-    submit(cv, value, command="clean")
-    assert cv.events()[-1]["event"] == "clean"
+    submit(cv, value, command="no-refutation")
+    assert cv.events()[-1]["event"] == "no-refutation"
 
 
 def test_action_accepts_stdin(cv: Converge) -> None:
     cv.ready()
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     result = subprocess.run([*GEAR_ARGS, "act", "s1", "--dir", str(cv.dir), "--as", R1,
                              "--input", "-"], input=json.dumps(value), text=True,
                             capture_output=True, env=cv.env, cwd=cv.project, check=False)
     assert result.returncode == 0, result.stderr
-    assert cv.events()[-1]["event"] == "clean"
+    assert cv.events()[-1]["event"] == "no-refutation"
 
 
 def test_action_accepts_unrelated_writes_but_rejects_stale_batch(cv: Converge) -> None:
     cv.ready(claims=2)
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
-    assert cv.append("clean", R1, claim="F002", batch=1, checks=checks(*BATCH_1)) == []
+    assert cv.append("no-refutation", R1, claim="F002", batch=1, checks=checks(*BATCH_1)) == []
     submit(cv, value)
     before = cv.path().read_bytes()
     result = submit(cv, value, code=2)
@@ -104,7 +104,7 @@ def test_action_accepts_unrelated_writes_but_rejects_stale_batch(cv: Converge) -
 
 def test_action_rejects_role_context_and_missing_evidence_together(cv: Converge) -> None:
     cv.ready()
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["role"] = R2
     value["checks"][0]["evidence"] = ""
     before = cv.path().read_bytes()
@@ -115,7 +115,7 @@ def test_action_rejects_role_context_and_missing_evidence_together(cv: Converge)
 
 def test_action_rejects_role_mismatch_with_complete_evidence(cv: Converge) -> None:
     cv.ready()
-    value = action(work(cv), "clean")
+    value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     value["role"] = R2
     path = cv.root / "role-action.json"
@@ -164,26 +164,26 @@ def test_file_action_keeps_optional_field_validation(cv: Converge, field: str, v
 
 def test_fresh_eye_work_keeps_free_names_and_used_checks_separate(cv: Converge) -> None:
     cv.ready()
-    assert clean(cv, *BATCH_1) == []
+    assert no_refutation(cv, *BATCH_1) == []
     package = work(cv, actor=R2)
     assert package["items"][0]["used"] == list(BATCH_1)
     assert package["items"][0]["angles"] == []
     assert "fixed list is not a menu" in package["items"][0]["rule"]
-    assert action(package, "clean")["checks"][0]["angle"] == ""
+    assert action(package, "no-refutation")["checks"][0]["angle"] == ""
 
 
 def test_reply_work_includes_the_refutation_and_only_its_owners_claim(cv: Converge) -> None:
     cv.ready()
     assert cv.append("attack", R1, claim="F001", batch=1, **checks(BATCH_1[0])[0]) == []
-    assert clean(cv, *BATCH_1[1:]) == []
+    assert no_refutation(cv, *BATCH_1[1:]) == []
     package = work(cv, actor="finder")
     assert package["items"][0]["attacks"][0]["evidence"] == checks(BATCH_1[0])[0]["evidence"]
     assert {row["input"]["action"] for row in package["actions"]} == {"reply"}
-    assert {row["input"]["stance"] for row in package["actions"]} == {"rebut", "decline"}
+    assert {row["input"]["stance"] for row in package["actions"]} == {"rebut", "withdraw"}
     rebuttal = next(row["input"] for row in package["actions"] if row["input"]["stance"] == "rebut")
     rebuttal["evidence"] = "b.py:12 calls the protected route"
     submit(cv, rebuttal)
-    verdict = next(row["input"] for row in work(cv)["actions"] if row["input"].get("verdict") == "agree")
+    verdict = next(row["input"] for row in work(cv)["actions"] if row["input"].get("verdict") == "accept-reply")
     submit(cv, verdict)
 
 
@@ -191,11 +191,11 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
     cv.ready(cut="after", claims=2)
     first = {**checks(BATCH_1[0])[0], "evidence": "first claim refutation"}
     assert cv.append("attack", R1, claim="F001", batch=1, **first) == []
-    assert clean(cv, *BATCH_1[1:]) == []
+    assert no_refutation(cv, *BATCH_1[1:]) == []
     assert cv.append("reply", "finder", claim="F001", batch=1, stance="rebut",
                      evidence="first claim finder response",
                      evidence_sha256=ledger.evidence_hash("first claim finder response")) == []
-    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="disagree",
+    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply",
                      evidence="first claim refuter response") == []
     assert cv.append("reply", "finder", claim="F001", batch=1, stance="rebut",
                      evidence="first claim second finder response",
@@ -205,15 +205,15 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
     assert cv.append("reply", "finder", claim="F001", batch="fresh-eye", stance="rebut",
                      evidence="fresh-eye finder response",
                      evidence_sha256=ledger.evidence_hash("fresh-eye finder response")) == []
-    assert cv.append("verdict", R2, claim="F001", batch="fresh-eye", verdict="agree") == []
+    assert cv.append("verdict", R2, claim="F001", batch="fresh-eye", verdict="accept-reply") == []
     other = {**checks(BATCH_1[0])[0], "evidence": "other claim refutation"}
     assert cv.append("attack", R1, claim="F002", batch=1, **other) == []
-    assert cv.append("clean", R1, claim="F002", batch=1, checks=checks(*BATCH_1[1:])) == []
+    assert cv.append("no-refutation", R1, claim="F002", batch=1, checks=checks(*BATCH_1[1:])) == []
     assert cv.append("reply", "finder", claim="F002", batch=1, stance="rebut",
                      evidence="other claim finder response",
                      evidence_sha256=ledger.evidence_hash("other claim finder response")) == []
-    assert cv.append("verdict", R1, claim="F002", batch=1, verdict="agree") == []
-    assert cv.append("clean", R2, claim="F002", batch="fresh-eye", last=True,
+    assert cv.append("verdict", R1, claim="F002", batch=1, verdict="accept-reply") == []
+    assert cv.append("no-refutation", R2, claim="F002", batch="fresh-eye", last=True,
                      checks=checks("other new route")) == []
 
     package = work(cv, actor="cutter")
@@ -222,7 +222,7 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
         "first claim refutation", "fresh-eye refutation"]
     assert [row["evidence"] for row in item["replies"]] == [
         "first claim finder response", "first claim second finder response", "fresh-eye finder response"]
-    assert [row["verdict"] for row in item["verdicts"]] == ["disagree", "agree"]
+    assert [row["verdict"] for row in item["verdicts"]] == ["reject-reply", "accept-reply"]
     assert all(row["outcome"] == "refuted" for row in item["attacks"])
     assert all(row["claim"] == "F001" for field in ("attacks", "replies", "verdicts") for row in item[field])
     assert item["status"] == "disputed"
@@ -280,10 +280,10 @@ def test_generated_actions_cover_find_escalation_cuts_and_cutoff(cv: Converge) -
         accept = action(work(cv, actor="finder"), "accept")
         submit(cv, accept)
         if when == "before":
-            clean_action = action(work(cv), "clean")
-            clean_action["checks"] = checks(*BATCH_1)
-            submit(cv, clean_action)
-            fresh = action(work(cv, actor=R2), "clean")
+            no_refutation_action = action(work(cv), "no-refutation")
+            no_refutation_action["checks"] = checks(*BATCH_1)
+            submit(cv, no_refutation_action)
+            fresh = action(work(cv, actor=R2), "no-refutation")
             fresh.update(checks=checks("new route"), last=True)
             submit(cv, fresh)
     package = work(cv, actor=MAIN)
@@ -369,7 +369,7 @@ def test_stale_context_names_the_field(coordinated: Coordinated) -> None:
     assert coordinated.ledger() == before
 
 
-@pytest.mark.parametrize("action", ["clean", None])
+@pytest.mark.parametrize("action", ["no-refutation", None])
 def test_unheld_action_lists_the_held_actions(coordinated: Coordinated, action: str | None) -> None:
     package = coordinated.open_finder_work()
     value = _offered(package, "file", "example", "sample")

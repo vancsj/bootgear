@@ -44,6 +44,8 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
     errors = []
     try:
         discovery = coordination_discovery.read(store, deadline, publish=publish)
+    except coordination_discovery.InputsChanged as error:
+        return {"status": "retry", "reason": str(error)}
     except (clikit.Refusal, OSError, ValueError) as error:
         errors.append(error.message if isinstance(error, clikit.Refusal) else str(error))
         discovery = {"ready": [], "dependencies": []}
@@ -118,6 +120,8 @@ def _owes(subjects: list[str]) -> str:
 
 def lines(result: coordination.Record) -> list[str]:
     output = [f"status: {result['status']}"]
+    if reason := result.get("reason"):
+        output.append(f"reason: {reason}")
     for row in result.get("blocked", []):
         age = "never-polled" if row["last_poll_age"] is None else f"last poll {row['last_poll_age']:.1f}s ago"
         flag = " STALE" if row["stale"] else ""

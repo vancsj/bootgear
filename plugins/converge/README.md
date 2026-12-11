@@ -13,6 +13,9 @@ Completing a gap-hunt assignment records `gap-hunt-done`. `--last` closes a fres
 
 Main reads results through the same poll command. Main renders the slate and runs its gate.
 Main then closes the slate with `gear converge converge finish`. It needs phase `done`.
+Main can abort an unfinished slate with a reason. Its coverage stays incomplete.
 A later review opens a new slate in the same store.
+Use `init --corrects` and `--correction-reason` for a recorded mistake. Keep the source mode and lenses.
+The new review uses independent checks and leaves the source evidence unchanged.
 
 The [Converge skill](skills/converge/SKILL.md) describes the role rules and handback.

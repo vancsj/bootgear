@@ -10,6 +10,11 @@ from pathlib import Path
 
 from bootgear_cli import clikit, coordination, coordination_store, gear
 
+
+class InputsChanged(Exception):
+    """Discovery verified that its calculation used changed inputs."""
+
+
 FIELDS = ("dev", "ino", "size", "mtime_ns", "ctime_ns")
 
 
@@ -110,14 +115,16 @@ def _validate(store: coordination.Store, value: object) -> coordination.Record:
 
 def read(store: coordination.Store, deadline: float, *, publish: bool = False) -> coordination.Record:
     cache_path = store.path / "discovery.json"
-    while True:
-        remaining(deadline)
-        slate = coordination.active_slate(store)
-        if slate is None:
-            return {"ready": [], "dependencies": []}
-        provider = _provider(slate)
-        key = _request_key(store, provider)
-        cached = coordination._read(cache_path) if cache_path.is_file() else None
+    remaining(deadline)
+    slate = coordination.active_slate(store)
+    if slate is None:
+        return {"ready": [], "dependencies": []}
+    provider = _provider(slate)
+    key = _request_key(store, provider)
+    cached = coordination._read(cache_path) if cache_path.is_file() else None
+    failure = None
+    result = None
+    try:
         if (isinstance(cached, dict) and cached.get("request_key") == key
                 and _dependencies_match(store, cached["dependencies"])):
             result = {name: cached[name] for name in ("ready", "dependencies")}
@@ -125,15 +132,19 @@ def read(store: coordination.Store, deadline: float, *, publish: bool = False) -
             request = {**coordination._planner_request(store), "discover": True,
                        "seats": seats(store), "deadline": deadline}
             result = _validate(store, coordination._planner(request, remaining(deadline)))
-        index = coordination_store.read_index(store.path / "store.json", store.path.name)
-        current = coordination.Store(store.path, coordination_store.load_state(store.path, index), store.seat)
-        if (current.state["seats"][store.seat]["occupant"] != store.state["seats"][store.seat]["occupant"]):
-            clikit.refuse("coordination discovery caller no longer owns its seat")
-        if (_request_key(current, _provider(coordination.active_slate(current) or slate)) != key
-                or not _dependencies_match(current, result["dependencies"])):
-            store = current
-            continue
-        if publish and (not isinstance(cached, dict) or cached.get("request_key") != key
-                        or cached.get("dependencies") != result["dependencies"]):
-            coordination._write(cache_path, {"request_key": key, "provider_identity": provider, **result})
-        return result
+    except (clikit.Refusal, OSError, ValueError) as error:
+        failure = error
+    index = coordination_store.read_index(store.path / "store.json", store.path.name)
+    current = coordination.Store(store.path, coordination_store.load_state(store.path, index), store.seat)
+    if current.state["seats"][store.seat]["occupant"] != store.state["seats"][store.seat]["occupant"]:
+        clikit.refuse("coordination discovery caller no longer owns its seat")
+    if (_request_key(current, _provider(coordination.active_slate(current) or slate)) != key
+            or result is not None and not _dependencies_match(current, result["dependencies"])):
+        raise InputsChanged("discovery inputs changed; poll again")
+    if failure is not None:
+        raise failure
+    assert result is not None
+    if publish and (not isinstance(cached, dict) or cached.get("request_key") != key
+                    or cached.get("dependencies") != result["dependencies"]):
+        coordination._write(cache_path, {"request_key": key, "provider_identity": provider, **result})
+    return result

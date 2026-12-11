@@ -105,18 +105,20 @@ def test_shared_escalate_and_cut_before_print_the_plan_step(tmp_path: Path) -> N
     slate.file(claim="another supported claim")
     slate.cover()
     out = slate.escalate("F001")
-    assert out[1] == slate.role_next(FINDER, structured=False)
+    assert out[-1] == slate.role_next(FINDER, structured=False)
     assert "file: claims are filed before the first escalate, cut or attack event" in slate.file(
         code=2).stderr
     out = slate.escalate("F002")
     assert out[0].endswith(" F002 wider=no")
-    assert out[1] == slate.role_next(FINDER, structured=False)
+    assert out[-1] == slate.role_next(FINDER, structured=False)
     out = slate.cut("F001", "before")
     assert out == [f"CUT seq={_seq(out)} F001 when=before round=1",
+                   "CLAIM claim=F001 kind=finding status=survived",
                    (slate.role_next(CUTTER, structured=False))]
     out = slate.lines("rebut", "--as", FINDER, "--claim", "F001", "--when", "before",
                       "--evidence", "prod shows every call")
     assert out == [f"REBUT seq={_seq(out)} F001 when=before",
+                   "CLAIM claim=F001 kind=finding status=survived",
                    slate.role_next(FINDER, structured=False)]
 
 
@@ -146,6 +148,7 @@ def test_shared_cut_before_leads_to_the_attack(tmp_path: Path) -> None:
     slate.cut("F001", "before")
     out = slate.accept("F001", "before")
     assert out == [f"ACCEPT seq={_seq(out)} F001 when=before round=1",
+                   "CLAIM claim=F001 kind=finding status=survived",
                    slate.role_next(FINDER, structured=False)]
 
 
@@ -157,23 +160,27 @@ def test_shared_attack_reply_verdict_walk_the_dispute(tmp_path: Path) -> None:
     slate.to_attack()
     out = slate.check(BATCH_1[0], outcome="refuted")
     assert out == [f"ATTACK seq={_seq(out)} F001 batch=1 angle={BATCH_1[0]} outcome=refuted",
+                   "CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=open",
                    slate.role_next(R1, structured=False)]
     for angle in BATCH_1[1:4]:
         slate.check(angle)
     out = slate.lines("angle-na", "--as", R1, "--phase", "attack", "--claim", "F001",
                       "--angle", BATCH_1[4], "--reason", "no default in the diff")
-    assert out[1] == slate.role_next(R1, structured=False)
+    assert out[-1] == slate.role_next(R1, structured=False)
     out = slate.lines("reply", "--as", FINDER, "--claim", "F001", "--batch", "1",
                       "--stance", "rebut", "--evidence", "the caller in b.py:4 passes None",
                       "--text", "None from b.py:4 crashes the parser")
     assert out == [f"REPLY seq={_seq(out)} F001 batch=1 stance=rebut",
+                   "CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=awaiting-verdict",
                    slate.role_next(FINDER, structured=False)]
     out = slate.lines("verdict", "--as", R1, "--claim", "F001", "--batch", "1",
-                      "--verdict", "agree")
-    assert out == [f"VERDICT seq={_seq(out)} F001 batch=1 verdict=agree",
+                      "--verdict", "accept-reply")
+    assert out == [f"VERDICT seq={_seq(out)} F001 batch=1 verdict=accept-reply",
+                   "CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=done",
                    slate.role_next(R1, structured=False)]
     out = slate.check("retry timing", "--last", agent=R2, batch="fresh-eye")
-    assert out == [f"CLEAN seq={_seq(out)} F001",
+    assert out == [f"NO-REFUTATION seq={_seq(out)} F001",
+                   "CLAIM claim=F001 kind=finding status=survived batch=fresh-eye batch_state=done",
                    slate.role_next(R2, structured=True)]
     assert slate.status()["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
 
@@ -182,7 +189,7 @@ def test_shared_attack_refusals_name_the_role_and_the_next_step(tmp_path: Path) 
     slate = Slate(tmp_path)
     slate.to_attack()
     err = slate.check(BATCH_1[0], agent=FINDER, code=2)
-    assert err[0].startswith("example: ") and " clean <slate> " in err[0]
+    assert err[0].startswith("example: ") and " no-refutation <slate> " in err[0]
     assert any("finder filed F001 and may not attack it" in line for line in err)
     assert err[-1] == slate.role_next(FINDER, structured=True)
     err = slate.check(BATCH_1[0], agent=MAIN, code=2)
@@ -256,13 +263,14 @@ def test_shared_angle_na_usage_refusal_follows_the_phase(tmp_path: Path) -> None
     assert "--phase attack --claim" in _example(err)
 
 
-def test_shared_decline_kills_the_claim(tmp_path: Path) -> None:
+def test_shared_withdraw_kills_the_claim(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
     slate.to_attack()
     slate.batch_1(refuted=(BATCH_1[0],))
     out = slate.lines("reply", "--as", FINDER, "--claim", "F001", "--batch", "1",
-                      "--stance", "decline")
-    assert out == [f"REPLY seq={_seq(out)} F001 batch=1 stance=decline",
+                      "--stance", "withdraw")
+    assert out == [f"REPLY seq={_seq(out)} F001 batch=1 stance=withdraw",
+                   "CLAIM claim=F001 kind=finding status=killed batch=1 batch_state=killed",
                    slate.role_next(FINDER, structured=False)]
     claim = slate.status()["by_id"]["F001"]
     assert (claim["status"], claim["cut"]) == ("killed", "no")
@@ -285,7 +293,8 @@ def test_shared_cutoff_gate_render_converged(tmp_path: Path) -> None:
         f"no current cutoff (run `{PROGRAM} cutoff` after the last state change)",
         f"next: cut-after: finder accept F001; plan: {slate.plan()}"]
     out = slate.accept("F001", "after")
-    assert out == [f"ACCEPT seq={_seq(out)} F001 when=after round=1", slate.role_next(FINDER, structured=False)]
+    assert out == [f"ACCEPT seq={_seq(out)} F001 when=after round=1",
+                   "CLAIM claim=F001 kind=finding status=survived", slate.role_next(FINDER, structured=False)]
     assert slate.lines("converged", code=1) == ["OPEN phase=cutoff claims=0", cutoff_step]
     out = slate.lines("cutoff")
     seq = _seq(out)
@@ -334,7 +343,7 @@ def test_shared_converged_lists_the_disputed_findings(tmp_path: Path) -> None:
     slate.ok("reply", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
              "--evidence", "b.py:4 passes None")
     slate.ok("verdict", "--as", R1, "--claim", "F001", "--batch", "1",
-             "--verdict", "disagree", "--evidence", "b.py:4 is dead code")
+             "--verdict", "reject-reply", "--evidence", "b.py:4 is dead code")
     slate.ok("reply", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
              "--evidence", "the router reaches b.py:4")
     slate.check("retry timing", "--last", agent=R2, batch="fresh-eye")

@@ -15,7 +15,7 @@ from bootgear_cli import coordination
 from bootgear_cli.clikit import argv_template, emit, gear_command
 
 from . import angles as angles_mod
-from . import assignments, ledger, model, native_profiles, seats
+from . import assignments, correction, ledger, model, native_profiles, seats
 from . import config as config_mod
 from .cli_common import (
     CATALOG,
@@ -236,6 +236,10 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         _refuse(problems)
     if args.mode != "finding":
         lenses = [*lenses, model.CLAIM_LENS]
+    try:
+        correction_link = correction.source(args, store, lenses)
+    except ledger.LedgerError as error:
+        _refuse(error.problems)
     seat_fields, notes = _init_seats(args)
     if args.artifact is not None or args.advisor_brief is not None:
         if store is None or args.artifact is None or args.advisor_brief is None:
@@ -276,6 +280,8 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
     event: dict[str, Any] = {"event": "init", "mode": args.mode, "lenses": lenses, "angles": rows,
                              "config": effective, "refuters": args.refuters,
                              "project_root": resolved["project_root"]}
+    if correction_link is not None:
+        event["correction"] = correction_link
     if store is not None:
         event["coordinated"] = True
     if task_config is not None:
@@ -320,6 +326,9 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
             data[key] = event[key]
             head += f" {key}={event[key]}"
     lines = [head]
+    if correction_link is not None:
+        data["correction"] = correction_link
+        lines.append(f"CORRECTION source={correction_link['slate']} reason={correction_link['reason']}")
     if "task_config" in event:
         data["task_config"] = event["task_config"]
     if "since" in event:

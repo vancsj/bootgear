@@ -31,7 +31,7 @@ ASSERTION_RESULTS = ("upheld", "refuted", "disputed")
 # The phases an `angle-na` event is recorded in.
 PHASE = ("find", "attack")
 ORIGIN = ("lens", "gap-hunt")
-EVENTS = ("init", "file", "escalate", "find-run", "angle-na", "gap-hunt-done", "clean", "attack", "reply", "verdict", "cut",
+EVENTS = ("init", "file", "escalate", "find-run", "angle-na", "gap-hunt-done", "no-refutation", "attack", "reply", "verdict", "cut",
           "rebut", "accept", "cutoff", "fix-check")
 
 # Every cut rates these; `rate` is an integer `>= 0`. An after cut also rates `AFTER_FIELDS`.
@@ -130,6 +130,7 @@ class Slate:
     init_refuters: int = 2
     gap_hunt_done: bool = False
     coordinated: bool = False
+    correction: dict[str, str] | None = None
     finder_plan: Plan | None = None
 
     @property

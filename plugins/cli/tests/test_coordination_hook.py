@@ -200,3 +200,27 @@ def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(co
         assert name not in reason
     assert any(" angle " in subject for subject in
                call("main-a", "poll")["blocked"][0]["subjects"])
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_abort_hook_binds_main_and_refuses_native_workflow_mutation(host, tmp_path):
+    """test-standard R004/R006: the public abort route retains main authorization."""
+    env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(tmp_path / "coordination"),
+               BOOTGEAR_SESSION_ID=f"abort-{host}")
+    env.pop("BOOTGEAR_COORDINATION_PARTICIPANT", None)
+    prefix = [str(GEAR), "--host", host]
+
+    def run(route):
+        decision = _hook(host, shlex.join([*prefix, *route, "--json"]), env=env)
+        assert decision.get("permissionDecision") == "allow", decision
+        output = subprocess.run(["bash", "-c", decision["updatedInput"]["command"]], env=env,
+                                text=True, capture_output=True, timeout=15, check=True)
+        return json.loads(output.stdout)
+
+    run(["cli", "coordination", "init"])
+    opened = run(["converge", "converge", "init", "--lenses", "example", "--refuters", "1"])
+    route = ["converge", "converge", "abort", opened["slate"], "--reason", "Stop this visit"]
+    refused = _hook(host, shlex.join([*prefix, *route]), "finder", env=env)
+    assert refused["permissionDecision"] == "deny"
+    assert "main" in refused["permissionDecisionReason"]
+    assert run(route)["status"] == "aborted"

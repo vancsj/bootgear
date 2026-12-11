@@ -26,15 +26,15 @@ def _reply(cv: Converge, stance: str, evidence: str | None = None, cid: str = "F
 
 def _full_slate(cv: Converge) -> None:
     """F001 and F004 findings, F002 a follow-up, each with a choice; F003 killed after a
-    disagree verdict."""
+    reject-reply verdict."""
     cv.ready(cut="after", claims=4)
     for cid in ("F001", "F002", "F004"):
-        cv.clean(cid)
+        cv.no_refutation(cid)
     cv.batch_1("F003", refuted=(BATCH_1[0],))
     _reply(cv, "rebut", "b.py:4 passes None")
-    assert cv.append("verdict", R1, claim="F003", batch=1, verdict="disagree",
+    assert cv.append("verdict", R1, claim="F003", batch=1, verdict="reject-reply",
                      evidence="b.py:4 is dead code") == []
-    _reply(cv, "decline")
+    _reply(cv, "withdraw")
     cv.rate("F001", impact="wrong-output")
     cv.rate("F002", impact="cosmetic")
     cv.rate("F004", impact="data-loss", difficulty="cross-cutting",
@@ -72,7 +72,7 @@ def test_render_after_cutoff(cv: Converge) -> None:
         f"cross-cutting | survived | {CHOICE} | no rule matched |")]
     assert sections["Killed"] == (
         f"- **F003** killed by r1 ({BATCH_1[0]}, batch 1) — claim 3 — evidence: read a.py:10 "
-        "· verdict disagree: b.py:4 is dead code")
+        "· verdict reject-reply: b.py:4 is dead code")
     assert sections["Coverage"].startswith("- **correctness** — ran: none · n/a: ")
 
 
@@ -86,7 +86,7 @@ def test_render_before_cutoff_shows_the_current_rows(cv: Converge) -> None:
 def test_render_empty_sections(cv: Converge) -> None:
     cv.ready(cut="none")
     cv.batch_1(refuted=(BATCH_1[0],))
-    _reply(cv, "decline", cid="F001")
+    _reply(cv, "withdraw", cid="F001")
     cv.ok("cutoff", "s1")
     sections = _sections(cv.ok("render", "s1").stdout)
     assert (sections["Findings"], sections["Choices"], sections["Follow-up"]) == (
@@ -98,7 +98,7 @@ def test_render_disputed_finding_is_not_converged(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1(refuted=(BATCH_1[0],))
     _reply(cv, "rebut", "e1", cid="F001")
-    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="disagree",
+    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply",
                      evidence="b") == []
     _reply(cv, "rebut", "e2", cid="F001")
     cv.fresh_eye()
@@ -129,7 +129,7 @@ def _choice_slate(cv: Converge) -> None:
     cv.rate("F002", "before", impact="cosmetic", choice="drop or keep")
     cv.rate("F003", "before", impact="wrong-output")
     for cid in ("F001", "F003"):
-        cv.clean(cid)
+        cv.no_refutation(cid)
     cv.rate("F001", impact="wrong-output", difficulty="redesign", choice="split or patch")
     cv.rate("F003", impact="cosmetic", difficulty="cross-cutting", choice="lock or queue")
     cv.ok("cutoff", "s1")

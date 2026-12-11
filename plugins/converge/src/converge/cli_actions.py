@@ -14,7 +14,7 @@ from bootgear_cli.clikit import (
     gear_command,
 )
 
-from . import ledger, model, protocol, render, work
+from . import decisions, ledger, model, protocol, render, work
 from .cli_common import (
     _coordinated,
     _coverage_problems,
@@ -23,6 +23,7 @@ from .cli_common import (
     _opt,
     _read,
     _refuse,
+    _refuse_canceled,
     _refuse_next,
     _step,
     _workflow,
@@ -162,12 +163,13 @@ def cmd_action(args: argparse.Namespace) -> None:
         _refuse_next(args, "invalid action", [str(exc)], args.action_next)
     if not isinstance(value, dict):
         _refuse_next(args, "invalid action", ["input must be one JSON object"], args.action_next)
-    if args.command == "clean" and value.get("action") != "clean":
-        _refuse_next(args, "invalid action", ["clean requires action=clean"], args.action_next)
+    if args.command == "no-refutation" and value.get("action") != "no-refutation":
+        _refuse_next(args, "invalid action", ["no-refutation requires action=no-refutation"], args.action_next)
 
     written = _write(args, {"event": value.get("action")},
                      build=lambda slate: work.event(slate, value, args.agent))
     data = {key: field for key, field in written.items() if key not in ("ts", "as")}
+    data.update(decisions.result(_read(args), written))
     _written(args, data, f"{written['event'].upper()} seq={written['seq']} "
              + str(written.get("claim", "")))
 
@@ -195,6 +197,7 @@ def cmd_verdict(args: argparse.Namespace) -> None:
 
 def cmd_cutoff(args: argparse.Namespace) -> None:
     slate = _read(args)
+    _refuse_canceled(args, slate)
     problems = _coverage_problems(slate)
     problems.extend(f"{claim.id} is open in {phase}" for claim, phase in slate.open_claims())
     if problems:
@@ -259,6 +262,7 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
 
 
 def cmd_fix_check(args: argparse.Namespace) -> None:
+    _refuse_canceled(args, _read(args))
     if args.outcome == "pass" and args.review_slate is None and _coordinated(args):
         args.action_next = (f"{rereview_step(_read(args))}. If the patch-only slate is already "
                             "finished, rerun fix-check with --review-slate <that slate>")

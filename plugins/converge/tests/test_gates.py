@@ -72,7 +72,7 @@ def test_gate1_no_match_is_unverified(cv: Converge) -> None:
         True, "attack_if[0]")
     assert protocol.unverified_ids(slate) == {skipped}
     assert (any(("attack: F002 is unverified (cut before the attack); it takes no attack") in problem for problem in cv.check(skipped, BATCH_1[0])))
-    cv.clean(kept)
+    cv.no_refutation(kept)
     assert protocol.cut_reasons(_slate(cv))[skipped] == (True, "unverified")
 
 
@@ -84,7 +84,7 @@ def test_report_rules_claim_always_attacked(cv: Converge) -> None:
                           slate.claims[tagged].state.cuts["before"].latest()) == (
         True, "report_rules[R002]")
     assert protocol.unverified_ids(slate) == set()
-    cv.clean(tagged)
+    cv.no_refutation(tagged)
     assert protocol.cut_reasons(_slate(cv))[tagged] == (False, "report_rules[R002]")
 
 
@@ -116,7 +116,7 @@ def test_gate2_reads_status_tier_and_after_cut(cv: Converge) -> None:
     shown, traced, redesign = _filed(cv, "reproduced", "traced", "reproduced", cut="after",
                                      lenses=lenses)
     for cid in (shown, traced, redesign):
-        cv.clean(cid)
+        cv.no_refutation(cid)
     cv.rate(shown)
     cv.rate(traced)
     cv.rate(redesign, difficulty="redesign", choice="split the module or keep it")
@@ -131,7 +131,7 @@ def test_gate2_reads_status_tier_and_after_cut(cv: Converge) -> None:
 def test_per_lens_cap_counts_findings_only(cv: Converge) -> None:
     ids = _filed(cv, "traced", "traced", "traced", cut="after", caps={"per_lens": {"default": 1}})
     for cid in ids:
-        cv.clean(cid)
+        cv.no_refutation(cid)
     cv.rate(ids[0], impact="security", reach="unreachable")
     cv.rate(ids[1], impact="data-loss")
     cv.rate(ids[2], impact="wrong-output")
@@ -195,7 +195,7 @@ def test_before_cut_refuses_difficulty_and_patch(cv: Converge) -> None:
 
 def test_after_cut_needs_difficulty_and_its_evidence(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced", cut="after")
-    cv.clean(cid)
+    cv.no_refutation(cid)
     evidence = {k: v for k, v in _evidence().items() if k != "files-touched"}
     problems = cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty=None,
                          evidence=evidence)
@@ -210,13 +210,13 @@ def test_after_cut_needs_difficulty_and_its_evidence(cv: Converge) -> None:
 
 def test_choice_follows_cheap_enabled(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced", cut="after")
-    cv.clean(cid)
+    cv.no_refutation(cid)
     assert ("cut: F001 has difficulty redesign; a non-empty `choice` is required"
             in cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty="redesign",
                          choice=None))
     other = Converge(cv.root / "spec")
     (cid,) = _filed(other, "traced", cut="after", cheap={"enabled": False})
-    other.clean(cid)
+    other.no_refutation(cid)
     assert other.append("cut", CUTTER, claim=cid, round=1, when="after",
                         difficulty="redesign", choice=None) == []
 
@@ -225,7 +225,7 @@ def test_choice_if_requires_a_choice(cv: Converge) -> None:
     lenses = {"default": {"choice_if": [{"difficulty": ["cross-cutting"],
                                          "status": ["survived"]}]}}
     (cid,) = _filed(cv, "traced", cut="after", lenses=lenses, cheap={"enabled": False})
-    cv.clean(cid)
+    cv.no_refutation(cid)
     assert ("cut: F001 matches choice_if[0]; a non-empty `choice` is required"
             in cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice=None))
     assert cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice="a or b") == []
@@ -233,7 +233,7 @@ def test_choice_if_requires_a_choice(cv: Converge) -> None:
 
 def test_cut_cli_flags(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced", cut="after")
-    cv.clean(cid)
+    cv.no_refutation(cid)
     out = cv.ok("cut", "s1", "--as", CUTTER, "--claim", cid, "--when", "after", "--round", "1",
                 "--impact", "data-loss", "--size", "many", "--reach", "normal", "--rate", "2",
                 "--difficulty", "local", "--callers", "none", "--migration", "none",

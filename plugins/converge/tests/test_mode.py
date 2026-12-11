@@ -279,14 +279,14 @@ def test_claim_slate_reaches_done_and_passes_gate_with_no_cut(cv: Converge) -> N
     assert _cutoff_rows(cv)["F001"]["result"] == "upheld"
 
 
-def test_unrefuted_assertion_is_upheld_and_a_declined_one_is_refuted(cv: Converge) -> None:
+def test_unrefuted_assertion_is_upheld_and_a_withdrawn_one_is_refuted(cv: Converge) -> None:
     _open(cv, "claim")
     _assert(cv, "kept")
     _assert(cv, "dropped")
     _cover(cv, "claims")
     _attacked(cv, "F001")
     _attacked(cv, "F002", refuted=(BATCH_1[0],))
-    assert cv.append("reply", FINDER, claim="F002", batch=1, stance="decline") == []
+    assert cv.append("reply", FINDER, claim="F002", batch=1, stance="withdraw") == []
     cv.ok("cutoff", "s1")
     rows = _cutoff_rows(cv)
     assert (rows["F001"]["result"], rows["F001"]["status"], rows["F001"]["cut"]) == ("upheld", "survived", "no")
@@ -302,7 +302,7 @@ def test_twice_rebutted_assertion_is_disputed_and_blocks_converged(cv: Converge)
     _cover(cv, "claims")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
     assert _reply(cv, evidence="first b.py:1") == []
-    assert _verdict(cv, "disagree", evidence="no b.py:2") == []
+    assert _verdict(cv, "reject-reply", evidence="no b.py:2") == []
     assert _reply(cv, evidence="second b.py:3") == []
     cv.fresh_eye("F001")
     cv.ok("cutoff", "s1")
@@ -400,10 +400,10 @@ def _mixed_slate(cv: Converge) -> None:
     for cid in ("F001", "F002", "F004"):
         cv.batch_1(cid, refuted=(BATCH_1[0],))
     for cid in ("F001", "F002"):
-        assert cv.append("reply", FINDER, claim=cid, batch=1, stance="decline") == []
+        assert cv.append("reply", FINDER, claim=cid, batch=1, stance="withdraw") == []
     _attacked(cv, "F003")
     assert _reply(cv, "F004", evidence="first b.py:1") == []
-    assert _verdict(cv, "disagree", "F004", evidence="no b.py:2") == []
+    assert _verdict(cv, "reject-reply", "F004", evidence="no b.py:2") == []
     assert _reply(cv, "F004", evidence="second b.py:3") == []
     cv.fresh_eye("F004")
 
@@ -436,7 +436,7 @@ def test_render_lists_claims_with_results_and_killed_findings_only(cv: Converge)
 
 def test_finding_mode_keeps_counts_cutoff_rows_and_render_format(cv: Converge) -> None:
     cv.ready(cut="after", claims=1)
-    cv.clean()
+    cv.no_refutation()
     cv.rate()
     out = cv.ok("cutoff", "s1").stdout
     assert out.splitlines()[0].endswith("fix-now=0 fixed=0 findings=1 follow-up=0 killed=0")

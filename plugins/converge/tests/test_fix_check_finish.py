@@ -105,7 +105,7 @@ class Run:
         self.drain("finder", handle)
 
     def attack(self, assignment: dict[str, Any]) -> None:
-        for value in self.inputs(assignment, "clean"):
+        for value in self.inputs(assignment, "no-refutation"):
             checks = [{**check, "angle": check["angle"] or "retry timing", "tell": "The claim cites a source",
                        "evidence": "a.py:10 read", "searches": "rg x", "positive_control": "rg y finds y"}
                       for check in value["checks"]]

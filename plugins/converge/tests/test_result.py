@@ -16,7 +16,7 @@ def _slate(cv: Converge) -> model.Slate:
 
 def _build(cv: Converge, *specs: dict[str, Any], cut: str = "after",
            config: dict[str, Any] | None = None, extra: tuple[str, ...] = ()) -> list[str]:
-    """One claim per spec, every batch clean, rated after the attack with the spec's values.
+    """One claim per spec, every batch has no refutation, rated after the attack with the spec's values.
 
     A spec may carry `lens`, `origin` and `rule`; the rest are cut values."""
     task = {"steps": {"cut": cut, "gap_hunt": False, "escalate": False},
@@ -36,7 +36,7 @@ def _build(cv: Converge, *specs: dict[str, Any], cut: str = "after",
                                  claim=f"gap claim {index}")
     gaps = [spec.pop("origin", "lens") == "gap-hunt" for spec in rows]
     for index, gap in enumerate(gaps):
-        cv.clean(ids[index], fresh_eye_agent=R1 if gap else R2)
+        cv.no_refutation(ids[index], fresh_eye_agent=R1 if gap else R2)
     if cut != "none":
         for index, gap in enumerate(gaps):
             cv.rate(ids[index], finder=R2 if gap else FINDER, **rows[index])
@@ -154,8 +154,8 @@ def test_killed_unverified_and_cut_none_rows(cv: Converge) -> None:
     cv.rate("F002", "before", impact="wrong-output")
     cv.rate("F003", "before", impact="cosmetic")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
-    assert cv.append("reply", FINDER, claim="F001", batch=1, stance="decline") == []
-    cv.clean("F002")
+    assert cv.append("reply", FINDER, claim="F001", batch=1, stance="withdraw") == []
+    cv.no_refutation("F002")
     rows = _rows(cv)
     assert rows["F001"] == {"claim": "F001", "status": "killed", "cut": "no",
                             "result": "killed", "rank": 3, "reason": "killed"}
@@ -166,7 +166,7 @@ def test_killed_unverified_and_cut_none_rows(cv: Converge) -> None:
 
 def test_cut_none_rows_are_findings(cv: Converge) -> None:
     cv.ready(cut="none")
-    cv.clean()
+    cv.no_refutation()
     assert _rows(cv)["F001"] == {"claim": "F001", "status": "survived", "cut": "no",
                                  "result": "finding", "rank": 1, "reason": "cut none"}
 
@@ -196,7 +196,7 @@ def test_cutoff_is_invalid_after_a_later_event(cv: Converge) -> None:
 
 def test_cutoff_refused_with_open_claims(cv: Converge) -> None:
     cv.ready(claims=2)
-    cv.clean("F001")
+    cv.no_refutation("F001")
     problems = _write_cutoff(cv)
     assert any(("cutoff: the slate is in phase attack; cutoff needs phase cutoff") in problem for problem in problems)
     assert any(("cutoff: open claims remain: F002 (attack)") in problem for problem in problems)
@@ -234,7 +234,7 @@ def test_hand_edited_cutoff_is_refused_on_replay(cv: Converge) -> None:
 def _dispute(cv: Converge) -> None:
     cv.batch_1("F001", refuted=(BATCH_1[0],))
     for n, (kind, fields) in enumerate((("reply", {"stance": "rebut"}),
-                                        ("verdict", {"verdict": "disagree", "evidence": "b"}),
+                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}),
                                         ("reply", {"stance": "rebut"}))):
         agent = R1 if kind == "verdict" else FINDER
         if kind == "reply":
@@ -245,7 +245,7 @@ def _dispute(cv: Converge) -> None:
 
 def test_converged_needs_the_cutoff(cv: Converge) -> None:
     cv.ready()
-    cv.clean()
+    cv.no_refutation()
     assert not protocol.converged(_slate(cv))
     assert _write_cutoff(cv) == []
     assert protocol.converged(_slate(cv))

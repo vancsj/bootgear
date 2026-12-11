@@ -17,6 +17,7 @@ Keep finding choices and follow-up statuses and choices. Include fix-now patches
 | `converged` | No reported finding or assertion remains disputed. |
 | `unconverged` | List disputed findings and assertions. |
 | `blocked` | Name the unavailable seat or role and pending claims. |
+| `aborted` | Give the cancellation reason and incomplete coverage. Keep the source evidence. |
 
 Follow-ups keep their status and do not change the outcome.
 The caller routes choices through deputy, resolve, or debate. A handback adds no mutation or delivery authority.
@@ -77,6 +78,11 @@ Use `none recorded` when absent. Tell roles to skip covered runs and probe uncov
 
 Join the assigned seat. Native participants run a non-waiting coordination poll.
 Use the assignment's evidence, angles, and action inputs. Fill only evidence and judgment fields.
+Read each item's kind and truth target. Test an assertion's quoted statement or a finding's reported defect.
+Use the supplied reviewer seats. Read each decision's target and effect before submission.
+A `withdraw` reply withdraws the whole claim, including other batches.
+An `accept-reply` verdict accepts the finder's rebuttal and closes that batch. Earlier disputed claim states stay disputed.
+Check the returned claim and batch states after submission.
 Main starts its root heartbeat after init. A root on another host starts its heartbeat after join.
 Keep the root heartbeat independent of poll. Restart it when the command returns.
 A native sub-agent runs no heartbeat and starts no background task.
@@ -94,6 +100,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 - Main keeps exactly one `poll --wait 300` active during coordinated work.
 - After each return, start the next main poll. Acknowledge returned message IDs and handle the returned work.
 - Native participants poll without a wait after joining, completing work, or resuming. They may end their turns after `idle`.
+- Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
 - Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
 - Resume each exact owner from the seat table. Try resume before replacement. Keep its seat and independent role.
 - Follow native status refresh requests. Report failed tools with their diagnostics and follow the printed recovery step.
@@ -117,14 +124,14 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
-  Use `clean` for checked angles that do not refute the claim. Use `attack` only for a refutation.
+  Use `no-refutation` for checked angles that do not refute the claim. Use `attack` only for a refutation.
   For fresh eyes, choose one-line names that do not appear in `used`.
-  `attacks` lists prior checks for this claim and batch, including attack and clean rows.
+  `attacks` lists prior checks for this claim and batch, including attack and no-refutation rows.
   `angles` is empty because names are free-form.
-  Each attack and each clean row counts toward the cap.
+  Each attack and each no-refutation row counts toward the cap.
   Use `--last` on the final fresh-eye action to close the batch below its cap.
   `--last` does not close a gap hunt. Then complete the assignment.
-  Group clean angles for one claim's current batch. Keep refutations singular.
+  Group checks with no refutation for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
 - **Cutter:** an assertion takes no cut. Default to cut for findings. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
   Give choice options when facts hold but the remedy needs a decision.
@@ -139,6 +146,17 @@ Upheld, refuted, and disputed assertions are not findings or follow-ups. Report 
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.
 After a failed fix check, the caller reverts within its permissions.
 Finish the slate after the gate and handback. Record durable facts with `memory-ledger:ledger`. Keep run decisions and todos with the task.
+
+### Abort or correct a recorded mistake
+
+Main can abort an active visit with Converge `abort` and a nonempty reason.
+Keep the named slate ID for retries. Report the cancellation reason and incomplete coverage.
+Do not treat an abort as passed coverage or permission to change the artifact.
+For stale action inputs, refresh work through poll.
+For a recorded withdrawal or verdict mistake, the participant reports the mistake and source slate to main.
+Main finishes or aborts the active source, then uses the correction command and inputs from status.
+Supply normal review inputs with the source mode and lenses. Keep the correction reason nonempty.
+Run the new assignments and checks independently. Keep the source events unchanged.
 
 ## Rules
 

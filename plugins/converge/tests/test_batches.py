@@ -75,12 +75,12 @@ def test_next_batch_starts_when_the_dispute_is_done(cv: Converge) -> None:
     assert (_next(cv), _batch_state(cv, 1)) == (1, "awaiting-reply-1")
     assert (any(("attack: F001's open batch is 1 (awaiting-reply-1); got batch 2") in problem for problem in cv.check("F001", BATCH_2[0], batch=2)))
     assert ("verdict: F001 batch 1 is awaiting-reply-1; verdict needs awaiting-verdict"
-            in cv.append("verdict", R1, claim="F001", batch=1, verdict="agree"))
+            in cv.append("verdict", R1, claim="F001", batch=1, verdict="accept-reply"))
     assert _reply(cv) == []
     assert (any(("attack: F001 batch 1 is awaiting-verdict; attack needs open") in problem for problem in cv.check("F001", BATCH_1[0])))
     assert ("reply: F001 batch 1 is awaiting-verdict; reply needs awaiting-reply-1 or "
             "awaiting-reply-2") in _reply(cv, evidence="e2")
-    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="agree") == []
+    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="accept-reply") == []
     assert _next(cv) == 2
     assert cv.check("F001", BATCH_2[0], batch=2) == []
 

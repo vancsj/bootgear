@@ -112,7 +112,7 @@ def test_a_killed_claim_needs_no_row_or_tier(cv: Converge, tier: str) -> None:
     _survive(cv, kept)
     assert cv.check(killed, RERUN, outcome="refuted") == []
     cv.ok("reply", "s1", "--as", FINDER, "--claim", killed, "--batch", "1",
-          "--stance", "decline")
+          "--stance", "withdraw")
     _cutoff(cv)
     assert cv.status()["by_id"][killed]["status"] == "killed"
     assert _triage(cv, _report(cv, [_row(kept)]))[0].startswith("GATE ok s1 ")
@@ -172,7 +172,7 @@ def test_missing_heading(cv: Converge, missing: str) -> None:
 def test_no_surviving_claim(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "decline")
+    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     assert _gate(cv)[0].startswith("GATE ok s1 ")
     assert _fail(_triage(cv, _report(cv, [_row(cid)]), code=1)) == [
@@ -183,7 +183,7 @@ def test_no_surviving_claim(cv: Converge) -> None:
 def test_unresolved_cause_passes_when_no_claim_survives(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "decline")
+    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     report = _report(cv, [_row(cid)], cause="Status: unresolved")
     assert _triage(cv, report)[0].startswith("GATE ok s1 ")
@@ -272,7 +272,7 @@ def test_solutions_with_no_entry_is_refused(cv: Converge) -> None:
 def test_unresolved_cause_needs_a_report_row(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "decline")
+    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     report = _report(cv, [], cause="Status: unresolved")
     assert _fail(_triage(cv, report, code=1)) == [
@@ -319,7 +319,7 @@ def test_a_disputed_claim_fails_while_another_survives(cv: Converge) -> None:
              "--stance", "rebut")
     cv.ok(*reply, "--evidence", "the re-run shows the quoted output")
     cv.ok("verdict", "s1", "--as", R1, "--claim", disputed, "--batch", "1",
-          "--verdict", "disagree", "--evidence", "the re-run passes")
+          "--verdict", "reject-reply", "--evidence", "the re-run passes")
     cv.ok(*reply, "--evidence", "the re-run fails on a clean checkout")
     cv.fresh_eye(disputed)
     _cutoff(cv)

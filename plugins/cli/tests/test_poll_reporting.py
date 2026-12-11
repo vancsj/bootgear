@@ -249,7 +249,7 @@ def test_owes_line_leaves_plain_subjects_as_written():
     lines = coordination_report.lines({"status": "blocked", "blocked": [{
         "seat": "r1", "liveness": "live", "activeness": "inactive", "pending": False,
         "subjects": ["a2: Refute the claim", "m3: unread message", "escalate claim F001",
-                     "escalate claim F002", "clean claim F001 batch 1"],
+                     "escalate claim F002", "no-refutation claim F001 batch 1"],
         "last_poll_age": 1.0, "stale": False, "recovery": "resume"}]})
-    assert ("owes: a2: Refute the claim; m3: unread message; escalate x2; clean x1; "
+    assert ("owes: a2: Refute the claim; m3: unread message; escalate x2; no-refutation x1; "
             "last poll 1.0s ago") in lines[1]

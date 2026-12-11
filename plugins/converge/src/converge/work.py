@@ -6,6 +6,7 @@ from typing import Any
 
 from . import (
     assignments,
+    decisions,
     ledger,
     model,
     native_profiles,
@@ -55,8 +56,11 @@ def _check(angle: str) -> dict[str, str]:
     return {"angle": angle, "tell": "", "evidence": "", "searches": "", "positive_control": ""}
 
 
-def _claim(claim: Claim, row: dict[str, Any]) -> dict[str, Any]:
-    item = {"id": claim.id, "claim": claim.text, "loc": claim.loc, "trigger": claim.trigger,
+def _claim(slate: Slate, claim: Claim, row: dict[str, Any]) -> dict[str, Any]:
+    item = {"kind": decisions.kind(claim), "truth_target": decisions.target(claim),
+            "reviewers": {"fixed": assignments.claim_owner(slate, claim, "r1"),
+                          "fresh_eye": assignments.claim_owner(slate, claim, protocol.fresh_eye_role(slate, claim))},
+            "id": claim.id, "claim": claim.text, "loc": claim.loc, "trigger": claim.trigger,
             "evidence": claim.evidence, "tier": claim.tier, "lens": claim.lens,
             "status": claim.state.status,
             **{key: value for key, value in row.items() if key != "claim"}}
@@ -183,7 +187,8 @@ def package(slate: Slate, actor: str, role_host: str,
         value = {"slate": slate.slate_id, "source_seq": len(slate.events), "role": actor,
                  "seat": role, "action": kind, "context": {"phase": phase, **(context or {})},
                  **fields}
-        actions.append({"input": value, "required": required or [], "conditions": conditions or []})
+        description = decisions.describe(slate.claims[fields["claim"]], value) if fields.get("claim") in slate.claims else {}
+        actions.append({"input": value, "required": required or [], "conditions": conditions or [], **description})
 
     if phase == "find" and role == "finder":
         for lens, coverage in render.coverage(slate).items():
@@ -234,7 +239,7 @@ def package(slate: Slate, actor: str, role_host: str,
             if role in ("finder", "r2") and row["action"] in ("escalate", "accept", "reply") \
                     and claim.finder != actor:
                 continue
-            items.append(_claim(claim, row))
+            items.append(_claim(slate, claim, row))
             kind, batch = row["action"], row["batch"]
             base = {"claim": claim.id}
             if batch is not None:
@@ -247,10 +252,10 @@ def package(slate: Slate, actor: str, role_host: str,
             elif kind == "attack":
                 names = row["angles"] if batch != protocol.FRESH_EYE else [""]
                 definitions.update(("attack", name) for name in row["angles"])
-                add("clean", {**base, "checks": [_check(name) for name in names]},
+                add("no-refutation", {**base, "checks": [_check(name) for name in names]},
                     ["checks[].angle", "checks[].tell", "checks[].evidence", "checks[].searches",
                      "checks[].positive_control"],
-                    ["keep only checked clean angles; record refutations separately",
+                    ["include only checks with no refutation; record refutations separately",
                      "fresh-eye: choose unused names; last=true closes below the cap"])
                 add("attack", {**base, **_check("")}, list(protocol_event_checks.CHECK_FIELDS),
                     ["choose one angle from the current item; fresh-eye uses a new name",
@@ -264,10 +269,10 @@ def package(slate: Slate, actor: str, role_host: str,
                 context = {"reply_stage": protocol.batch_state(slate, claim, batch)}
                 add("reply", {**base, "stance": "rebut", "evidence": ""}, ["evidence"],
                     ["new evidence is required; text may clarify the claim"], context=context)
-                add("reply", {**base, "stance": "decline"}, context=context)
+                add("reply", {**base, "stance": "withdraw"}, context=context)
             elif kind == "verdict":
-                add("verdict", {**base, "verdict": "agree"})
-                add("verdict", {**base, "verdict": "disagree", "evidence": ""}, ["evidence"])
+                add("verdict", {**base, "verdict": "accept-reply"})
+                add("verdict", {**base, "verdict": "reject-reply", "evidence": ""}, ["evidence"])
             else:
                 when = kind.removeprefix("cut-") if kind.startswith("cut-") else phase.removeprefix("cut-")
                 track = claim.state.cuts[when]
@@ -324,6 +329,8 @@ def package(slate: Slate, actor: str, role_host: str,
                     result["state"] = "complete"
                 else:
                     result["waiting_for_reply"] = _waiting_replies(slate, actor, role, plan)
+    if slate.correction is not None:
+        result["correction"] = slate.correction
     if actor in profiles:
         result["profile"] = profiles[actor]
     return result

@@ -25,7 +25,7 @@ from bootgear_cli.clikit import (
     render_refusal,
 )
 
-from . import assignments, ledger, protocol, render
+from . import assignments, correction, decisions, ledger, protocol, render
 from .model import CLAIM_LENS, Slate
 
 EXIT_NO = 1
@@ -48,11 +48,11 @@ EXAMPLES = {
     "attack": "attack <slate> --dir <dir> --as r1 --claim F001 --batch 1 --angle <angle> "
               '--tell "<tell>" --evidence "<evidence>" --searches "<searches>" '
               '--positive-control "<hit>"',
-    "clean": "clean <slate> --dir <dir> --as r1 --input <action.json>",
+    "no-refutation": "no-refutation <slate> --dir <dir> --as r1 --input <action.json>",
     "act": "act --input <action.json>",
     "reply": 'reply <slate> --dir <dir> --as finder --claim F001 --batch 1 --stance rebut '
              '--evidence "<new evidence>"',
-    "verdict": "verdict <slate> --dir <dir> --as r1 --claim F001 --batch 1 --verdict agree",
+    "verdict": "verdict <slate> --dir <dir> --as r1 --claim F001 --batch 1 --verdict accept-reply",
     "cut": "cut <slate> --dir <dir> --as cutter --claim F001 --when after --round 1 "
            "--impact wrong-output --size one --reach normal --difficulty local "
            "--evidence <angle>=<evidence>",
@@ -68,6 +68,7 @@ EXAMPLES = {
     "gate": "gate <slate> --dir <abs-dir>",
     "render": "render <slate> --dir <dir>",
     "finish": "finish",
+    "abort": 'abort <slate> --reason "<why this visit must stop>"',
     "fallback": 'fallback r2 "launcher exited 1"',
     "angles": "angles --tag find --angles <file>",
     "config": "config validate --project-root <dir>",
@@ -139,6 +140,18 @@ def _workflow(args: argparse.Namespace, slate: str) -> list[dict[str, Any]] | No
     return store.state["slates"].get(slate, {}).get("workflow", []) if store else None
 
 
+def _cancellation(args: argparse.Namespace) -> dict[str, Any] | None:
+    live = getattr(args, "coordination_store", None)
+    with (contextlib.nullcontext(live) if live else coordination.saved_store(_path(args))) as saved:
+        return saved.state["slates"].get(args.slate, {}).get("cancellation") if saved else None
+
+
+def _refuse_canceled(args: argparse.Namespace, slate: Slate) -> None:
+    if _cancellation(args):
+        _refuse_next(args, "refused", ["slate was aborted; its claim evidence cannot change"],
+                     correction.recovery(slate)["command"])
+
+
 def _read(args: argparse.Namespace) -> Slate:
     try:
         return ledger.read(_path(args), args.slate, workflow=_workflow(args, args.slate))
@@ -154,6 +167,8 @@ def _write(args: argparse.Namespace, event: dict[str, Any], *, create: bool = Fa
     def guarded(slate: Slate) -> dict[str, Any]:
         if slate.coordinated and not getattr(args, "coordination_authorized", False):
             _refuse(["submit active slate actions through the current coordination assignment"])
+        if slate.coordinated:
+            _refuse_canceled(args, slate)
         return build(slate) if build is not None else {}
 
     try:
@@ -172,8 +187,11 @@ def _write(args: argparse.Namespace, event: dict[str, Any], *, create: bool = Fa
 
 def _written(args: argparse.Namespace, data: dict[str, Any], line: str) -> None:
     """Print a written event's result line and the slate's next step."""
-    emit(args.output_mode, data, line,
-         getattr(args, "action_next", None) or _writer_next(args, _read(args)))
+    slate = _read(args)
+    if data.get("claim") in slate.claims:
+        data.update(decisions.result(slate, {"event": args.command, **data}))
+    emit(args.output_mode, data, [line, *decisions.lines(data)],
+         getattr(args, "action_next", None) or _writer_next(args, slate))
 
 
 def _writer_next(args: argparse.Namespace, slate: Slate) -> str:
@@ -206,6 +224,8 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
         store = args.coordination_store if _coordinated(args) else None
         with (contextlib.nullcontext(store) if store else coordination.saved_store(_path(args))) as saved:
             active = coordination.active_slate(saved) if saved else None
+            if saved and saved.state["slates"].get(slate.slate_id, {}).get("cancellation"):
+                return correction.recovery(slate)["command"]
         if phase == "cutoff" and saved and (active is None or active["id"] != slate.slate_id):
             return CATALOG.command(f"cutoff {shlex.quote(slate.slate_id)}")
         return (f"{gear_command('converge', 'converge')} render" if phase == "done"
