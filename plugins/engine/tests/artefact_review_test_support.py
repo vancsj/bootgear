@@ -21,7 +21,7 @@ class ArtefactProgressionTestCase(unittest.TestCase):
         self.sessions = self.root/'sessions'
         self.input = self.root/'input.txt'
         self.input.write_text('Present control. The reader can follow the guide.\n')
-        self.env = {k:v for k,v in os.environ.items() if k not in {'BOOTGEAR_SESSION_ID','CLAUDE_CODE_SESSION_ID','CODEX_SESSION_ID','GEAR_CALLER_CWD','VIRTUAL_ENV','PLUGIN_ROOT'}}
+        self.env = {k:v for k,v in os.environ.items() if k not in {'PI_SESSION_ID', 'BOOTGEAR_SESSION_ID','CLAUDE_CODE_SESSION_ID','CODEX_SESSION_ID','GEAR_CALLER_CWD','VIRTUAL_ENV','PLUGIN_ROOT'}}
         machine = 'name: fixture\nnodes:\n  clarify:\n    next: [succeeded]\n  succeeded:\n    terminal: true\n  failed:\n    terminal: true\n'
         settlement = valid_settlement(machine).replace('task_type: ticket-to-pr','task_type: artefact-review')
         settlement = '\n'.join(x for x in settlement.splitlines() if not x.startswith('task_folder:'))+'\n'

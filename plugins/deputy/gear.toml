@@ -6,3 +6,7 @@ exec = ["python3", "scripts/deputy.py"]
 
 [commands.hook]
 exec = ["python3", "hooks/deputy_hook.py"]
+
+[pi.events]
+UserPromptSubmit = [["hook", "--host", "pi"]]
+PostToolUse = [["hook", "--host", "pi"]]

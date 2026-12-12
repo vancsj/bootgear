@@ -54,7 +54,12 @@ If session identity is missing, malformed, or conflicting, report the write refu
 
 ## Host mechanics
 
-Use `claude` or `codex` for `<host>`. Gear reads session identity from the environment.
+Use `claude`, `codex` or `pi` for `<host>`. Gear reads session identity from the environment.
 To override it, put `--session-id` before the subcommand. A Codex signer is `codex:<full-session-id>`.
 If supplied, `--as` must match the signer.
 Install a missing `cli:gear` with `/plugin install cli@bootgear` on Claude Code or `codex plugin add cli@bootgear` on Codex.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `pi:<full-session-id>` for the signer.

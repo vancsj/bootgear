@@ -4,6 +4,7 @@ import subprocess
 import time
 from unittest import mock
 
+from gear_commands import HOST
 from state_nudge_hook_test_support import StateNudgeHookTestCase, state_nudge_reminder
 
 
@@ -16,7 +17,7 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
         old_ts = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 600))
         self._backdate_started(ledger_path, old_ts)
 
-        out = self._run_hook(cwd=str(self.session_dir), extra={"agent_id": "sub-1"})
+        out = self._run_hook(cwd=str(self.session_dir), extra={"agent_id": "sub-1", "agent_type": "finder"})
         self.assertEqual(out, {})
         self.assertFalse(marker_path.exists())
 
@@ -29,9 +30,8 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
         session_dir.chmod(0o555)
         self.addCleanup(session_dir.chmod, 0o755)
 
-        out = self._run_hook(cwd=str(self.session_dir))
+        out = self._run_hook(cwd=str(self.session_dir), expected_code=2 if HOST == "pi" else 0)
         self.assertEqual(out, {})
-        self.assertEqual(self.last_hook_result.returncode, 0)
         self.assertIn("policy_apply_error", self.last_hook_result.stderr)
         self.assertFalse(marker_path.exists())
 

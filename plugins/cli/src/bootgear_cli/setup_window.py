@@ -12,7 +12,7 @@ from tkinter import font, ttk
 
 from bootgear_cli import clikit, hook_loader, native_setup
 
-HOSTS = {"claude": "Claude Code", "codex": "Codex"}
+HOSTS = {"claude": "Claude Code", "codex": "Codex", "pi": "Pi"}
 OPERATIONS = {
     "install": ("Install", "Set up the plugins you choose."),
     "repair": ("Repair", "Refresh plugins and rebuild Python dependencies."),

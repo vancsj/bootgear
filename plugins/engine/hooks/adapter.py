@@ -9,7 +9,7 @@ from pathlib import Path
 from bootgear_cli.clikit import event_help, host
 
 HOST = host() or "claude"
-_ROOT_ENV = "PLUGIN_ROOT" if HOST == "codex" else "CLAUDE_PLUGIN_ROOT"
+_ROOT_ENV = "PLUGIN_ROOT" if HOST in {"codex", "pi"} else "CLAUDE_PLUGIN_ROOT"
 
 
 def _source_dir() -> Path:

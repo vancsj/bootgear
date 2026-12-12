@@ -118,7 +118,7 @@ then:
   `independent-reviewer`, `adversarial-reviewer`; two to five parties, always
   including `main-agent`) using
   `debate_party_config`; round 1 positions are independent, later rounds answer
-  each other party. On both hosts a party's `mechanism` is `native_subagent`
+  each other party. On all hosts a party's `mechanism` is `native_subagent`
   (a fresh sub-agent) or `advisor` (the other vendor's host). On Claude Code an
   `advisor` party is a one-shot `advisor` call asking Codex for
   counterexamples, and `adversarial-reviewer` without a `mechanism` uses it. On
@@ -182,10 +182,10 @@ Host differences: the Claude stop hook adds context and never blocks. The Codex
 stop hook returns a one-round `block` continuation, and a `PostToolUse`
 fallback reminds when the previous turn never reached `Stop`. The Claude
 session-start hook fires on startup, clear and compaction; the Codex one
-fires on startup, resume, clear, fork and compaction. On both hosts it adds the goal,
+fires on startup, resume, clear, fork and compaction. On all hosts it adds the goal,
 principles and standards only while a run is active, and the recall nudge only
 after a compaction in an active run. The Codex hook always prints the host
-`session_id`, which is the run id. On both hosts, engine commands read the run id from the environment.
+`session_id`, which is the run id. On all hosts, engine commands read the run id from the environment.
 No Engine hook injects the run id into a Bash command.
 
 ## State and invariants

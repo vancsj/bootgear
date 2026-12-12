@@ -65,10 +65,11 @@ class Caller:
 
     @classmethod
     def from_host_event(cls, participant: str | None = None) -> Caller:
-        shared_host_id = clikit.session_id()
+        shared_host_id = (os.environ.get("BOOTGEAR_COORDINATION_ROOT_SESSION_ID")
+                          if clikit.host() == "pi" else None) or clikit.session_id()
         host = clikit.host()
         if not shared_host_id or not host:
-            clikit.refuse("run inside a Claude Code or Codex host with a shared host ID")
+            clikit.refuse("run inside a Claude Code, Codex or Pi host with a shared host ID")
         path = os.environ.get("BOOTGEAR_COORDINATION_DIR")
         root = clikit.caller_path(path) if path else Path.home() / ".bootgear" / "coordination"
         return cls(root.resolve(), _name(shared_host_id, "shared host ID"), host, participant)

@@ -6,3 +6,6 @@ __pycache__/
 .venv/
 !plugins/cli/bin/
 .bootgear/session/
+/pi/generated/
+/pi/.build-*/
+/package-lock.json

@@ -186,3 +186,11 @@ Invoke skills by public name. Take the absolute path from `cli:gear`.
 Run `<gear> --host codex engine task <command>` and `<gear> --host codex spec spec-feedback <command>`.
 If needed, run `codex plugin add cli@bootgear`.
 If a required sibling is missing, return `blocked` with the diagnostic and `cli:setup` for `spec`. Resume after verification.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
+Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
+Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
+Use `bootgear_worker_abort` only for an authorized cancellation.

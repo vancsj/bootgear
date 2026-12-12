@@ -90,7 +90,7 @@ Unknown never means dead. Replace refuses an occupied seat with unknown status.
 
 ## Hooks
 
-The `coordination-hook` handler runs on both hosts for tool, subagent, prompt, and stop events.
+The `coordination-hook` handler runs on all hosts for tool, subagent, prompt, and stop events.
 Claude also sends tool failures. Codex also sends model requests. The handler has three duties.
 
 - Record evidence. Each event updates the evidence of its participant.

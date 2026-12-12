@@ -57,3 +57,8 @@ Get the absolute path from `cli:gear`. Run `<gear> --host <host> engine task <co
 Keep the caller's directory on each call. Add `--dir` only for a custom directory.
 Gear reads `CLAUDE_CODE_SESSION_ID` for `claude` or `CODEX_SESSION_ID` for `codex`.
 If the CLI is missing, install `cli@bootgear` through the host.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.

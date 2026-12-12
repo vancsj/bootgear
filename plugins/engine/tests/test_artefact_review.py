@@ -7,12 +7,13 @@ from pathlib import Path
 
 from artefact_review_test_support import ArtefactProgressionTestCase
 from bootgear_cli import clikit
+from gear_commands import HOST
 from gear_commands import TASK as TASK_COMMAND
 
 
 class ArtefactReviewTest(unittest.TestCase):
     def command(self, *args, cwd=None):
-        env = {k:v for k,v in os.environ.items() if k not in {'BOOTGEAR_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID', 'GEAR_CALLER_CWD', 'VIRTUAL_ENV'}}
+        env = {k:v for k,v in os.environ.items() if k not in {'PI_SESSION_ID', 'BOOTGEAR_SESSION_ID', 'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID', 'GEAR_CALLER_CWD', 'VIRTUAL_ENV'}}
         return subprocess.run([*TASK_COMMAND, 'artefact', *args, '--json'], text=True, capture_output=True, cwd=cwd, env=env, check=False)
 
     def test_settings_has_complete_public_schemas(self):
@@ -125,7 +126,7 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assertEqual(json.loads(result.stdout)['revision'],'revision-0001')
 
     def test_prepare_reads_the_run_id_from_the_environment_chain(self):
-        for name in ('CLAUDE_CODE_SESSION_ID','CODEX_SESSION_ID'):
+        for name in (('PI_SESSION_ID',) if HOST == 'pi' else ('CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID')):
             with self.subTest(variable=name):
                 env = {**self.env, name:'review'}
                 result=subprocess.run([*TASK_COMMAND,'artefact','prepare','--dir',str(self.sessions),'--json'],text=True,capture_output=True,cwd=self.root,env=env,check=False)
@@ -133,7 +134,7 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
                 self.assertEqual(json.loads(result.stdout)['revision'],'revision-0001')
 
     def test_prepare_with_an_empty_run_id_reads_the_environment_id(self):
-        env = {**self.env, 'CODEX_SESSION_ID':'review'}
+        env = {**self.env, ('PI_SESSION_ID' if HOST == 'pi' else 'CODEX_SESSION_ID'): 'review'}
         result=subprocess.run([*TASK_COMMAND,'artefact','prepare','','--dir',str(self.sessions),'--json'],text=True,capture_output=True,cwd=self.root,env=env,check=False)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(json.loads(result.stdout)['revision'],'revision-0001')

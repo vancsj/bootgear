@@ -85,3 +85,8 @@ Use only the current host's row.
 |---|---|---|---|
 | Claude Code | `claude` | `~/.claude/CLAUDE.md` | `/plugin install cli@bootgear` |
 | Codex | `codex` | `~/.codex/AGENTS.md` | `codex plugin add cli@bootgear` |
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `AGENTS.md` in `PI_CODING_AGENT_DIR`, which defaults to `~/.pi/agent`.

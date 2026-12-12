@@ -217,6 +217,12 @@ def _shell_read(command: Command, saved_control: set[str]) -> bool:
 
 def classify(tool_name: str, tool_input: dict) -> Activity:
     native = tool_name.rsplit("__", 1)[-1].rsplit(".", 1)[-1]
+    if native == "bootgear_gear":
+        argv = tool_input.get("argv")
+        if isinstance(argv, list) and all(isinstance(word, str) for word in argv):
+            ledger, lookup = _ledger(("gear", *argv))
+            return Activity(ledger=ledger, lookup=lookup)
+        return Activity()
     if native.lower() in {"bash", "exec_command"}:
         source = tool_input.get("command") if native.lower() == "bash" else tool_input.get("cmd")
         if not isinstance(source, str):
@@ -244,5 +250,5 @@ def classify(tool_name: str, tool_input: dict) -> Activity:
             or not tool_name.startswith("mcp__") and native.lower() in AGENT_TOOLS
             or {"tool", "tools"} & words and {"search", "list", "get", "discover"} & words):
         return Activity(ledger="ledger" in words)
-    return Activity(investigation=native in {"Read", "Grep", "Glob", "WebSearch", "WebFetch"}
+    return Activity(investigation=native in {"Read", "Grep", "grep", "Glob", "WebSearch", "WebFetch"}
                     or bool(words & OPERATIONS))

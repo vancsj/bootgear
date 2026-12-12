@@ -64,3 +64,9 @@ Pass the installed Engine root, `<plugin-dir>` on Claude Code or `<plugin-root>`
 |---|---|---|
 | Claude Code | `claude` | `/plugin install cli@bootgear` |
 | Codex | `codex` | `codex plugin add cli@bootgear` |
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.
+Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

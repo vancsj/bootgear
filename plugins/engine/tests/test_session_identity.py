@@ -24,6 +24,7 @@ nodes:
   failed:
     terminal: true
 """
+SESSION_ENV = "PI_SESSION_ID" if HOST == "pi" else "CODEX_SESSION_ID"
 
 
 class SessionIdentityTest(unittest.TestCase):
@@ -48,7 +49,7 @@ class SessionIdentityTest(unittest.TestCase):
         env = {key: value for key, value in os.environ.items()
                if key not in ("BOOTGEAR_OUTPUT", "BOOTGEAR_PROG", "BOOTGEAR_SESSION_ID",
                               "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID", "GEAR_CALLER_CWD",
-                              "VIRTUAL_ENV")}
+                              "PI_SESSION_ID", "PI_SESSION_FILE", "VIRTUAL_ENV")}
         env.update({"BOOTGEAR_OUTPUT": "prose", "HOME": str(self.home),
                     "XDG_DATA_HOME": str(self.data)})
         env.update(extra)
@@ -76,6 +77,20 @@ class SessionIdentityTest(unittest.TestCase):
         registration = self.default_dir / ".active" / "custom-run.json"
         self.assertEqual(json.loads(registration.read_text()),
                          {"session_dir": str(self.custom_dir.resolve())})
+
+    def test_native_identity_initializes_transitions_recalls_and_closes(self):
+        native = {"PI_SESSION_ID" if HOST == "pi" else SESSION_ENV: "native-lifecycle"}
+        initialized = self._task("session", "init", "--settlement-file", str(self.settlement_file), **native)
+        self.assertEqual(initialized.returncode, 0, initialized.stderr)
+        recalled = self._task("session", "recall", **native)
+        self.assertEqual(recalled.returncode, 0, recalled.stderr)
+        self.assertIn("current: clarify", recalled.stdout)
+        self.assertTrue((self.default_dir / "native-lifecycle.md").is_file())
+        transitioned = self._task("state", "transition", "--to", "succeeded", "--reason", "verified", **native)
+        self.assertEqual(transitioned.returncode, 0, transitioned.stderr)
+        closed = self._task("session", "close", "--outcome", "succeeded", **native)
+        self.assertEqual(closed.returncode, 0, closed.stderr)
+        self.assertTrue((self.default_dir / "native-lifecycle.md").read_text().endswith("succeeded\n"))
 
     def test_custom_session_path_registration_is_removed_when_closed(self):
         self._init("custom-run")
@@ -117,6 +132,10 @@ class SessionIdentityTest(unittest.TestCase):
         result = self._task("state", "current", "--dir", str(self.custom_dir), "--prose",
                             CLAUDE_CODE_SESSION_ID="claude-id")
 
+        if HOST == "pi":
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(clikit.missing_session("<run-id>"), result.stderr)
+            return
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("STATE    current: clarify", result.stdout)
 
@@ -134,15 +153,20 @@ class SessionIdentityTest(unittest.TestCase):
         result = self._task("state", "current", "--dir", str(self.custom_dir), "--prose",
                             CODEX_SESSION_ID="codex-id")
 
+        if HOST == "pi":
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(clikit.missing_session("<run-id>"), result.stderr)
+            return
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("STATE    current: clarify", result.stdout)
 
     def test_declared_host_picks_its_session_variable(self):
         self._init("claude-id")
         self._init("codex-id")
+        self._init("pi-id")
 
         result = self._read("--dir", str(self.custom_dir),
-                            CLAUDE_CODE_SESSION_ID="claude-id", CODEX_SESSION_ID="codex-id")
+                            CLAUDE_CODE_SESSION_ID="claude-id", CODEX_SESSION_ID="codex-id", PI_SESSION_ID="pi-id")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"# session: {HOST}-id", result.stdout)
@@ -223,7 +247,7 @@ class SessionIdentityTest(unittest.TestCase):
                               (("session", "close"), "missing outcome — pass --outcome succeeded|failed")):
             with self.subTest(args=args):
                 result = self._task(*args, "--dir", str(self.custom_dir), "--prose",
-                                    CODEX_SESSION_ID="operand-id")
+                                    **{SESSION_ENV: "operand-id"})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stderr.strip().splitlines()[-1], message)
 
@@ -232,7 +256,7 @@ class SessionIdentityTest(unittest.TestCase):
         for command in ("update-todo", "record-pitch"):
             with self.subTest(command=command):
                 result = self._task("session", command, "my todo", "--dir", str(self.custom_dir),
-                                    "--prose", CODEX_SESSION_ID="text-id")
+                                    "--prose", **{SESSION_ENV: "text-id"})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("invalid run-id 'my todo'", result.stderr)
                 self.assertIn("pass text with --text <text>", result.stderr)
@@ -240,7 +264,7 @@ class SessionIdentityTest(unittest.TestCase):
     def test_empty_positional_id_reads_the_environment_id(self):
         self._init("environment-id")
 
-        result = self._read("", "--dir", str(self.custom_dir), CODEX_SESSION_ID="environment-id")
+        result = self._read("", "--dir", str(self.custom_dir), **{SESSION_ENV: "environment-id"})
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("# session: environment-id", result.stdout)
@@ -250,14 +274,14 @@ class SessionIdentityTest(unittest.TestCase):
         for command in ("update-todo", "record-pitch"):
             with self.subTest(command=command):
                 result = self._task("session", command, "lint", "--dir", str(self.custom_dir),
-                                    "--prose", CODEX_SESSION_ID="word-id")
+                                    "--prose", **{SESSION_ENV: "word-id"})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertTrue(result.stderr.strip().splitlines()[-1].endswith(
                     "lint.md — run `init` first; pass text with --text <text>"), result.stderr)
 
     def test_unknown_run_id_without_an_environment_ledger_gives_no_text_hint(self):
         result = self._task("session", "update-todo", "lint", "--dir", str(self.custom_dir),
-                            "--prose", CODEX_SESSION_ID="absent-id")
+                            "--prose", **{SESSION_ENV: "absent-id"})
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(result.stderr.strip().splitlines()[-1].endswith(
             "lint.md — run `init` first"), result.stderr)
@@ -278,7 +302,7 @@ class SessionIdentityTest(unittest.TestCase):
                 directory = self._init(run_id, default_dir=default_dir)
                 dir_args = [] if default_dir else ["--dir", str(directory)]
                 moved = self._task("state", "transition", *dir_args, "--to", "succeeded",
-                                   "--reason", "done", "--prose", CODEX_SESSION_ID=run_id)
+                                   "--reason", "done", "--prose", **{SESSION_ENV: run_id})
                 self.assertEqual(moved.returncode, 0, moved.stderr)
                 state_next = moved.stdout.strip().splitlines()[-1]
                 dir_part = "" if default_dir else f" --dir {directory}"
@@ -286,7 +310,7 @@ class SessionIdentityTest(unittest.TestCase):
                                 state_next)
 
                 closed = self._task("session", "close", *state_next.split(" session close", 1)[1].split(),
-                                    "--prose", CODEX_SESSION_ID=run_id)
+                                    "--prose", **{SESSION_ENV: run_id})
                 self.assertEqual(closed.returncode, 0, closed.stderr)
 
 

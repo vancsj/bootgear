@@ -9,3 +9,9 @@ exec = ["python3", "hooks/nudge.py"]
 
 [commands.codex-hook]
 exec = ["python3", "hooks/codex_nudge.py"]
+
+[commands.pi-hook]
+exec = ["python3", "hooks/pi_nudge.py"]
+
+[pi.events]
+PreToolUse = [["pi-hook"]]

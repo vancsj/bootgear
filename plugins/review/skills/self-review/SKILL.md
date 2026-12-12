@@ -97,3 +97,7 @@ Resolve caller-relative paths through `GEAR_CALLER_CWD` when set.
 | Codex | `codex` | `codex plugin add cli@bootgear` |
 
 If a sibling skill is missing, stop and report `cli:setup` for `review`. Resume after verification.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.

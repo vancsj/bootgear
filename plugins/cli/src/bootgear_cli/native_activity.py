@@ -10,6 +10,7 @@ from bootgear_cli import participant_evidence
 STATUS_TOOLS = {
     "claude": {"ListAgents"},
     "codex": {"list_agents", "collaboration.list_agents", "collaborationlist_agents"},
+    "pi": {"bootgear_worker_status"},
 }
 RUNNING = {"running", "active", "working"}
 ENDED = {"completed", "failed", "killed", "ended", "stopped"}
@@ -20,7 +21,12 @@ def _decode(host: str, response: object) -> dict[str, str]:
         response = json.loads(response)
     if not isinstance(response, dict):
         raise TypeError("native status result is not an object")
-    if host == "claude":
+    if host == "pi":
+        rows = response.get("workers")
+        if not isinstance(rows, list):
+            raise ValueError("Pi worker status lacks workers")
+        state_key = "status"
+    elif host == "claude":
         sections = response.get("sections")
         if not isinstance(sections, list):
             raise ValueError("ListAgents result lacks structured sections")
@@ -50,9 +56,10 @@ def _decode(host: str, response: object) -> dict[str, str]:
         if not isinstance(participant, str) or not participant or not isinstance(state, str):
             continue
         normalized = state.lower()
-        if normalized in RUNNING:
+        # The Pi pool reports idle only while role obligations remain open.
+        if normalized in RUNNING or host == "pi" and normalized in {"waiting", "idle"}:
             statuses[participant] = "running"
-        elif normalized in ENDED:
+        elif normalized in ENDED or host == "pi" and normalized == "aborted":
             statuses[participant] = "ended"
     return statuses
 
@@ -61,6 +68,15 @@ def collect(store, host: str, event: dict, deadline: float) -> None:
     if time.monotonic() >= deadline:
         raise TimeoutError("participant evidence deadline expired")
     participant_evidence.record_hook_event(store, host, event)
+    if host == "pi" and event.get("hook_event_name") == "NativeStatus":
+        participant_evidence.begin_status_refresh(store, "pi-lifecycle")
+        statuses = _decode(host, event.get("tool_response"))
+        participant_evidence.finish_status_refresh(store, "pi-lifecycle", statuses, "")
+        for participant, status in statuses.items():
+            participant_evidence.record_hook_event(store, host, {
+                "session_id": event.get("session_id"), "agent_id": participant,
+                "hook_event_name": "SubagentStart" if status == "running" else "SubagentStop"})
+        return
     tool = event.get("tool_name")
     if tool not in STATUS_TOOLS.get(host, set()) or event.get("agent_id"):
         return

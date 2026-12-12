@@ -28,6 +28,8 @@ def safe_session(value: object) -> str | None:
 
 
 def profile_root(host: str) -> Path:
+    if host == "pi":
+        return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent").expanduser().resolve()
     variable, default = ("CODEX_HOME", ".codex") if host == "codex" else ("CLAUDE_CONFIG_DIR", ".claude")
     configured = os.environ.get(variable)
     return Path(configured).expanduser().resolve() if configured else Path.home() / default
@@ -167,6 +169,11 @@ def _local_claude_roots() -> dict[str, str]:
 
 
 def query_inventory(host: str, activation: Path) -> object:
+    if host == "pi":
+        entry = _read_entry(store_path(host, None, activation))
+        if not entry:
+            raise RuntimeError("Pi inventory is missing. Run cli:setup for Pi, or reload the Pi extension.")
+        return entry["inventory"]
     if host == "codex":
         inventory = _codex_inventory(activation)
         if not isinstance(inventory, dict) or not isinstance(inventory.get("installed"), list):

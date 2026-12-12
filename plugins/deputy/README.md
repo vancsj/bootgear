@@ -28,8 +28,8 @@ The hooks add reminders to the main agent's context. Subagents receive none.
 
 | Event | Reminder |
 |---|---|
-| `UserPromptSubmit`, on both hosts | RECORD: preview a standing decision and wait for confirmation before saving. |
-| `PostToolUse`, on both hosts | Count one hook-visible completion toward ASK. Question-tool returns also emit RECORD immediately. |
+| `UserPromptSubmit`, on all hosts | RECORD: preview a standing decision and wait for confirmation before saving. |
+| `PostToolUse`, on all hosts | Count one hook-visible completion toward ASK. Question-tool returns also emit RECORD immediately. |
 | `PostToolUseFailure`, on Claude Code | Count the failed completion toward ASK. A failed question call does not emit RECORD. |
 
 ASK first appears on the tenth observed completion. Later ASK reminders require both ten more completions and 300 elapsed seconds.

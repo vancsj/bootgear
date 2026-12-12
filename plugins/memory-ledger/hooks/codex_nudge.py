@@ -10,7 +10,7 @@ from bootgear_cli.clikit import event_help
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from ledgerlib.identity import validate_codex_session_id
+from ledgerlib.identity import validate_session_id
 from ledgerlib.nudge import NudgeEvent, evaluate
 
 
@@ -25,7 +25,7 @@ def main() -> None:
     if not isinstance(payload, dict):
         return
     try:
-        validate_codex_session_id(payload.get("session_id"))
+        validate_session_id(payload.get("session_id"), "codex")
     except SystemExit:
         return
     event = NudgeEvent.from_payload(payload, host="codex")

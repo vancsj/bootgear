@@ -7,16 +7,16 @@
 - Reference only these items. They are the skills, plugins and tools of bootgear, host built-ins, and well-known skills or plugins from outside this repo. Never reference a local personal skill or plugin. The local denylist can carry those names.
 - Skills use only the public interface of other skills. It includes the skill name, modes, handbacks, and `settings`. Run `settings` to learn the callee's settings. Keep callee file reads out of skills. Skill prose must avoid references to and dependencies on the callee's files, internals, or script flags. A CLI may print a driver step that calls another plugin's script.
 - Built-in defaults (state machines, angles, skills) are project-free. Keep anything that is specific to one project in the `.bootgear/config/` of that project.
-- Change shared behavior on both hosts in one change.
+- Change shared behavior on all hosts in one change.
 - No back compatibility. Do not keep an old version, mode, or format for compatibility or dogfooding. Replace the mechanism in place, delete its paths and tests, and hand-rewrite the run's own old ledgers to the new format.
 - Use one coordination store per shared host ID. Seat work survives replacement. Claim slates hold evidence and status.
 - Start persistent advisors on demand. The requester chooses their launcher, model, and effort.
 - Version bump on every plugin change. A commit that touches a file in a plugin's directory bumps that plugin's `.claude-plugin/plugin.json` `version`, in the same commit or the next one. Do not limit this to contract changes.
-- Shared sections of the Claude and Codex plugins and skills use host-neutral references, terms, paths, and invocation names. Put host-specific adapters in explicit host sections.
+- Shared sections of the plugins and skills use host-neutral references, terms, paths, and invocation names. Put host-specific adapters in explicit host sections.
 
 ## CLI and enforcement
 
-- The shared CLI plugin owns Gear, the uv runtime, clikit and automatic plugin discovery. Both hosts use the same plugin source.
+- The shared CLI plugin owns Gear, the uv runtime, clikit and automatic plugin discovery. All hosts use the same plugin source.
 - Provider plugins keep their command implementations and expose them through gear.toml. Gear discovers them without a fixed built-in plugin list.
 - Skills get the Gear executable path from the shared CLI plugin's thin public skill. They then call registered Gear commands.
 - Script calls and CLI-printed next commands use Gear. Caller skills do not encode another plugin's installation paths.
@@ -24,10 +24,10 @@
 - Reuse a uv environment when Python and locked dependencies match. Plugin version alone never creates an environment.
 - Only explicit setup installs or changes dependencies. Normal commands and hooks use the prepared runtime.
 - Hooks discover Gear and call their registered handler. If Gear is missing, they emit setup guidance.
-- Claude declares plugin dependencies. Codex setup installs missing sibling plugins explicitly.
+- Claude declares plugin dependencies. Codex setup installs missing sibling plugins explicitly. Pi setup selects the declared dependencies in one package.
 
 - Every plugin script is a Gear command. Register it under `[commands]` in its plugin's `gear.toml`. Call it as `gear <plugin> <command>`. When `GEAR_CALLER_CWD` is set, the script resolves the caller's relative paths against it.
-- Shared host context: Gear takes the host from `--host`, else `BOOTGEAR_HOST`, else the host whose session variable is set. With both variables set, it takes the nearest `claude` or `codex` ancestor process, else `claude`. Gear sets `BOOTGEAR_HOST` to that host. Gear commands read the session id from `BOOTGEAR_SESSION_ID`, then `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID` for the declared host, then the other one. Explicit host and session arguments take precedence. Standalone calls can supply the same context explicitly.
+- Explicit host and session arguments win, including standalone calls. Gear exports `BOOTGEAR_HOST`. It uses that variable or infers the host from session variables. For ties use the nearest `claude`, `codex` or `pi` ancestor, else Claude. Read `BOOTGEAR_SESSION_ID` first. Pi then uses only `PI_SESSION_ID`. Claude and Codex prefer their own variable, then the other (`CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`).
 - Bootgear supports Claude Code and Codex only without the host sandbox. Bootgear code has no fallback for an operation that a sandbox denies. A denied operation is an environment fault.
 - Design the CLI output for an LLM reader. Minimize total task tokens and retries, including instruction reads, discovery, and recovery. Keep enough CLI guidance to complete the task, and keep skill docs brief.
 - Put the most important information last in the CLI output. The result, the errors, and the next step are the final lines. Readers often use `tail` on the output.

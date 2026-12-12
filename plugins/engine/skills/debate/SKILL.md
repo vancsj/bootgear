@@ -140,7 +140,7 @@ For a missing required sibling, stop and report `cli:setup` for `engine`. Resume
 
 Get the absolute path from `cli:gear`. Run `<gear> --host <host> engine task <command>`.
 Use `<gear> --host <host> converge converge <command>` for angles. Add `--dir` only for a custom session path.
-Both hosts support `native_subagent` and `advisor`. Do not switch mechanism after a failure.
+All hosts support `native_subagent` and `advisor`. Do not switch mechanism after a failure.
 A failed native spawn, failed or timed-out advisor call, or missing advisor skill makes a party unavailable.
 Read only the current host's section.
 
@@ -162,3 +162,12 @@ Reuse the seat for later requests. Report a missing listener through the unavail
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.
+Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
+Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
+Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
+Use `bootgear_worker_abort` only for an authorized cancellation.

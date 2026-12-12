@@ -141,6 +141,14 @@ apply_intent = apply
 def render(intent: Intent, event: Event) -> AdapterOutput:
     """Render a normalized intent using the selected host contract."""
 
+    if event.host == "pi":
+        if intent.error:
+            message = f"engine hook adapter: {intent.error.code}: {intent.error.message}\n"
+            return AdapterOutput(stderr=_bounded_text(message, MAX_ERROR_BYTES), kind="error")
+        if intent.kind == "observe":
+            return AdapterOutput(kind="observe")
+        return AdapterOutput(stdout=json.dumps(intent.as_dict()) + "\n", kind=intent.kind,
+                             context_present=bool(intent.content))
     if intent.kind == "error":
         error = intent.error or AdapterError("adapter_error", intent.reason or "adapter error")
         if event.hook_event_name == "PreToolUse":
@@ -325,4 +333,4 @@ def run(
         stdout.write(output.stdout)
     if output.stderr:
         stderr.write(output.stderr)
-    return output.exit_code
+    return 2 if host == "pi" and output.kind == "error" else output.exit_code

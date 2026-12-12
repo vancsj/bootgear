@@ -47,6 +47,7 @@ class Result:
 
 
 CHECKS = (
+    Check("pi-extension", ("node", "--test", "plugins/cli/pi/runtime.test.mjs", "plugins/cli/pi/workers.test.mjs")),
     Check(
         "content",
         ("python", "quality/check_content.py"),
@@ -86,7 +87,7 @@ CHECKS = (
          f"plugins/{provider}/tests"),
         host=host,
     ) for provider in ("engine", "converge", "review", "spec")
-      for host in ("claude", "codex")),
+      for host in ("claude", "codex", "pi")),
     Check(
         "pytest-memory-ledger",
         ("python", "-m", "pytest", "plugins/memory-ledger/tests"),

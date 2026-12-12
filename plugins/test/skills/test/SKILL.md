@@ -67,3 +67,7 @@ Omit `--dir` for `~/.bootgear/session`. Pass `--dir <session-dir>` for a custom 
 |---|---|---|
 | Claude Code | `claude` | `/plugin install cli@bootgear` |
 | Codex | `codex` | `codex plugin add cli@bootgear` |
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.

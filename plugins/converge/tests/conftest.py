@@ -96,6 +96,8 @@ class Converge:
                     "BOOTGEAR_OUTPUT": "prose"}
         for var in ("BOOTGEAR_HOST", "BOOTGEAR_PROG", "GEAR_CALLER_CWD", "VIRTUAL_ENV"):
             self.env.pop(var, None)
+        if HOST == "pi":
+            self.env["PI_CODING_AGENT_DIR"] = str(self.home / ".pi")
 
     def run(self, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         host = (env or {}).get("BOOTGEAR_HOST", HOST)

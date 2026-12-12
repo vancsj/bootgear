@@ -77,6 +77,23 @@ def _host_plugin_roots(root: Path, *,
 
     host = host or os.environ.get("BOOTGEAR_HOST")
     session = _session_key()
+    if host == "pi":
+        if not os.environ.get("PI_SESSION_ID") and not os.environ.get("PI_SESSION_FILE"):
+            session = None
+        inventory, stored, warning = _host_inventory("pi", "Pi", session, refresh=refresh)
+        if warning:
+            raise GearError(warning)
+        records = inventory.get("plugins") if isinstance(inventory, dict) else None
+        if not isinstance(records, list):
+            raise GearError("Pi inventory must contain a plugins list. Reload Pi.")
+        for record in records:
+            if not isinstance(record, dict) or not record.get("enabled"):
+                continue
+            source = record.get("root")
+            if not isinstance(source, str) or not Path(source).is_absolute() or not Path(source).is_dir():
+                raise GearError(f"Pi provider {record.get('name')} has no valid source root. Reload Pi.")
+            roots.append(Path(source).resolve())
+        return tuple(dict.fromkeys(roots)), (), stored
     claude_data, claude_stored, warning = ((None, False, None) if host == "codex"
                                            else _host_inventory("claude", "Claude", session, refresh=refresh))
     if warning:
@@ -139,7 +156,11 @@ def _host_plugin_roots(root: Path, *,
 
 
 def reconcile(root: Path, *, refresh: bool = False) -> Reconciliation:
-    plugins = discover(root)
+    if os.environ.get("BOOTGEAR_HOST") == "pi":
+        from bootgear_cli.pi_context import active_inventory
+        if not active_inventory():
+            return Reconciliation(discover(root), ())
+    plugins = {} if os.environ.get("BOOTGEAR_HOST") == "pi" else discover(root)
     host_roots, warnings, stored = _host_plugin_roots(root, refresh=refresh)
     installed_plugins: dict[str, Plugin] = {}
     for plugin_root in host_roots:
@@ -321,7 +342,7 @@ def command_parser(*, add_help: bool = True, exit_on_error: bool = True) -> Gear
     parser = GearParser(prog="gear", description=__doc__,
                         add_help=add_help, exit_on_error=exit_on_error,
                         epilog="commands: list, doctor, reconcile, event, <plugin> <command>; example: gear list")
-    parser.add_argument("--host", choices=("claude", "codex"),
+    parser.add_argument("--host", choices=("claude", "codex", "pi"),
                         help="the calling host; default: $BOOTGEAR_HOST, else the host of the session environment")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="bootgear repository root")
     output_flags = parser.add_mutually_exclusive_group()
@@ -366,6 +387,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         installed = root == CLI_ROOT and route[:1] != ["cli"]
         explicit_refresh = route[:1] == ["reconcile"]
         plugins = discover(root)
+        if clikit.host() == "pi" and route[:2] not in (["cli", "setup"], ["cli", "pi-context"]):
+            from bootgear_cli.pi_context import validate_environment
+            validate_environment()
+            plugins = _reconcile_for_route(root, refresh=explicit_refresh).plugins
         use_inventory = installed or (root != DEFAULT_ROOT and route and route[0] not in plugins
                                        and route[0] not in BUILT_IN_COMMANDS and route[0] != "cli")
         if use_inventory and not explicit_refresh:

@@ -44,7 +44,7 @@ def gear_argv(plugin: str, command: str, *, root: str | Path | None = None,
     cli_root = Path(__file__).resolve().parents[2]
     argv = [str(cli_root / "bin" / "gear")]
     host = host or os.environ.get("BOOTGEAR_HOST")
-    if host in {"claude", "codex"}:
+    if host in {"claude", "codex", "pi"}:
         argv.extend(["--host", host])
     selected_root = root or os.environ.get("GEAR_ROOT")
     if selected_root:

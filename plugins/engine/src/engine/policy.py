@@ -82,7 +82,7 @@ def _event_marker(event: Event, context: HostContext) -> Path | None:
     if event.handler_kind == "question_boundary" and event.hook_event_name == "PreToolUse":
         return _marker_path(context, _QUESTION_RETRY_MARKER)
     if (
-        event.host == "codex"
+        event.host in {"codex", "pi"}
         and event.handler_kind == "session_recall"
         and event.hook_event_name == "SessionStart"
         and event.payload.get("source") in _CODEX_RUNTIME_SOURCES
@@ -148,7 +148,9 @@ def _goal_text(settlement: dict[str, Any] | None) -> str | None:
 def _principles(context: HostContext, settlement: dict[str, Any] | None) -> str | None:
     user_dir = ".claude" if context.host == "claude" else ".codex"
     sections: list[str] = []
-    user_text = _read_text(Path.home() / user_dir / "principles.md")
+    from bootgear_cli.hook_loader import profile_root
+    user_root = profile_root("pi") if context.host == "pi" else Path.home() / user_dir
+    user_text = _read_text(user_root / "principles.md")
     if user_text:
         sections.append(f"[user]\n{user_text.strip()}")
     project_text = _read_text(Path(context.cwd) / ".bootgear" / "config" / "principles.md")
@@ -181,7 +183,7 @@ def _session_recall(event: Event, context: HostContext) -> Intent:
     payload = event.payload
     source = payload.get("source")
     update = None
-    if context.host == "codex" and source in _CODEX_RUNTIME_SOURCES:
+    if context.host in {"codex", "pi"} and source in _CODEX_RUNTIME_SOURCES:
         marker = _marker_path(context, "stop_reminder_state")
         state = _normalise_codex_marker(
             _read_json(marker, {"turns": [], "nudge_count": 0, "last_nudge_at": 0.0})
@@ -189,9 +191,10 @@ def _session_recall(event: Event, context: HostContext) -> Intent:
         state["runtime_started_at"] = time.time()
         update = MarkerUpdate(marker, state)
     active = _active_ledger(context)
-    if context.host == "codex":
+    if context.host in {"codex", "pi"}:
+        name = "Pi" if context.host == "pi" else "Codex"
         identity = (
-            f"Codex session_id: {event.session_id}. It is the engine run id. Engine commands "
+            f"{name} session_id: {event.session_id}. It is the engine run id. Engine commands "
             "read it from the session environment; omit <run-id> and never generate a replacement."
             if isinstance(event.session_id, str) and event.session_id
             else _CODEX_SESSION_ID_MISSING
@@ -316,7 +319,7 @@ def _stop_codex(event: Event, context: HostContext) -> Intent:
     turn_id = event.turn_id
     if not turn_id:
         return Intent.error_intent(AdapterError("invalid_field", "Codex Stop/PostToolUse needs turn_id"))
-    if has_running_descendant(event.session_id, state.get("runtime_started_at")):
+    if event.host == "codex" and has_running_descendant(event.session_id, state.get("runtime_started_at")):
         return Intent.observe()
     current = _turn(state, turn_id)
     should_emit = False
@@ -425,6 +428,10 @@ POLICY_TABLE: dict[tuple[str, str, str | None, str], Policy] = {
         "compaction_observe", _compaction_observe
     ),
 }
+for _key, _policy in tuple(POLICY_TABLE.items()):
+    if _key[0] == "codex":
+        _matcher = "^bootgear_question$" if _key[1] == "PreToolUse" else _key[2]
+        POLICY_TABLE[("pi", _key[1], _matcher, _key[3])] = _policy
 HANDLER_MAP = POLICY_TABLE
 
 

@@ -29,7 +29,7 @@ nodes:
   failed:
     terminal: true
 """
-SESSION_VARIABLE = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID"}[HOST]
+SESSION_VARIABLE = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID", "pi": "PI_SESSION_ID"}[HOST]
 
 
 class RoundsTest(unittest.TestCase):

@@ -1,0 +1,170 @@
+const record = "bootgear-worker"
+const busy = new Set(["running", "waiting", "idle"])
+
+async function bounded(promise, seconds, signal) {
+  signal?.throwIfAborted()
+  let timer, abort
+  try {
+    await Promise.race([promise, new Promise((resolve, reject) => {
+      timer = setTimeout(resolve, seconds * 1000)
+      abort = () => reject(signal.reason)
+      signal?.addEventListener("abort", abort, {once:true})
+    })])
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener("abort", abort)
+  }
+}
+
+// Each handle belongs to one parent. Never recover a live session from copied history.
+export function workerPool(pi, {open, canComplete, onStatus}) {
+  const handles = new Map()
+  const rows = () => Array.from(handles.values(), h => ({...h.row}))
+  const active = () => rows().filter(row => handles.get(row.id).pending || busy.has(row.status))
+  let closing = false
+  const listeners = new Set()
+  function changed() {
+    for (const listener of listeners) listener()
+  }
+  function waitForChange(signal) {
+    if (signal?.aborted) return Promise.resolve()
+    return new Promise(resolve => {
+      function finish() {
+        listeners.delete(finish)
+        signal?.removeEventListener("abort", finish)
+        resolve()
+      }
+      listeners.add(finish)
+      signal?.addEventListener("abort", finish, {once:true})
+    })
+  }
+
+  function restore(ctx) {
+    closing = false
+    for (const entry of ctx.sessionManager.getBranch()) {
+      if (entry.type !== "custom" || entry.customType !== record) continue
+      const row = entry.data
+      if (row.parentSessionId !== ctx.sessionManager.getSessionId()) continue
+      if (handles.get(row.id)?.session) continue
+      handles.set(row.id, {row:busy.has(row.status) ?
+        {...row,status:"aborted",error:"Interrupted. Resume this worker."} : {...row}})
+    }
+  }
+
+  function save(handle) {
+    const {result, error, ...row} = handle.row
+    pi.appendEntry(record, row)
+  }
+
+  function attach(h, session) {
+    h.session = session
+    session.subscribe(event => {
+      if (event.toolName === "bootgear_question" && ["tool_execution_start","tool_execution_end"].includes(event.type)) {
+        h.row.status = event.type === "tool_execution_start" ? "waiting" : "running"
+        changed()
+      }
+      if (event.type === "agent_start") {
+        h.settled = false
+        h.row.status = "running"
+        h.failure = undefined
+      }
+      if (event.type === "message_end" && event.message.role === "assistant") {
+        if (event.message.stopReason === "error") h.failure = event.message.errorMessage || "Model error"
+        if (event.message.stopReason === "aborted") h.cancelled = true
+      }
+      if (event.type === "agent_settled") {
+        h.settled = true
+        if (event.aborted) h.cancelled = true
+      }
+    })
+  }
+
+  async function run(h, task, ctx) {
+    const {row, session} = h
+    try {
+      await session.prompt(task, {expandPromptTemplates:false})
+      // Pi can dispatch a second turn after agent_settled. Wait outside the callback.
+      await session.waitForIdle()
+      if (h.failure) throw Error(h.failure)
+      if (!h.cancelled && (!h.settled || !session.isIdle || session.pendingMessageCount))
+        throw Error("Worker did not settle with an empty queue")
+      row.result = session.getLastAssistantText()?.slice(-16000)
+      row.status = h.cancelled ? "aborted" : await canComplete(ctx, row) ? "completed" : "idle"
+    } catch (error) {
+      row.status = h.cancelled ? "aborted" : "failed"
+      row.error = String(error)
+    }
+    try {
+      if (closing) return
+      await onStatus?.(ctx, rows())
+      pi.sendMessage({customType:record,content:"Worker " + row.id + " " + row.status,
+        display:true}, {deliverAs:"followUp"})
+    } catch (error) {
+      row.status = "failed"
+      row.error = String(error)
+    } finally {
+      h.pending = undefined
+      changed()
+      save(h)
+    }
+  }
+
+  async function abort(h) {
+    if (!h.pending && h.row.status === "idle") {
+      h.row.status = "aborted"
+      save(h)
+      changed()
+    }
+    if (!h.pending) return
+    h.cancelled = true
+    await h.session.abort()
+    await h.pending
+  }
+
+  async function execute(action, args, ctx, signal) {
+    if (closing) throw Error("Worker pool is closing")
+    const parentSessionId = ctx.sessionManager.getSessionId()
+    if (action === "status" && !args.id) return rows()
+    let h = handles.get(args.id)
+    if (action === "start") {
+      const {role, model, effort} = args
+      const profile = {parentSessionId, role, model, effort}
+      const session = await open(ctx, profile)
+      const id = session.sessionId
+      h = {row:{...profile,id,sessionId:id,sessionFile:session.sessionFile}}
+      attach(h, session)
+      handles.set(id, h)
+    }
+    if (!h || h.row.parentSessionId !== parentSessionId) throw Error("Unknown worker")
+    if (action === "resume") {
+      if (h.session) throw Error("Worker already loaded. Use followup.")
+      attach(h, await open(ctx, h.row))
+    }
+    if (action === "wait" && h.pending) await bounded(h.pending, args.seconds ?? 30, signal)
+    if (action === "abort") await abort(h)
+    if (["start","followup","resume"].includes(action)) {
+      if (!h.session) throw Error("Resume this worker first")
+      if (h.pending) {
+        if (!h.session.isStreaming) throw Error("Wait for the current turn before sending another task")
+        await h.session.followUp(args.task)
+      } else {
+        h.cancelled = h.settled = false
+        delete h.row.error
+        delete h.row.result
+        h.row.status = "running"
+        save(h)
+        h.pending = Promise.resolve().then(() => run(h, args.task, ctx))
+      }
+    }
+    return [{...h.row}]
+  }
+
+  async function shutdown() {
+    closing = true
+    await Promise.all(Array.from(handles.values(), async h => {
+      try { await abort(h) } finally { h.session?.dispose() }
+    }))
+    handles.clear()
+  }
+  return {active, execute, shutdown, restore, waitForChange}
+}

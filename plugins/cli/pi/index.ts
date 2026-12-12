@@ -1,0 +1,190 @@
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { createBashToolDefinition, createLocalBashOperations, getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { contextEnvironment, selectedInventory, mergeDecisions, askQuestion, runGear } from "./runtime.mjs";
+import { registerWorkers } from "./workers.ts";
+
+const root=resolve(fileURLToPath(new URL("../../../",import.meta.url)));
+const gear=resolve(root,"plugins/cli/bin/gear");
+const parents=new Map<string,{pi:ExtensionAPI,ctx:any}>();
+const questions=new Map<string,{worker:string,parent:string,accept:(answer:string)=>void,reject:(error:Error)=>void}>();
+const questionSchema=Type.Object({question:Type.String(),options:Type.Array(Type.String(),{minItems:1})});
+const result=(value:unknown)=>({content:[{type:"text" as const,text:JSON.stringify(value)}],details:value});
+
+export function installBridge(pi:ExtensionAPI, options:any={}) {
+  const agentDir=getAgentDir();
+  const binding=options.binding;
+  let inventory=options.inventory;
+  let ready=false, failure="", startupContext:string[]=[], turn=0, continued=false;
+  let manager:any;
+  let latestCtx:any;
+  const env=(ctx:any)=>contextEnvironment(ctx,agentDir,binding);
+  const payload=(ctx:any,event:any)=>({session_id:ctx.sessionManager.getSessionId(),cwd:ctx.cwd,
+    turn_id:`turn-${turn}`,tool_use_id:event.toolCallId ?? `event-${turn}`,tool_input:event.input ?? {},
+    ...(binding?{agent_id:binding.participant,agent_type:binding.role}:{}),...event});
+  const call=(ctx:any,operation:string,event:any,signal?:AbortSignal)=>runGear(gear,["cli","pi-context",operation],payload(ctx,event),env(ctx),signal);
+  const notify=(ctx:any,text:string)=>{ctx.ui.notify(`Bootgear: ${text}`,"error");};
+  const context=(texts:string[])=>{
+    if(texts.length) pi.sendMessage({customType:"bootgear",content:texts.join("\n\n"),display:false},{triggerTurn:false});
+  };
+  const event=async(ctx:any,value:any)=>{
+    if(!ready) throw new Error(failure || "Bootgear Pi setup is incomplete. Run cli:setup.");
+    return mergeDecisions(await call(ctx,"event",value));
+  };
+  const stopFailure=(ctx:any,error:unknown)=>{
+    const text=error instanceof Error?error.message:String(error);
+    failure=text;ctx.abort();notify(ctx,text);context([text]);return text;
+  };
+  const obligations=async(ctx:any,participant:string)=>{
+    const value:any=await call(ctx,"obligations",{participant});
+    return value.can_complete === true;
+  };
+
+  pi.on("session_start",async(start,ctx)=>{
+    latestCtx=ctx;ready=false;failure="";startupContext=[];
+    try{
+      if(!binding){
+        const {verifyViews}=await import("../../../pi/generate-views.mjs");
+        const catalog=await verifyViews(root);
+        inventory=selectedInventory(root,catalog,pi.getCommands());
+      }
+      await call(ctx,"inventory",{session_file:ctx.sessionManager.getSessionFile(),header:ctx.sessionManager.getHeader(),inventory});
+      ready=true;
+      const source=({reload:"startup",new:"clear"} as any)[start.reason] ?? start.reason;
+      startupContext.push(...(await event(ctx,{hook_event_name:"SessionStart",source})).context);
+      if(!binding){parents.set(ctx.sessionManager.getSessionId(),{pi,ctx});manager?.restore(ctx);}
+    }catch(error){failure=error instanceof Error?error.message:String(error);notify(ctx,failure);startupContext.push(failure);}
+  });
+  pi.on("before_agent_start",async(_start,ctx)=>{
+    latestCtx=ctx;
+    const content=startupContext.splice(0).join("\n\n");
+    if(content) return {message:{customType:"bootgear-recall",content,display:false}};
+  });
+  // Pi sends custom context as user text. Keep the actual request last.
+  pi.on("context",({messages})=>{
+    const recall=messages.at(-1);
+    if(recall?.role==="custom" && recall.customType==="bootgear-recall" && messages.at(-2)?.role==="user"){
+      const ordered=messages.slice();
+      ordered.splice(-2,2,recall,messages[messages.length-2]);
+      return {messages:ordered};
+    }
+  });
+  pi.on("input",async(input,ctx)=>{
+    continued=false;
+    if(ready){try{context((await event(ctx,{hook_event_name:"UserPromptSubmit",prompt:input.text})).context);}
+      catch(error){stopFailure(ctx,error);return {action:"handled"};}}
+  });
+  pi.on("turn_start",()=>{turn++;});
+  pi.registerTool(createBashToolDefinition(process.cwd(),{spawnHook:(spawn)=>{
+    if(!latestCtx) throw new Error("Pi session context is unavailable");
+    return {...spawn,env:{...spawn.env,...env(latestCtx)}};
+  }}));
+  pi.on("user_bash",async(_input,ctx)=>{
+    latestCtx=ctx;
+    const operations=createLocalBashOperations();
+    return {operations:{exec:(command,cwd,settings)=>operations.exec(command,cwd,
+      {...settings,env:{...settings.env,...env(ctx)}})}};
+  });
+  pi.on("tool_call",async(tool,ctx)=>{
+    latestCtx=ctx;
+    if(binding?.readOnly && ["write","edit","bash"].includes(tool.toolName))
+      return {block:true,reason:"This role can read the artifact and write only assigned workflow records."};
+    if(!ready && !tool.toolName.startsWith("bootgear_")) return;
+    try{
+      const decision=await event(ctx,{hook_event_name:"PreToolUse",tool_name:tool.toolName === "bash"?"Bash":tool.toolName,
+        tool_use_id:tool.toolCallId,tool_input:tool.input});
+      context(decision.context);
+      if(decision.updatedInput) Object.assign(tool.input,decision.updatedInput);
+      if(decision.deny) return {block:true,reason:decision.deny};
+    }catch(error){return {block:true,reason:stopFailure(ctx,error)};}
+  });
+  pi.on("tool_result",async(tool,ctx)=>{
+    if(!ready) return;
+    try{
+      const response=tool.toolName === "bootgear_worker_status" ? tool.details :
+        {content:tool.content,details:tool.details};
+      context((await event(ctx,{hook_event_name:"PostToolUse",tool_name:tool.toolName === "bash"?"Bash":tool.toolName,
+        tool_use_id:tool.toolCallId,tool_input:tool.input,tool_response:response})).context);
+    }catch(error){stopFailure(ctx,error);}
+  });
+  pi.on("session_before_compact",async(compact,ctx)=>{
+    try{await event(ctx,{hook_event_name:"PreCompact",trigger:compact.reason === "manual"?"manual":"auto"});}
+    catch(error){stopFailure(ctx,error);return {cancel:true};}
+  });
+  pi.on("session_compact",async(compact,ctx)=>{
+    try{
+      await event(ctx,{hook_event_name:"PostCompact",trigger:compact.reason === "manual"?"manual":"auto"});
+      startupContext.push(...(await event(ctx,{hook_event_name:"SessionStart",source:"compact"})).context);
+      context(startupContext.splice(0));
+    }catch(error){stopFailure(ctx,error);}
+  });
+  pi.on("agent_before_settle",async(boundary,ctx)=>{
+    if(boundary.outcome === "aborted" || ctx.signal?.aborted) return;
+    if(!ready){stopFailure(ctx,new Error(failure || "Bootgear Pi runtime is unavailable"));return;}
+    try{
+      while(manager?.active().length && manager.active().every((row:any)=>row.status === "running")){
+        await manager.waitForChange(ctx.signal);
+        if(ctx.signal?.aborted) return;
+      }
+      const decision=await event(ctx,{hook_event_name:"Stop",stop_hook_active:continued});
+      const active=manager?.active() ?? [];
+      if(active.length){
+        decision.context.push(`Required workers need attention: ${JSON.stringify(active)}. Answer, resume, or reassign their work.`);
+        decision.continue=true;
+      }
+      if(decision.continue) continued=true;
+      const entries=decision.context.length?[{type:"custom_message" as const,customType:"bootgear-stop",content:decision.context.join("\n\n"),display:false}]:[];
+      return {entries,continue:decision.continue};
+    }catch(error){stopFailure(ctx,error);}
+  });
+  pi.registerTool({name:"bootgear_question",label:"Bootgear question",description:"Ask one permitted work question. Options use simple text.",
+    parameters:questionSchema,async execute(id,params,signal,_update,ctx){
+      if(binding){
+        const questionId=`${ctx.sessionManager.getSessionId()}:${id}`;
+        const parent=parents.get(binding.parentSessionId);
+        if(!parent) throw new Error("Pi worker parent is unavailable for questions");
+        const answer=new Promise<string>((accept,reject)=>{
+          questions.set(questionId,{worker:binding.participant,parent:binding.parentSessionId,accept,reject});
+          signal?.addEventListener("abort",()=>{questions.delete(questionId);reject(new Error("Worker question cancelled"));},{once:true});
+        });
+        try{
+          await runGear(gear,["--json","cli","coordination","send","main",JSON.stringify({kind:"question",question_id:questionId,worker:binding.participant,...params})],{},env(ctx),signal);
+          parent.pi.sendMessage({customType:"bootgear-worker-question",content:JSON.stringify({question_id:questionId,worker:binding.participant,...params}),display:true},
+            {deliverAs:"followUp",triggerTurn:true});
+          return result({question_id:questionId,answer:await answer});
+        }finally{questions.delete(questionId);}
+      }
+      return result(await askQuestion(ctx,params,signal));
+    }});
+  pi.registerTool({name:"bootgear_gear",label:"Bootgear command",description:"Run Gear with an argument array. Uses this worker's seat and session.",
+    parameters:Type.Object({argv:Type.Array(Type.String(),{minItems:2}),input:Type.Optional(Type.Record(Type.String(),Type.Unknown()))}),async execute(_id,params,signal,_update,ctx){
+      const argv=params.argv;
+      const prefix=argv.slice(0,2).join(" ");
+      if(binding?.readOnly && !["cli coordination","converge converge","memory-ledger ledger"].includes(prefix))
+        throw new Error("This role can call only coordination, Converge, and memory ledger commands");
+      if(argv[0].startsWith("-")) throw new Error("Provide provider and command first. Host overrides are not allowed.");
+      return result(await runGear(gear,["--json",...argv],params.input ?? {},env(ctx),signal));
+    }});
+  if(!binding){
+    pi.registerTool({name:"bootgear_worker_answer",label:"Answer worker",description:"Answer a waiting worker question by its original identity.",
+      parameters:Type.Object({worker:Type.String(),question_id:Type.String(),answer:Type.String()}),
+      async execute(_id,params,_signal,_update,ctx){
+        const pending=questions.get(params.question_id);
+        if(!pending || pending.worker !== params.worker || pending.parent !== ctx.sessionManager.getSessionId())
+          throw new Error("Worker question is missing or belongs to another participant");
+        await obligations(ctx,params.worker);
+        pending.accept(params.answer);questions.delete(params.question_id);return result({status:"answered"});
+      }});
+    manager=registerWorkers(pi,{agentDir,bridge:(workerPi,binding)=>installBridge(workerPi,{binding,inventory}),
+      canComplete:async(ctx,row)=>obligations(ctx,row.sessionId),
+      onStatus:async(ctx,rows)=>{if(ready) await event(ctx,{hook_event_name:"NativeStatus",tool_response:{workers:rows}});}});
+    pi.on("session_shutdown",async(_shutdown,ctx)=>{
+      parents.delete(ctx.sessionManager.getSessionId());
+      for(const [id,item] of questions){if(item.parent === ctx.sessionManager.getSessionId()){item.reject(new Error("Parent session shut down"));questions.delete(id);}}
+      await manager.shutdown();
+    });
+  }
+}
+
+export default function(pi:ExtensionAPI){installBridge(pi);}

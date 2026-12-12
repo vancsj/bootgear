@@ -70,3 +70,9 @@ Use Bash for Gear commands.
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+For direct advice, select the target and use its `claude -p` or `codex exec` command.
+For persistent advice, use the selected launcher and seat invitation. Poll Gear for replies and release the seat.

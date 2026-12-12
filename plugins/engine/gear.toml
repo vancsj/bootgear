@@ -6,3 +6,14 @@ exec = ["python3", "-m", "engine.cli"]
 
 [commands.adapter]
 exec = ["python3", "hooks/adapter.py"]
+
+[pi.matchers]
+PreToolUse = "bootgear_question"
+
+[pi.events]
+SessionStart = [["adapter", "--handler", "session_recall", "--matcher-pattern", "^(startup|resume|clear|compact|fork)$"]]
+PreToolUse = [["adapter", "--handler", "question_boundary", "--matcher-pattern", "^bootgear_question$"]]
+PostToolUse = [["adapter", "--handler", "state_nudge", "--matcher-pattern", ".*"]]
+Stop = [["adapter", "--handler", "stop_reminder", "--matcher-pattern", ""]]
+PreCompact = [["adapter", "--handler", "compaction_observe", "--matcher-pattern", "manual|auto"]]
+PostCompact = [["adapter", "--handler", "compaction_observe", "--matcher-pattern", "manual|auto"]]

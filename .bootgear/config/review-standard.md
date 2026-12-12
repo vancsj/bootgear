@@ -39,8 +39,8 @@ A Claude plugin in this repo can call a skill or command of another bootgear plu
 Codex has no dependency mechanism. A Codex skill can call a skill of a sibling plugin without bundling it. If it does, it must state what to do when that skill is missing.
 
 ## R006 [must]
-Test cases must cover each behavior that the Claude plugins and the Codex plugins share. The test cases must be on both hosts.
-When a change affects such a behavior, the same change must update the test cases on both hosts.
+Test cases must cover each behavior that plugins share across Claude Code, Codex and Pi. The test cases must be on all hosts.
+When a change affects such a behavior, the same change must update the test cases on all hosts.
 The reviewer must compare the test cases of the two hosts for the same behavior.
 
 ## R007 [must]

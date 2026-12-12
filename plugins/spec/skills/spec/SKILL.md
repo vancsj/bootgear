@@ -155,3 +155,8 @@ Invoke by public name. Get the absolute executable from `cli:gear`.
 Run `<gear> --host codex engine task <command>` and `<gear> --host codex spec spec-feedback <command>`.
 If needed, run `codex plugin add cli@bootgear`.
 If a required sibling is missing, stop and report `cli:setup` for `spec`. Resume after verification.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

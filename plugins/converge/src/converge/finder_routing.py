@@ -9,6 +9,7 @@ from .model import ID_RE
 EFFORTS = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
     "codex": ("none", "minimal", "low", "medium", "high", "xhigh"),
+    "pi": ("off", "minimal", "low", "medium", "high", "xhigh", "max"),
 }
 CLAUDE_MODELS = ("haiku", "sonnet", "opus")
 PROFILE_FIELDS = ("model", "effort")
@@ -39,6 +40,8 @@ def _profile(value: dict[str, Any], host: str, where: str, problems: list[str]) 
         elif (not isinstance(model, str) or not model or model.startswith("-")
               or any(char.isspace() for char in model)):
             problems.append(f"{where}.model must be a nonempty model ID; got {model!r}")
+        elif host == "pi" and ("/" not in model or not all(model.split("/", 1))):
+            problems.append(f"{where}.model must be provider/model for Pi; got {model!r}")
     if "effort" in value and value["effort"] not in EFFORTS[host]:
         problems.append(f"{where}.effort must be one of {', '.join(EFFORTS[host])}; got {value['effort']!r}")
 
@@ -47,7 +50,7 @@ def validate(value: Any, host: str, where: str, *, complete: bool) -> list[str]:
     if value is None:
         return []
     if not isinstance(host, str) or host not in EFFORTS:
-        return [f"{where}: expected a Claude or Codex host; got {host!r}"]
+        return [f"{where}: expected a Claude, Codex or Pi host; got {host!r}"]
     problems: list[str] = []
     if not _mapping(value, ("default", "groups"), where, problems, complete=False):
         return problems
@@ -89,7 +92,7 @@ def validate_native(value: Any, host: str, where: str, *, complete: bool) -> lis
     if value is None:
         return []
     if host not in EFFORTS:
-        return [f"{where}: expected a Claude or Codex host; got {host!r}"]
+        return [f"{where}: expected a Claude, Codex or Pi host; got {host!r}"]
     problems: list[str] = []
     if not _mapping(value, ("r1", "r2", "cutter"), where, problems, complete=False):
         return problems

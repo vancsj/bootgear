@@ -311,7 +311,7 @@ class Coordinated:
         env = {key: value for key, value in os.environ.items()
                if key not in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID")}
         env.update(BOOTGEAR_COORDINATION_DIR=str(self.root), BOOTGEAR_COORDINATION_PARTICIPANT=participant)
-        env["CODEX_SESSION_ID" if HOST == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
+        env[{"codex": "CODEX_SESSION_ID", "claude": "CLAUDE_CODE_SESSION_ID", "pi": "PI_SESSION_ID"}[HOST]] = "main-a"
         result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", HOST, *route, *argv, "--json"],
                                 env=env, input=body, text=True, capture_output=True, check=False)
         assert result.returncode == code, (argv, result.stdout, result.stderr)

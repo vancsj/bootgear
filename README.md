@@ -50,6 +50,7 @@ bootgear keeps the opinionated core but treats customizability as a first-class 
 | opencode | Not shipped |
 | Codex | The same plugins, skills, and command sources, with native manifests and hooks |
 
+Pi loads one root package. Its extension checks generated skill paths and records the enabled providers for each session.
 Both marketplaces load the same `plugins/<name>` directories.
 Each shared skill selects its host mechanics explicitly.
 
@@ -96,6 +97,7 @@ The [SVG version](assets/software-engineering-use-case.svg) keeps the diagram ed
 
 ```
 bootgear/
+├── pi/              # Pi skill generator
 ├── plugins/         # one authored source directory per plugin, with both native manifests
 ├── .claude-plugin/  # Claude Code marketplace
 ├── .agents/         # Codex marketplace
@@ -105,7 +107,7 @@ bootgear/
 ```
 
 Each plugin has `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
-Both hosts use its shared skills and providers. Hook registrations retain each host's native contract.
+All hosts use its shared skills and providers. Hook registrations retain each host's native contract.
 
 ## Install
 
@@ -115,7 +117,7 @@ On macOS, open Bootgear Setup from a terminal:
 launcher="$(mktemp)" && curl -fsSL --max-time 120 https://raw.githubusercontent.com/vancsj/bootgear/main/setup-macos.sh -o "$launcher" && /bin/bash "$launcher"
 ```
 
-Choose Claude Code or Codex, select your plugins, and choose Install.
+Choose Claude Code, Codex or Pi, select your plugins, and choose Install.
 Setup uses uv-managed Python 3.12 and prepares the shared Gear runtime.
 Repair refreshes plugins and the runtime. Configure fills missing user settings.
 
@@ -145,9 +147,32 @@ Trust plugin hooks through the native `/hooks` interface when Codex requests it.
 
 `advisor` supports persistent advice and one-shot requests between Claude Code and Codex CLI.
 
+### Pi
+
+Use Pi 1.10.0 with Node 22, uv and a saved model profile.
+For a local checkout, run these commands at the repository root.
+
+```sh
+plugins/cli/bin/gear --host pi cli setup --operation install --plugin engine
+pi
+```
+
+Repeat `--plugin` for each selection. Setup includes dependencies.
+Pi reads the package from `PI_CODING_AGENT_DIR`, which defaults to `~/.pi/agent`.
+For the published Git source, use `pi install git:github.com/vancsj/bootgear` once this revision is available there.
+Run explicit setup from that checkout to prepare Python.
+If Pi skips npm prepare, run `plugins/cli/bin/gear --host pi cli setup --operation repair` there.
+Use `/reload` after setup or updates.
+
+Start a run with `/skill:bootgear-engine-start <request>`.
+The two setup commands are `/skill:bootgear-cli-setup` and `/skill:bootgear-memory-ledger-setup`.
+Use interactive Pi for questions. RPC clients must answer extension UI requests.
+Workers use independent SDK sessions and saved provider access. They cannot inherit temporary parent credentials.
+Pi can ask Claude Code or Codex for advice.
+
 ## Status
 
-bootgear ships as native Claude Code and Codex CLI plugins. The shared CLI
+Bootgear ships as Claude Code plugins, Codex CLI plugins and a native Pi package. The shared CLI
 plugin routes registered commands through Gear: `<gear> --host <host> <plugin>
 <command> [arguments]`.
 

@@ -62,15 +62,17 @@ plugins/<name>/
 .agents/plugins/marketplace.json    Codex marketplace
 ```
 
+Pi loads one root package. Its extension checks generated skill paths and records the enabled providers for each session.
 Both marketplaces load the same directory for every plugin.
 Native manifests use the same release version for each plugin.
-Claude resolves declared dependencies. Explicit setup reads those declarations and installs missing peers on both hosts.
+Claude resolves declared dependencies. Explicit setup reads those declarations and installs missing peers on all hosts.
 Normal commands and hooks never install dependencies.
 
 Host mechanics retain native hook registrations, output envelopes, identity delivery, configuration paths, and advisor dispatch.
 Claude debate advisors use direct Codex calls. Claude Converge advisors use Codex listeners.
+Pi uses SDK workers. It can ask Claude or Codex for advice.
 Codex uses separate Claude listeners for debate and Converge.
-Both hosts accept `native_subagent` and `advisor` mechanisms.
+All hosts accept `native_subagent` and `advisor` mechanisms.
 Shared session recall, state machines, CLI routing, and provider code have one implementation.
 Shared provider suites run for each host. Native adapter tests retain each host's payload and lifecycle contracts.
 
@@ -89,8 +91,8 @@ discovers registrations from `gear.toml` and does not use a fixed plugin list.
   executable. Gear preserves caller paths and provider roots. The child's exit
   code is returned unchanged.
 - **Host.** Gear takes the host from `--host`, else `BOOTGEAR_HOST`, else the
-  host whose session variable is set. With both variables set, it takes the
-  nearest `claude` or `codex` ancestor process, else `claude`.
+  host whose session variable is set. With multiple session variables set, it takes the
+  nearest `claude`, `codex` or `pi` ancestor process, else `claude`.
 - **Runtime.** Python commands use the prepared shared interpreter and imports.
   `cli:setup` prepares selected plugins and their dependencies. It records the managed Python path.
   Setup installs missing peers through the native CLI of the host and refreshes enabled installed roots.
@@ -100,7 +102,7 @@ discovers registrations from `gear.toml` and does not use a fixed plugin list.
   `reminder` is reported on stderr and routing continues.
 - **Reconciliation.** Gear reads the prepared inventory to route installed plugins.
   A repository-local registration wins over an installed one with the same name.
-  Outside hooks, `gear reconcile` refreshes the inventory through the host CLI.
+  Outside hooks, `gear reconcile` refreshes the inventory through the host CLI. Pi refreshes it on reload.
   A host session must have an inventory from `SessionStart` before it can refresh it.
 - **Host plugin store.** The store lives under `host-plugins` in the Bootgear data directory.
   Gear and the hook loaders share entries by host, host profile, and session id.

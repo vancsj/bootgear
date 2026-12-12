@@ -263,8 +263,8 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
     native_host = event.get("native_host")
     routed = isinstance(config, dict) and config.get("finder_routing") is not None
     profiled = isinstance(config, dict) and bool(config.get("native_profiles"))
-    if (routed or profiled) and native_host not in ("claude", "codex"):
-        problems.append("init: native profiles require a saved host of claude or codex")
+    if (routed or profiled) and native_host not in ("claude", "codex", "pi"):
+        problems.append("init: native profiles require a saved host of claude, codex or pi")
     if not (routed or profiled) and "native_host" in event:
         problems.append("init: native_host requires finder routing or native profiles")
     config_problems = validate_config(config, "snapshot", complete=True, native_host=native_host)

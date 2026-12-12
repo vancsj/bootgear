@@ -47,5 +47,10 @@ If `cli:gear` is missing, install `cli@bootgear` through the host.
 
 ## Host mechanics
 
-Use the absolute path from `cli:gear`. Use `claude` or `codex` for `<host>`.
+Use the absolute path from `cli:gear`. Use `claude`, `codex` or `pi` for `<host>`.
 Gear reads the session ID from the environment.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

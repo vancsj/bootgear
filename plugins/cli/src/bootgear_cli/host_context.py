@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import subprocess
 
-HOST_SESSION_ENV = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID"}
+HOST_SESSION_ENV = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID", "pi": "PI_SESSION_ID"}
 
-HOST_PROCESS = {"claude", "codex"}
+HOST_PROCESS = {"claude", "codex", "pi"}
 
 ANCESTOR_STEPS = 32
 
@@ -25,6 +25,9 @@ def session_id(explicit: str | None = None, *, host: str | None = None) -> str |
         return explicit
     if value := os.environ.get("BOOTGEAR_SESSION_ID"):
         return value
+    chosen = host if host is not None else _environment_host()
+    if chosen == "pi":
+        return os.environ.get("PI_SESSION_ID") or None
     sessions = _host_sessions()
     if len(sessions) > 1:
         chosen = host if host is not None else _environment_host()
@@ -46,7 +49,7 @@ def _environment_host() -> str | None:
     return next(iter(sessions), None)
 
 def _ancestor_host() -> str | None:
-    """The nearest parent process named `claude` or `codex`, found through `ps`.
+    """The nearest parent process named `claude`, `codex` or `pi`, found through `ps`.
 
     None after ANCESTOR_STEPS steps, at pid 1, or when `ps` fails, times out or prints no pair."""
     pid = os.getppid()
@@ -70,5 +73,5 @@ def _ancestor_host() -> str | None:
 
 def missing_session(override: str) -> str:
     """The refusal text for a command that found no session id."""
-    return ("no session id found in the environment; run inside a Claude Code or Codex "
+    return ("no session id found in the environment; run inside a Claude Code, Codex or Pi "
             f"session, or pass {override}")

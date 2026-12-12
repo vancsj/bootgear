@@ -6,7 +6,7 @@ For review, forbid Engine loops, other advisors, and work beyond the role.
 Use persistent advice for workflow-record or memory-ledger writes. Return unexpected write needs before attempting them.
 Keep the chosen mode and honor sandbox limits. Use only the current host's example.
 
-## Claude Code calls Codex
+## Claude Code or Pi calls Codex
 
 ```bash
 D=$(mktemp -d)
@@ -30,7 +30,7 @@ Use native model and effort defaults when the variables are unset.
 Leave user config and rules unread. Keep the artifact read-only.
 Read only `OUT` on success. On failure, read the retained log, report the actual error, and delete it.
 
-## Codex calls Claude Code
+## Codex or Pi calls Claude Code
 
 ```bash
 D=$(mktemp -d)

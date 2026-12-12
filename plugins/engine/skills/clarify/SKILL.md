@@ -233,10 +233,16 @@ Record a mid-run change as a session decision. Keep the original settlement.
 ## Host mechanics
 
 Get the absolute path from `cli:gear`. Run `<gear> --host <host> engine task <command>`.
-Use the installed Engine plugin root as `<engine-root>`. Both hosts support `native_subagent` and `advisor`.
+Use the installed Engine plugin root as `<engine-root>`. All hosts support `native_subagent` and `advisor`.
 
 - **Claude Code** — use `claude` and `CLAUDE_CODE_SESSION_ID`. Install missing `cli@bootgear` through the host.
   Only refuter and gap hunter need a listener. Debate is direct if `command -v codex` succeeds.
 - **Codex** — use `codex` and `CODEX_SESSION_ID`. If needed, run `codex plugin add cli@bootgear`.
   Refuter and gap hunter share one listener use. Debate needs its own. If `advisor` is absent, report it and record no advisor role.
   After clarify, set the goal with the Codex goal tools.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.
+Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

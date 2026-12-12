@@ -3,3 +3,9 @@ name = "advisor"
 
 [commands.hook]
 exec = ["python3", "hooks/advisor_hook.py"]
+
+[pi.events]
+SessionStart = [["hook"]]
+PostToolUse = [["hook"]]
+UserPromptSubmit = [["hook"]]
+Stop = [["hook"]]

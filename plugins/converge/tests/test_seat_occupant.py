@@ -17,7 +17,7 @@ SETTLEMENT = ("converge_seats: {r2: advisor}\n"
               "advisor_roles:\n  roles: [refuter, gap-hunter]\n  brief: Act as r2.\n  startup: direct\n")
 
 
-@pytest.fixture(params=[("claude", "codex"), ("codex", "claude")])
+@pytest.fixture(params=[("claude", "codex"), ("codex", "claude"), ("pi", "claude"), ("pi", "codex")])
 def seats(request, tmp_path):
     main_host, other_host = request.param
     root = tmp_path / "coordination"
@@ -29,9 +29,14 @@ def seats(request, tmp_path):
         host = other_host if session.startswith("other") else main_host
         env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root),
                    BOOTGEAR_COORDINATION_PARTICIPANT=participant or ":host")
-        for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID"):
+        for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID",
+                     "PI_SESSION_ID", "BOOTGEAR_COORDINATION_ROOT_SESSION_ID"):
             env.pop(name, None)
-        env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
+        if host == "pi":
+            env["PI_SESSION_ID"] = participant or session
+            env["BOOTGEAR_COORDINATION_ROOT_SESSION_ID"] = session
+        else:
+            env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
         result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host, *route, *argv,
                                  "--prose" if prose else "--json"],
                                 env=env, input=body, text=True, capture_output=True, timeout=30, check=False)

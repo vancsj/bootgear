@@ -18,3 +18,7 @@ Invoke `engine:clarify` with the original request. It settles the run and hands 
 ## Host mechanics
 
 Use the host skill interface.
+
+### Pi
+
+Start with `/skill:bootgear-engine-start <request>`. Use the advertised Bootgear skills by their Pi names.

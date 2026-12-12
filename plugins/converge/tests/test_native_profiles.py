@@ -10,7 +10,21 @@ from conftest import HOST, MAIN, Converge
 
 
 def _profile() -> dict:
-    return {"model": "gpt-5.6-luna" if HOST == "codex" else "haiku", "effort": "xhigh"}
+    models = {"codex": "gpt-5.6-luna", "claude": "haiku", "pi": "fixture/model"}
+    return {"model": models[HOST], "effort": "xhigh"}
+
+
+def test_pi_profile_requires_provider_and_native_effort() -> None:
+    from converge.finder_routing import validate
+
+    def check(model: str, effort: str) -> list[str]:
+        return validate({"default": {"model": model, "effort": effort}}, "pi", "routing", complete=True)
+
+    assert not check("local/vendor/model", "off")
+    assert not check("local/model", "max")
+    assert check("model", "high")
+    assert check("local/", "high")
+    assert check("local/model", "none")
 
 
 def _work(cv: Converge, actor: str = MAIN, host: str = HOST,

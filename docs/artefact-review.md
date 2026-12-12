@@ -54,4 +54,4 @@ Independent reviewers judge meaning and quality; a successful gate cannot prove 
 
 The review keeps supplied outputs unchanged.
 Its complete report includes retained, dropped and uncertain candidates, evidence and limits.
-Both hosts share the workflow, defaults and completion contract.
+All hosts share the workflow, defaults and completion contract.

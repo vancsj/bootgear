@@ -28,7 +28,7 @@ RECORD = ("deputy: keep one-off decisions in the active Engine run, if present. 
           "When the user opts to save a decision for future cases, use `deputy:record`. "
           "Compare existing questions, preview the canonical decision, and wait for explicit confirmation. "
           "Then save once with `--confirmed-by-user`.")
-QUESTION_TOOLS = ("AskUserQuestion", "request_user_input", "request_user_input_async")
+QUESTION_TOOLS = ("AskUserQuestion", "request_user_input", "request_user_input_async", "bootgear_question")
 DEFAULTS = {"tool_calls": 10, "cooldown_seconds": 300}
 
 
@@ -64,7 +64,8 @@ def project_config(cwd: Path) -> Path | None:
 def reminder_settings(host: str, cwd: Path) -> dict[str, int]:
     settings = DEFAULTS.copy()
     problems = []
-    for path in (Path.home() / f".{host}" / "deputy.yaml", project_config(cwd)):
+    from bootgear_cli.hook_loader import profile_root
+    for path in (profile_root(host) / "deputy.yaml", project_config(cwd)):
         if path is None or not path.exists():
             continue
         try:
@@ -175,5 +176,5 @@ if __name__ == "__main__":
                   {"session_id": "00000000-0000-4000-8000-000000000001", "hook_event_name": "UserPromptSubmit", "cwd": "."}):
         raise SystemExit(0)
     parser = HookParser(description=__doc__)
-    parser.add_argument("--host", choices=("claude", "codex"), default=os.environ.get("BOOTGEAR_HOST", "claude"))
+    parser.add_argument("--host", choices=("claude", "codex", "pi"), default=os.environ.get("BOOTGEAR_HOST", "claude"))
     sys.exit(main(parser.parse_args().host))

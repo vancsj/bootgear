@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bootgear_cli import hook_loader, runtime
-from gear_commands import HOST
+from gear_commands import HOST, command
 from gear_commands import TASK as TASK_COMMAND
 from settlement_fixture import valid_settlement
 
@@ -79,6 +79,9 @@ class StateNudgeHookTestCase(unittest.TestCase):
         env.setdefault("UV_CACHE_DIR", str(Path.home() / ".cache" / "uv"))
         env["HOME"] = str(home or self.home)
         env["XDG_DATA_HOME"] = str(self.data)
+        if HOST == "pi":
+            env["PI_SESSION_ID"] = self.run_id
+            return env
         with patch.dict(os.environ, env):
             path = hook_loader.store_path(HOST, self.run_id)
             inventory = {"installed": []} if HOST == "codex" else []
@@ -86,6 +89,8 @@ class StateNudgeHookTestCase(unittest.TestCase):
         return env
 
     def _hook_argv(self):
+        if HOST == "pi":
+            return [*command("engine", "adapter"), "--handler", "state_nudge", "--matcher-pattern", ".*"]
         return [str(HOOK), "--host", HOST, "adapter", "--handler", "state_nudge",
                 "--matcher-pattern", ".*"]
 
@@ -99,12 +104,12 @@ class StateNudgeHookTestCase(unittest.TestCase):
             "tool_response": {"exit": 0},
             **extra,
         }
-        if HOST == "codex":
+        if HOST in {"codex", "pi"}:
             payload.update(turn_id="fixture-turn", tool_use_id="fixture-tool")
         return payload
 
     def _run_hook(self, cwd: str | None = None, home: Path | None = None,
-                  extra: dict | None = None) -> dict:
+                  extra: dict | None = None, expected_code: int = 0) -> dict:
         payload = self._hook_input(cwd, **(extra or {}))
         result = subprocess.run(
             self._hook_argv(),
@@ -114,10 +119,14 @@ class StateNudgeHookTestCase(unittest.TestCase):
             check=False,
         )
         self.last_hook_result = result
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, expected_code, result.stderr)
         if not result.stdout.strip():
             return {}
-        return json.loads(result.stdout)
+        output = json.loads(result.stdout)
+        if HOST == "pi":
+            self.assertEqual(output["kind"], "add_context")
+            return {"hookSpecificOutput": {"additionalContext": output["content"]}}
+        return output
 
     def _force_stale(self):
         """Backdate the marker so the hook treats last activity as stale,

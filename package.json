@@ -1,0 +1,14 @@
+{
+  "name": "bootgear",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "keywords": ["pi-package"],
+  "scripts": {
+    "prepare": "node pi/generate-views.mjs"
+  },
+  "pi": {
+    "extensions": ["./plugins/cli/pi/index.ts"],
+    "skills": ["./pi/generated/*/skills/*/SKILL.md"]
+  }
+}

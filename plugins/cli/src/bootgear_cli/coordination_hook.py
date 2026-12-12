@@ -118,12 +118,32 @@ def main() -> None:
     payload = json.load(sys.stdin)
     if not isinstance(payload, dict):
         return
+    if clikit.host() == "pi" and payload.get("hook_event_name") in {"Stop", "PreCompact", "NativeStatus"}:
+        caller = coordination.Caller.from_host_event(payload.get("agent_id"))
+        try:
+            coordination._state_path(caller)
+        except clikit.Refusal as error:
+            if "no coordination store" not in error.message:
+                raise
+        else:
+            try:
+                with coordination.transaction(caller):
+                    _handle(payload)
+            except clikit.Refusal as error:
+                print(f"coordination hook: {error.message}", file=sys.stderr)
+                raise SystemExit(error.code) from error
+            return
+    _handle(payload)
+
+
+def _handle(payload: dict) -> None:
     name = payload.get("hook_event_name")
     output = _details(payload) if name == "PreToolUse" and payload.get("tool_name") == "Bash" else None
     deadline = time.monotonic() + coordination.DEFAULT_TIMEOUT
     notes = []
     try:
-        store = coordination.observe(coordination.Caller.from_host_event())
+        store = coordination.observe(coordination.Caller.from_host_event(
+            payload.get("agent_id") if clikit.host() == "pi" else None))
     except clikit.Refusal as error:
         if "no coordination store" not in error.message:
             notes.append(f"coordination report unavailable: {error.message}")

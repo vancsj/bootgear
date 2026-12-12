@@ -160,3 +160,13 @@ For missing sibling skills, report `cli:setup` for `engine`. Resume after setup 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.
+Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
+Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
+Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
+Use `bootgear_worker_abort` only for an authorized cancellation.
+Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

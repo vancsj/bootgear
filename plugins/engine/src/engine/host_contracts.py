@@ -7,13 +7,14 @@ root environment.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
 HOST_CLAUDE: Final = "claude"
 HOST_CODEX: Final = "codex"
-SUPPORTED_HOSTS: Final = frozenset({HOST_CLAUDE, HOST_CODEX})
+HOST_PI: Final = "pi"
+SUPPORTED_HOSTS: Final = frozenset({HOST_CLAUDE, HOST_CODEX, HOST_PI})
 SUPPORTED_EVENTS: Final = frozenset(
     {"SessionStart", "Stop", "PreToolUse", "PostToolUse", "PreCompact", "PostCompact"}
 )
@@ -27,6 +28,7 @@ class HostRoot:
 
 
 HOST_ROOTS: Final[dict[str, HostRoot]] = {
+    HOST_PI: HostRoot(environment="PLUGIN_ROOT", source=Path("src"), hooks=Path("hooks")),
     HOST_CLAUDE: HostRoot(
         environment="CLAUDE_PLUGIN_ROOT",
         source=Path("src"),
@@ -112,6 +114,10 @@ _NULLABLE_TEXT = ("transcript_path", "model", "permission_mode")
 
 
 def _host_contracts(host: str) -> dict[str, EventContract]:
+    if host == HOST_PI:
+        return {event: replace(contract, host=host,
+                               matcher_pattern="^bootgear_question$" if event == "PreToolUse" else contract.matcher_pattern)
+                for event, contract in _host_contracts(HOST_CODEX).items()}
     if host == HOST_CLAUDE:
         return {
             "SessionStart": _contract(
@@ -261,7 +267,7 @@ def _host_contracts(host: str) -> dict[str, EventContract]:
 
 
 HOST_CONTRACTS: Final[dict[str, dict[str, EventContract]]] = {
-    host: _host_contracts(host) for host in (HOST_CLAUDE, HOST_CODEX)
+    host: _host_contracts(host) for host in (HOST_CLAUDE, HOST_CODEX, HOST_PI)
 }
 
 

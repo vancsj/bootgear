@@ -55,7 +55,7 @@ CHECK_SCRIPT = """\
 #!/bin/sh
 : > "$CHECK_ARGV_FILE"
 printf '%s' "${BOOTGEAR_OUTPUT:-}" > "$CHECK_ARGV_FILE.mode"
-printf '%s|%s' "${CLAUDE_CODE_SESSION_ID:-}" "${CODEX_SESSION_ID:-}" > "$CHECK_ARGV_FILE.session"
+printf '%s|%s|%s' "${CLAUDE_CODE_SESSION_ID:-}" "${CODEX_SESSION_ID:-}" "${PI_SESSION_ID:-}" > "$CHECK_ARGV_FILE.session"
 for a in "$@"; do printf '%s\\n' "$a" >> "$CHECK_ARGV_FILE"; done
 i=1
 while [ "$i" -le "${CHECK_LINES:-0}" ]; do echo "line $i"; i=$((i + 1)); done
@@ -461,14 +461,14 @@ class SessionDirPlaceholderTest(_LeaveCheckLedger):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def _check_receives_session_dir(self, kind):
-        variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID"}[HOST]
+        variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID", "pi": "PI_SESSION_ID"}[HOST]
         self._init_kind(kind)
         result = self._leave(**{variable: "host-session-7"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.argv_file.read_text().splitlines(),
                          ["--dir", str(self.session_dir.resolve())])
-        claude, codex = Path(f"{self.argv_file}.session").read_text().split("|")
-        self.assertEqual(claude if HOST == "claude" else codex, "host-session-7")
+        values = Path(f"{self.argv_file}.session").read_text().split("|")
+        self.assertEqual(values[("claude", "codex", "pi").index(HOST)], "host-session-7")
 
     def _caller_leave_arg_is_refused(self, kind):
         self._init_kind(kind)

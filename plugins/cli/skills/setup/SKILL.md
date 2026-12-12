@@ -36,3 +36,8 @@ Report any native trust action printed by setup.
 ## Host mechanics
 
 Use claude for Claude Code and codex for Codex.
+
+### Pi
+
+Use `--host pi`. Select plugins in the active `PI_CODING_AGENT_DIR` or the default `~/.pi/agent`.
+Run Repair to rebuild missing skill views. Run `/reload` after setup.

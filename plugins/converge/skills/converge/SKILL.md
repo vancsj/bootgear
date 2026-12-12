@@ -205,3 +205,16 @@ Run native polls without a wait.
 Resume an ended participant from the seat table with host messaging to its agent ID.
 Install missing plugins with `codex plugin add cli@bootgear` or `codex plugin add advisor@bootgear`.
 A fresh approval in a headless role makes that role unavailable.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
+Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
+Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
+Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
+Use `bootgear_worker_abort` only for an authorized cancellation.
+Use a saved Pi profile. Give each worker its own seat invitation. Keep the parent coordination root.
+Read-only workers use `bootgear_gear` with an argument array for coordination, Converge and ledger commands.
+Answer a worker through `bootgear_worker_answer` with its original worker ID and question ID.
+Pass a JSON action as `input` for `act --input -`. Workers poll without a wait.
+Main runs the heartbeat. Keep listener terminals visible.

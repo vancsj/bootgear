@@ -48,3 +48,7 @@ Report a missing launcher or host to the requester.
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+
+## Pi
+
+Use `bash` for Gear. Launch the selected listener with its invitation. Keep its terminal visible.

@@ -43,4 +43,8 @@ If `cli:gear` is missing, install `cli@bootgear` through the host.
 
 ## Host mechanics
 
-Use the absolute path from `cli:gear`. Use `claude` or `codex` for `<host>`.
+Use the absolute path from `cli:gear`. Use `claude`, `codex` or `pi` for `<host>`.
+
+### Pi
+
+Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.

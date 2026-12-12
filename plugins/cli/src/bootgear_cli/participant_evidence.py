@@ -348,7 +348,8 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
                 or timestamp - last_check >= 300)):
             host = main_identity["host"]
             refreshes.append({"host": host, "root_id": main_identity["shared_host_id"],
-                              "tool": "ListAgents" if host == "claude" else "collaboration.list_agents",
+                              "tool": {"claude": "ListAgents", "codex": "collaboration.list_agents",
+                                       "pi": "bootgear_worker_status"}[host],
                               "seats": unknown_native})
     return {"participants": participants, "refreshes": refreshes}
 

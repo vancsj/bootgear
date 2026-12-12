@@ -113,3 +113,8 @@ Start the agent through Agent. Resume an ended agent through SendMessage to its 
 ### Codex
 
 Start the agent through `spawn_agent`. Resume an ended agent through host messaging to its saved agent ID.
+
+### Pi
+
+Use `bootgear_worker_start` with role `impl`. Send more work through `bootgear_worker_followup`.
+Use `bootgear_worker_resume` with the same worker ID after a reload.

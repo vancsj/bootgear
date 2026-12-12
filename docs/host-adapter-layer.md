@@ -1,7 +1,7 @@
 # Host adapter layer
 
 The engine hooks use one host-neutral normalization and policy boundary with
-thin Claude Code and Codex adapters at the edges.
+thin Claude Code, Codex and Pi adapters at the edges.
 
 ```text
 host hook stdin
@@ -13,7 +13,7 @@ host hook stdin
 
 ## Package boundary
 
-The engine has one shared source directory for both hosts:
+The engine has one shared source directory for all hosts:
 
 - `src/engine/host_event_input.py` — input bounds, normalization, and validation.
 - `src/engine/host_types.py` — shared host event, intent, and output types.
@@ -56,13 +56,22 @@ error.
 `turn_id` may support existing Codex turn-correlation behavior, but event IDs,
 hook invocation IDs, and `turn_id` are not replay or deduplication keys.
 
+## Pi lifecycle
+
+The CLI extension validates the package and routes enabled Gear handlers.
+Session start queues recall. Compaction refreshes context.
+Tool calls can block questions. Tool results can add reminders.
+The final settlement check waits for running workers and preserves user aborts.
+Pi workers retain separate session IDs and a shared coordination root.
+Pi Bash receives the current identity and profile on each invocation.
+
 ## Decisions and effects
 
 Policies return one of:
 
 - `observe` — empty stdout/stderr, exit 0;
 - `add_context` — host-native `hookSpecificOutput` context;
-- `continue` — only Codex `Stop`, rendered as its existing continuation-compatible
+- `continue` — Pi settlement or Codex `Stop`, rendered as its existing continuation-compatible
   `decision: "block"` response;
 - `deny` — only `PreToolUse`, rendered as `permissionDecision: "deny"` with a reason;
 - `error` — bounded stderr, no controlling stdout, exit 0. On `PreToolUse`, an
@@ -83,6 +92,7 @@ and exit status; prompts, tool inputs, transcripts, and paths are excluded.
 |---|---|---|---|
 | Claude | `${CLAUDE_PLUGIN_ROOT}` | `hooks/gear --host claude <command>` | `<gear> --host claude <plugin> <command>` |
 | Codex | `${PLUGIN_ROOT}` | `hooks/gear --host codex <command>` | `<gear> --host codex <plugin> <command>` |
+| Pi | package root | `plugins/cli/pi/index.ts` | `<gear> --host pi <plugin> <command>` |
 
 Hook manifests invoke each plugin's `hooks/gear` loader. The loader derives the
 provider name from its own `gear.toml` and forwards the event through Gear.
@@ -91,7 +101,7 @@ No Engine hook injects the session identity into a Bash command. The `cli`
 coordination hook binds only the coordination participant to Gear coordination
 commands. Gear CLIs read the session identity from
 `BOOTGEAR_SESSION_ID`, then `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID` for
-the declared host, then the other one. An explicit argument wins.
+the declared host, then the other one. Pi reads `BOOTGEAR_SESSION_ID` or `PI_SESSION_ID`. An explicit argument wins.
 
 ## Verification
 

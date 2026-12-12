@@ -10,6 +10,8 @@ from conftest import HOST, MAIN, Converge
 
 def _policy() -> dict:
     specialist, mechanical = ("gpt-6.2-sol", "gpt-5.6-luna") if HOST == "codex" else ("opus", "haiku")
+    if HOST == "pi":
+        specialist, mechanical = "fixture/specialist", "fixture/mechanical"
     return {
         "parallelism": {"finder": 3},
         "finder_routing": {

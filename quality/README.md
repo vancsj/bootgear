@@ -6,9 +6,10 @@ Run the locked quality gate from the repository root:
 uv run --project quality --locked python quality/check.py
 ```
 
-It runs the content check, Ruff, BasedPyright, and every plugin's test tree.
+It runs the content check, Ruff, BasedPyright, Pi extension tests and every plugin's test tree.
+Use Node 22 for the Pi tests.
 The Engine, Converge, spec, and review suites each run with
-`BOOTGEAR_TEST_HOST=claude` and `BOOTGEAR_TEST_HOST=codex`.
+`BOOTGEAR_TEST_HOST=claude`, `BOOTGEAR_TEST_HOST=codex` and `BOOTGEAR_TEST_HOST=pi`.
 Native adapter cases retain their distinct host contracts.
 
 The content check (`check_content.py`) rejects home-directory and scratchpad

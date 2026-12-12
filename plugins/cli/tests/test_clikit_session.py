@@ -103,7 +103,7 @@ class SessionContextTest(unittest.TestCase):
     def test_missing_session_names_the_override(self):
         self.assertEqual(
             clikit.missing_session("--session"),
-            "no session id found in the environment; run inside a Claude Code or Codex "
+            "no session id found in the environment; run inside a Claude Code, Codex or Pi "
             "session, or pass --session")
 
     def test_host_prefers_explicit_then_bootgear_host_then_the_session_variable(self):

@@ -18,8 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from .gear_test_support import GEAR, REPO
 
+HOST_PAIRS = [("claude", "codex"), ("codex", "claude")]
+include_pi = pytest.mark.parametrize("coordination", [*HOST_PAIRS, ("pi", "claude")],
+                                    ids=["claude", "codex", "pi"], indirect=True)
 
-@pytest.fixture(params=[("claude", "codex"), ("codex", "claude")])
+
+@pytest.fixture(params=HOST_PAIRS)
 def coordination(request, tmp_path):
     main_host, advisor_host = request.param
     root = tmp_path / "coordination"
@@ -29,9 +33,13 @@ def coordination(request, tmp_path):
         host = advisor_host if session.startswith("advisor") else main_host
         env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root))
         for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID",
-                     "BOOTGEAR_COORDINATION_PARTICIPANT"):
+                     "BOOTGEAR_COORDINATION_PARTICIPANT", "BOOTGEAR_COORDINATION_ROOT_SESSION_ID", "PI_SESSION_ID"):
             env.pop(name, None)
-        env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
+        if host == "pi":
+            env["PI_SESSION_ID"] = participant or session
+            env["BOOTGEAR_COORDINATION_ROOT_SESSION_ID"] = session
+        else:
+            env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
         if bound:
             env["BOOTGEAR_COORDINATION_PARTICIPANT"] = participant or ":host"
         result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host,
@@ -317,6 +325,7 @@ def test_replacement_keeps_unread_assignment(coordination):
     assert first["assignment_id"] == request["assignment_id"]
 
 
+@include_pi
 def test_replaced_occupant_cannot_read_its_old_result(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
 
@@ -614,6 +623,7 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     assert next_work.get("work", {}).get("phase") == "cutoff", next_work
 
 
+@include_pi
 def test_three_claims_can_complete_successive_attack_batches(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -949,6 +959,7 @@ def test_init_refuses_unknown_advisor_launcher_placeholders(coordination):
     assert not (state_path.parent / "slates").exists()
 
 
+@include_pi
 def test_both_gate_forms_require_external_coverage(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")

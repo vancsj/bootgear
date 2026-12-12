@@ -10,7 +10,7 @@ a cache for facts that are expensive to derive, not a note store.
 | Part | Role |
 |---|---|
 | `plugins/memory-ledger/scripts/ledger.py` | CLI. Read: `resolve`, `show`, `list`. Write: `new`, `rival`, `vote`, `add-evidence`, `set-repo`, `promote`. Signatures: `sign`, `refute`, `assert`, `hash`. Upkeep: `lint`, `save`, `audit`, `rules`, `doctor`, `resolve-roots`, `selftest`. Deputy ledger: `deputy-index`, `deputy-preference` |
-| `plugins/memory-ledger/gear.toml` | Registers the ledger command and both host hook handlers. |
+| `plugins/memory-ledger/gear.toml` | Registers the ledger command and native hook handlers. |
 | `scripts/ledgerlib/` | `config` (roots), `constants` (tunables), `context`/`identity` (host, signer), `model` (hash, confidence, refs), `store` (parsing, identity cache), `scoring` (resolver), `read`, `write`, `signatures` (sign, refute, assert), `gates` (write-time checks), `lint`, `gitops` (save), `audit`, `doctor`, `rules` (per-ledger WHAT-BELONGS.txt), `preference` (deputy commands), `selftest`, `nudge` |
 | `skills/ledger/` | Usage skill; `references/mechanics.md` (commands, formats), `references/judgement.md` (choosing, verifying, contesting) |
 | `skills/setup/` | Checks dependencies, creates both ledgers, wires the config; asks before any write outside the ledgers |
@@ -74,13 +74,13 @@ Evidence: test -f example.cfg
   the session id, overridable by `--as`. Codex: exactly
   `codex:<session_id>`. The CLI reads the session id from the environment:
   `BOOTGEAR_SESSION_ID`, else the session variable of the declared host.
-  That variable is `CLAUDE_CODE_SESSION_ID` or `CODEX_SESSION_ID`. Last comes
-  the variable of the other host. `--session-id`, placed before the subcommand,
+  Pi uses `PI_SESSION_ID` and signs as `pi:<session_id>`.
+  Claude and Codex check their own session variable first, then the other one. `--session-id`, placed before the subcommand,
   overrides it; the environment normally supplies it. `--as` may be omitted, and an
   unsafe session id or conflicting `--as` is rejected. Standalone or gear:
   `--as`, else the same session sources. The host is
   `--host`, else `$BOOTGEAR_HOST`, else the host whose session variable is set.
-  With both set, it is the nearest `claude` or `codex` parent process, else Claude.
+  With several set, it is the nearest `claude`, `codex` or `pi` parent process, else Claude.
   With neither set, it is standalone.
 - **Write gates.** `new` and `rival` run each shell check (180 s timeout) and report the
   result without refusing on it, then record the author's `✓ (author)`. They refuse a claim
@@ -161,13 +161,13 @@ No reminder fires during a long call; the next observed attempt checks elapsed t
 
 ## Host differences
 
-| | Claude | Codex |
-|---|---|---|
-| Entry point | `cli:gear`, then `--host claude memory-ledger ledger` | `cli:gear`, then `--host codex memory-ledger ledger` |
-| CLI setup | `cli` dependency installs with the plugin | Install `cli@bootgear` before using the plugin |
-| Signer | first segment of the session id, or `--as` | `codex:<id>` from the session sources; `--as`, if given, must equal it |
-| Manifest | `.claude-plugin`, `hooks/hooks.json` | `.codex-plugin`, `hooks/codex-hooks.json` |
-| Hook status output | `additionalContext` | `systemMessage`; the hook first validates the session id and stays silent if it is invalid |
+| | Claude | Codex | Pi |
+|---|---|---| --- |
+| Entry point | `cli:gear`, then `--host claude memory-ledger ledger` | `cli:gear`, then `--host codex memory-ledger ledger` | `cli:gear`, then `--host pi memory-ledger ledger` |
+| CLI setup | `cli` dependency installs with the plugin | Install `cli@bootgear` before using the plugin | Pi setup includes CLI |
+| Signer | first segment of the session id, or `--as` | `codex:<id>` from the session sources; `--as`, if given, must equal it | `pi:<id>` from the full session ID. Any `--as` must match. |
+| Manifest | `.claude-plugin`, `hooks/hooks.json` | `.codex-plugin`, `hooks/codex-hooks.json` | Root Pi package and CLI extension |
+| Hook status output | `additionalContext` | `systemMessage`; the hook first validates the session id and stays silent if it is invalid | Native context |
 
 `gear.toml` also exposes the CLI as the gear command `ledger`. Ledger files, formats and
 computations are identical on every host.

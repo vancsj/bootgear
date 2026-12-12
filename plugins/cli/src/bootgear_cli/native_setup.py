@@ -24,7 +24,8 @@ LAUNCH = (
     'https://raw.githubusercontent.com/vancsj/bootgear/main/setup-macos.sh -o "$launcher" '
     '&& /bin/bash "$launcher"'
 )
-CATALOGS = {"claude": ".claude-plugin/marketplace.json", "codex": ".agents/plugins/marketplace.json"}
+CATALOGS = {"claude": ".claude-plugin/marketplace.json", "codex": ".agents/plugins/marketplace.json",
+            "pi": ".claude-plugin/marketplace.json"}
 DEFAULTS = {
     "converge": {"converge.yaml": "{}\n"},
     "engine": {
@@ -132,7 +133,8 @@ class Setup:
         self.local = local
         self.profile = hook_loader.profile_root(host)
         self.env = os.environ.copy()
-        self.env["CODEX_HOME" if host == "codex" else "CLAUDE_CONFIG_DIR"] = str(self.profile)
+        profile_vars = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR", "pi": "PI_CODING_AGENT_DIR"}
+        self.env[profile_vars[host]] = str(self.profile)
         if host == "claude":
             self.env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
 
@@ -147,6 +149,11 @@ class Setup:
                 raise SetupError(f"{self.host} plugin {' '.join(arguments)} returned invalid JSON.") from exc
 
     def registered(self) -> Catalog | None:
+        if self.host == "pi":
+            from bootgear_cli.pi_setup import registered_root
+
+            root = registered_root(self.profile, self.source, self.local)
+            return Catalog(root, self.local) if root else None
         if not self.profile.exists():
             return None
         response = self._native("marketplace", "list")
@@ -283,6 +290,10 @@ class Setup:
         return catalog
 
     def packages(self, operation: str, selected: tuple[str, ...]) -> tuple[dict[str, dict], set[str], list[str]]:
+        if self.host == "pi":
+            from bootgear_cli.pi_setup import packages
+
+            return packages(self, operation, selected)
         catalog = self.registered()
         full = operation == "repair" and not selected
         targets = selected or ("cli",)
@@ -383,7 +394,11 @@ def execute_setup(host: str, operation: str, selected: tuple[str, ...]) -> dict:
         environment = runtime.setup(root, repair=operation == "repair")
         ready = {name for name in closure if name in installed and installed[name].get("enabled")}
         created = seed_defaults(installer.profile, ready)
-        inventory = hook_loader.query_inventory(host, installer.caller)
+        if host == "pi":
+            inventory = {"plugins": [{**row, "root": str(row["root"])} for row in installed.values()],
+                         "source": str(root.parent.parent), "scope": "profile"}
+        else:
+            inventory = hook_loader.query_inventory(host, installer.caller)
         hook_loader.write_profile_inventory(host, installer.caller, inventory)
         interpreter = runtime.record_interpreter()
     if not cli.get("enabled"):
@@ -392,9 +407,10 @@ def execute_setup(host: str, operation: str, selected: tuple[str, ...]) -> dict:
         pending.append("Run memory-ledger:setup in your host to configure or verify ledger roots.")
     trust = ("Review and trust new or changed hooks in /hooks." if host == "codex"
              else "Review any Claude Code workspace trust prompt when reopening the project.")
+    activation = "Restart Pi or run /reload." if host == "pi" else f"Restart your Claude Code or Codex sessions. {trust}"
     return {"runtime": str(environment), "python": str(interpreter), "selected": list(selected),
             "plugins": sorted(ready), "defaults": created, "pending": pending,
-            "activation": "unverified", "next": f"Restart your Claude Code or Codex sessions. {trust}"}
+            "activation": "unverified", "next": activation}
 
 
 def main() -> int:
@@ -414,8 +430,8 @@ def main() -> int:
     mode = clikit.resolve_mode(args.json, args.prose)
     host = clikit.host()
     try:
-        if host not in {"claude", "codex"}:
-            raise SetupError("Select a host with Gear --host claude or --host codex, then retry setup.")
+        if host not in CATALOGS:
+            raise SetupError("Select a host with Gear --host claude, --host codex or --host pi, then retry setup.")
         result = execute_setup(host, args.operation, tuple(dict.fromkeys(args.plugin)))
     except (OSError, ValueError, RuntimeError, SetupError, runtime.RuntimeNotReady) as exc:
         error = json.dumps({"error": str(exc)}) if mode == "json" else f"gear: {exc}"
