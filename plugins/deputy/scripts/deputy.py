@@ -30,7 +30,8 @@ def ledger_command() -> list[str]:
 
 
 def ledger(deputy_root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([*ledger_command(), "--deputy-root", str(deputy_root), *args],
+    # Deputy owns the output envelope. Ledger's resolve --data already prints JSON.
+    return subprocess.run([*ledger_command(), "--deputy-root", str(deputy_root), *args, "--prose"],
                           capture_output=True, text=True, check=False)
 
 
@@ -141,7 +142,7 @@ def index(deputy_root: Path, asserted: bool) -> int:
         print("ESCALATE deputy-root-absent", file=sys.stderr)
         return 2
     options = ["--asserted"] if asserted else []
-    return relay(ledger(deputy_root, "deputy-index", *options, "--prose"))
+    return relay(ledger(deputy_root, "deputy-index", *options))
 
 
 def relay(result: subprocess.CompletedProcess) -> int:
@@ -166,7 +167,7 @@ def record(deputy_root: Path, question: str, claim: str, confirmed: bool,
     if previous_claim:
         options.append(f"--previous-claim={previous_claim}")
     return relay(ledger(deputy_root, "deputy-preference", f"--question={question}",
-                        f"--claim={claim}", "--confirmed-by-user", *options, "--prose"))
+                        f"--claim={claim}", "--confirmed-by-user", *options))
 
 
 def save(deputy_root: Path, message: str) -> int:
@@ -192,13 +193,18 @@ def assert_(deputy_root: Path, slug: str, answer: str, why: str, confirmed: bool
     return save(deputy_root, f"ASSERTED {slug} {answer}")
 
 
-def build_parser() -> argparse.ArgumentParser:
-    catalog = clikit.Catalog(prog=current_program("deputy", "deputy"), examples={
+def catalog_for_deputy() -> clikit.Catalog:
+    examples = {
         "candidates": 'candidates "Which design meets the requirement?" --limit 3',
         "index": "index --asserted",
         "record": RECORD_EXAMPLE,
         "assert": 'assert decisions/example a1 --why "The user confirmed this answer." --confirmed-by-user',
-    })
+    }
+    return clikit.Catalog(prog=current_program("deputy", "deputy"), examples=examples,
+                          capture=frozenset(examples))
+
+
+def build_parser(catalog: clikit.Catalog) -> argparse.ArgumentParser:
     p = clikit.parser_class(catalog)(prog=catalog.prog, description=__doc__)
     p.add_argument("--deputy-root", dest="deputy_root", metavar="PATH",
                    default=os.environ.get("LEDGER_DEPUTY_ROOT", "~/.memory-ledger/deputy"),
@@ -222,11 +228,11 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("answer", help="answer id, for example a1")
     a.add_argument("--why", required=True, help="user's reason for pinning this answer")
     a.add_argument("--confirmed-by-user", dest="confirmed", action="store_true", help="required after explicit user confirmation")
+    clikit.add_mode_flags(p)
     return p
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def dispatch(args: argparse.Namespace) -> int:
     root = caller_path(args.deputy_root)
     try:
         if args.cmd == "candidates":
@@ -242,6 +248,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(f"REFUSED {MISSING}", file=sys.stderr)
         return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    catalog = catalog_for_deputy()
+    code = 0
+
+    def run_command(args: argparse.Namespace) -> None:
+        nonlocal code
+        code = dispatch(args)
+
+    clikit.run(build_parser(catalog), catalog, lambda args: args.cmd, argv, run_command)
+    return code
 
 
 if __name__ == "__main__":

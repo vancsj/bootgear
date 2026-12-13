@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -17,7 +18,7 @@ def git(root: Path, *argv: str) -> str:
     return subprocess.check_output(["git", "-C", str(root), *argv], text=True).strip()
 
 
-@pytest.fixture(params=("claude", "codex"))
+@pytest.fixture(params=("claude", "codex", "pi"))
 def deputy(request, tmp_path):
     root = tmp_path / "deputy"
     root.mkdir()
@@ -38,8 +39,9 @@ def deputy(request, tmp_path):
              *route, "--deputy-root", str(root), *args],
             cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=60,
         )
-    def call(*args):
-        return command(("deputy", "deputy"), *args)
+    def call(*args, mode=None):
+        flags = (mode,) if mode else ()
+        return command((*flags, "deputy", "deputy"), *args)
 
     def ledger(*args):
         return command(("memory-ledger", "ledger"), *args)
@@ -217,3 +219,29 @@ def test_clear_refuses_an_evidence_free_assertion_without_changing_it(deputy):
     assert refusal.returncode != 0
     assert "evidence-free assertion" in refusal.stderr
     assert entry.read_bytes() == before
+
+
+def test_json_candidates_return_full_entries_without_nested_envelopes(deputy):
+    root, call, _ = deputy
+    assert record(call).returncode == 0
+    before = git(root, "rev-parse", "HEAD")
+    result = call("candidates", QUESTION, mode="--json")
+    assert result.returncode == 0, result.stderr
+    lines = json.loads(result.stdout)["lines"]
+    assert lines[0].startswith("CANDIDATE decisions/")
+    assert any(CLAIM in line for line in lines)
+    assert lines == call("candidates", QUESTION).stdout.splitlines()
+    assert git(root, "rev-parse", "HEAD") == before
+
+
+def test_json_index_and_empty_search_preserve_deputy_results(deputy):
+    _, call, _ = deputy
+    empty = call("candidates", QUESTION, mode="--json")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == {"lines": ["NO-CANDIDATES"]}
+    assert record(call).returncode == 0
+    result = call("index", "--asserted", mode="--json")
+    assert result.returncode == 0, result.stderr
+    lines = json.loads(result.stdout)["lines"]
+    assert lines == call("index", "--asserted").stdout.splitlines()
+    assert any(QUESTION in line for line in lines)
