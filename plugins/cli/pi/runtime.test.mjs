@@ -35,3 +35,66 @@ test("questions use select and input in TUI and RPC and refuse unavailable UI", 
   assert.equal(calls.length,1);
   await assert.rejects(askQuestion({...ctx,hasUI:false},{question:"Choose",options:["One"]}),/unavailable/);
 });
+
+test("normalize Gear display commands before enforcing worker permissions",async()=>{
+  const {gearArgs}=await import("./runtime.mjs")
+  const route=["cli","coordination","poll"]
+  assert.deepEqual(gearArgs(["gear","--host","pi",...route],true,"/pkg/gear"),route)
+  assert.deepEqual(gearArgs(["/pkg/gear","--host","pi",...route],true,"/pkg/gear"),route)
+  assert.deepEqual(gearArgs(route,true,"/pkg/gear"),route)
+  assert.throws(()=>gearArgs(["gear","--host","pi","cli","setup"],true,"/pkg/gear"))
+  assert.throws(()=>gearArgs(["--host","codex",...route],false,"/pkg/gear"))
+})
+
+test("tool reminders cannot replace a worker task or disturb tool call pairs",async()=>{
+  const {orderContext}=await import("./runtime.mjs")
+  const task={role:"user",content:"poll"}
+  const reminder={role:"custom",customType:"bootgear",content:"review ledger"}
+  const pair=[{role:"assistant"},{role:"toolResult"}]
+  assert.deepEqual(orderContext([task,...pair,reminder,reminder]),[reminder,task,...pair])
+})
+
+test("coordination has one main poll and an independent heartbeat until shutdown",async()=>{
+  const {coordinationDriver}=await import("./coordination.mjs")
+  const calls=[],reports=[]
+  const driver=coordinationDriver(async (args,signal)=>{
+    calls.push(args)
+    if(calls.length===2) return {status:"idle"}
+    return new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true}))
+  },report=>reports.push(report),assert.fail)
+  driver.sync({heartbeat:true,poll:true})
+  driver.sync({heartbeat:true,poll:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,[["heartbeat","--wait","6180"],["poll","--wait","300"],["poll","--wait","300"]])
+  await driver.shutdown()
+  assert.deepEqual(reports,[])
+})
+
+test("discard a queued poll after acknowledgement before the model reads it",async()=>{
+  const {pollInbox}=await import("./coordination.mjs")
+  const inbox=pollInbox()
+  inbox.put({message_id:"m1",message:"smoke-ok"})
+  inbox.sync({poll:false})
+  assert.equal(inbox.take(),undefined)
+  inbox.put({message_id:"m2",message:"new"})
+  assert.match(inbox.take(),/m2/)
+  assert.equal(inbox.take(),undefined)
+})
+
+test("a worker can read Gear help even when the help command writes plain text",async()=>{
+  const {runGear}=await import("./runtime.mjs")
+  const help=await runGear("/bin/echo",["--json","cli","coordination","join","--help"],{},
+    {GEAR_CALLER_CWD:process.cwd()})
+  assert.match(help.text,/join --help/)
+  await assert.rejects(runGear("/bin/echo",["--json","cli","coordination","poll"],{},
+    {GEAR_CALLER_CWD:process.cwd()}),/malformed/)
+})
+
+test("pending deliveries survive a status refresh until read or acknowledged", async()=>{
+  const {pollInbox}=await import("./coordination.mjs")
+  const inbox=pollInbox()
+  inbox.put({message_id:"m1",message:"reply"})
+  inbox.sync({poll:true,unread:["m1"]})
+  inbox.put({status:"blocked"})
+  assert.match(inbox.take(),/m1/)
+})

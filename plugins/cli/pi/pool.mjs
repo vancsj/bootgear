@@ -17,7 +17,10 @@ async function bounded(promise, seconds, signal) {
 }
 
 // Each handle belongs to one parent. Never recover a live session from copied history.
-export function workerPool(pi, {open, canComplete, onStatus}) {
+export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number(process.env.BOOTGEAR_PI_MAX_WORKERS ?? 4)}) {
+  if (!Number.isSafeInteger(maxWorkers) || maxWorkers < 1) throw Error("Invalid BOOTGEAR_PI_MAX_WORKERS")
+  let limit = maxWorkers
+  let opening = 0
   const handles = new Map()
   const rows = () => Array.from(handles.values(), h => ({...h.row}))
   const active = () => rows().filter(row => handles.get(row.id).pending || busy.has(row.status))
@@ -41,7 +44,11 @@ export function workerPool(pi, {open, canComplete, onStatus}) {
 
   function restore(ctx) {
     closing = false
+    limit = maxWorkers
     for (const entry of ctx.sessionManager.getBranch()) {
+      if (entry.type === "custom" && entry.customType === "bootgear-worker-limit" &&
+          Number.isSafeInteger(entry.data?.count) && entry.data.count > 0)
+        limit = Math.min(maxWorkers,entry.data.count)
       if (entry.type !== "custom" || entry.customType !== record) continue
       const row = entry.data
       if (row.parentSessionId !== ctx.sessionManager.getSessionId()) continue
@@ -88,7 +95,9 @@ export function workerPool(pi, {open, canComplete, onStatus}) {
       if (h.failure) throw Error(h.failure)
       if (!h.cancelled && (!h.settled || !session.isIdle || session.pendingMessageCount))
         throw Error("Worker did not settle with an empty queue")
-      row.result = session.getLastAssistantText()?.slice(-16000)
+      const result = session.getLastAssistantText()
+      row.result = result?.length > 16000 ?
+        result.slice(0,8000) + "\n[Middle omitted. See the worker session file.]\n" + result.slice(-8000) : result
       row.status = h.cancelled ? "aborted" : await canComplete(ctx, row) ? "completed" : "idle"
     } catch (error) {
       row.status = h.cancelled ? "aborted" : "failed"
@@ -97,8 +106,10 @@ export function workerPool(pi, {open, canComplete, onStatus}) {
     try {
       if (closing) return
       await onStatus?.(ctx, rows())
-      pi.sendMessage({customType:record,content:"Worker " + row.id + " " + row.status,
-        display:true}, {deliverAs:"followUp"})
+      if (!h.waiters) pi.sendMessage({customType:record,content:
+        `Worker ${row.role} (${row.id}) ${row.status}. Check pending coordination updates before concluding.\n` +
+        (row.error || row.result || ""),
+        display:true}, {deliverAs:"followUp",triggerTurn:true})
     } catch (error) {
       row.status = "failed"
       row.error = String(error)
@@ -122,8 +133,27 @@ export function workerPool(pi, {open, canComplete, onStatus}) {
   }
 
   async function execute(action, args, ctx, signal) {
+    const launch = action === "start" || action === "resume" ||
+      (action === "followup" && !handles.get(args.id)?.pending)
+    if (!launch) return dispatch(action, args, ctx, signal)
+    const running = Array.from(handles.values()).filter(h => h.pending).length
+    if (opening + running >= limit)
+      throw Error("Pi worker limit reached (" + limit + "). Wait for an active worker to finish.")
+    opening++
+    try { return await dispatch(action, args, ctx, signal) }
+    finally { opening-- }
+  }
+
+  async function dispatch(action, args, ctx, signal) {
     if (closing) throw Error("Worker pool is closing")
     const parentSessionId = ctx.sessionManager.getSessionId()
+    if (action === "limit") {
+      if (!Number.isSafeInteger(args.count) || args.count < 1 || args.count > maxWorkers)
+        throw Error("Use a positive worker count up to the maximum of " + maxWorkers)
+      limit = args.count
+      pi.appendEntry("bootgear-worker-limit",{count:limit})
+      return {limit,maximum:maxWorkers}
+    }
     if (action === "status" && !args.id) return rows()
     let h = handles.get(args.id)
     if (action === "start") {
@@ -140,7 +170,11 @@ export function workerPool(pi, {open, canComplete, onStatus}) {
       if (h.session) throw Error("Worker already loaded. Use followup.")
       attach(h, await open(ctx, h.row))
     }
-    if (action === "wait" && h.pending) await bounded(h.pending, args.seconds ?? 30, signal)
+    if (action === "wait" && h.pending) {
+      h.waiters = (h.waiters ?? 0) + 1
+      try { await bounded(h.pending, args.seconds ?? 30, signal) }
+      finally { h.waiters-- }
+    }
     if (action === "abort") await abort(h)
     if (["start","followup","resume"].includes(action)) {
       if (!h.session) throw Error("Resume this worker first")

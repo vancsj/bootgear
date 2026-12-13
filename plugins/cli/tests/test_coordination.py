@@ -514,6 +514,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     assert next_work["assignment_id"] != first["assignment_id"]
 
 
+@include_pi
 def test_parallel_finders_can_use_their_poll_action_files(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -985,6 +986,7 @@ def test_both_gate_forms_require_external_coverage(coordination):
          route=converge, error="requires an external advisor")
 
 
+@include_pi
 def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -1514,3 +1516,45 @@ def test_inactive_main_and_idle_native_stop_are_permitted(coordination):
     invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
     call("main-a", "join", invitation, participant="native-a")
     assert _coordination_event(root, host, "Stop", agent_id="native-a", stop_hook_active=False) == {}
+
+
+@pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
+def test_pi_managed_poll_allows_foreground_delivery_and_ack(coordination, monkeypatch):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import coordination_poll, participant_evidence
+
+    root, call, host = coordination
+    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    assert "Pi runs" in call("main-a", "init")["next"]
+    invitation = call("main-a", "reserve", "finder", "native_subagent")["invitation"]
+    call("main-a", "join", invitation, participant="finder")
+    caller = store_api.Caller(root, "main-a", host, None)
+    with coordination_poll.Pulse(caller, 300, 5):
+        sent = call("main-a", "send", "main", "ready", participant="finder")
+        message = call("main-a", "poll")
+        assert message["message_id"] == sent["message_id"]
+        assert call("main-a", "poll", "--ack", message["message_id"])["status"] == "idle"
+        assert participant_evidence.poll_valid(store_api.observe(caller))[0]
+
+
+@pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
+def test_pi_main_hook_reports_pending_work_without_repeated_reminders(coordination, monkeypatch):
+    root, call, _ = coordination
+    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder", "native_subagent")["invitation"]
+    call("main-a", "join", invitation, participant="finder")
+    sent = call("main-a", "send", "main", "ready", participant="finder")
+
+    def event():
+        return call("main-a", route=("cli", "coordination-hook"),
+                    body=json.dumps({"session_id": "main-a", "hook_event_name": "PostToolUse",
+                                     "tool_name": "read", "tool_use_id": "read-1"}))
+
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+    assert event() == {"kind": "observe", "coordination": {
+        "heartbeat": True, "poll": True, "unread": [sent["message_id"]]}}
+    assert index.read_bytes() == before
+    call("main-a", "poll", "--ack", sent["message_id"])
+    assert event()["coordination"] == {"heartbeat": True, "poll": False, "unread": []}

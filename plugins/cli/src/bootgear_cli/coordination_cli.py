@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import sys
 import time
 
@@ -83,6 +84,11 @@ def _message(message: str | None) -> str | None:
 
 def _poll(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:
     coordination.validate_ack(caller, args.ack)
+    # The Pi extension owns the waiting lease. A foreground read or ack is a single transaction.
+    if (caller.host == "pi" and caller.participant is None
+            and os.environ.get("BOOTGEAR_PI_MANAGED") == "1" and not os.environ.get("BOOTGEAR_PI_LISTENER")):
+        result = coordination.poll(caller, args.ack, args.timeout)
+        return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
     deadline = time.monotonic() + args.wait
     acknowledgement = args.ack
     with coordination_poll.Pulse(caller, args.wait, args.timeout) as pulse:
@@ -133,7 +139,20 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
 
 def _next(command: str, result: coordination.Record, caller: coordination.Caller) -> str | None:
     program = CATALOG.display_prog()
+    managed = caller.host == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1"
+    if managed and command == "init":
+        return "Pi runs the heartbeat and main poll. Reserve a seat or open a Converge slate."
+    if managed and caller.participant and result.get("kind") == "assignment" and result.get("work"):
+        return (f"Use bootgear_gear with argv [\"converge\",\"converge\",\"act\",\"--input\",\"-\"] "
+                f"and input from work.actions with assignment_id {result['assignment_id']} and your evidence. "
+                f"Then complete {result['assignment_id']} and poll again.")
     poll = program + " poll" if caller.participant is not None else program + " poll --wait 300"
+    if managed and caller.participant is None and result.get("kind") == "assignment":
+        return f"Do the assigned work, then {program} complete {result['assignment_id']}"
+    if managed and caller.participant is None and command == "poll" and result.get("message_id"):
+        return f"{program} poll --ack {result['message_id']}"
+    if managed and caller.participant is None and command in {"poll", "complete", "send"} and result.get("kind") != "launch" and result.get("status") != "stopped":
+        return "Pi maintains the main poll. Handle pending work or resume the named owners."
     if result.get("status") == "retry":
         return poll
     if result.get("status") == "stopped":

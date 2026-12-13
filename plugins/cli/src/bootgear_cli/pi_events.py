@@ -69,4 +69,8 @@ def dispatch(payload: dict) -> dict:
             entry = decision(result.stdout)
             entry["provider"] = name
             decisions.append(entry)
-    return {"decisions": decisions}
+    response = {"decisions": decisions}
+    for item in decisions:
+        if item["provider"] == "cli" and "coordination" in item:
+            response["coordination"] = item.pop("coordination")
+    return response

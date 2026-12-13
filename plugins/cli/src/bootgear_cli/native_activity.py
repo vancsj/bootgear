@@ -94,7 +94,10 @@ def collect(store, host: str, event: dict, deadline: float) -> None:
                     diagnostic = "native status result did not identify participants"
             except (TypeError, ValueError) as error:
                 diagnostic = str(error)
-        participant_evidence.finish_status_refresh(store, tool_use_id, statuses, diagnostic)
+        inputs = event.get("tool_input")
+        target = inputs.get("id") if host == "pi" and isinstance(inputs, dict) else None
+        participant_evidence.finish_status_refresh(store, tool_use_id, statuses, diagnostic,
+                                                   participant=target if isinstance(target, str) else None)
 
 
 def read_all(store, deadline: float | None = None, *, pending_seats: set[str] | None = None) -> dict:

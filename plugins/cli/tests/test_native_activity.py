@@ -16,8 +16,10 @@ from bootgear_cli import (
     participant_evidence,
 )
 
+STATUS_TOOLS = {"claude": "ListAgents", "codex": "collaboration.list_agents", "pi": "bootgear_worker_status"}
 
-@pytest.fixture(params=["claude", "codex"])
+
+@pytest.fixture(params=list(STATUS_TOOLS))
 def participants(request, tmp_path):
     host = request.param
     root = tmp_path / "coordination"
@@ -33,7 +35,7 @@ def participants(request, tmp_path):
 
 
 def _status_event(host: str, event: str, response: object | None = None) -> dict:
-    tool = "ListAgents" if host == "claude" else "collaboration.list_agents"
+    tool = STATUS_TOOLS[host]
     value: dict[str, object] = {"session_id": "root", "hook_event_name": event, "tool_name": tool,
                                 "tool_use_id": "refresh-1"}
     if response is not None:
@@ -48,6 +50,7 @@ def test_status_refresh_uses_hook_ids_and_keeps_evidence_out_of_the_index(partic
     response = ({"sections": [{"kind": "subagents", "total": 1,
                                 "rows": [{"id": "agent-1", "status": "running"}]}]}
                 if host == "claude" else
+                {"workers": [{"id": "agent-1", "status": "running"}]} if host == "pi" else
                 {"agents": [{"agent_id": "agent-1", "agent_status": "running"}]})
     native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
 
@@ -65,6 +68,7 @@ def test_stop_ends_native_running_observations(participants, monkeypatch, reply_
     response = ({"sections": [{"kind": "subagents",
                                "rows": [{"id": "agent-1", "status": "running"}]}]}
                 if host == "claude" else
+                {"workers": [{"id": "agent-1", "status": "running"}]} if host == "pi" else
                 {"agents": [{"agent_id": "agent-1", "agent_status": "running"}]})
     native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
     if not reply_after_stop:
@@ -104,7 +108,7 @@ def test_native_status_refresh_names_the_host_tool_and_root(participants):
     result = coordination_report.compute(store, time.monotonic() + 3)
 
     assert result["status"] == "native-status-refresh"
-    assert result["tool"] == ("ListAgents" if host == "claude" else "collaboration.list_agents")
+    assert result["tool"] == STATUS_TOOLS[host]
     assert result["root_id"] == "root"
 
 
@@ -117,7 +121,7 @@ def test_unmatched_native_refresh_stays_unknown_after_one_check(participants):
     assert store is not None
     native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
     response = ("{\"agents\":[{\"agent_name\":\"/root/agent-1\",\"agent_status\":\"running\"}]}"
-                if host == "codex" else
+                if host == "codex" else {"workers": [{"id": "other", "status": "running"}]} if host == "pi" else
                 {"sections": [{"kind": "subagents", "total": 1,
                                 "rows": [{"id": "different-agent", "status": "running"}]}]})
     native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
@@ -128,3 +132,22 @@ def test_unmatched_native_refresh_stays_unknown_after_one_check(participants):
     assert result["unknown"][0]["seat"] == "child"
     assert "did not identify" in result["unknown"][0]["diagnostic"]
     assert not result.get("refreshes")
+
+
+def test_pi_single_worker_lookup_preserves_other_workers(tmp_path):
+    root = tmp_path / "coordination"
+    main = coordination.Caller(root, "root", "pi", None)
+    coordination.initialize(main, coordination.DEFAULT_TIMEOUT)
+    for name in ("r1", "r2"):
+        with coordination.transaction(main) as current:
+            invitation = coordination.reserve(current, name, "native_subagent")["invitation"]
+        coordination.join(coordination.Caller(root, "root", "pi", name), invitation, coordination.DEFAULT_TIMEOUT)
+    store = coordination.observe(main)
+    assert store is not None
+    for names in (["r1", "r2"], ["r2"]):
+        response = {"workers": [{"id": name, "status": "running"} for name in names]}
+        native_activity.collect(store, "pi", _status_event("pi", "PreToolUse"), time.monotonic() + 3)
+        event = _status_event("pi", "PostToolUse", response)
+        event["tool_input"] = {"id": "r2"} if len(names) == 1 else {}
+        native_activity.collect(store, "pi", event, time.monotonic() + 3)
+    assert participant_evidence.read_all(store)["participants"]["r1"]["activeness"] == "active"

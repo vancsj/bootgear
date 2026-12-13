@@ -64,6 +64,15 @@ Tool calls can block questions. Tool results can add reminders.
 The final settlement check waits for running workers and preserves user aborts.
 Pi workers retain separate session IDs and a shared coordination root.
 Pi Bash receives the current identity and profile on each invocation.
+Workers load the enabled Bootgear skills and project context. Read-only workers use `bootgear_gear` for Gear calls.
+For example, pass `["cli","coordination","poll"]` as `argv`. The bridge supplies the host and worker identity.
+
+The main extension runs one waiting poll during coordinated work. It maintains a separate heartbeat for the main seat.
+Foreground reads and acknowledgements use a single transaction without taking the waiting poll lease.
+On shutdown the extension cancels both commands. A worker polls without waiting.
+A status request for one worker refreshes only that worker. An unfiltered request refreshes all workers.
+A waiting parent receives the result directly. After a wait expires, Pi sends a completion message when the worker settles.
+A completed turn can leave further assignments on the slate.
 
 ## Decisions and effects
 

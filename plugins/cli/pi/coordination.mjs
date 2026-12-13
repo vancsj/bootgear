@@ -1,0 +1,68 @@
+import {setTimeout as delay} from "node:timers/promises"
+
+// One owner per parent session. Never acknowledge deliveries on behalf of the model.
+export function coordinationDriver(run, report, fail) {
+  const tasks = new Map()
+  async function listen(name, signal) {
+    const args = [name,"--wait",name === "poll" ? "300" : "6180"]
+    let last
+    while (!signal.aborted) {
+      const value = await run(args,signal)
+      if (signal.aborted || value.status === "stopped") return
+      if (name === "heartbeat") continue
+      if (["idle","retry"].includes(value.status)) {
+        last = undefined
+        continue
+      }
+      // Unacknowledged messages and blocked reports can return immediately.
+      const key = value.message_id ?? JSON.stringify([value.status,value.seat,value.kind,
+        value.blocked?.map(row=>[row.seat,row.subjects]),value.unknown?.map(row=>[row.seat,row.subjects]),
+        value.main_work,value.diagnostics])
+      if (last !== key) report(value)
+      last = key
+      await delay(1000,undefined,{signal})
+    }
+  }
+  function sync(state) {
+    for (const name of ["heartbeat","poll"]) {
+      const current = tasks.get(name)
+      if (!state[name]) {
+        current?.controller.abort()
+        continue
+      }
+      if (current && !current.controller.signal.aborted) continue
+      const controller = new AbortController()
+      const done = listen(name,controller.signal)
+        .catch(error=>{if(!controller.signal.aborted) fail(error)})
+        .finally(()=>{if(tasks.get(name)?.controller===controller) tasks.delete(name)})
+      tasks.set(name,{controller,done})
+    }
+  }
+  async function shutdown() {
+    sync({})
+    await Promise.all([...tasks.values()].map(task=>task.done))
+  }
+  return {sync,shutdown}
+}
+
+// A follow-up can arrive after the model already handled the delivery through a tool.
+export function pollInbox() {
+  const pending = new Map()
+  return {
+    put(value) { pending.set(value.message_id ?? "status",value) },
+    sync(state) {
+      if (!state.poll) pending.clear()
+      else if (state.unread) {
+        for (const key of pending.keys())
+          if (key !== "status" && !state.unread.includes(key)) pending.delete(key)
+      }
+    },
+    take() {
+      if (!pending.size) return
+      const updates = [...pending.values()]
+      pending.clear()
+      return "Coordination updates. Complete assignments after the work. Only acknowledge actual message IDs from your poll. " +
+        JSON.stringify(updates)
+    }
+  }
+}

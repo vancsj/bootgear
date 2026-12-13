@@ -36,3 +36,15 @@ def test_pi_stop_lock_refusal_names_the_failed_check(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         coordination_hook.main()
     assert "coordination store is busy" in capsys.readouterr().err
+
+
+def test_managed_main_completes_assignments_and_only_acknowledges_messages(tmp_path, monkeypatch):
+    from bootgear_cli import coordination, coordination_cli
+
+    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    main = coordination.Caller(tmp_path, "root", "pi", None)
+    assignment = {"kind": "assignment", "assignment_id": "a9", "message_id": "m16", "status": "open"}
+    next_step = coordination_cli._next("poll", assignment, main)
+    assert next_step and "complete a9" in next_step
+    next_step = coordination_cli._next("poll", {"kind": "result", "message_id": "m17"}, main)
+    assert next_step and "poll --ack m17" in next_step

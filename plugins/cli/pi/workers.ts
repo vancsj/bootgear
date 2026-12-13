@@ -11,13 +11,14 @@ export type Binding = {
   parentSessionId:string, rootSessionId:string, participant:string, sessionId:string, role:string, readOnly:boolean
 }
 type Options = {
+  skillPaths:()=>string[]
   agentDir:string
   bridge:(api:ExtensionAPI,binding:Binding)=>void
   canComplete:(ctx:ExtensionContext,row:WorkerRow)=>Promise<boolean>
   onStatus:(ctx:ExtensionContext,rows:WorkerRow[])=>Promise<unknown>
 }
 
-async function openWorker(ctx:ExtensionContext, profile:Profile, {agentDir,bridge}:Options) {
+async function openWorker(ctx:ExtensionContext, profile:Profile, {agentDir,bridge,skillPaths}:Options) {
   const {parentSessionId, role, model, effort, sessionFile} = profile
   const cwd = ctx.cwd
   const dir = join(agentDir, "bootgear", "workers", parentSessionId)
@@ -41,7 +42,7 @@ async function openWorker(ctx:ExtensionContext, profile:Profile, {agentDir,bridg
     defaultProvider:model.slice(0,split), defaultModel:model.slice(split+1), packages:[], retry:{enabled:false}
   })
   const resourceLoader = new DefaultResourceLoader({
-    cwd,agentDir,settingsManager,noExtensions:true,noSkills:true,noContextFiles:true,
+    cwd,agentDir,settingsManager,noExtensions:true,noSkills:true,additionalSkillPaths:skillPaths(),noContextFiles:false,
     noPromptTemplates:true,noThemes:true,extensionFactories:[api => { bridge(api,binding) }]
   })
   await resourceLoader.reload()
@@ -69,6 +70,8 @@ export function registerWorkers(pi:ExtensionAPI, options:Options) {
   const id = Type.String({minLength:1})
   const task = Type.String({minLength:1,description:"Independent brief and permitted evidence"})
   const definitions = {
+    limit:["Apply the user’s concurrency limit before launching workers. Existing work finishes normally.",
+      Type.Object({count:Type.Integer({minimum:1})})],
     start:["Start an isolated worker. Only impl, writer and fix roles can edit.",Type.Object({
       role:Type.String({minLength:1}),task,model:Type.Optional(Type.String({description:"provider/model"})),
       effort:Type.Optional(Type.String({description:"Pi thinking level"}))
@@ -88,7 +91,7 @@ export function registerWorkers(pi:ExtensionAPI, options:Options) {
         const input = action === "start" ? {model:ctx.model && ctx.model.provider+"/"+ctx.model.id,
           effort:pi.getThinkingLevel(),...args} : args
         const workers = await pool.execute(action,input,ctx,signal)
-        return {content:[{type:"text",text:JSON.stringify(workers)}],details:{workers}}
+        return {content:[{type:"text",text:JSON.stringify(workers)}],details:action==="limit"?workers:{workers}}
       }
     })
   }

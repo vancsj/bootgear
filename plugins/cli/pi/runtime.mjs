@@ -5,7 +5,7 @@ export function contextEnvironment(ctx, agentDir, binding) {
   const id = ctx.sessionManager.getSessionId();
   if (!id || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) throw new Error("Pi session identity is missing or unsafe");
   if (binding?.sessionId && binding.sessionId !== id) throw new Error("Pi worker binding has another session ID");
-  const env = {...process.env, BOOTGEAR_HOST:"pi", BOOTGEAR_SESSION_ID:id, PI_SESSION_ID:id,
+  const env = {...process.env, BOOTGEAR_HOST:"pi", BOOTGEAR_PI_MANAGED:"1", BOOTGEAR_SESSION_ID:id, PI_SESSION_ID:id,
     PI_CODING_AGENT_DIR:agentDir, GEAR_CALLER_CWD:ctx.cwd,
     BOOTGEAR_COORDINATION_ROOT_SESSION_ID:binding?.rootSessionId ?? id,
     BOOTGEAR_COORDINATION_PARTICIPANT:binding?.participant ?? ":host"};
@@ -67,11 +67,11 @@ export async function askQuestion(ctx, params, signal) {
   return {cancelled:answer === undefined,answer:answer ?? null};
 }
 
-export function runGear(executable, args, payload, env, signal) {
+export function runGear(executable, args, payload, env, signal, timeoutMs = 45000) {
   return new Promise((accept,reject)=>{
     const child=spawn(executable,["--host","pi",...args],{cwd:env.GEAR_CALLER_CWD,env,signal,stdio:["pipe","pipe","pipe"]});
     let stdout="",stderr="",exceeded=false;
-    const timer=setTimeout(()=>{child.kill("SIGTERM");reject(new Error("Pi provider timed out"));},45000);
+    const timer=setTimeout(()=>{child.kill("SIGTERM");reject(new Error("Pi provider timed out"));},timeoutMs);
     for (const [stream,key] of [[child.stdout,"stdout"],[child.stderr,"stderr"]]) {
       stream.on("data",chunk=>{
         if (key === "stdout") stdout+=chunk.toString(); else stderr+=chunk.toString();
@@ -83,9 +83,38 @@ export function runGear(executable, args, payload, env, signal) {
       clearTimeout(timer);
       if (exceeded) return reject(new Error("Pi provider output exceeds one megabyte"));
       if (code !== 0) return reject(new Error(`Gear failed (${code}): ${stderr.trim() || stdout.trim()}`));
-      try {accept(stdout.trim() ? JSON.parse(stdout) : {});} catch {reject(new Error("Gear returned malformed Pi JSON"));}
+      try {accept(stdout.trim() ? JSON.parse(stdout) : {});} catch {
+        if (args.includes("--help") || args.includes("-h")) accept({text:stdout.trim()});
+        else reject(new Error("Gear returned malformed Pi JSON"));
+      }
     });
     child.stdin.on("error",()=>{});
     child.stdin.end(JSON.stringify(payload));
   });
+}
+
+// Accept the display form printed by Gear, but never let a worker change hosts.
+export function gearArgs(input, readOnly, executable) {
+  let argv = input
+  if (argv[0] === "gear" || argv[0] === executable) argv = argv.slice(1)
+  if (argv[0] === "--host" && argv[1] === "pi") argv = argv.slice(2)
+  if (argv.length < 2 || argv[0].startsWith("-"))
+    throw Error('Use ["cli","coordination","poll"]. Host overrides are not allowed.')
+  if (readOnly && !["cli coordination","converge converge","memory-ledger ledger"].includes(argv.slice(0,2).join(" ")))
+    throw Error('Read-only workers can use cli coordination, converge converge and memory-ledger ledger. Start with ["cli","coordination","poll"].')
+  return argv
+}
+
+// Pi renders custom messages as user input. Keep advisory text before the current task.
+export function orderContext(messages) {
+  const index = messages.findLastIndex(message => message.role === "user")
+  if (index < 0) return messages
+  const hints = new Map()
+  const rest = []
+  for (const message of messages.slice(index)) {
+    if (message.role === "custom" && ["bootgear","bootgear-recall"].includes(message.customType))
+      hints.set(message.content,message)
+    else rest.push(message)
+  }
+  return [...messages.slice(0,index), ...hints.values(), ...rest]
 }

@@ -217,4 +217,8 @@ Use a saved Pi profile. Give each worker its own seat invitation. Keep the paren
 Read-only workers use `bootgear_gear` with an argument array for coordination, Converge and ledger commands.
 Answer a worker through `bootgear_worker_answer` with its original worker ID and question ID.
 Pass a JSON action as `input` for `act --input -`. Workers poll without a wait.
-Main runs the heartbeat. Keep listener terminals visible.
+The Pi extension runs the main heartbeat and waiting poll. Do not start duplicate waits.
+Handle each returned message. Use a single poll with --ack to acknowledge a delivery.
+For a full status refresh omit the worker ID. A completed worker turn can leave review work open.
+Read-only workers pass ["cli","coordination","poll"] to bootgear_gear. Gear supplies the executable and host.
+Set a requested concurrency limit with bootgear_worker_limit before starting workers. Keep listener terminals visible.

@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { createBashToolDefinition, createLocalBashOperations, getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { contextEnvironment, selectedInventory, mergeDecisions, askQuestion, runGear } from "./runtime.mjs";
+import { contextEnvironment, selectedInventory, mergeDecisions, askQuestion, runGear, gearArgs, orderContext } from "./runtime.mjs";
+import { coordinationDriver, pollInbox } from "./coordination.mjs";
 import { registerWorkers } from "./workers.ts";
 
 const root=resolve(fileURLToPath(new URL("../../../",import.meta.url)));
@@ -28,9 +29,16 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
   const context=(texts:string[])=>{
     if(texts.length) pi.sendMessage({customType:"bootgear",content:texts.join("\n\n"),display:false},{triggerTurn:false});
   };
+  const inbox=pollInbox();
+  let driver:ReturnType<typeof coordinationDriver> | undefined;
   const event=async(ctx:any,value:any)=>{
     if(!ready) throw new Error(failure || "Bootgear Pi setup is incomplete. Run cli:setup.");
-    return mergeDecisions(await call(ctx,"event",value));
+    const response:any=await call(ctx,"event",value);
+    if(response.coordination) {
+      inbox.sync(response.coordination);
+      driver?.sync(response.coordination);
+    }
+    return mergeDecisions(response);
   };
   const stopFailure=(ctx:any,error:unknown)=>{
     const text=error instanceof Error?error.message:String(error);
@@ -45,6 +53,13 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
     latestCtx=ctx;ready=false;failure="";startupContext=[];
     try{
       if(!binding){
+        await driver?.shutdown();
+        const sessionEnv={...env(ctx),BOOTGEAR_PI_LISTENER:"1"};
+        driver=coordinationDriver(
+          (args:string[],signal:AbortSignal)=>runGear(gear,["--json","cli","coordination",...args],{},sessionEnv,signal,
+            args[0]==="heartbeat"?6200000:330000),
+          inbox.put,
+          (error:unknown)=>{notify(ctx,String(error));context(["Coordination failed: "+String(error)]);});
         const {verifyViews}=await import("../../../pi/generate-views.mjs");
         const catalog=await verifyViews(root);
         inventory=selectedInventory(root,catalog,pi.getCommands());
@@ -61,14 +76,11 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
     const content=startupContext.splice(0).join("\n\n");
     if(content) return {message:{customType:"bootgear-recall",content,display:false}};
   });
-  // Pi sends custom context as user text. Keep the actual request last.
   pi.on("context",({messages})=>{
-    const recall=messages.at(-1);
-    if(recall?.role==="custom" && recall.customType==="bootgear-recall" && messages.at(-2)?.role==="user"){
-      const ordered=messages.slice();
-      ordered.splice(-2,2,recall,messages[messages.length-2]);
-      return {messages:ordered};
-    }
+    const ordered=orderContext(messages);
+    const update=inbox.take();
+    if(update) ordered.push({role:"custom",customType:"bootgear-poll",content:update,display:false,timestamp:Date.now()});
+    return {messages:ordered};
   });
   pi.on("input",async(input,ctx)=>{
     continued=false;
@@ -128,6 +140,11 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
         if(ctx.signal?.aborted) return;
       }
       const decision=await event(ctx,{hook_event_name:"Stop",stop_hook_active:continued});
+      const update=inbox.take();
+      if(update) {
+        decision.context.push(update);
+        decision.continue=true;
+      }
       const active=manager?.active() ?? [];
       if(active.length){
         decision.context.push(`Required workers need attention: ${JSON.stringify(active)}. Answer, resume, or reassign their work.`);
@@ -157,13 +174,9 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
       }
       return result(await askQuestion(ctx,params,signal));
     }});
-  pi.registerTool({name:"bootgear_gear",label:"Bootgear command",description:"Run Gear with an argument array. Uses this worker's seat and session.",
+  pi.registerTool({name:"bootgear_gear",label:"Bootgear command",description:"Run Gear with provider and command first, e.g. [\"cli\",\"coordination\",\"poll\"]. Host and seat are automatic.",
     parameters:Type.Object({argv:Type.Array(Type.String(),{minItems:2}),input:Type.Optional(Type.Record(Type.String(),Type.Unknown()))}),async execute(_id,params,signal,_update,ctx){
-      const argv=params.argv;
-      const prefix=argv.slice(0,2).join(" ");
-      if(binding?.readOnly && !["cli coordination","converge converge","memory-ledger ledger"].includes(prefix))
-        throw new Error("This role can call only coordination, Converge, and memory ledger commands");
-      if(argv[0].startsWith("-")) throw new Error("Provide provider and command first. Host overrides are not allowed.");
+      const argv=gearArgs(params.argv,binding?.readOnly,gear);
       return result(await runGear(gear,["--json",...argv],params.input ?? {},env(ctx),signal));
     }});
   if(!binding){
@@ -176,12 +189,18 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
         await obligations(ctx,params.worker);
         pending.accept(params.answer);questions.delete(params.question_id);return result({status:"answered"});
       }});
-    manager=registerWorkers(pi,{agentDir,bridge:(workerPi,binding)=>installBridge(workerPi,{binding,inventory}),
+    manager=registerWorkers(pi,{agentDir,
+      skillPaths:()=>pi.getCommands().flatMap(command=>command.source==="skill" &&
+        command.name.startsWith("skill:bootgear-") && command.sourceInfo?.path ? [command.sourceInfo.path] : []),
+      bridge:(workerPi,binding)=>installBridge(workerPi,{binding,inventory}),
       canComplete:async(ctx,row)=>obligations(ctx,row.sessionId),
       onStatus:async(ctx,rows)=>{if(ready) await event(ctx,{hook_event_name:"NativeStatus",tool_response:{workers:rows}});}});
     pi.on("session_shutdown",async(_shutdown,ctx)=>{
       parents.delete(ctx.sessionManager.getSessionId());
       for(const [id,item] of questions){if(item.parent === ctx.sessionManager.getSessionId()){item.reject(new Error("Parent session shut down"));questions.delete(id);}}
+      await driver?.shutdown();
+      driver=undefined;
+      inbox.sync({poll:false});
       await manager.shutdown();
     });
   }

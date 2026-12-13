@@ -130,7 +130,8 @@ def begin_status_refresh(store, tool_use_id: str | None) -> None:
 
 
 def finish_status_refresh(store, tool_use_id: str | None,
-                          statuses: dict[str, str], diagnostic: str = "") -> None:
+                          statuses: dict[str, str], diagnostic: str = "", *,
+                          participant: str | None = None) -> None:
     if store.seat != "main" or not tool_use_id:
         return
     root_identity, root_generation = _binding(store, "main")
@@ -151,6 +152,8 @@ def finish_status_refresh(store, tool_use_id: str | None,
     for entry in store.state["seats"].values():
         identity = entry.get("occupant")
         if not identity or not identity.get("participant") or entry.get("mechanism") == "advisor":
+            continue
+        if participant is not None and identity["participant"] != participant:
             continue
         native_status = statuses.get(identity["participant"])
 

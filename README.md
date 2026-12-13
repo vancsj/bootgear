@@ -170,6 +170,12 @@ Use interactive Pi for questions. RPC clients must answer extension UI requests.
 Workers use independent SDK sessions and saved provider access. They cannot inherit temporary parent credentials.
 Pi can ask Claude Code or Codex for advice.
 
+Pi starts up to four workers at once by default. Set `BOOTGEAR_PI_MAX_WORKERS=1` before starting Pi for serial work.
+Use `bootgear_worker_limit` with `count` to lower this limit for a session. Existing workers finish normally.
+The extension runs the main heartbeat and waiting poll. Acknowledge delivered messages with `cli coordination poll --ack <id>`.
+A worker that returns `running` after a wait still has work in progress.
+Check Converge status before reporting the review outcome.
+
 ## Status
 
 Bootgear ships as Claude Code plugins, Codex CLI plugins and a native Pi package. The shared CLI
