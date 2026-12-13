@@ -106,8 +106,12 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
   }
 
   async function run(h, task, ctx) {
-    const {row, session} = h
+    const {row} = h
     try {
+      // Resume is part of this turn. A concurrent wait must include the SDK open.
+      if (!h.session) attach(h, await open(ctx, row), ctx)
+      const {session} = h
+      if (h.cancelled) throw Error("Worker cancelled during resume")
       await session.prompt(task, {expandPromptTemplates:false})
       // Pi can dispatch a second turn after agent_settled. Wait outside the callback.
       await session.waitForIdle()
@@ -148,7 +152,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
     }
     if (!h.pending) return
     h.cancelled = true
-    await h.session.abort()
+    await h.session?.abort()
     await h.pending
   }
 
@@ -186,10 +190,8 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
       handles.set(id, h)
     }
     if (!h || h.row.parentSessionId !== parentSessionId) throw Error("Unknown worker")
-    if (action === "resume") {
-      if (h.session) throw Error("Worker already loaded. Use followup.")
-      attach(h, await open(ctx, h.row), ctx)
-    }
+    if (action === "resume" && (h.session || h.pending))
+      throw Error("Worker already loaded or resuming. Use followup.")
     if (action === "wait" && h.pending) {
       h.waiters = (h.waiters ?? 0) + 1
       try { await bounded(h.pending, args.seconds ?? 30, signal, ctx) }
@@ -200,7 +202,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
       showWorkers(ctx)
     }
     if (["start","followup","resume"].includes(action)) {
-      if (!h.session) throw Error("Resume this worker first")
+      if (action !== "resume" && !h.session) throw Error("Resume this worker first")
       if (h.pending) {
         if (!h.session.isStreaming) throw Error("Wait for the current turn before sending another task")
         await h.session.followUp(args.task)

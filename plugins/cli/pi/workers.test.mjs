@@ -215,3 +215,61 @@ test("the worker status shows live roles, questions and completion", async()=>{
   await pool.execute("wait",{id},ctx)
   assert.deepEqual(statuses.at(-1),["bootgear-workers",undefined])
 })
+
+async function savedWorker(){
+  const worker=fixture()
+  const {make,ctx,idle}=worker
+  const first=make()
+  const [{id}]=await first.execute("start",args,ctx)
+  idle.resolve()
+  await first.execute("wait",{id},ctx)
+  await first.shutdown()
+  return {...worker,id}
+}
+
+test("a wait issued alongside resume observes the new turn, never the saved completion", async()=>{
+  const {make,ctx,id,session}=await savedWorker()
+  const restored=make()
+  restored.restore(ctx)
+  const reopened=Promise.withResolvers()
+  session.waitForIdle=()=>reopened.promise
+  session.getLastAssistantText=()=>"new result"
+  const resume=restored.execute("resume",{id,task:"new task"},ctx)
+  const wait=restored.execute("wait",{id},ctx)
+  await resume
+  reopened.resolve()
+  const [row]=await wait
+  assert.equal(row.status,"completed")
+  assert.equal(row.result,"new result")
+  await restored.shutdown()
+})
+
+test("a timed wait during reopen reports running and a failed reopen publishes the error", async()=>{
+  const {ctx,id}=await savedWorker()
+  const opening=Promise.withResolvers()
+  const restored=workerPool({appendEntry(){},sendMessage(){}},{open:()=>opening.promise})
+  restored.restore(ctx)
+  await restored.execute("resume",{id,task:"retry"},ctx)
+  const [waiting]=await restored.execute("wait",{id,seconds:0.01},ctx)
+  assert.equal(waiting.status,"running")
+  await assert.rejects(restored.execute("resume",{id,task:"duplicate"},ctx),/resuming/)
+  const wait=restored.execute("wait",{id},ctx)
+  opening.reject(Error("Missing worker session file"))
+  const [failed]=await wait
+  assert.equal(failed.status,"failed")
+  assert.match(failed.error,/Missing worker session file/)
+  await restored.shutdown()
+})
+
+test("aborting during resume does not prompt the reopened worker",async()=>{
+  const {ctx,id,session,calls}=await savedWorker()
+  const opening=Promise.withResolvers()
+  const restored=workerPool({appendEntry(){},sendMessage(){}},{open:()=>opening.promise})
+  restored.restore(ctx)
+  await restored.execute("resume",{id,task:"cancel me"},ctx)
+  const abort=restored.execute("abort",{id},ctx)
+  opening.resolve(session)
+  assert.equal((await abort)[0].status,"aborted")
+  assert.ok(!calls.includes("cancel me"))
+  await restored.shutdown()
+})

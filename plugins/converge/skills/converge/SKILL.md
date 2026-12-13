@@ -141,6 +141,8 @@ Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence an
 ### Finish
 
 Follow requester `poll` for work. Use cutoff, render, and gates for final checks.
+Use the full status JSON plan to identify each action and owner. Check the worker result before reporting completion.
+Compare open claim IDs using the OPEN summary or full JSON. Never infer reopening from truncated problem lists.
 Keep survived, disputed, killed, and unverified status separate from cutoff. Keep follow-ups visible.
 Upheld, refuted, and disputed assertions are not findings or follow-ups. Report a refuted or disputed assertion with its refuting attack.
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.

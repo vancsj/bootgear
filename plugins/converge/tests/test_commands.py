@@ -419,11 +419,13 @@ def test_cutoff_gate_render_converged(cv: Converge) -> None:
     cutoff_step = "next: " + _cmd(cv, "cutoff s1 --dir {dir}")
     err = cv.ok("cutoff", "s1", code=2).stderr.splitlines()
     assert err[0] == f"example: {GEAR_COMMAND} {_example('cutoff')}"
-    assert err[-3:] == ["converge: refused:", "  - F001 is open in cut-after",
+    assert err[-4:] == ["converge: refused:", "  - F001 is open in cut-after",
+                        "OPEN claims=1 ids=F001",
                         f"next: cut-after: finder accept F001; plan: {_plan(cv)}"]
     out = _lines(cv, "gate", "s1", code=1)
     assert out == ["GATE fail s1", "F001 is open in cut-after",
                    f"no current cutoff (run `{GEAR_COMMAND} cutoff` after the last state change)",
+                   "OPEN claims=1 ids=F001",
                    f"next: cut-after: finder accept F001; plan: {_plan(cv)}"]
     _accept(cv, "F001", "after")
     assert _lines(cv, "converged", "s1", code=1) == ["OPEN phase=cutoff claims=0", cutoff_step]

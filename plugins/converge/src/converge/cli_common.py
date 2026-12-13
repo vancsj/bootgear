@@ -26,7 +26,7 @@ from bootgear_cli.clikit import (
 )
 
 from . import assignments, correction, decisions, ledger, protocol, render
-from .model import CLAIM_LENS, Slate
+from .model import CLAIM_LENS, Claim, Slate
 
 EXIT_NO = 1
 EXIT_REFUSED = 2
@@ -97,7 +97,7 @@ def _refuse(problems: list[str], what: str = "refused", code: int = EXIT_REFUSED
 
 
 def _refuse_next(args: argparse.Namespace, message: str, problems: list[str],
-                 next_step: str, *, catalog: Catalog | None = None) -> NoReturn:
+                 next_step: str, *, catalog: Catalog | None = None, summary: str = "") -> NoReturn:
     """A refusal with its example and command list, then the next step: the last prose
     line, or the error object's `next` in JSON."""
     buffer = io.StringIO()
@@ -112,7 +112,10 @@ def _refuse_next(args: argparse.Namespace, message: str, problems: list[str],
         error["error"]["next"] = next_step
         print(dumps(error), file=sys.stderr)
     else:
-        sys.stderr.write(f"{buffer.getvalue()}next: {next_step}\n")
+        sys.stderr.write(buffer.getvalue())
+        if summary:
+            print(summary, file=sys.stderr)
+        print(f"next: {next_step}", file=sys.stderr)
     sys.exit(EXIT_REFUSED)
 
 
@@ -257,6 +260,13 @@ def _ids(text: str) -> list[str]:
 def _opt(event: dict[str, Any], **values: Any) -> dict[str, Any]:
     event.update({k: v for k, v in values.items() if v is not None})
     return event
+
+
+def _open_summary(pending: list[tuple[Claim, str]]) -> str:
+    """Keep the complete open set beside the next step when a host clips earlier lines."""
+    if not pending:
+        return ""
+    return f"OPEN claims={len(pending)} ids=" + ",".join(claim.id for claim, _ in pending)
 
 
 def _coverage_problems(slate: Slate) -> list[str]:

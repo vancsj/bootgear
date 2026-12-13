@@ -87,6 +87,8 @@ export function registerWorkers(pi:ExtensionAPI, options:Options) {
     const name = "bootgear_worker_" + action
     pi.registerTool({
       name,label:name,description,parameters,
+      // Pi otherwise runs a same-message wait before the resume hook has finished.
+      ...(action === "resume" ? {executionMode:"sequential" as const} : {}),
       async execute(_call,args,signal,_update,ctx) {
         const input = action === "start" ? {model:ctx.model && ctx.model.provider+"/"+ctx.model.id,
           effort:pi.getThinkingLevel(),...args} : args

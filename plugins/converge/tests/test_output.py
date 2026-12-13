@@ -397,3 +397,14 @@ def test_examples_cover_every_leaf_and_parse() -> None:
     for leaf, example in cli_common.EXAMPLES.items():
         args = parser.parse_args(shlex.split(example))
         assert args.command == leaf, example
+
+
+def test_cutoff_and_gate_keep_all_open_ids_visible_in_short_tails(cv: Converge) -> None:
+    ids = cv.ready(claims=13)
+    cutoff = cv.refused("cutoff", "s1", "--prose").splitlines()
+    gate = cv.ok("gate", "s1", "--prose", code=1).stdout.splitlines()
+    for lines in (cutoff, gate):
+        assert lines[-1].startswith("next: ")
+        for size in (6, 8, 12):
+            assert f"OPEN claims={len(ids)} ids={','.join(ids)}" in lines[-size:]
+        assert sum(" is open in attack" in line for line in lines) == len(ids)

@@ -20,6 +20,7 @@ from .cli_common import (
     _coverage_problems,
     _ids,
     _next_step,
+    _open_summary,
     _opt,
     _read,
     _refuse,
@@ -199,9 +200,10 @@ def cmd_cutoff(args: argparse.Namespace) -> None:
     slate = _read(args)
     _refuse_canceled(args, slate)
     problems = _coverage_problems(slate)
-    problems.extend(f"{claim.id} is open in {phase}" for claim, phase in slate.open_claims())
+    pending = slate.open_claims()
+    problems.extend(f"{claim.id} is open in {phase}" for claim, phase in pending)
     if problems:
-        _refuse_next(args, "refused", problems, _next_step(args, slate))
+        _refuse_next(args, "refused", problems, _next_step(args, slate), summary=_open_summary(pending))
     if not slate.cutoff_valid:
         def build(current: Slate) -> dict[str, Any]:
             return {"results": protocol.cutoff_results(protocol.compute_cutoff(current))}

@@ -286,11 +286,13 @@ def test_shared_cutoff_gate_render_converged(tmp_path: Path) -> None:
     cutoff_step = "next: " + slate.cmd("cutoff s1 --dir {dir}")
     err = slate.lines("cutoff", code=2)
     assert err[0].startswith("example: ") and " cutoff <slate> " in err[0]
-    assert err[-3:] == ["converge: refused:", "  - F001 is open in cut-after",
+    assert err[-4:] == ["converge: refused:", "  - F001 is open in cut-after",
+                        "OPEN claims=1 ids=F001",
                         f"next: cut-after: finder accept F001; plan: {slate.plan()}"]
     assert slate.lines("gate", code=1) == [
         "GATE fail s1", "F001 is open in cut-after",
         f"no current cutoff (run `{PROGRAM} cutoff` after the last state change)",
+        "OPEN claims=1 ids=F001",
         f"next: cut-after: finder accept F001; plan: {slate.plan()}"]
     out = slate.accept("F001", "after")
     assert out == [f"ACCEPT seq={_seq(out)} F001 when=after round=1",

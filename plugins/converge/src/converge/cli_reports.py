@@ -26,6 +26,7 @@ from .cli_common import (
     _cancellation,
     _coverage_problems,
     _next_step,
+    _open_summary,
     _path,
     _read,
     _refuse,
@@ -291,7 +292,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
         if (saved and (record := saved.state["slates"].get(args.slate))
                 and record.get("advisor_required") and not advisor_covered(saved, record)):
             problems.append("this task requires an external advisor")
-    for claim, phase in slate.open_claims():
+    pending = slate.open_claims()
+    for claim, phase in pending:
         problems.append(f"{claim.id} is open in {phase}")
     if not slate.cutoff_valid and not cancellation:
         problems.append(f"no current cutoff (run `{CATALOG.display_prog()} cutoff` after the last state change)")
@@ -304,7 +306,10 @@ def cmd_gate(args: argparse.Namespace) -> None:
         if step is None:
             step = ("revise the report and return to triage" if report is not None
                     else "no revision is possible after this gate; end the run as failed")
-        emit(args.output_mode, data, [f"GATE fail {args.slate}", *problems], step)
+        lines = [f"GATE fail {args.slate}", *problems]
+        if pending:
+            lines.append(_open_summary(pending))
+        emit(args.output_mode, data, lines, step)
         sys.exit(EXIT_NO)
     shown = "-" if cutoff_seq is None else cutoff_seq
     emit(args.output_mode, data, f"GATE ok {args.slate} cutoff_seq={shown}",

@@ -353,7 +353,8 @@ def test_open_slate_lists_its_open_items_and_the_triage_problems(cv: Converge) -
     assert _fail(lines) == [
         f"{cid} is open in attack",
         f"no current cutoff (run `{GEAR_COMMAND} cutoff` after the last state change)",
-        f"{cid} survived with no {RERUN} attack"]
+        f"{cid} survived with no {RERUN} attack",
+        f"OPEN claims=1 ids={cid}"]
     assert lines[-1].startswith(f"next: attack: r1 attack {cid} batch 1")
 
 
