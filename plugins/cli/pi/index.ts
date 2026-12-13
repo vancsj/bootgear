@@ -136,8 +136,8 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
     if(!ready){stopFailure(ctx,new Error(failure || "Bootgear Pi runtime is unavailable"));return;}
     try{
       while(manager?.active().length && manager.active().every((row:any)=>row.status === "running")){
-        await manager.waitForChange(ctx.signal);
-        if(ctx.signal?.aborted) return;
+        await manager.waitForChange(ctx.signal,ctx);
+        if(ctx.signal?.aborted || ctx.hasPendingMessages()) return;
       }
       const decision=await event(ctx,{hook_event_name:"Stop",stop_hook_active:continued});
       const update=inbox.take();
@@ -202,6 +202,7 @@ export function installBridge(pi:ExtensionAPI, options:any={}) {
       driver=undefined;
       inbox.sync({poll:false});
       await manager.shutdown();
+      ctx.ui.setStatus("bootgear-workers",undefined);
     });
   }
 }

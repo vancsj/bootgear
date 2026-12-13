@@ -62,6 +62,9 @@ The CLI extension validates the package and routes enabled Gear handlers.
 Session start queues recall. Compaction refreshes context.
 Tool calls can block questions. Tool results can add reminders.
 The final settlement check waits for running workers and preserves user aborts.
+Queued user input releases both the settlement wait and an explicit worker wait.
+Pi delivers the input to the parent. The worker keeps running and reports its result when it finishes.
+The footer shows worker roles and states while work remains.
 Pi workers retain separate session IDs and a shared coordination root.
 Pi Bash receives the current identity and profile on each invocation.
 Workers load the enabled Bootgear skills and project context. Read-only workers use `bootgear_gear` for Gear calls.

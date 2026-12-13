@@ -1,16 +1,28 @@
 const record = "bootgear-worker"
 const busy = new Set(["running", "waiting", "idle"])
 
-async function bounded(promise, seconds, signal) {
+// Pi queues steering after the input hook returns. The extension API exposes
+// the queue through hasPendingMessages(), without a queue-change event.
+function watchInput(ctx, wake) {
+  if (!ctx?.hasPendingMessages) return
+  return setInterval(() => {
+    if (ctx.hasPendingMessages()) wake()
+  }, 50)
+}
+
+async function bounded(promise, seconds, signal, ctx) {
   signal?.throwIfAborted()
-  let timer, abort
+  if (ctx.hasPendingMessages?.()) return
+  let timer, abort, input
   try {
     await Promise.race([promise, new Promise((resolve, reject) => {
+      input = watchInput(ctx, resolve)
       timer = setTimeout(resolve, seconds * 1000)
       abort = () => reject(signal.reason)
       signal?.addEventListener("abort", abort, {once:true})
     })])
   } finally {
+    clearInterval(input)
     clearTimeout(timer)
     signal?.removeEventListener("abort", abort)
   }
@@ -26,13 +38,19 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
   const active = () => rows().filter(row => handles.get(row.id).pending || busy.has(row.status))
   let closing = false
   const listeners = new Set()
+  function showWorkers(ctx) {
+    const workers = active().map(row => row.role + " " + row.status)
+    ctx.ui?.setStatus("bootgear-workers", workers.length ? "Bootgear · " + workers.join(", ") : undefined)
+  }
   function changed() {
     for (const listener of listeners) listener()
   }
-  function waitForChange(signal) {
-    if (signal?.aborted) return Promise.resolve()
+  function waitForChange(signal, ctx) {
+    if (signal?.aborted || ctx?.hasPendingMessages?.()) return Promise.resolve()
     return new Promise(resolve => {
+      const input = watchInput(ctx, finish)
       function finish() {
+        clearInterval(input)
         listeners.delete(finish)
         signal?.removeEventListener("abort", finish)
         resolve()
@@ -63,11 +81,12 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
     pi.appendEntry(record, row)
   }
 
-  function attach(h, session) {
+  function attach(h, session, ctx) {
     h.session = session
     session.subscribe(event => {
       if (event.toolName === "bootgear_question" && ["tool_execution_start","tool_execution_end"].includes(event.type)) {
         h.row.status = event.type === "tool_execution_start" ? "waiting" : "running"
+        showWorkers(ctx)
         changed()
       }
       if (event.type === "agent_start") {
@@ -115,6 +134,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
       row.error = String(error)
     } finally {
       h.pending = undefined
+      if (!closing) showWorkers(ctx)
       changed()
       save(h)
     }
@@ -162,20 +182,23 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
       const session = await open(ctx, profile)
       const id = session.sessionId
       h = {row:{...profile,id,sessionId:id,sessionFile:session.sessionFile}}
-      attach(h, session)
+      attach(h, session, ctx)
       handles.set(id, h)
     }
     if (!h || h.row.parentSessionId !== parentSessionId) throw Error("Unknown worker")
     if (action === "resume") {
       if (h.session) throw Error("Worker already loaded. Use followup.")
-      attach(h, await open(ctx, h.row))
+      attach(h, await open(ctx, h.row), ctx)
     }
     if (action === "wait" && h.pending) {
       h.waiters = (h.waiters ?? 0) + 1
-      try { await bounded(h.pending, args.seconds ?? 30, signal) }
+      try { await bounded(h.pending, args.seconds ?? 30, signal, ctx) }
       finally { h.waiters-- }
     }
-    if (action === "abort") await abort(h)
+    if (action === "abort") {
+      await abort(h)
+      showWorkers(ctx)
+    }
     if (["start","followup","resume"].includes(action)) {
       if (!h.session) throw Error("Resume this worker first")
       if (h.pending) {
@@ -188,6 +211,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
         h.row.status = "running"
         save(h)
         h.pending = Promise.resolve().then(() => run(h, args.task, ctx))
+        showWorkers(ctx)
       }
     }
     return [{...h.row}]

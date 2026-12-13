@@ -157,3 +157,61 @@ test("late review completion includes findings before the closing summary", asyn
   await settled
   assert.match(messages[0].message.content,/Must fix.*Summary/)
 })
+
+test("steering releases an explicit wait and leaves the worker running", async()=>{
+  const {make,ctx,idle,messages}=fixture()
+  let queued=false
+  ctx.hasPendingMessages=()=>queued
+  const pool=make()
+  const [{id}]=await pool.execute("start",args,ctx)
+  const controller=new AbortController()
+  const wait=pool.execute("wait",{id,seconds:300},ctx,controller.signal)
+  queued=true
+  const timer=setTimeout(()=>controller.abort(new Error("steering was blocked")),1000)
+  try {
+    assert.equal((await wait)[0].status,"running")
+    assert.equal(pool.active().length,1)
+    const done=pool.waitForChange()
+    idle.resolve()
+    await done
+    assert.equal(messages.length,1)
+  } finally {
+    clearTimeout(timer)
+    await pool.shutdown()
+  }
+})
+
+test("the parent can take input during settlement without a worker event",async()=>{
+  const {make,ctx}=fixture()
+  let queued=false
+  ctx.hasPendingMessages=()=>queued
+  const pool=make()
+  await pool.execute("start",args,ctx)
+  const controller=new AbortController()
+  const wait=pool.waitForChange(controller.signal,ctx)
+  queued=true
+  const timer=setTimeout(()=>controller.abort(),1000)
+  try {
+    await wait
+    assert.equal(controller.signal.aborted,false,"the parent waited until cancellation")
+    assert.equal(pool.active()[0].status,"running")
+  } finally {
+    clearTimeout(timer)
+    await pool.shutdown()
+  }
+})
+
+test("the worker status shows live roles, questions and completion", async()=>{
+  const {make,ctx,idle,emit}=fixture()
+  const statuses=[]
+  ctx.ui={setStatus:(key,text)=>statuses.push([key,text])}
+  const pool=make()
+  const [{id}]=await pool.execute("start",args,ctx)
+  assert.match(statuses.at(-1)?.[1] ?? "",/finder running/)
+  emit({type:"tool_execution_start",toolName:"bootgear_question"})
+  assert.match(statuses.at(-1)[1],/finder waiting/)
+  emit({type:"tool_execution_end",toolName:"bootgear_question"})
+  idle.resolve()
+  await pool.execute("wait",{id},ctx)
+  assert.deepEqual(statuses.at(-1),["bootgear-workers",undefined])
+})

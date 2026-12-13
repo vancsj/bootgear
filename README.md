@@ -173,6 +173,8 @@ Pi can ask Claude Code or Codex for advice.
 Pi starts up to four workers at once by default. Set `BOOTGEAR_PI_MAX_WORKERS=1` before starting Pi for serial work.
 Use `bootgear_worker_limit` with `count` to lower this limit for a session. Existing workers finish normally.
 The extension runs the main heartbeat and waiting poll. Acknowledge delivered messages with `cli coordination poll --ack <id>`.
+The Pi footer shows active workers. Send a message to steer the parent while workers run.
+Steering ends the current wait and leaves the workers running.
 A worker that returns `running` after a wait still has work in progress.
 Check Converge status before reporting the review outcome.
 
