@@ -299,7 +299,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
         "angles": "YAML angle files; saved with effective built-in definitions during init",
         "lens": "lens id; required for every claim and phase=find",
         "angle": "saved angle id; fresh-eye attacks instead use a new printable one-line name",
-        "loc": "source location as path:line",
+        "loc": "source location as path:line or path:start-end",
         "claim": "claim text for file; saved claim id for other commands",
         "trigger": "concrete input or action that reaches the claimed effect",
         "origin": "lens for the finder; gap-hunt for R2 after find coverage",

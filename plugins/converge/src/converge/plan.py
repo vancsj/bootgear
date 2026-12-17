@@ -14,6 +14,12 @@ from bootgear_cli import clikit
 from . import ledger, protocol, work
 from .model import Slate
 
+DOMAIN_REFUSAL_CODE = 3
+
+
+class DomainRefusal(ledger.LedgerError):
+    """The requested completion is not allowed yet; the planner exits with `DOMAIN_REFUSAL_CODE`."""
+
 
 def plan(request: dict[str, Any]) -> dict[str, Any] | None:
     active = request["slate"]
@@ -82,7 +88,7 @@ def _complete(slate: Slate, actor: str, role: str, completion: dict[str, Any],
     if completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
         event = {"event": "gap-hunt-done", "as": actor, "seq": len(slate.events) + 1, "ts": ledger.now()}
         if problems := ledger.validate_event(slate, event):
-            raise ledger.LedgerError(problems)
+            raise DomainRefusal(problems)
         return {"workflow": [event]}
     current = _offer(slate, actor, role, role_host)
     remaining = _focus(current["work"]) & _focus(completion["work"]) if current else set()
@@ -90,9 +96,12 @@ def _complete(slate: Slate, actor: str, role: str, completion: dict[str, Any],
         subjects = set()
         for item in sorted(remaining):
             value = json.loads(item)
-            target = " ".join(f"{key} {value[key]}" for key in ("claim", "lens", "angle", "batch", "when") if key in value)
-            subjects.add(target or value["action"])
-        raise ledger.LedgerError(["finish the assignment's evidence before completing it", *sorted(subjects)])
+            if value.get("context", {}).get("phase") == "find" and value["action"] in {"file", "find-run", "angle-na"}:
+                if value["action"] != "file":
+                    subjects.add(f"find-run or angle-na lens {value['lens']} angle {value['angle']}")
+            else:
+                subjects.add(_subject(value))
+        raise DomainRefusal(["finish the assignment's evidence before completing it", *sorted(subjects)])
     return {"workflow": []}
 
 
@@ -159,6 +168,9 @@ def main() -> None:
     try:
         request = json.load(sys.stdin)
         print(json.dumps(plan(request)))
+    except DomainRefusal as refusal:
+        print(refusal, file=sys.stderr)
+        sys.exit(DOMAIN_REFUSAL_CODE)
     except (ledger.LedgerError, OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(str(error))
 

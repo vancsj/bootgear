@@ -141,6 +141,14 @@ def test_local_over_limit_refused(cv: Converge) -> None:
     assert _cut(cv, **cheap(patch(lines=8) + patch("tests/test_a.py", lines=2))) == []
 
 
+def test_cut_patch_checks_the_file_of_a_range_claim(cv: Converge) -> None:
+    for cid in cv.ready(cut="after", loc="src/a.py:10-20"):
+        cv.no_refutation(cid)
+    assert _cut(cv, **cheap(patch(lines=5))) == []
+    assert ("cut: F001 difficulty local: patch file src/b.py is not the claim's loc file "
+            "src/a.py") in _cut(cv, **cheap(patch("src/b.py", lines=5)))
+
+
 def test_difficulty_class_precedence(cv: Converge) -> None:
     _attacked(cv)
     assert ("cut: F001 difficulty local: the patch changes 3 lines, within "

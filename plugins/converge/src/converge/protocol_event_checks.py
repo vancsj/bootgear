@@ -92,6 +92,7 @@ def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[
         problems.append(f"{kind}: {claim.id} {when} cut is {state}; it takes no more {kind}")
 
 
+LOC_FORMAT = "Use loc like path:line or path:start-end, for example src/app.py:10-20."
 ITEM_STATES = {"no-refutation": ("open",), "attack": ("open",), "angle-na": ("open",),
                "reply": ("awaiting-reply-1", "awaiting-reply-2"),
                "verdict": ("awaiting-verdict",)}
@@ -207,7 +208,11 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
         problems.append("file: gap-hunt claims are filed after find coverage is complete")
     loc = event.get("loc")
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):
-        problems.append(f"`loc` must match path:line ({model.LOC_RE.pattern}); got {loc!r}")
+        problems.append(f"`loc` is {loc!r}. {LOC_FORMAT}")
+    else:
+        start, _, end = loc.rpartition(":")[2].partition("-")
+        if end and int(start) > int(end):
+            problems.append(f"`loc` range start {start} is greater than end {end}. {LOC_FORMAT}")
     ledger.nonempty(event, "claim", problems)
     ledger.nonempty(event, "trigger", problems)
     ledger.nonempty(event, "evidence", problems)

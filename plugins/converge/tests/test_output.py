@@ -301,7 +301,7 @@ def test_every_ledger_problem_in_one_refusal(cv: Converge) -> None:
     cv.init()
     error = _error(cv, *_file_args(cv, angle="nope", loc="no-line"))
     assert error["problems"] == [{"kind": "", "items": [
-        "`loc` must match path:line (\\A[^:\\s]+:\\d+\\Z); got 'no-line'",
+        "`loc` is 'no-line'. Use loc like path:line or path:start-end, for example src/app.py:10-20.",
         ("unknown find angle 'nope' (not in this slate's init snapshot); "
          "find angles: changed-contract, failure-path, god-object")]}]
 

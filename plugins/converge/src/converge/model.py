@@ -56,7 +56,7 @@ CHEAP_DIFFICULTY = ("trivial", "local")
 
 ID_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,80}\Z")
 CLAIM_RE = re.compile(r"\AF\d{3,}\Z")
-LOC_RE = re.compile(r"\A[^:\s]+:\d+\Z")
+LOC_RE = re.compile(r"\A[^:\s]+:\d+(?:-\d+)?\Z")
 # A git object name: SHA-1 (40 hex) or SHA-256 (64 hex).
 SHA_RE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 # The CLI's own computed cutoff; it is not an agent and does not count toward `caps.agents`.

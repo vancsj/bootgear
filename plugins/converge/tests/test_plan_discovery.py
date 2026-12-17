@@ -180,3 +180,31 @@ def test_public_fresh_eye_plan_explains_scope_cap_and_closure(cv: Converge, host
     assert "does not close a gap hunt" in message
     assert "no-refutation check row" in message
     assert "including attack and no-refutation rows" in message
+
+
+@pytest.mark.parametrize("host", ["claude", "codex"])
+def test_early_finder_completion_is_a_domain_refusal_that_names_the_owed_actions(cv: Converge, host):
+    cv.init("s1", "correctness", config={"steps": {"cut": "none", "gap_hunt": False}})
+    request = _request(cv)
+    request.update(discover=False, seat="finder", role="finder")
+    offer = plan.plan(request)
+    assert offer is not None
+    request["complete"] = {"work": offer["work"]}
+    before = cv.path().read_bytes()
+    result = _call(request, host)
+    assert result.returncode == 3, result.stderr
+    lines = result.stderr.splitlines()
+    assert lines[0] == "finish the assignment's evidence before completing it"
+    assert "find-run or angle-na lens correctness angle changed-contract" in lines
+    assert "find-run or angle-na lens correctness angle failure-path" in lines
+    assert not any(line.startswith(("file", "claim")) for line in lines)
+    assert cv.path().read_bytes() == before
+
+
+def test_discovery_deadline_stays_a_plain_failure_with_exit_1(cv: Converge):
+    cv.init("s1", "correctness")
+    request = _request(cv)
+    request["deadline"] = time.monotonic() - 1
+    result = _call(request, "claude")
+    assert result.returncode == 1
+    assert "discovery deadline" in result.stderr

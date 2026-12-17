@@ -140,7 +140,8 @@ class Converge:
         self.ok("init", slate, *args)
 
     def ready(self, cut: str = "none", claims: int = 1, escalate: bool = True,
-              config: dict[str, Any] | None = None, refuters: int = 2, **caps: Any) -> list[str]:
+              config: dict[str, Any] | None = None, refuters: int = 2, loc: str = "src/a.py:10",
+              **caps: Any) -> list[str]:
         """A slate whose attack angles are `BATCH_1`, with `claims` claims filed by FINDER,
         find coverage complete and, with `escalate`, every claim escalated."""
         task: dict[str, Any] = {"steps": {"cut": cut, "gap_hunt": False, "escalate": escalate},
@@ -148,7 +149,7 @@ class Converge:
         if caps:
             task["caps"] = caps
         self.init("s1", "correctness,security", MAIN, "--refuters", str(refuters), config=task)
-        ids = [self.file(claim=f"claim {n}") for n in range(1, claims + 1)]
+        ids = [self.file(claim=f"claim {n}", loc=loc) for n in range(1, claims + 1)]
         self.cover()
         if escalate:
             for cid in ids:
@@ -158,8 +159,8 @@ class Converge:
     def file(self, slate: str = "s1", agent: str = FINDER, lens: str = "correctness",
              angle: str = "changed-contract", origin: str = "lens", claim: str = "x breaks y",
              extra: tuple[str, ...] = (), code: int = 0, evidence: str = FILE_EVIDENCE,
-             tier: str = "traced") -> str:
-        args = ["--as", agent, "--loc", "src/a.py:10", "--claim", claim,
+             tier: str = "traced", loc: str = "src/a.py:10") -> str:
+        args = ["--as", agent, "--loc", loc, "--claim", claim,
                 "--trigger", "caller passes None", "--origin", origin,
                 "--evidence", evidence, "--tier", tier]
         if lens:

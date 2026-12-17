@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from converge import ledger, model, protocol
 from events_test_support import _claim, _cut, _rebut, _reply, _state, _verdict
 
@@ -62,6 +63,30 @@ def test_events_need_init(cv: Converge) -> None:
 
 
 # -- file and escalate ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("loc", ["src/a.py:10", "src/a.py:10-20", "src/a.py:7-7"])
+def test_file_accepts_a_line_or_a_range(cv: Converge, loc: str) -> None:
+    cv.init()
+    assert cv.file(loc=loc) == "F001"
+    assert [row["loc"] for row in cv.events() if row["event"] == "file"] == [loc]
+
+
+@pytest.mark.parametrize("loc", ["src/a.py:20-10", "src/a.py: 1", "src/a.py:1 -2", "src/a.py:1--2",
+                                 "src/a.py:1-", "src/a.py:-1", "src/a.py:1-2-3", "src/a.py",
+                                 "ticket 12", "free text about the claim"])
+def test_file_refuses_a_malformed_loc_and_leaves_the_slate_unchanged(cv: Converge, loc: str) -> None:
+    cv.init()
+    before = cv.path().read_bytes()
+    err = cv.file(loc=loc, code=2)
+    assert "Use loc like path:line or path:start-end, for example src/app.py:10-20." in err
+    assert "\\A" not in err
+    assert cv.path().read_bytes() == before
+
+
+def test_file_names_a_reversed_range(cv: Converge) -> None:
+    cv.init()
+    assert "start 20 is greater than end 10" in cv.file(loc="src/a.py:20-10", code=2)
 
 
 def test_file_needs_evidence_and_tier(cv: Converge) -> None:
