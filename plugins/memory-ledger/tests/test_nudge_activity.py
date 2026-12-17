@@ -69,6 +69,10 @@ def test_ledger_help_and_bookkeeping(command):
     ("Bash", {"command": "./read-report.sh"}),
     ("Bash", {"command": "python inspect_module.py", "description": "Read the module source"}),
     ("Bash", {"command": "cat source.py >copy.txt; cat copy.txt"}),
+    ("read", {"path": "src/a.py"}), ("Read", {"file_path": "/x/tasks/b1.output.bak"}),
+    ("Bash", {"command": "cat /x/tasks/b1.output src/a.py"}),
+    ("Bash", {"command": "tail /x/tasks/b1.output; cat src/a.py", "description": "Read task output"}),
+    ("exec_command", {"cmd": "rg symbol /x/tool-results/a.txt src"}),
 ])
 def test_investigation(tool, inputs):
     assert classify(tool, inputs).investigation
@@ -97,6 +101,14 @@ def test_investigation(tool, inputs):
     ("Bash", {"command": "aws s3api put-object --bucket fixture"}),
     ("Bash", {"command": "gear engine task state current >status.txt; cat status.txt"}),
     ("Bash", {"command": "gear converge converge status >status.txt; jq . status.txt"}),
+    ("Read", {"file_path": "/x/tool-results/a.txt"}), ("Read", {"file_path": "/x/tasks/b1.output"}),
+    ("Grep", {"pattern": "x", "path": "/x/tool-results/a.txt"}),
+    ("read", {"path": "/x/tasks/b1.output"}), ("Glob", {"pattern": "*.txt", "path": "/x/tool-results"}),
+    ("Bash", {"command": "tail /x/tasks/b1.output"}),
+    ("Bash", {"command": "tail /x/tasks/b1.output", "description": "Read task output"}),
+    ("exec_command", {"cmd": "cat /x/tool-results/a.txt"}),
+    ("Bash", {"command": "rg symbol /x/tool-results/a.txt"}),
+    ("Bash", {"command": "head -n 5 /x/tool-results/a.txt | grep x"}),
 ])
 def test_control_write_test_or_data(tool, inputs):
     assert not classify(tool, inputs).investigation

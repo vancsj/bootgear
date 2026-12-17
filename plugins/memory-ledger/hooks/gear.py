@@ -22,6 +22,10 @@ QUERY_TIMEOUT = 5
 CODEX_REMOTE_MARKETPLACE = "openai-curated-remote"
 
 
+class RemediedError(RuntimeError):
+    """A setup failure whose message already names its remedy."""
+
+
 def safe_session(value: object) -> str | None:
     """`value` when it is a session id that can name a store file, else None."""
     return value if isinstance(value, str) and SESSION_PATTERN.match(value) else None
@@ -133,7 +137,7 @@ def _inventory_lock(path: Path) -> Iterator[None]:
                 break
             except BlockingIOError as exc:
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("Inventory refresh is busy. Start a fresh host session.") from exc
+                    raise RemediedError("Inventory refresh is busy. Start a fresh host session.") from exc
                 time.sleep(0.05)
         yield
 
@@ -172,7 +176,7 @@ def query_inventory(host: str, activation: Path) -> object:
     if host == "pi":
         entry = _read_entry(store_path(host, None, activation))
         if not entry:
-            raise RuntimeError("Pi inventory is missing. Run cli:setup for Pi, or reload the Pi extension.")
+            raise RemediedError("Pi inventory is missing. Run cli:setup for Pi, or reload the Pi extension.")
         return entry["inventory"]
     if host == "codex":
         inventory = _codex_inventory(activation)
@@ -209,7 +213,7 @@ def host_inventory(host: str, session: str | None, *, refresh: bool = False) -> 
     if refresh and os.environ.get("BOOTGEAR_HOOK_ACTIVE") != "1":
         if key:
             if not previous:
-                raise RuntimeError("Session inventory is missing. Start a fresh host session.")
+                raise RemediedError("Session inventory is missing. Start a fresh host session.")
             with session_start_inventory(host, key, Path(previous["activation"]), "resume") as inventory:
                 return inventory, False
         inventory = query_inventory(host, activation)
@@ -218,8 +222,8 @@ def host_inventory(host: str, session: str | None, *, refresh: bool = False) -> 
     if previous:
         return previous["inventory"], True
     if key:
-        raise RuntimeError("Session inventory is missing. Start a fresh host session.")
-    raise RuntimeError(f"Plugin inventory is missing. Run gear --host {host} reconcile, then retry.")
+        raise RemediedError("Session inventory is missing. Start a fresh host session.")
+    raise RemediedError(f"Plugin inventory is missing. Run gear --host {host} reconcile, then retry.")
 
 
 def applies_to(record: dict, activation: Path) -> bool:
@@ -310,7 +314,7 @@ def _forward(args: argparse.Namespace, root: Path, payload: bytes) -> subprocess
     event = _event(payload)
     session = safe_session(event.get("session_id"))
     if not session:
-        raise RuntimeError("Session id is missing. Start a fresh host session.")
+        raise RemediedError("Session id is missing. Start a fresh host session.")
     cwd = event.get("cwd")
     live = Path(cwd).resolve() if isinstance(cwd, str) and Path(cwd).is_absolute() else Path.cwd()
     activation = _activation(args.host, live)
@@ -327,14 +331,14 @@ def _forward(args: argparse.Namespace, root: Path, payload: bytes) -> subprocess
         )
 
 
-def _remind(payload: bytes, detail: str) -> int:
+def _remind(payload: bytes, detail: str, remedied: bool = False) -> int:
     try:
         event = json.loads(payload).get("hook_event_name", "SessionStart")
     except (ValueError, AttributeError):
         event = "SessionStart"
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": event,
-        "additionalContext": f"Gear setup required: {detail} Invoke cli:setup, then retry.",
+        "additionalContext": f"Gear setup required: {detail}" + ("" if remedied else " Invoke cli:setup, then retry."),
     }}))
     return 0
 
@@ -350,10 +354,12 @@ def main() -> int:
     try:
         result = _forward(args, root, payload)
         if result.returncode == 2 and b"Shared runtime" in result.stderr:
-            return _remind(payload, result.stderr.decode(errors="replace").strip())
+            return _remind(payload, result.stderr.decode(errors="replace").strip(), remedied=True)
         sys.stdout.buffer.write(result.stdout)
         sys.stderr.buffer.write(result.stderr)
         return result.returncode
+    except RemediedError as exc:
+        return _remind(payload, str(exc), remedied=True)
     except (OSError, ValueError, TypeError, RuntimeError, subprocess.TimeoutExpired) as exc:
         return _remind(payload, str(exc))
 

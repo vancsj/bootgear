@@ -10,6 +10,8 @@ OPERATIONS = {"read", "get", "search", "find", "fetch", "download", "query", "li
 CONTROL_WORDS = {"coordination", "lifecycle", "statusline", "discovery", "ledger"}
 AGENT_TOOLS = {"agent", "spawn_agent", "wait_agent", "list_agents", "send_message", "followup_task", "interrupt_agent"}
 READERS = {"cat", "sed", "head", "tail", "awk", "jq", "nl", "less", "more", "bat", "strings", "xxd", "hexdump", "wc"}
+OWN_OUTPUT = re.compile(r"/tool-results(?:/|\Z)|/tasks/[^/]+\.output\Z")
+NATIVE_READERS = {"Read", "Grep", "grep", "Glob", "WebSearch", "WebFetch"}
 MUTATORS = {"rm", "mv", "cp", "touch", "mkdir", "tee", "apply_patch", "pytest", "gradle", "gradlew", "npm", "pnpm", "make"}
 GH_VALUES = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input", "-H", "--header",
              "--hostname", "--cache", "-q", "--jq", "-t", "--template", "-p", "--preview"}
@@ -162,7 +164,12 @@ def _recursive_grep(args: list[str | None]) -> bool:
     return False
 
 
-def _shell_read(command: Command, saved_control: set[str]) -> bool:
+def _own_output(path: object) -> bool:
+    return isinstance(path, str) and OWN_OUTPUT.search(path) is not None
+
+
+def _shell_read(command: Command, saved_control: set[str], skipped: list[str]) -> bool:
+    """Whether `command` reads; `skipped` collects own-output paths that were not counted as reads."""
     if not command.words or command.words[0] is None:
         return False
     name = command.words[0].rsplit("/", 1)[-1]
@@ -188,7 +195,11 @@ def _shell_read(command: Command, saved_control: set[str]) -> bool:
             return True
         if name in {"grep", "egrep", "fgrep"} and not paths and not command.stdin_data and _recursive_grep(args):
             return True
-        return any(path != "-" and path not in saved_control for path in paths)
+        remaining = [path for path in paths if path != "-" and path not in saved_control]
+        foreign = [path for path in remaining if not _own_output(path)]
+        if not foreign:
+            skipped.extend(remaining)
+        return bool(foreign)
     if name == "find":
         return not any(arg in {"-delete", "-exec", "-execdir"} for arg in known)
     if name == "git":
@@ -232,6 +243,7 @@ def classify(tool_name: str, tool_input: dict) -> Activity:
         if any(is_ledger for is_ledger, _ in ledger):
             return Activity(ledger=True, lookup=any(lookup for _, lookup in ledger))
         saved_control = set()
+        skipped: list[str] = []
         investigation = False
         blocked_description = False
         for command in parsed:
@@ -239,10 +251,10 @@ def classify(tool_name: str, tool_input: dict) -> Activity:
             control = name == "gear" or name in MUTATORS or name in {"echo", "printf", "jq", "sed", "gh", "curl", "wget"}
             if name == "gear":
                 saved_control.update(command.outputs)
-            investigation |= _shell_read(command, saved_control)
+            investigation |= _shell_read(command, saved_control, skipped)
             blocked_description |= control
         description = tool_input.get("description", "")
-        if not investigation and not blocked_description and isinstance(description, str):
+        if not investigation and not blocked_description and not skipped and isinstance(description, str):
             investigation = bool(_words(description) & {"read", "search", "fetch", "query"})
         return Activity(investigation=investigation)
     words = _words(tool_name)
@@ -250,5 +262,6 @@ def classify(tool_name: str, tool_input: dict) -> Activity:
             or not tool_name.startswith("mcp__") and native.lower() in AGENT_TOOLS
             or {"tool", "tools"} & words and {"search", "list", "get", "discover"} & words):
         return Activity(ledger="ledger" in words)
-    return Activity(investigation=native in {"Read", "Grep", "grep", "Glob", "WebSearch", "WebFetch"}
-                    or bool(words & OPERATIONS))
+    if not tool_name.startswith("mcp__") and any(_own_output(tool_input.get(key)) for key in ("file_path", "path")):
+        return Activity()
+    return Activity(investigation=native in NATIVE_READERS or bool(words & OPERATIONS))
