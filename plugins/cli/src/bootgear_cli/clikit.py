@@ -141,7 +141,8 @@ class Catalog:
     program. `legacy_json` commands own a pure format `--json`; `own_json`
     commands own a `--json` that changes content or exit
     code and never counts as the mode flag; `capture` commands have their
-    prose captured into `{"lines"}` in JSON mode."""
+    prose captured into `{"lines"}` in JSON mode; `restricted` leaves are named
+    in the refusal of a restricted command only."""
 
     prog: str
     examples: dict[str, str]
@@ -149,6 +150,7 @@ class Catalog:
     legacy_json: frozenset[str] = frozenset()
     own_json: frozenset[str] = frozenset()
     capture: frozenset[str] = frozenset()
+    restricted: frozenset[str] = frozenset()
     invalid_command_hints: dict[str, str] = field(default_factory=dict)
 
     def display_prog(self) -> str:
@@ -471,7 +473,8 @@ def render_refusal(catalog: Catalog, command: str | None, refusal: Refusal,
     """Write the refusal to stderr as prose lines or one JSON error object."""
     example = command_example(catalog, command)
     prefix = (command.rpartition(" ")[0] if command in catalog.examples else command) or ""
-    others = [leaf for leaf in catalog.examples if leaf != command]
+    others = [leaf for leaf in catalog.examples if leaf != command
+              and (command in catalog.restricted or leaf not in catalog.restricted)]
     if prefix:
         others.sort(key=lambda leaf: not leaf.startswith(prefix + " "))
     others = others[:5]

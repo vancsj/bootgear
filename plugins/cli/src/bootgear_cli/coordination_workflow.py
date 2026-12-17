@@ -14,6 +14,8 @@ from typing import Any
 
 from bootgear_cli import clikit, coordination
 
+PLANNER_REFUSAL_CODE = 3
+
 coordination_store = coordination.coordination_store
 
 Record = coordination.Record
@@ -126,6 +128,8 @@ def _planner(request: Record, timeout: float) -> Record | None:
     try:
         result = subprocess.run(argv, input=json.dumps(request), text=True, capture_output=True,
                                 check=False, timeout=timeout)
+        if result.returncode == PLANNER_REFUSAL_CODE:
+            clikit.refuse(result.stderr.strip() or f"coordination planner refused with code {result.returncode}")
         if result.returncode:
             clikit.refuse(f"coordination planner failed: {result.stderr.strip() or result.returncode}")
         plan = json.loads(result.stdout)

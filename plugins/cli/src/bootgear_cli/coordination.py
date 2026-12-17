@@ -24,6 +24,7 @@ RESTART_GRACE = 720
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
+MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release"})
 
 Record = coordination_store.Record
 _StoreBusy = coordination_store.StoreBusy

@@ -141,6 +141,21 @@ class RefusalRenderingTest(unittest.TestCase):
         self.assertEqual(alternatives[0], "state current")
         self.assertLessEqual(len(alternatives), 5)
 
+    def test_restricted_leaves_are_omitted_from_the_footer_of_other_commands(self):
+        examples = {"open": "open", "join": "join x", "send": "send x", "poll": "poll"}
+        catalog = clikit.Catalog(prog="tool", examples=examples, restricted=frozenset({"open"}))
+        for mode in ("json", "prose"):
+            error = io.StringIO()
+            with contextlib.redirect_stderr(error):
+                clikit.render_refusal(catalog, "send", clikit.Refusal("bad"), mode)
+            listed = (json.loads(error.getvalue())["error"]["commands"] if mode == "json" else
+                      error.getvalue().splitlines()[1].removeprefix("commands: ").split(", "))
+            self.assertEqual(sorted(listed), ["join", "poll"])
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error):
+            clikit.render_refusal(catalog, "open", clikit.Refusal("bad"), "json")
+        self.assertEqual(sorted(json.loads(error.getvalue())["error"]["commands"]), ["join", "poll", "send"])
+
     def test_parse_error_prose(self):
         result = _Run(["a", "one", "n"], _noop, {clikit.ENV_MODE: "prose"})
         self.assertEqual(result.code, 2)

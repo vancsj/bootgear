@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import fcntl
+import io
 import json
 import stat
 import subprocess
+from unittest.mock import patch
+
+from bootgear_cli import hook_loader
 
 from .cli_integration_test_support import (
     CLI_ROOT,
@@ -94,7 +100,64 @@ class GearIntegrationTests(GearIntegrationTestsCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(reply["permissionDecision"], "deny")
                 self.assertIn("fresh host session", reply["permissionDecisionReason"])
+                self.assertNotIn("cli:setup", reply["permissionDecisionReason"])
                 self.assertEqual(self._query_count(host), 0)
+
+    def test_template_hook_prints_one_remedy_for_a_missing_session_inventory(self) -> None:
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                root = self._hook_provider(host, "cli")
+                payload = b'{"hook_event_name":"PostToolUse","session_id":"missing"}'
+                result = self._run_hook(host, root, payload)
+                context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("Start a fresh host session.", context)
+                self.assertNotIn("cli:setup", context)
+
+    def test_template_hook_prints_one_remedy_for_a_busy_inventory_lock(self) -> None:
+        inventory = self.base / "inventory.json"
+        with inventory.with_suffix(".lock").open("a+b") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with (patch.object(hook_loader, "LOCK_TIMEOUT", 0.1),
+                  self.assertRaises(hook_loader.RemediedError) as raised,
+                  hook_loader._inventory_lock(inventory)):
+                pass
+        self.assertEqual(str(raised.exception), "Inventory refresh is busy. Start a fresh host session.")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            hook_loader._remind(b'{"hook_event_name":"PostToolUse"}', str(raised.exception), remedied=True)
+        context = json.loads(output.getvalue())["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Start a fresh host session.", context)
+        self.assertNotIn("cli:setup", context)
+
+    def test_a_missing_shared_cli_plugin_gets_the_setup_remedy_once(self) -> None:
+        for host in ("claude", "codex"):
+            for plugin in ("cli", "engine"):
+                with self.subTest(host=host, plugin=plugin):
+                    root = self._hook_provider(host, plugin)
+                    startup = b'{"hook_event_name":"SessionStart","source":"startup","session_id":"session-1"}'
+                    result = self._run_hook(host, root, startup)
+                    context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(context.endswith("The shared CLI plugin is missing. Invoke cli:setup, then retry."),
+                                    context)
+                    self.assertEqual(context.count("cli:setup"), 1)
+
+    def test_gear_runtime_message_with_its_own_remedy_prints_one_remedy(self) -> None:
+        for host in ("claude", "codex"):
+            for plugin, event, key in (("cli", "PostToolUse", "additionalContext"),
+                                       ("engine", "PreToolUse", "permissionDecisionReason")):
+                with self.subTest(host=host, plugin=plugin):
+                    self._install_fake_cli(host)
+                    root = self._hook_provider(host, plugin)
+                    startup = b'{"hook_event_name":"SessionStart","source":"startup","session_id":"session-1"}'
+                    self._run_hook(host, root, startup)
+                    payload = json.dumps({"hook_event_name": event, "session_id": "session-1"}).encode()
+                    result = self._run_hook(host, root, payload, mode="missing-runtime")
+                    text = json.loads(result.stdout)["hookSpecificOutput"][key]
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("Shared runtime is missing. Run cli:setup, then retry.", text)
+                    self.assertEqual(text.count("cli:setup"), 1)
 
     def test_engine_question_wrapper_exits_two_when_python_cannot_start(self) -> None:
         record = self.data / "bootgear/python"

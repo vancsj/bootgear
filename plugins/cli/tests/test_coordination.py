@@ -474,6 +474,49 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
     assert owner["activeness"] == "inactive"
 
 
+def test_finder_completing_early_gets_the_domain_refusal_without_main_only_verbs(coordination):
+    root, call, _ = coordination
+    config = root.parent / "planner-config.yaml"
+    config.write_text("parallelism: {finder: 1, r1: 1, r2: 1, max_workers: 3}\n")
+    angles = root.parent / "planner-angles.yaml"
+    angles.write_text("- {id: first, tag: find, tell: first, asks: first}\n")
+    converge = ("converge", "converge")
+    call("main-a", "init")
+    slate = call("main-a", "init", "--refuters", "1", "--lenses", "example", "--angles", str(angles),
+                 "--config", str(config), route=converge)
+    finder = next(row for row in slate["participants"] if row["seat"] == "finder")
+    call("main-a", "join", finder["invitation"], participant="finder")
+    assignment = call("main-a", "poll", participant="finder")
+    path = root / "main-a" / "store.json"
+    before = path.read_bytes()
+    main_only = ("init", "reserve", "replace", "release")
+    prose = call("main-a", "complete", assignment["assignment_id"], participant="finder", prose=True,
+                 error="finish the assignment's evidence before completing it")
+    assert "coordination planner failed" not in prose
+    assert "find-run or angle-na lens example angle first" in prose
+    assert "claim " not in prose
+    commands = next(line for line in prose.splitlines() if line.startswith("commands: "))
+    assert not set(commands.removeprefix("commands: ").split(", ")) & set(main_only)
+    detail = json.loads(call("main-a", "complete", assignment["assignment_id"], participant="finder",
+                             error="finish the assignment's evidence before completing it"))["error"]
+    assert not set(detail["commands"]) & set(main_only)
+    assert path.read_bytes() == before
+
+
+def test_only_planner_exit_3_drops_the_failure_prefix(monkeypatch):
+    from bootgear_cli import clikit, coordination_workflow
+
+    refusal = "finish the assignment's evidence before completing it"
+    for code, text in ((1, refusal), (3, refusal)):
+        completed = subprocess.CompletedProcess([], code, stdout="", stderr=text)
+        monkeypatch.setattr(subprocess, "run", lambda *args, _c=completed, **kwargs: _c)
+        with pytest.raises(clikit.Refusal) as raised:
+            coordination_workflow._planner({"slate": {"planner": ["converge", "plan"]}}, 5)
+        message = raised.value.message
+        assert message.startswith("coordination planner failed: ") == (code == 1)
+        assert refusal in message
+
+
 def test_store_plans_one_main_assignment_for_each_slate(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")

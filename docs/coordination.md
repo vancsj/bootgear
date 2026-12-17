@@ -50,6 +50,7 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 - The planner decides what work exists. The store checks each plan, authorizes seats, and records the result.
   A plan is a batch, an advisor launch, or a completion workflow.
   An advisor launch is the only path that starts an advisor. Main runs it.
+  The planner exits 0 with the plan on stdout. Exit code 3 is a domain refusal: stderr holds the refusal text, and the caller sees it without a failure prefix. Any other non-zero code is a planner failure.
 
 | Object | Created by | Changed by |
 |---|---|---|

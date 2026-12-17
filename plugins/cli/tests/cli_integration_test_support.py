@@ -135,12 +135,12 @@ class GearIntegrationTestsCase(unittest.TestCase):
             raise SystemExit(7)
         """))
 
-    def _hook_provider(self, host: str) -> Path:
-        source = REPO / "plugins" / "engine"
-        root = self.base / f"{host}-provider"
+    def _hook_provider(self, host: str, plugin: str = "engine") -> Path:
+        source = REPO / "plugins" / plugin
+        root = self.base / f"{host}-{plugin}-provider"
         hooks = root / "hooks"
         hooks.mkdir(parents=True)
-        shutil.copyfile(source / "hooks" / "gear", hooks / "gear")
+        shutil.copyfile(REPO / "plugins" / "engine" / "hooks" / "gear", hooks / "gear")
         shutil.copyfile(source / "hooks" / "gear.py", hooks / "gear.py")
         (hooks / "gear").chmod(0o755)
         (root / "gear.toml").write_text(
