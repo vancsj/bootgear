@@ -85,6 +85,19 @@ class HookTests(unittest.TestCase):
     def test_claude_prompt_prints_the_record_reminder(self) -> None:
         self.assertEqual(self.context(CLAUDE_PROMPT), load_hook().RECORD)
 
+    def test_every_user_prompt_prints_record_and_host_wrapped_prompts_print_nothing(self) -> None:
+        tool = {**CLAUDE_ANSWER, "hook_event_name": "PostToolUse", "tool_name": "Bash"}
+        wrapped = ("<task-notification>\n<task-id>t1</task-id>\n</task-notification>",
+                   "Another Claude session sent a message:\nsynthetic body")
+        for wrapper in wrapped:
+            with self.subTest(wrapper=wrapper[:20]):
+                self.assertEqual(self.context(CLAUDE_PROMPT), load_hook().RECORD)
+                self.assertEqual(self.run_hook(tool), "")
+                self.assertEqual(self.run_hook({**CLAUDE_PROMPT, "prompt": wrapper}), "")
+                self.assertEqual(self.run_hook(tool), "")
+                self.assertEqual(self.context({**CLAUDE_PROMPT, "prompt": "next"}), load_hook().RECORD)
+                self.assertEqual(self.context(CLAUDE_ANSWER), load_hook().RECORD)
+
     def test_claude_answered_question_prints_the_record_reminder(self) -> None:
         self.assertEqual(self.context(CLAUDE_ANSWER), load_hook().RECORD)
 

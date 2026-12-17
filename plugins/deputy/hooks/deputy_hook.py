@@ -29,6 +29,7 @@ RECORD = ("deputy: keep one-off decisions in the active Engine run, if present. 
           "Compare existing questions, preview the canonical decision, and wait for explicit confirmation. "
           "Then save once with `--confirmed-by-user`.")
 QUESTION_TOOLS = ("AskUserQuestion", "request_user_input", "request_user_input_async", "bootgear_question")
+HOST_WRAPPED_PROMPTS = ("<task-notification>", "Another Claude session sent a message:")
 DEFAULTS = {"tool_calls": 10, "cooldown_seconds": 300}
 
 
@@ -132,7 +133,8 @@ def ask_due(payload: dict, root: Path, host: str) -> bool:
 def reminder(payload: dict) -> str | None:
     event = payload.get("hook_event_name")
     if event == "UserPromptSubmit":
-        return RECORD
+        prompt = payload.get("prompt")
+        return None if isinstance(prompt, str) and prompt.startswith(HOST_WRAPPED_PROMPTS) else RECORD
     if event == "PostToolUse" and payload.get("tool_name") in QUESTION_TOOLS:
         return RECORD
     return None
