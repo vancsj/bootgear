@@ -31,12 +31,17 @@ def safe_session(value: object) -> str | None:
     return value if isinstance(value, str) and SESSION_PATTERN.match(value) else None
 
 
-def profile_root(host: str) -> Path:
+def default_profile_root(host: str) -> Path:
+    """The host profile folder used when its profile variable is unset."""
     if host == "pi":
-        return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent").expanduser().resolve()
-    variable, default = ("CODEX_HOME", ".codex") if host == "codex" else ("CLAUDE_CONFIG_DIR", ".claude")
+        return (Path.home() / ".pi/agent").resolve()
+    return Path.home() / (".codex" if host == "codex" else ".claude")
+
+
+def profile_root(host: str) -> Path:
+    variable = {"pi": "PI_CODING_AGENT_DIR", "codex": "CODEX_HOME"}.get(host, "CLAUDE_CONFIG_DIR")
     configured = os.environ.get(variable)
-    return Path(configured).expanduser().resolve() if configured else Path.home() / default
+    return Path(configured).expanduser().resolve() if configured else default_profile_root(host)
 
 
 def _path_key(path: Path) -> str:

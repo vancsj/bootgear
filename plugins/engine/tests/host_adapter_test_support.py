@@ -1,3 +1,4 @@
+import os
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -15,3 +16,11 @@ HostContext = host_adapter.HostContext
 normalize_event = host_adapter.normalize_event
 
 RUNNER = Path(__file__).resolve().parent / "run_host_adapter_fixture.py"
+
+
+PROFILE_VARS = ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR")
+
+
+def clean_env() -> dict[str, str]:
+    """os.environ without the host profile variables, so a developer's profile cannot leak in."""
+    return {k: v for k, v in os.environ.items() if k not in PROFILE_VARS}

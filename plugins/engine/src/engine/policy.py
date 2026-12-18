@@ -146,11 +146,12 @@ def _goal_text(settlement: dict[str, Any] | None) -> str | None:
 
 
 def _principles(context: HostContext, settlement: dict[str, Any] | None) -> str | None:
-    user_dir = ".claude" if context.host == "claude" else ".codex"
+    from bootgear_cli.hook_loader import default_profile_root, profile_root
     sections: list[str] = []
-    from bootgear_cli.hook_loader import profile_root
-    user_root = profile_root("pi") if context.host == "pi" else Path.home() / user_dir
-    user_text = _read_text(user_root / "principles.md")
+    try:
+        user_text = (profile_root(context.host) / "principles.md").read_text(encoding="utf-8").strip() or None
+    except (OSError, UnicodeDecodeError):
+        user_text = _read_text(default_profile_root(context.host) / "principles.md")
     if user_text:
         sections.append(f"[user]\n{user_text.strip()}")
     project_text = _read_text(Path(context.cwd) / ".bootgear" / "config" / "principles.md")

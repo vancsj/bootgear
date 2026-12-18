@@ -12,6 +12,7 @@ PLUGIN_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = PLUGIN_DIR.parents[1]
 RUNNER = PLUGIN_DIR / "tests" / "run_host_adapter_fixture.py"
 sys.path.insert(0, str(PLUGIN_DIR / "src"))
+from host_adapter_test_support import clean_env
 
 host_adapter = import_module("engine.host_adapter")
 policy = import_module("engine.policy")
@@ -62,6 +63,7 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
         (self.cwd / ".bootgear" / "config").mkdir(parents=True)
         (self.cwd / ".bootgear" / "config" / "principles.md").write_text("- project rule\n")
         self.ledger = self.session_dir / "fixture-codex.md"
+        self.extra_env: dict[str, str] = {}
 
     def _context(self, source: str, cwd: Path | None = None) -> str:
         result = subprocess.run(
@@ -81,11 +83,47 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
             }),
             capture_output=True,
             text=True,
-            env={**os.environ, "HOME": str(self.home), "PLUGIN_ROOT": str(PLUGIN_DIR), "BOOTGEAR_HOST": "codex"},
+            env={**clean_env(), "HOME": str(self.home), "PLUGIN_ROOT": str(PLUGIN_DIR), "BOOTGEAR_HOST": "codex", **self.extra_env},
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+    def test_codex_home_principles_win_and_fall_back_to_home(self):
+        self.ledger.write_text(ACTIVE_LEDGER)
+        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
+        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
+        profile = self.home / "codex-profile"
+        profile.mkdir()
+        self.extra_env = {"CODEX_HOME": str(profile)}
+        self.assertIn("[user]\n- home rule", self._context("startup"))
+        (profile / "principles.md").write_text("- profile rule\n")
+        context = self._context("startup")
+        self.assertIn("[user]\n- profile rule", context)
+        self.assertNotIn("home rule", context)
+
+    def test_unreadable_codex_home_principles_use_home(self):
+        self.ledger.write_text(ACTIVE_LEDGER)
+        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
+        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
+        profile = self.home / "codex-profile"
+        profile.mkdir()
+        (profile / "principles.md").write_bytes(b"\xff\xfe- profile rule\n")
+        self.extra_env = {"CODEX_HOME": str(profile)}
+        self.assertIn("[user]\n- home rule", self._context("startup"))
+
+    def test_empty_codex_home_principles_mean_no_user_rules(self):
+        self.ledger.write_text(ACTIVE_LEDGER)
+        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
+        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
+        profile = self.home / "codex-profile"
+        profile.mkdir()
+        (profile / "principles.md").write_text("  \n")
+        self.extra_env = {"CODEX_HOME": str(profile)}
+        context = self._context("startup")
+        self.assertIn("the goal text", context)
+        self.assertNotIn("[user]", context)
+        self.assertNotIn("home rule", context)
 
     def _write_standards(self):
         config = self.cwd / ".bootgear" / "config"

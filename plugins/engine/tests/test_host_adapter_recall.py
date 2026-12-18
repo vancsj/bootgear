@@ -1,12 +1,11 @@
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from host_adapter_test_support import PLUGIN_DIR, REPO_ROOT
+from host_adapter_test_support import PLUGIN_DIR, REPO_ROOT, clean_env
 
 
 class SessionRecallAdapterTest(unittest.TestCase):
@@ -20,6 +19,7 @@ class SessionRecallAdapterTest(unittest.TestCase):
         (self.cwd / ".bootgear" / "config").mkdir(parents=True)
         (self.cwd / ".bootgear" / "config" / "principles.md").write_text("- project rule\n")
         self.ledger = self.session_dir / "fixture-claude.md"
+        self.extra_env: dict[str, str] = {}
 
     def _invoke(self, source: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -39,7 +39,7 @@ class SessionRecallAdapterTest(unittest.TestCase):
             }),
             capture_output=True,
             text=True,
-            env={**os.environ, "HOME": str(self.home), "CLAUDE_PLUGIN_ROOT": str(PLUGIN_DIR), "BOOTGEAR_HOST": "claude"},
+            env={**clean_env(), "HOME": str(self.home), "CLAUDE_PLUGIN_ROOT": str(PLUGIN_DIR), "BOOTGEAR_HOST": "claude", **self.extra_env},
             check=False,
         )
 
@@ -75,6 +75,59 @@ class SessionRecallAdapterTest(unittest.TestCase):
             "# test-standard\n\nseverities: [must, should]\ncutoff: must\n\n"
             "## R001 [must]\nFirst test rule.\n"
         )
+
+    def _user_principles(self, folder: Path, text: str) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "principles.md").write_text(text)
+
+    def test_config_dir_principles_win_over_home(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        profile = self.home / "profile"
+        self._user_principles(profile, "- profile rule\n")
+        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
+        context = self._context("startup")
+        self.assertIn("[user]\n- profile rule", context)
+        self.assertNotIn("home rule", context)
+
+    def test_empty_config_dir_principles_mean_no_user_rules(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        profile = self.home / "profile"
+        self._user_principles(profile, "  \n")
+        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
+        context = self._context("startup")
+        self.assertIn("Merged principles (user/project/task):\n[project]\n- project rule", context)
+        self.assertNotIn("[user]", context)
+        self.assertNotIn("home rule", context)
+
+    def test_unreadable_config_dir_principles_use_home(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        profile = self.home / "profile"
+        profile.mkdir()
+        (profile / "principles.md").write_bytes(b"\xff\xfe- profile rule\n")
+        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
+        self.assertIn("[user]\n- home rule", self._context("startup"))
+
+    def test_config_dir_os_error_uses_home(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        self.extra_env = {"CLAUDE_CONFIG_DIR": str(self.home / ("p" * 300))}
+        self.assertIn("[user]\n- home rule", self._context("startup"))
+
+    def test_config_dir_without_principles_uses_home(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        profile = self.home / "profile"
+        profile.mkdir()
+        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
+        self.assertIn("[user]\n- home rule", self._context("startup"))
+
+    def test_home_principles_apply_without_config_dir(self):
+        self.ledger.write_text(self.ACTIVE_LEDGER)
+        self._user_principles(self.home / ".claude", "- home rule\n")
+        self.assertIn("[user]\n- home rule", self._context("startup"))
 
     def test_active_ledger_adds_recall_context(self):
         self.ledger.write_text(self.ACTIVE_LEDGER)
