@@ -141,6 +141,16 @@ def test_old_one_object_form_is_refused_without_a_write(coordination):
 
 
 @include_pi
+def test_empty_batch_that_does_not_complete_is_refused_without_a_write(coordination):
+    review = Slate(coordination)
+    assignment = review.poll("finder")
+    before = review.snapshot()
+    detail = review.refuse("finder", batch_body(assignment, [], complete=False), "at least one action")
+    assert "input" in detail and "complete true" in detail
+    assert review.snapshot() == before
+
+
+@include_pi
 def test_unusable_assignment_does_not_hide_the_other_problems(coordination):
     review = Slate(coordination, join=("finder", "r1"))
     assignment = review.poll("finder")

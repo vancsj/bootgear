@@ -110,3 +110,12 @@ def test_no_refutation_accepts_only_no_refutation_items(cv: Converge) -> None:
     assert "actions[0] (1):" in result.stderr
     assert "no-refutation accepts only action no-refutation" in result.stderr
     assert len(ledger.read(cv.path(), "s1").events) == 1
+
+
+@pytest.mark.parametrize("complete, refused", [(False, True), (True, False)])
+def test_coordinated_empty_batch_needs_complete_true(complete: bool, refused: bool) -> None:
+    from converge import act_batch
+
+    _, problems = act_batch.parse({"assignment_id": "a1", "actions": [], "complete": complete}, coordinated=True)
+    assert bool(problems) is refused
+    assert not refused or "needs complete true" in problems[0][1]

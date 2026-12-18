@@ -101,8 +101,9 @@ def parse(value: Any, *, coordinated: bool, command: str = "act") -> tuple[Batch
                 problems.append(("input", "`reply` requires complete true"))
             else:
                 batch.reply = value["reply"]
-    elif not actions:
-        problems.append(("input", "`actions` must hold at least one action"))
+    if not actions and not (coordinated and batch.complete):
+        hint = "; an empty list needs complete true" if coordinated else ""
+        problems.append(("input", "`actions` must hold at least one action" + hint))
     for index, item in enumerate(actions):
         label = f"actions[{index}]"
         if not isinstance(item, dict):
