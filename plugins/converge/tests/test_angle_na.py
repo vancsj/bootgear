@@ -60,8 +60,8 @@ def test_roles_and_shape(cv: Converge) -> None:
     assert "unknown claim 'F009'" in _na(cv, R1, BATCH_1[0], claim="F009")
     assert "`lens` is only recorded for phase find" in _na(cv, R1, BATCH_1[0],
                                                            lens="correctness")
-    assert "unknown attack angle 'boundary' (not in this slate's init snapshot)" in _na(
-        cv, R1, "boundary")
+    assert "unknown attack angle 'deliberate' (not in this slate's init snapshot)" in _na(
+        cv, R1, "deliberate")
     assert cv.check("F001", BATCH_1[1]) == []
     assert (f"angle-na: angle {BATCH_1[1]!r} was already used on F001"
             in _na(cv, R2, BATCH_1[1]))

@@ -6,8 +6,7 @@ from converge import angles, model
 from conftest import PLUGIN_DIR, Converge
 
 ATTACK = {"cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
-          "downstream-consumer", "inverse-reading", "carve-out", "boundary", "dependents",
-          "positive-control", "inherited-bounds", "guarded-elsewhere", "deliberate", "real-referent",
+          "downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate",
           "decision-record", "sibling-capability"}
 EVALUATE = {"blast-radius": "impact", "reversibility": "impact", "who-notices": "impact",
             "affected-count": "size", "entry-points": "reach", "crafted-only": "reach",
@@ -61,8 +60,8 @@ def test_duplicate_within_tag_rejected_across_files(cv: Converge) -> None:
              code=2).stderr
     assert "duplicate find angle id 'changed-contract'" in err
     clash = cv.root / "clash.yaml"
-    clash.write_text("- {id: boundary, tag: attack, tell: t, asks: a}\n")
-    assert "duplicate attack angle id 'boundary'" in cv(
+    clash.write_text("- {id: deliberate, tag: attack, tell: t, asks: a}\n")
+    assert "duplicate attack angle id 'deliberate'" in cv(
         "angles", "--project-root", str(cv.project), "--angles", str(clash), code=2).stderr
 
 
@@ -90,11 +89,11 @@ def test_config_files_and_disable(cv: Converge) -> None:
     cfg = cv.project / ".bootgear" / "config"
     cfg.mkdir(parents=True)
     (cv.project / "extra.yaml").write_text("- {id: gated-path, tag: find, tell: t, asks: a}\n")
-    (cfg / "converge.yaml").write_text("angles: {files: [extra.yaml], disable: [boundary, precedent]}\n")
+    (cfg / "converge.yaml").write_text("angles: {files: [extra.yaml], disable: [deliberate, precedent]}\n")
     rows = _rows(cv)
     ids = {(r[0], r[1]) for r in rows}
     assert ("find", "gated-path") in ids
-    assert ("attack", "boundary") not in ids and ("decide", "precedent") not in ids
+    assert ("attack", "deliberate") not in ids and ("decide", "precedent") not in ids
     assert [r[1] for r in _rows(cv, "--tag", "find")] == ["gated-path"]
 
 

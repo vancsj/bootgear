@@ -66,9 +66,8 @@ AFTER_DEFAULTS = {"difficulty": "cross-cutting", "choice": CHOICE}
 
 # The attack angles a `ready` slate keeps, in snapshot order: exactly one table batch.
 BATCH_1 = ("cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default")
-DISABLED = ["downstream-consumer", "inverse-reading", "carve-out", "boundary", "dependents",
-            "positive-control", "inherited-bounds", "guarded-elsewhere", "deliberate",
-            "real-referent", "decision-record", "sibling-capability"]
+DISABLED = ["downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate",
+            "decision-record", "sibling-capability"]
 
 
 # The full-depth allocation: five agent ids per slate, main included.

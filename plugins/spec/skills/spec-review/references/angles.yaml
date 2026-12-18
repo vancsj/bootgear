@@ -68,18 +68,10 @@
   lens: architecture-fit
   tell: "Required behavior depends on action sequences, order, reversals, updates, recovery, dependencies, or caches."
   asks: "Check invariants for allowed sequences. Do validation and application use the same effective state and order?"
-- id: request-quote
-  tag: attack
-  tell: The claim says authoritative intent requires or excludes something.
-  asks: Quote the request or confirmed amendment. Does it support the claim within its current scope?
 - id: settled-elsewhere
   tag: attack
   tell: The claim calls something missing or undecided.
   asks: Does another section of the artifact, or a recorded settlement, already answer it?
-- id: negative-oracle
-  tag: attack
-  tell: The claim says an acceptance condition is insufficient or untestable.
-  asks: Write a wrong implementation that still passes it. If one exists, the claim holds.
 - id: wrong-outcome-test
   tag: attack
   tell: The claim says a requirement is implied.

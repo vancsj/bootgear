@@ -173,8 +173,8 @@ def test_attack_fields(cv: Converge) -> None:
 def test_table_attack_angle_rules(cv: Converge) -> None:
     cv.ready()
     assert (any(("unknown attack angle 'made-up' (not in this slate's init snapshot)") in problem for problem in cv.check("F001", "made-up")))
-    assert any(("unknown attack angle 'boundary' (not in this slate's init snapshot)") in problem for problem in cv.check(
-        "F001", "boundary"))
+    assert any(("unknown attack angle 'deliberate' (not in this slate's init snapshot)") in problem for problem in cv.check(
+        "F001", "deliberate"))
     assert cv.check("F001", BATCH_1[0]) == []
     assert (any((f"attack: angle {BATCH_1[0]!r} was already used on F001") in problem for problem in cv.check("F001", BATCH_1[0])))
     assert cv.append("angle-na", R1, phase="attack", angle=BATCH_1[1], claim="F001",

@@ -55,6 +55,13 @@ def test_evaluate_angles_file() -> None:
     assert "git log --since" in rows[0]["asks"]
 
 
+def test_convention_doc_angle_is_a_general_find_angle() -> None:
+    rows = {row["id"]: row for row in load_file(REFERENCES / "find-angles.yaml")}
+    row = rows["convention-doc-violation"]
+    assert row["tag"] == "find"
+    assert "lens" not in row
+
+
 def test_review_angle_files_resolve_together() -> None:
     names = ("find-angles.yaml", "design-patterns.yaml", "evaluate-angles.yaml", *NEW_ANGLE_FILES)
     assert resolve([REFERENCES / name for name in names])

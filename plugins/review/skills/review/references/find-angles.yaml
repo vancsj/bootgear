@@ -60,3 +60,7 @@
   tag: find
   tell: "An existing method, interceptor, or aspect starts throwing a refusal, validation error, or exception."
   asks: "Which callers catch broadly or run in a transaction? What happens to each caller and transaction?"
+- id: convention-doc-violation
+  tag: find
+  tell: The change touches code that a written project convention covers.
+  asks: "Read the convention docs that the project names for the touched area. Does the change break a stated rule? Cite the rule and the code, each as file:line. Skip a rule that the docs only suggest."
