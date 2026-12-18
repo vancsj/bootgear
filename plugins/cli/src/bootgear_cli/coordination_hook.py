@@ -167,8 +167,9 @@ def _handle(payload: dict) -> None:
                 return
             live, diagnostic = coordination_poll.valid(store, deadline)
             if not live and not managed:
-                notes.append(f"Required main poll is missing ({diagnostic}). Run "
-                             + clikit.gear_command("cli", "coordination") + " poll --wait 300")
+                command = coordination.poll_command(clikit.gear_command("cli", "coordination"))
+                notes.append(f"Required main poll is missing ({diagnostic}). Run {command}. "
+                             + coordination.poll_how(clikit.host()))
             report = coordination_report.compute(store, deadline)
             if report["status"] != "idle":
                 notes.extend(coordination_report.lines(report))

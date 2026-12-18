@@ -235,7 +235,7 @@ def test_main_completes_its_assignment_and_reads_the_result_on_the_next_poll(coo
     done = review.call("main-a", "act", "--input", "-", route=CONVERGE,
                        body=batch_body(assignment, [assignment["work"]["actions"][0]["input"]]))
     assert done["assignment"]["status"] == "complete" and "next_work" not in done
-    assert done["next"].endswith("poll --wait 300")
+    assert "poll --wait 3000" in done["next"]
     result = review.call("main-a", "poll")
     assert result["kind"] == "result" and result["assignment_id"] == assignment["assignment_id"]
 

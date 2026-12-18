@@ -13,7 +13,7 @@ Initialize the store and reserve the advisor seat.
 Only the Converge planner creates tracked assignments. Main uses `send` for messages.
 Use the approved launcher and give it the seat invitation.
 
-Start the background heartbeat. Keep exactly one requester `poll --wait 300` active during coordinated work.
+Start the background heartbeat. Keep exactly one requester `poll --wait 3000` active during coordinated work.
 After each return, start the next poll. Handle messages before assignments.
 Use `poll --ack mN` to acknowledge delivery. Acknowledgement does not complete work.
 Use `complete aN` to close an assignment without Converge work. The owner can repeat an acknowledgement.
@@ -24,7 +24,7 @@ The seat keeps open assignments and unread messages.
 ## Listen
 
 Use `join <invitation>` to take the seat.
-Poll with a wait interval. Poll again after an empty result or a `retry` result.
+Poll with `poll --wait 3000`. Poll again after an empty result or a `retry` result.
 Poll returns messages before assignments. Acknowledge delivery with its `mN` ID.
 Resume open work after an interruption. Acknowledgement does not close an assignment.
 Close work with the command that poll prints. Include your reply in that call. It returns your next work.
@@ -44,12 +44,21 @@ Resume the saved advisor first. Run `replace` only after resume fails.
 Give the replacement its invitation. The new participant polls for its open work.
 Report a missing launcher or host to the requester.
 
+## Claude Code
+
+Run the waiting poll as a background Bash task. A task notification wakes you.
+
 ## Codex
 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+Run the waiting poll `poll --wait 3000` in the foreground. Start it with the command tool.
+Then call `write_stdin` with empty chars and `yield_time_ms` 300000. Repeat until the poll ends.
+The `exec` tool yields after 30 s. Start its code with the first line `// @exec: {"yield_time_ms": 340000}`.
+Make one `write_stdin` call per `exec` call, with no loop.
 
 ## Pi
 
 Use `bash` for Gear. Launch the selected listener with its invitation. Keep its terminal visible.
+The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.

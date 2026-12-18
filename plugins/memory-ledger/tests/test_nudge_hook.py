@@ -1,8 +1,9 @@
-"""Run both native adapters with isolated ledgers and a deterministic clock."""
+"""Run all three native adapters with isolated ledgers and a deterministic clock."""
 import json
 import os
 import subprocess
 import sys
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -13,7 +14,7 @@ CLI = PLUGIN.parent / "cli" / "src"
 RUN = "import sys,runpy; from ledgerlib import nudge; instant=float(sys.argv[2]); nudge.time.time=lambda:instant; sys.argv=[sys.argv[1]]; runpy.run_path(sys.argv[0],run_name='__main__')"
 
 
-@pytest.fixture(params=[("claude", "nudge.py"), ("codex", "codex_nudge.py")])
+@pytest.fixture(params=[("claude", "nudge.py"), ("codex", "codex_nudge.py"), ("pi", "pi_nudge.py")])
 def hook(request, tmp_path):
     host, script = request.param
     shared = tmp_path / "shared"
@@ -29,7 +30,11 @@ def hook(request, tmp_path):
         result = subprocess.run([sys.executable, "-c", RUN, str(PLUGIN / "hooks" / script), str(now)],
             input=json.dumps(payload), capture_output=True, text=True, env=env, cwd=tmp_path, check=False)
         assert result.returncode == 0, result.stderr
-        return json.loads(result.stdout) if result.stdout.strip() else {}
+        output = json.loads(result.stdout) if result.stdout.strip() else {}
+        if host == "pi" and output:
+            assert set(output) == {"kind", "content"} and output["kind"] == "add_context"
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": output["content"]}}
+        return output
     return host, invoke, tmp_path, env
 
 
@@ -43,7 +48,7 @@ def context(output):
 
 def test_real_adapter_timing_lookup_and_combined_delivery(hook):
     _, invoke, _, _ = hook
-    assert "resolve" in context(invoke())
+    assert invoke() == {}
     assert invoke(1299.999) == {}
     assert "resolve" in context(invoke(1300))
     assert invoke(2160, "Bash", {"command": "gear memory-ledger ledger resolve q --in missing"}) == {}
@@ -53,13 +58,24 @@ def test_real_adapter_timing_lookup_and_combined_delivery(hook):
     assert "resolve" in combined and "whole session" in combined
 
 
+@pytest.mark.parametrize("first_tool", ["Read", "Write"])
+def test_first_query_comes_300_seconds_after_first_event(hook, first_tool):
+    _, invoke, _, _ = hook
+    assert invoke(tool=first_tool) == {}
+    assert invoke(1299.999) == {}
+    assert "resolve" in context(invoke(1300))
+
+
 def test_saved_actor_paths_and_native_ids_are_separate(hook):
     _, invoke, _, _ = hook
-    assert context(invoke(transcript_path="root.jsonl"))
-    assert context(invoke(transcript_path="review.jsonl"))
     assert invoke(transcript_path="root.jsonl") == {}
-    assert context(invoke(agent_id="child", transcript_path="child.jsonl"))
-    assert invoke(agent_id="child", transcript_path="another.jsonl") == {}
+    assert invoke(transcript_path="review.jsonl") == {}
+    assert context(invoke(1300, transcript_path="root.jsonl"))
+    assert context(invoke(1300, transcript_path="review.jsonl"))
+    assert invoke(1301, transcript_path="root.jsonl") == {}
+    assert invoke(agent_id="child", transcript_path="child.jsonl") == {}
+    assert context(invoke(1300, agent_id="child", transcript_path="another.jsonl"))
+    assert invoke(1301, agent_id="child", transcript_path="child.jsonl") == {}
 
 
 def test_completion_compaction_and_prompt_callbacks_do_not_advance(hook):
@@ -73,14 +89,16 @@ def test_completion_compaction_and_prompt_callbacks_do_not_advance(hook):
 
 
 def test_invalid_tool_input_is_silent(hook):
-    _, invoke, _, _ = hook
+    host, invoke, _, _ = hook
+    if host == "pi":
+        pytest.skip("The Pi adapter refuses an invalid event instead of staying silent")
     assert invoke(inputs=[]) == {}
     assert invoke(tool="") == {}
 
 
 def test_failed_non_shell_search_needs_no_completion(hook):
     _, invoke, _, _ = hook
-    assert "resolve" in context(invoke(tool="mcp__fixture__search_fixture"))
+    assert invoke(tool="mcp__fixture__search_fixture") == {}
     assert invoke(1001, tool="mcp__fixture__search_fixture") == {}
     assert "resolve" in context(invoke(1300, tool="mcp__fixture__search_fixture"))
 
@@ -95,6 +113,10 @@ def test_multiple_processes_emit_due_messages_once(hook):
 
 def test_registration_observes_only_pretooluse(hook):
     host, _, _, _ = hook
+    if host == "pi":
+        registered = tomllib.loads((PLUGIN / "gear.toml").read_text())["pi"]["events"]
+        assert registered == {"PreToolUse": [["pi-hook"]]}
+        return
     name = "hooks.json" if host == "claude" else "codex-hooks.json"
     hooks = json.loads((PLUGIN / "hooks" / name).read_text())["hooks"]
     assert set(hooks) == {"PreToolUse"}

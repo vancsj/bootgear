@@ -107,7 +107,7 @@ Close each question once. Record nothing after closure.
 - **`consented_stop`:** require `consented_stop_allowed: true` and an explicit `CUT` from every party in the round.
   Silence, absence, non-response, or `continue` prevents consent. Record final positions and CUT voters.
   Main states its position and strongest unresolved objection. Check consent yourself. Gear checks only summary presence.
-- **`round_cap`:** at the cap (default 10), main decides. Record its position and strongest unresolved objection.
+- **`round_cap`:** at the cap (default 4), main decides. Record its position and strongest unresolved objection.
 - **`degraded_convergence`:** apply only the conditions in [unavailable-party.md](references/unavailable-party.md) after dispatch failure.
 
 For a tie, continue toward the cap unless all parties explicitly vote `CUT`.

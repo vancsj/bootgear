@@ -28,7 +28,7 @@ def main() -> None:
     paired = is_advisor or (store.seat == "main" and
                             any(coordination.linked(store, seat) for seat in store.state["seats"]))
     program = clikit.gear_command("cli", "coordination")
-    poll = f"{program} poll --wait 300"
+    poll = f"{coordination.poll_command(program)}. {coordination.poll_how(clikit.host())}".rstrip()
     if name == "Stop" and is_advisor:
         if event.get("stop_hook_active") is True:
             return

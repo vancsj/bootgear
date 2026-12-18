@@ -62,7 +62,7 @@ Each later visit starts a new slate. Reuse the seated native judges and advisors
 
 Initialize the coordination store. Open one active slate with Converge.
 Use the returned invitations and role profiles. Let each role poll and act on its own work. `act` completes each assignment.
-Main keeps exactly one `poll --wait 300` active during coordinated work and restarts it after each return.
+Main keeps exactly one `poll --wait 3000` active during coordinated work and restarts it after each return.
 Native roles may end after an idle non-waiting poll. Resume exact saved owners when ready work appears.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
@@ -173,6 +173,7 @@ Keep `session_dir`. Use `--dir` only for a custom session directory.
 
 Use `claude` for `<host>` and `$CLAUDE_CODE_SESSION_ID` for `<run-id>`.
 Invoke skills through Skill. Take the absolute path from `cli:gear`.
+Run the waiting poll as a background Bash task. A task notification wakes main.
 Run `<gear> --host claude engine task <command>` and `<gear> --host claude spec spec-feedback <command>`.
 Use `converge:converge` through the declared dependency. If needed, run `/plugin install cli@bootgear`.
 
@@ -181,6 +182,10 @@ Use `converge:converge` through the declared dependency. If needed, run `/plugin
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+Run the waiting poll `poll --wait 3000` in the foreground. Start it with the command tool.
+Then call `write_stdin` with empty chars and `yield_time_ms` 300000. Repeat until the poll ends.
+The `exec` tool yields after 30 s. Start its code with the first line `// @exec: {"yield_time_ms": 340000}`.
+Make one `write_stdin` call per `exec` call, with no loop.
 Use `codex` for `<host>` and `$CODEX_SESSION_ID` for `<run-id>`.
 Invoke skills by public name. Take the absolute path from `cli:gear`.
 Run `<gear> --host codex engine task <command>` and `<gear> --host codex spec spec-feedback <command>`.
@@ -194,3 +199,4 @@ Use `bootgear_worker_start` with the role, independent task, and assigned `provi
 Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
 Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
 Use `bootgear_worker_abort` only for an authorized cancellation.
+The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.

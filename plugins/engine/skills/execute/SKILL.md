@@ -22,7 +22,7 @@ Honor the settled advisor startup and launcher. Pass them to Debate and Converge
 Reuse the recorded seats. The consumer starts a deferred advisor when its first task is ready.
 Use the same seat to resume a stale participant. Replace its participant only when resume fails.
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
-During coordinated work, main keeps exactly one `poll --wait 300` active and restarts it after each return.
+During coordinated work, main keeps exactly one `poll --wait 3000` active and restarts it after each return.
 Resume each ready native owner by its saved seat-table ID, including work without an assignment.
 Native participants may end after an idle non-waiting poll. Keep advisor listeners and heartbeats active.
 
@@ -155,11 +155,19 @@ Use `spec:spec`, `spec:spec-review`, `test:test`, and `review:review`.
 If `cli:gear` is absent, install `cli@bootgear` through the host.
 For missing sibling skills, report `cli:setup` for `engine`. Resume after setup verifies them.
 
+### Claude Code
+
+Run the waiting poll as a background Bash task. A task notification wakes main.
+
 ### Codex
 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+Run the waiting poll `poll --wait 3000` in the foreground. Start it with the command tool.
+Then call `write_stdin` with empty chars and `yield_time_ms` 300000. Repeat until the poll ends.
+The `exec` tool yields after 30 s. Start its code with the first line `// @exec: {"yield_time_ms": 340000}`.
+Make one `write_stdin` call per `exec` call, with no loop.
 
 ### Pi
 
@@ -169,4 +177,5 @@ Use `bootgear_worker_start` with the role, independent task, and assigned `provi
 Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
 Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
 Use `bootgear_worker_abort` only for an authorized cancellation.
+The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.
 Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

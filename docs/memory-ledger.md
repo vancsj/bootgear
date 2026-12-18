@@ -150,7 +150,9 @@ ledger has no remote or carries unportable evidence paths.
 ## Nudge hook
 
 Observed `PreToolUse` callbacks drive two independent clocks for each actor.
-Recognized investigation attempts can emit query reminders every 300 seconds.
+The first observed attempt of an actor starts both clocks and emits no query reminder.
+Query time is the latest of three times: the first attempt, the last lookup, and the last query reminder.
+An investigation attempt emits a query reminder when 300 seconds have passed since query time.
 Visible `resolve` or `show` attempts renew only query time, silently, even before later failure or denial.
 Ledger help and bookkeeping emit no reminder. CLI results never update hook clocks.
 

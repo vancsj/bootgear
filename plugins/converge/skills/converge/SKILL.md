@@ -100,7 +100,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 ### Keep main polling and resume ready owners
 
-- Main keeps exactly one `poll --wait 300` active during coordinated work.
+- Main keeps exactly one `poll --wait 3000` active during coordinated work.
 - After each return, start the next main poll. Acknowledge returned message IDs and handle the returned work.
 - Native participants poll without a wait after joining or resuming. `act` returns their next work. They may end their turns after `idle`.
 - Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
@@ -193,7 +193,8 @@ Use public Gear commands to inspect coordination.
 Use `--host claude` for Claude commands.
 Use Agent and SendMessage for native roles. Run waits through Bash. Main runs the heartbeat for its own seat through Bash.
 A native sub-agent runs no heartbeat and starts no background task.
-Run main waits as background Bash tasks. Use the task completion notification.
+Run the waiting poll `poll --wait 3000` and other main waits as background Bash tasks.
+A task completion notification wakes main.
 Run native polls without a wait.
 Resume an ended participant from the seat table with SendMessage to its agent ID.
 Install missing `cli@bootgear` through the host.
@@ -205,6 +206,10 @@ Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+Run the waiting poll `poll --wait 3000` in the foreground. Start it with the command tool.
+Then call `write_stdin` with empty chars and `yield_time_ms` 300000. Repeat until the poll ends.
+The `exec` tool yields after 30 s. Start its code with the first line `// @exec: {"yield_time_ms": 340000}`.
+Make one `write_stdin` call per `exec` call, with no loop.
 Main runs the heartbeat for its own seat. A native sub-agent runs none and starts no background task.
 Run native polls without a wait.
 Resume an ended participant from the seat table with host messaging to its agent ID.

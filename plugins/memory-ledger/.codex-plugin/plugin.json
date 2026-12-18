@@ -1,6 +1,6 @@
 {
   "name": "memory-ledger",
-  "version": "4.17.17",
+  "version": "4.17.18",
   "description": "Append-only ledger of settled questions, rival answers, and evidence, signed per AI session.",
   "author": {
     "name": "vancsj",

@@ -25,12 +25,32 @@ NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
 MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release"})
+POLL_WAIT = 3000
+_POLL_HOW = {
+    "claude": "Run it in the background. A task notification wakes you when it returns.",
+    "codex": ("Run it in the foreground. Start it with the command tool. "
+              "Then call write_stdin with empty chars and yield_time_ms 300000, until the poll ends. "
+              "In the exec tool, start the code with the first line "
+              "`// @exec: {\"yield_time_ms\": 340000}`. Without it, exec yields after 30 s. "
+              "Make one write_stdin call per exec call, with no loop. "
+              "Repeat with a new exec call until the poll ends."),
+}
 
 Record = coordination_store.Record
 _StoreBusy = coordination_store.StoreBusy
 _read = coordination_store.read_json
 _write = coordination_store.write_json
 _lock = coordination_store.lock
+
+
+def poll_command(program: str) -> str:
+    """The waiting poll of main and listeners."""
+    return f"{program} poll --wait {POLL_WAIT}"
+
+
+def poll_how(host: str | None) -> str:
+    """How the host runs the waiting poll. Empty when the host owns the poll."""
+    return _POLL_HOW.get(host or "", "")
 
 
 def _name(value: str, label: str) -> str:
@@ -244,7 +264,11 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
             observation = participant_evidence.read_status(
                 snapshot.path, occupant, generation, now=time.time())
             if observation["liveness"] == "unknown":
-                clikit.refuse(f"seat status is unknown: {seat}; run poll --wait 300, then retry")
+                unknown = f"seat status is unknown: {seat}; "
+                if caller.host == "pi":
+                    clikit.refuse(unknown + "the Pi extension maintains the poll; retry after its next poll")
+                command = poll_command(clikit.gear_command("cli", "coordination"))
+                clikit.refuse(f"{unknown}run {command}, then retry. {poll_how(caller.host)}".rstrip())
             if observation["liveness"] == "live":
                 clikit.refuse(f"seat is live: {seat}")
             if time.time() < observation["restart_until"]:

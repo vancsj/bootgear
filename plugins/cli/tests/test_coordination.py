@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from .gear_test_support import GEAR, REPO, batch_body, saved
+from .gear_test_support import GEAR, REPO, assert_poll_text, batch_body, saved
 
 HOST_PAIRS = [("claude", "codex"), ("codex", "claude")]
 include_pi = pytest.mark.parametrize("coordination", [*HOST_PAIRS, ("pi", "claude")],
@@ -122,6 +122,37 @@ def test_requester_first_delivers_through_default_store(coordination):
     assert call.plan("r2", "Refute this claim")["assignment_id"] == item["assignment_id"]
 
 
+def test_waiting_poll_next_step_follows_the_caller_host(coordination):
+    _, call, main_host = coordination
+    call("main-a", "init")
+    for command in ("poll", "poll --wait 0"):
+        lines = call("main-a", *command.split(), prose=True).splitlines()
+        assert lines[-1].startswith("next: ")
+        assert_poll_text(lines[-1], main_host)
+    assert "next" in call("main-a", "poll")
+    assert_poll_text(call("main-a", "poll")["next"], main_host)
+
+
+def test_native_participant_next_step_stays_non_waiting(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="native-agent-a")
+    text = call("main-a", "poll", participant="native-agent-a")["next"]
+    assert "poll --wait" not in text and "write_stdin" not in text
+
+
+def test_managed_pi_next_step_leaves_the_main_poll_to_the_extension(tmp_path, monkeypatch):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import coordination_cli
+
+    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    caller = store_api.Caller(tmp_path, "main-a", "pi", None)
+    _, _, step = coordination_cli.render("poll", {"status": "idle"}, caller, "gear cli coordination")
+    assert step is not None and "Pi maintains the main poll" in step
+    assert "poll --wait" not in step and "write_stdin" not in step
+
+
 def test_native_participant_and_blocked_report(coordination):
     _, call, _ = coordination
     call("main-a", "init")
@@ -172,6 +203,7 @@ def test_live_replacement_and_wrong_seat_are_refused(coordination):
     assert record.read_bytes() == before
 
 
+@include_pi
 def test_replacement_pauses_on_unknown_and_respects_restart_grace(coordination, monkeypatch):
     from bootgear_cli import clikit, participant_evidence
     from bootgear_cli import coordination as store_api
@@ -189,6 +221,11 @@ def test_replacement_pauses_on_unknown_and_respects_restart_grace(coordination, 
     with pytest.raises(clikit.Refusal) as unknown:
         store_api.replace(main, "advisor")
     assert "seat status is unknown" in unknown.value.message
+    if main_host == "pi":
+        assert "extension maintains the poll" in unknown.value.message
+        assert "poll --wait" not in unknown.value.message
+    else:
+        assert_poll_text(unknown.value.message, main_host)
     assert index.read_bytes() == before
 
     store = store_api.observe(advisor)
@@ -545,7 +582,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     assert "action_id" not in event
     assert written["assignment"]["status"] == "complete"
     assert "next_work" not in written
-    assert written["next"].endswith("poll --wait 300")
+    assert "poll --wait 3000" in written["next"]
     repeated = call("main-a", "act", "--input", "-", route=converge, body=action)
     assert repeated == saved(written)
     assert call("main-a", "gate", route=converge)["ok"]
@@ -1218,7 +1255,7 @@ def test_main_poll_reports_unknown_native_owner_with_open_work(coordination):
     assert "blocked" not in result
     lines = call("main-a", "poll", prose=True).splitlines()
     assert any(line.startswith("unknown: finder-1 pending:") for line in lines)
-    assert lines[-1].startswith("next: ") and "poll --wait 300" in lines[-1]
+    assert lines[-1].startswith("next: ") and "poll --wait 3000" in lines[-1]
     item = call("main-a", "poll", participant="native-agent-a")
     call("main-a", "complete", item["assignment_id"], participant="native-agent-a")
     done = call("main-a", "poll")
@@ -1487,7 +1524,7 @@ def test_main_stop_reports_missing_poll_and_blocked_owner_without_store_lock(coo
         fcntl.flock(stream, fcntl.LOCK_EX)
         result = _coordination_event(root, host, "Stop", stop_hook_active=False)
     assert result["decision"] == "block"
-    assert "poll --wait 300" in result["reason"]
+    assert_poll_text(result["reason"], host)
     assert "finder" in result["reason"]
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before
 

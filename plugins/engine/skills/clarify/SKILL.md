@@ -116,7 +116,7 @@ Record `debate_threshold`. Debate an unresolved decision if it meets any conditi
 Otherwise decide solo for a one-revert change confined to one component or file. Record each threshold answer with the decision.
 A decision from a settled source is solo. Keep the threshold choice out of deputy.
 
-- Default `debate_round_cap` to `10`. Use a requested positive cap. Give an owed unavailable-party retry one extra round.
+- Default `debate_round_cap` to `4`. Use a requested positive cap. Give an owed unavailable-party retry one extra round.
 - Default to `main-agent`, `independent-reviewer`, and `adversarial-reviewer`.
   Custom parties need unique `id`, `label`, `prompt`, and a host-supported `mechanism`.
 - Use `convergence_policy: unanimous`. Default `consented_stop_allowed` to `true`.

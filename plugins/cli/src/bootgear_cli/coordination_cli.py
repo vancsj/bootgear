@@ -14,7 +14,7 @@ CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
     {"init": "init", "reserve": "reserve advisor advisor", "join": "join <invitation>",
      "replace": "replace advisor", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
-     "send": 'send advisor "The draft is ready"', "poll": "poll --wait 300",
+     "send": 'send advisor "The draft is ready"', "poll": f"poll --wait {coordination.POLL_WAIT}",
      "complete": 'complete <assignment-id> "Review complete"',
      "blocked": 'blocked "The draft cannot be read"'},
     ("send", "poll", "complete"),
@@ -163,14 +163,23 @@ def act_step(caller: coordination.Caller, slate: str, assignment_id: str, *, ope
 
 def _next(command: str, result: coordination.Record, caller: coordination.Caller,
           program: str | None = None) -> str | None:
+    """The next step, with the host's way to run the waiting poll when the step names it."""
     program = program or CATALOG.display_prog()
+    step = _step(command, result, caller, program)
+    if step and caller.participant is None and coordination.poll_command(program) in step:
+        how = coordination.poll_how(caller.host)
+        return f"{step}. {how}" if how else step
+    return step
+
+
+def _step(command: str, result: coordination.Record, caller: coordination.Caller, program: str) -> str | None:
     managed = _managed(caller)
     if managed and command == "init":
         return "Pi runs the heartbeat and main poll. Reserve a seat or open a Converge slate."
     has_work = result.get("kind") == "assignment" and result.get("work")
     if managed and has_work:
         return act_step(caller, result["slate"], result["assignment_id"])
-    poll = program + " poll" if caller.participant is not None else program + " poll --wait 300"
+    poll = program + " poll" if caller.participant is not None else coordination.poll_command(program)
     if managed and caller.participant is None and result.get("kind") == "assignment":
         return f"Do the assigned work, then {program} complete {result['assignment_id']}"
     if managed and caller.participant is None and command == "poll" and result.get("message_id"):

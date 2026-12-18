@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ledgerlib import nudge
 
 
-@pytest.fixture(params=["claude", "codex"])
+@pytest.fixture(params=["claude", "codex", "pi"])
 def actor(request, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(nudge, "capability_status", lambda _: "configured")
@@ -34,12 +34,37 @@ def snapshot(actor):
     return {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in files(actor)}
 
 
-def test_first_query_and_exact_boundaries(actor):
-    assert "resolve" in (call(actor, 1000).message or "")
+@pytest.mark.parametrize("first_tool", ["Read", "Write"])
+def test_first_event_is_silent_and_starts_both_clocks(actor, first_tool):
+    assert call(actor, 1000, first_tool).message is None
+    assert json.loads(files(actor)[0].read_text()) == {"query_last": 1000, "record_last": 1000}
+
+
+@pytest.mark.parametrize("first_tool", ["Read", "Write"])
+def test_first_query_comes_300_seconds_after_first_event(actor, first_tool):
+    call(actor, 1000, first_tool)
     before = snapshot(actor)
     assert call(actor, 1299.999).message is None
     assert snapshot(actor) == before
     assert "resolve" in (call(actor, 1300).message or "")
+
+
+@pytest.mark.parametrize("first_tool", ["Read", "Write"])
+def test_query_clock_counts_from_last_query_reminder(actor, first_tool):
+    call(actor, 1000, first_tool)
+    assert "resolve" in (call(actor, 1300).message or "")
+    assert call(actor, 1599.999).message is None
+    assert "resolve" in (call(actor, 1600).message or "")
+
+
+def test_null_query_state_is_seeded_by_next_event(actor):
+    call(actor, 1000, "Write")
+    path = files(actor)[0]
+    path.write_text(json.dumps({"query_last": None, "record_last": 1000}))
+    assert call(actor, 1100).message is None
+    assert json.loads(path.read_text()) == {"query_last": 1100, "record_last": 1000}
+    assert call(actor, 1399.999).message is None
+    assert "resolve" in (call(actor, 1400).message or "")
 
 
 def test_record_starts_on_write_and_uses_own_clock(actor):
@@ -92,16 +117,17 @@ def test_other_phases_preserve_bytes_and_clocks(actor, event):
 
 
 def test_independent_native_ids_paths_hosts_and_root(actor):
-    assert call(actor, 1000, agent_id="one").message
-    assert call(actor, 1001, agent_id="two").message
-    assert call(actor, 1001, agent_id="one", transcript_path="changed").message is None
-    assert call(actor, 1002, transcript_path="one").message
-    assert call(actor, 1002, transcript_path="two").message
-    assert call(actor, 1003).message
-    assert call(actor, 1004).message is None
     other = {**actor, "host": "codex" if actor["host"] == "claude" else "claude"}
-    assert call(other, 1005).message
+    starts = [(1000, actor, {"agent_id": "one"}), (1001, actor, {"agent_id": "two"}),
+              (1002, actor, {"transcript_path": "one"}), (1002, actor, {"transcript_path": "two"}),
+              (1003, actor, {}), (1005, other, {})]
+    for now, who, extra in starts:
+        assert call(who, now, **extra).message is None
+    assert call(actor, 1001, agent_id="one", transcript_path="changed").message is None
+    assert call(actor, 1004).message is None
     assert len(files(actor)) == 6
+    for now, who, extra in starts:
+        assert "resolve" in (call(who, now + 300, **extra).message or "")
 
 
 def test_concurrent_due_reminders_selected_once(actor):
@@ -171,7 +197,7 @@ def test_http_write_forms_only_emit_due_recording(actor, command):
     message = call(actor, 2260, "Bash", {"command": command, "description": "Read API result"}).message or ""
     assert "resolve the investigation" not in message
     assert "whole session" in message
-    assert json.loads(files(actor)[0].read_text()) == {"query_last": None, "record_last": 2260}
+    assert json.loads(files(actor)[0].read_text()) == {"query_last": 1000, "record_last": 2260}
 
 
 @pytest.mark.parametrize("declaration", ["export", "readonly", "declare", "typeset", "local"])

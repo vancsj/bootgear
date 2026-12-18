@@ -116,18 +116,17 @@ def evaluate(event: NudgeEvent, *, now: float | None = None) -> NudgeResult:
         with _locked(path):
             original = _read(path)
             state = dict(original)
-            if state["record_last"] is None:
-                state["record_last"] = current
+            for clock in ("query_last", "record_last"):
+                if state[clock] is None:
+                    state[clock] = current
             messages = []
             if activity.lookup:
                 state["query_last"] = current
             elif not activity.ledger:
-                query = state["query_last"]
-                record = state["record_last"]
-                if activity.investigation and (query is None or current - query >= QUERY_SECONDS):
+                if activity.investigation and current - state["query_last"] >= QUERY_SECONDS:
                     messages.append(QUERY_MESSAGE)
                     state["query_last"] = current
-                if record is not None and current - record >= RECORD_SECONDS:
+                if current - state["record_last"] >= RECORD_SECONDS:
                     messages.append(RECORD_MESSAGE)
                     state["record_last"] = current
             if state != original:

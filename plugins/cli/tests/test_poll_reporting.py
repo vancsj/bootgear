@@ -183,7 +183,7 @@ def test_hook_reports_active_slate_with_store_lock_held(coordination, published)
     assert "finder" in report["reason"]
     assert "owes: file x1; find-run x1; angle-na x1;" in report["reason"]
     assert "sample" not in report["reason"]
-    assert "poll --wait 300" in report["reason"]
+    assert "poll --wait 3000" in report["reason"]
     assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in before} == before
     if published:
         assert (cache.read_bytes(), cache.stat().st_mtime_ns) == cached
