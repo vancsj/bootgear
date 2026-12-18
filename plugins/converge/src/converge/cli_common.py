@@ -10,6 +10,7 @@ import itertools
 import json
 import shlex
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -48,8 +49,8 @@ EXAMPLES = {
     "attack": "attack <slate> --dir <dir> --as r1 --claim F001 --batch 1 --angle <angle> "
               '--tell "<tell>" --evidence "<evidence>" --searches "<searches>" '
               '--positive-control "<hit>"',
-    "no-refutation": "no-refutation <slate> --dir <dir> --as r1 --input <action.json>",
-    "act": "act --input <action.json>",
+    "no-refutation": "no-refutation <slate> --dir <dir> --as r1 --input <batch.json>",
+    "act": "act --input <batch.json>",
     "reply": 'reply <slate> --dir <dir> --as finder --claim F001 --batch 1 --stance rebut '
              '--evidence "<new evidence>"',
     "verdict": "verdict <slate> --dir <dir> --as r1 --claim F001 --batch 1 --verdict accept-reply",
@@ -96,12 +97,14 @@ def _refuse(problems: list[str], what: str = "refused", code: int = EXIT_REFUSED
     refuse(f"converge: {what}:", [("", p) for p in problems], code=code)
 
 
-def _refuse_next(args: argparse.Namespace, message: str, problems: list[str],
+def _refuse_next(args: argparse.Namespace, message: str, problems: Sequence[str | tuple[str, str]],
                  next_step: str, *, catalog: Catalog | None = None, summary: str = "") -> NoReturn:
     """A refusal with its example and command list, then the next step: the last prose
-    line, or the error object's `next` in JSON."""
+    line, or the error object's `next` in JSON. A problem is a text, or a `(kind, item)` pair
+    that the refusal groups under `kind`."""
     buffer = io.StringIO()
-    refusal = Refusal(f"converge: {message}:", [("", p) for p in problems], code=EXIT_REFUSED)
+    refusal = Refusal(f"converge: {message}:",
+                      [("", p) if isinstance(p, str) else p for p in problems], code=EXIT_REFUSED)
     find = args.command == "angle-na" and args.phase == "find"
     standalone = args.command == "fix-check" and not _coordinated(args)
     with contextlib.redirect_stderr(buffer):

@@ -33,7 +33,7 @@ def plan(request: dict[str, Any]) -> dict[str, Any] | None:
     if role not in {"main", "finder", "r1", "r2", "cutter"}:
         return None
     if completion := request.get("complete"):
-        return _complete(slate, actor, role, completion, role_host)
+        return completion_events(slate, actor, role, completion, role_host)
     offer = _offer(slate, actor, role, role_host)
     if offer is not None:
         if actor in active.get("advisors", ()) and active.get("advisor_scope"):
@@ -83,8 +83,9 @@ def _subject(value: dict[str, Any]) -> str:
     return " ".join([value["action"], *(f"{key} {value[key]}" for key in coordinates if value.get(key))])
 
 
-def _complete(slate: Slate, actor: str, role: str, completion: dict[str, Any],
-              role_host: str) -> dict[str, Any]:
+def completion_events(slate: Slate, actor: str, role: str, completion: dict[str, Any],
+                      role_host: str) -> dict[str, Any]:
+    """The workflow events that complete an assignment, or a `DomainRefusal` that names the remaining subjects."""
     if completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
         event = {"event": "gap-hunt-done", "as": actor, "seq": len(slate.events) + 1, "ts": ledger.now()}
         if problems := ledger.validate_event(slate, event):
@@ -136,11 +137,12 @@ def _offer(slate: Slate, actor: str, role: str, role_host: str) -> dict[str, Any
 
 
 def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
-    message = "The work field lists the requested Converge actions. Complete them, then complete this assignment."
+    message = "The work field lists the requested Converge actions. Send all of them in one act call. The call completes this assignment."
     if package["phase"] == "gap-hunt":
-        return ("Find gaps in the assigned scope. Complete the work, then complete this assignment. "
+        return ("Find gaps in the assigned scope. Send the claims in one act call, also with zero claims. "
+                "The call completes this assignment. "
                 "Completing this assignment records gap-hunt-done, even with zero claims. "
-                "The --last flag closes only a fresh-eye batch.")
+                "last: true closes only a fresh-eye batch.")
     if not any(action.get("batch") == "fresh-eye" for action in actions):
         return message
     cap = package.get("caps", {}).get("angles_per_claim", 5)
@@ -153,8 +155,9 @@ def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
             "Use no-refutation for checks that do not refute the claim. Use attack only for a refutation. "
             f"The cap is {cap} checks. Each attack and each no-refutation check row counts once. "
             "The batch closes automatically at the cap. "
-            "Use --last on the final fresh-eye action to close the batch below its cap. "
-            "The --last flag does not close a gap hunt. Then complete this assignment.")
+            "Put last: true on the final fresh-eye action to close the batch below its cap. "
+            "last: true does not close a gap hunt. "
+            "Send all actions in one act call. The call completes this assignment.")
 
 
 def main() -> None:

@@ -79,23 +79,31 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _managed(caller: coordination.Caller) -> bool:
+    return caller.host == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1"
+
+
+def _managed_main(caller: coordination.Caller) -> bool:
+    return _managed(caller) and caller.participant is None
+
+
 def _message(message: str | None) -> str | None:
     return sys.stdin.read().rstrip() if message == "-" else message
 
 
-def _poll(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:
-    coordination.validate_ack(caller, args.ack)
+def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: float) -> coordination.Record:
+    """Read a message or resume open work; wait up to `wait` seconds for work."""
+    coordination.validate_ack(caller, ack)
     # The Pi extension owns the waiting lease. A foreground read or ack is a single transaction.
-    if (caller.host == "pi" and caller.participant is None
-            and os.environ.get("BOOTGEAR_PI_MANAGED") == "1" and not os.environ.get("BOOTGEAR_PI_LISTENER")):
-        result = coordination.poll(caller, args.ack, args.timeout)
+    if _managed_main(caller) and not os.environ.get("BOOTGEAR_PI_LISTENER"):
+        result = coordination.poll(caller, ack, timeout)
         return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
-    deadline = time.monotonic() + args.wait
-    acknowledgement = args.ack
-    with coordination_poll.Pulse(caller, args.wait, args.timeout) as pulse:
+    deadline = time.monotonic() + wait
+    acknowledgement = ack
+    with coordination_poll.Pulse(caller, wait, timeout) as pulse:
         while True:
             pulse.check()
-            result = coordination.poll(caller, acknowledgement, args.timeout)
+            result = coordination.poll(caller, acknowledgement, timeout)
             pulse.check()
             if (result.get("status") not in {"idle", "retry"} or caller.participant is not None
                     or (remaining := deadline - time.monotonic()) <= 0):
@@ -138,15 +146,30 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
                 raise AssertionError(args.command)
 
 
-def _next(command: str, result: coordination.Record, caller: coordination.Caller) -> str | None:
-    program = CATALOG.display_prog()
-    managed = caller.host == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1"
+def act_step(caller: coordination.Caller, slate: str, assignment_id: str, *, open_after: bool = False) -> str:
+    """The instruction that sends all actions of one assignment in one `act` call."""
+    done = f"It completes {assignment_id} and returns your next work"
+    prefix = f"{assignment_id} stays open. " if open_after else ""
+    if _managed(caller) and caller.participant:
+        return (f"{prefix}Use bootgear_gear with argv [\"converge\",\"converge\",\"act\",\"--input\",\"-\"] "
+                f"and input {{\"assignment_id\":\"{assignment_id}\",\"actions\":[...]}} "
+                f"with each work action input and your evidence. {done}.")
+    filename = caller.path / f"action-{slate}-{assignment_id}.json"
+    act = clikit.gear_command("converge", "converge") + f" act --input {filename}"
+    return (f"{prefix}save {{\"assignment_id\":\"{assignment_id}\",\"actions\":[...]}} "
+            f"with each work action input and your evidence to {filename}. "
+            f"Run {act} in a separate Bash call. {done}")
+
+
+def _next(command: str, result: coordination.Record, caller: coordination.Caller,
+          program: str | None = None) -> str | None:
+    program = program or CATALOG.display_prog()
+    managed = _managed(caller)
     if managed and command == "init":
         return "Pi runs the heartbeat and main poll. Reserve a seat or open a Converge slate."
-    if managed and caller.participant and result.get("kind") == "assignment" and result.get("work"):
-        return (f"Use bootgear_gear with argv [\"converge\",\"converge\",\"act\",\"--input\",\"-\"] "
-                f"and input from work.actions with assignment_id {result['assignment_id']} and your evidence. "
-                f"Then complete {result['assignment_id']} and poll again.")
+    has_work = result.get("kind") == "assignment" and result.get("work")
+    if managed and has_work:
+        return act_step(caller, result["slate"], result["assignment_id"])
     poll = program + " poll" if caller.participant is not None else program + " poll --wait 300"
     if managed and caller.participant is None and result.get("kind") == "assignment":
         return f"Do the assigned work, then {program} complete {result['assignment_id']}"
@@ -180,13 +203,9 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
     if command == "poll" and "message_id" in result:
         poll += f" --ack {result['message_id']}"
         if result["kind"] == "assignment":
-            finish = f"{program} complete {result['assignment_id']}"
             if result.get("work"):
-                filename = caller.path / f"action-{result['slate']}-{result['assignment_id']}.json"
-                act = clikit.gear_command("converge", "converge") + f" act --input {filename}"
-                return (f"save the polled action input with assignment_id {result['assignment_id']} "
-                        f"and your evidence to {filename}. Run {act} in a separate Bash call, then {finish}")
-            return f"do the assigned work, then {finish}"
+                return act_step(caller, result["slate"], result["assignment_id"])
+            return f"do the assigned work, then {program} complete {result['assignment_id']}"
     if command in {"join", "send", "poll", "blocked", "complete"}:
         return poll
     return None
@@ -205,14 +224,24 @@ def _dispatch(args: argparse.Namespace) -> None:
             case "heartbeat":
                 result = _beat(caller, args)
             case "poll":
-                result = _poll(caller, args)
+                result = poll(caller, args.ack, args.wait, args.timeout)
             case _:
                 result = _transaction(caller, args)
     except coordination.Stopped as error:
         result = {"status": "stopped", "seat": error.seat}
     except (OSError, ValueError) as error:
         clikit.refuse(f"cannot access coordination store: {error}")
-    next_step = _next(args.command, result, caller)
+    data, lines, next_step = render(args.command, result, caller)
+    clikit.emit(args.output_mode, data, lines, next_step)
+
+
+def render(command: str, result: coordination.Record, caller: coordination.Caller,
+           program: str | None = None) -> tuple[coordination.Record, list[str], str | None]:
+    """The data, the prose lines, and the `next` step of a coordination result.
+
+    `program` names the coordination command in the `next` step, for a caller that is another command.
+    """
+    next_step = _next(command, result, caller, program)
     if result.get("kind") == "launch":
         result = {key: value for key, value in result.items() if key != "launch"}
     if "participants" in result:
@@ -221,7 +250,7 @@ def _dispatch(args: argparse.Namespace) -> None:
         lines = coordination_report.lines(result)
     else:
         lines = [f"{key}: {value}" for key, value in result.items()]
-    clikit.emit(args.output_mode, result, lines, next_step)
+    return result, lines, next_step
 
 
 def main() -> None:

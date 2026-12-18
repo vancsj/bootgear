@@ -1,12 +1,10 @@
 """Decision targets and effects through public Gear (test-standard R004, R006)."""
 from __future__ import annotations
 
-import json
-
 import pytest
 import yaml
 
-from .gear_test_support import REPO
+from .gear_test_support import REPO, batch_body, saved
 from .test_coordination import coordination
 
 __all__ = ["coordination"]
@@ -43,12 +41,9 @@ class Review:
     def poll(self, seat):
         return self.call("main-a", "poll", participant=seat)
 
-    def act(self, seat, assignment, action, **fields):
+    def act(self, seat, assignment, *actions, **top):
         return self.call("main-a", "act", "--input", "-", participant=seat, route=CONVERGE,
-                         body=json.dumps({**action, **fields, "assignment_id": assignment["assignment_id"]}))
-
-    def finish_assignment(self, seat, assignment):
-        self.call("main-a", "complete", assignment["assignment_id"], participant=seat)
+                         body=batch_body(assignment, actions, **top))
 
     def action(self, assignment, kind, **match):
         return next(row["input"] for row in assignment["work"]["actions"]
@@ -58,37 +53,32 @@ class Review:
     def file(self):
         assignment = self.poll("finder")
         action = self.action(assignment, "file")
-        result = self.act("finder", assignment, action, loc="example.py:1", claim="The caller returns its value",
-                          trigger="Call the public route", evidence="Read the return statement", tier="traced")
+        batch = [{**action, "loc": "example.py:1", "claim": "The caller returns its value",
+                  "trigger": "Call the public route", "evidence": "Read the return statement", "tier": "traced"}]
         for row in assignment["work"]["actions"]:
             value = row["input"]
             if value["action"] == "find-run":
-                self.act("finder", assignment, value, **{key: val for key, val in CHECK.items() if key != "evidence"},
-                         result=[result["id"]] if value["lens"] == action["lens"] else "none")
-        self.finish_assignment("finder", assignment)
-        return result["id"]
+                batch.append({**value, **{key: val for key, val in CHECK.items() if key != "evidence"},
+                              "result": ["actions[0]"] if value["lens"] == action["lens"] else "none"})
+        return self.act("finder", assignment, *batch)["claims"][0]["claim"]
 
     def attack(self, seat="r1", fresh=False):
         assignment = self.poll(seat)
         action = self.action(assignment, "attack")
-        self.act(seat, assignment, action, **CHECK,
-                 angle="return ownership" if fresh else "cited-but-unread", **({"last": True} if fresh else {}))
-        self.finish_assignment(seat, assignment)
+        self.act(seat, assignment, {**action, **CHECK, "angle": "return ownership" if fresh else "cited-but-unread",
+                                    **({"last": True} if fresh else {})})
         return assignment
 
     def reply(self, stance, evidence="A separate caller returns the value"):
         assignment = self.poll("finder")
-        result = self.act("finder", assignment, self.action(assignment, "reply", stance=stance),
-                          **({"evidence": evidence} if stance == "rebut" else {}))
-        self.finish_assignment("finder", assignment)
-        return result
+        return self.act("finder", assignment, {**self.action(assignment, "reply", stance=stance),
+                                               **({"evidence": evidence} if stance == "rebut" else {})})
 
     def verdict(self, verdict):
         assignment = self.poll("r1")
-        result = self.act("r1", assignment, self.action(assignment, "verdict", verdict=verdict),
-                          **({"evidence": "The caller ignores the value"} if verdict == "reject-reply" else {}))
-        self.finish_assignment("r1", assignment)
-        return result
+        return self.act("r1", assignment, {**self.action(assignment, "verdict", verdict=verdict),
+                                           **({"evidence": "The caller ignores the value"}
+                                              if verdict == "reject-reply" else {})})
 
 
 @pytest.mark.parametrize("mode,kind", [("finding", "finding"), ("claim", "assertion")])
@@ -106,9 +96,9 @@ def test_decision_work_names_truth_target_effect_and_result(coordination, mode, 
     assert "whole claim" in withdrawal["effect"]
     assert "other batches" in withdrawal["effect"]
     result = review.act("finder", reply, withdrawal["input"])
-    assert result["claim_state"] == {"claim": claim, "kind": kind, "status": "killed",
-                                      "batch": 1, "batch_state": "killed"}
-    assert review.act("finder", reply, withdrawal["input"]) == result
+    assert result["claims"] == [{"claim": claim, "kind": kind, "status": "killed",
+                                 "batch": 1, "batch_state": "killed"}]
+    assert review.act("finder", reply, withdrawal["input"]) == saved(result)
 
 
 def test_verdict_effects_keep_prior_dispute_and_supply_saved_reviewers(coordination):
@@ -121,7 +111,7 @@ def test_verdict_effects_keep_prior_dispute_and_supply_saved_reviewers(coordinat
     assert "accept" in rows["accept-reply"]["effect"] and "rebuttal" in rows["accept-reply"]["effect"]
     assert "reject" in rows["reject-reply"]["effect"] and "rebuttal" in rows["reject-reply"]["effect"]
     rejected = review.verdict("reject-reply")
-    assert rejected["claim_state"]["batch_state"] == "awaiting-reply-2"
+    assert rejected["claims"][0]["batch_state"] == "awaiting-reply-2"
     review.reply("rebut", evidence="Another return statement proves the result")
     fresh = review.poll("r1")
     assert fresh["work"]["items"][0]["reviewers"] == {"fixed": "r1", "fresh_eye": "r1"}
@@ -129,8 +119,8 @@ def test_verdict_effects_keep_prior_dispute_and_supply_saved_reviewers(coordinat
     review.attack(fresh=True)
     review.reply("rebut", evidence="The fresh caller returns the result")
     accepted = review.verdict("accept-reply")
-    assert accepted["claim_state"] == {"claim": claim, "kind": "finding", "status": "disputed",
-                                       "batch": "fresh-eye", "batch_state": "done"}
+    assert accepted["claims"] == [{"claim": claim, "kind": "finding", "status": "disputed",
+                                   "batch": "fresh-eye", "batch_state": "done"}]
 
 
 def test_default_two_refuter_roster_supplies_each_saved_reviewer(coordination):

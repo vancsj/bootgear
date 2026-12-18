@@ -7,9 +7,9 @@ Get Gear through the CLI plugin. Initialize one coordination store per shared ho
 Open a slate with `gear converge converge init`, a `--mode` (`finding`, `claim`, or `both`), and the applicable lenses and angles.
 Give the returned invitations to their assigned participants.
 Only the Converge planner creates tracked assignments. Main sends messages for other communication.
-Each participant joins once, polls the store, records claim actions, and completes its assignments.
+Each participant joins once and polls the store. It sends all actions of an assignment in one `act` call. That call completes the assignment.
 Poll returns communication before assignments. Acknowledgement marks delivery; completion closes work.
-Completing a gap-hunt assignment records `gap-hunt-done`. `--last` closes a fresh-eye batch.
+Completing a gap-hunt assignment records `gap-hunt-done`. `last: true` in an action closes a fresh-eye batch.
 
 Main reads results through the same poll command. Main renders the slate and runs its gate.
 Main then closes the slate with `gear converge converge finish`. It needs phase `done`.

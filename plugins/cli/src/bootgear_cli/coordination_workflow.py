@@ -324,6 +324,20 @@ def complete(caller: Caller, assignment_id: str, message: str | None,
 
 def _complete(store: Store, assignment_id: str, message: str | None,
               request: Record | None, result: _PlanResult) -> Record:
+    assignment, summary = check_completion(store, assignment_id, message)
+    if summary is not None:
+        return summary
+    workflow: list[Record] = []
+    if "slate" in assignment:
+        plan = _checked_plan(_planner_request(store, assignment), request, result)
+        if not isinstance(plan, dict) or set(plan) != {"workflow"} or not isinstance(plan["workflow"], list):
+            clikit.refuse("coordination planner failed: invalid completion")
+        workflow = plan["workflow"]
+    return close_completion(store, assignment, message, workflow)
+
+
+def check_completion(store: Store, assignment_id: str, message: str | None) -> tuple[Record, Record | None]:
+    """Refuse a completion that the seat cannot make. Return the assignment, and the summary of a repeated completion."""
     if not re.fullmatch(r"a[1-9][0-9]*", assignment_id):
         clikit.refuse("complete takes an assignment ID such as a1; acknowledge messages with poll --ack")
     assignment = store.state["assignments"].get(assignment_id)
@@ -335,15 +349,21 @@ def _complete(store: Store, assignment_id: str, message: str | None,
     if assignment["status"] == "complete":
         if assignment["reply"] != message:
             clikit.refuse("assignment already completed with a different reply")
-        return summary
+        return assignment, summary
     if "slate" in assignment:
         active = active_slate(store)
         if active is None or active["id"] != assignment["slate"]:
             clikit.refuse("assignment does not belong to the active slate")
-        plan = _checked_plan(_planner_request(store, assignment), request, result)
-        if not isinstance(plan, dict) or set(plan) != {"workflow"} or not isinstance(plan["workflow"], list):
-            clikit.refuse("coordination planner failed: invalid completion")
-        active["workflow"].extend(plan["workflow"])
+    return assignment, None
+
+
+def close_completion(store: Store, assignment: Record, message: str | None, workflow: list[Record]) -> Record:
+    """Close an open assignment: add the workflow events, then send the reply to the receiver."""
+    summary = {"assignment_id": assignment["assignment_id"], "status": "complete"}
+    if "slate" in assignment:
+        active = active_slate(store)
+        assert active is not None
+        active["workflow"].extend(workflow)
         assignment["advisor_work"] = linked(store, store.seat)
     assignment.update(status="complete", reply=message)
     for delivery in store.state["deliveries"]:

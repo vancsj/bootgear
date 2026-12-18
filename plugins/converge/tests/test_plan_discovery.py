@@ -155,7 +155,7 @@ def test_public_ordinary_plan_keeps_launch_and_completion_shapes(cv: Converge, h
     assert set(data) == {"batch", "receiver", "message", "work"}
     assert "gap-hunt-done" in data["message"]
     assert "even with zero claims" in data["message"]
-    assert "--last" in data["message"]
+    assert "last: true" in data["message"]
     request["complete"] = {"work": data["work"]}
     completed = _call(request, host)
     assert completed.returncode == 0, completed.stderr
@@ -176,7 +176,7 @@ def test_public_fresh_eye_plan_explains_scope_cap_and_closure(cv: Converge, host
     message = json.loads(result.stdout)["message"]
     assert "attacks" in message and "angles" in message and "used" in message
     assert "7 checks" in message
-    assert "--last" in message
+    assert "last: true" in message
     assert "does not close a gap hunt" in message
     assert "no-refutation check row" in message
     assert "including attack and no-refutation rows" in message

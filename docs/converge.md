@@ -22,7 +22,10 @@ The Engine session ledger owns the settlement and run progress.
 
 ## Work and evidence
 
-An assignment has a numbered `a` ID. Its executor can complete it with a reply.
+An assignment has a numbered `a` ID. Its executor sends all its actions in one `act` call.
+`act` validates the whole batch before it writes. A refused batch writes nothing and names every problem.
+The same call completes the assignment with an optional reply. It returns the next work of the seat or `idle`.
+With `complete: false`, the call keeps the assignment open.
 Messages have numbered `m` IDs. The recipient acknowledges them in poll.
 Poll also admits the next eligible Converge batch and returns an approved advisor launch.
 The advisor receives the current artifact and brief with its work.

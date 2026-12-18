@@ -29,9 +29,10 @@ def setup(fixture, monkeypatch):
 
 
 def update(review, assignment, number):
-    return review.act("finder", assignment, review.action(assignment, "file"),
-                      loc=f"example.py:{number}", claim=f"Caller {number} returns its value",
-                      trigger=f"Call public route {number}", evidence="Read the return statement", tier="traced")
+    action = {**review.action(assignment, "file"), "loc": f"example.py:{number}",
+              "claim": f"Caller {number} returns its value", "trigger": f"Call public route {number}",
+              "evidence": "Read the return statement", "tier": "traced"}
+    return review.act("finder", assignment, action, complete=False)
 
 
 @pytest.mark.parametrize("boundary", ["planning", "discovery", "report"])
@@ -42,7 +43,7 @@ def test_each_verified_change_yields_retry_then_drives_successive_assignments(co
 
     def change():
         if len(updates) < 2:
-            updates.append(update(review, assignment, len(updates) + 1)["id"])
+            updates.append(update(review, assignment, len(updates) + 1)["claims"][0]["claim"])
 
     def planner(request, timeout):
         result = real_plan(request, timeout)
@@ -66,17 +67,18 @@ def test_each_verified_change_yields_retry_then_drives_successive_assignments(co
     monkeypatch.setattr(store_api, "_planner", real_plan)
     monkeypatch.setattr(coordination_report, "compute", real_report)
     find = review.action(assignment, "find-run")
-    review.act("finder", assignment, find, **{key: val for key, val in CHECK.items() if key != "evidence"}, result=updates)
-    review.finish_assignment("finder", assignment)
+    review.act("finder", assignment, {**find, **{key: val for key, val in CHECK.items() if key != "evidence"},
+                                      "result": updates})
     for fresh in (False, True):
         work = review.poll("r1")
         assert work["kind"] == "assignment"
+        batch = []
         for row in work["work"]["actions"]:
             if row["input"]["action"] == "no-refutation":
                 checks = [{**item, **CHECK, **({"angle": "return ownership"} if fresh else {})}
                           for item in row["input"]["checks"]]
-                review.act("r1", work, row["input"], checks=checks, **({"last": True} if fresh else {}))
-        review.finish_assignment("r1", work)
+                batch.append({**row["input"], "checks": checks, **({"last": True} if fresh else {})})
+        review.act("r1", work, *batch)
     cutoff = review.call("main-a", "poll")
     while cutoff.get("kind") == "result":
         cutoff = review.call("main-a", "poll", "--ack", cutoff["message_id"])
@@ -144,14 +146,14 @@ def test_public_wait_and_next_step_handle_retry_for_each_receiving_role(coordina
     replies = iter([{"status": "retry", "reason": "planning inputs changed"}, {"status": "current-work"}])
     monkeypatch.setattr(store_api, "poll", lambda *_: next(replies))
     args = argparse.Namespace(ack=None, wait=1, timeout=5)
-    assert coordination_cli._poll(caller, args)["status"] == "current-work"
+    assert coordination_cli.poll(caller, args.ack, args.wait, args.timeout)["status"] == "current-work"
     retry = {"status": "retry", "reason": "planning inputs changed"}
     monkeypatch.setattr(store_api, "poll", lambda *_: retry)
     args.wait = 0
-    assert coordination_cli._poll(caller, args) == retry
+    assert coordination_cli.poll(caller, args.ack, args.wait, args.timeout) == retry
     native = store_api.Caller(review.root, "main-a", review.host, "finder")
     args.wait = 1
-    assert coordination_cli._poll(native, args) == retry
+    assert coordination_cli.poll(native, args.ack, args.wait, args.timeout) == retry
     next_step = coordination_cli._next("poll", retry, native)
     assert next_step is not None and "poll" in next_step
     assert "end this idle turn" not in next_step

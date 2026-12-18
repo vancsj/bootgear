@@ -38,7 +38,7 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 ## Assignments, deliveries, and slates
 
 - An assignment is tracked work. The executor seat does it. The receiver seat gets the result.
-  A poll creates it when it admits a planner batch. No public verb creates one.
+  A poll creates it when it admits a planner batch. Converge `act` admits it through the same poll. No public verb creates one.
 - A delivery goes to a seat. Its kind is assignment, message, blocked, or result.
   The recipient acknowledges its own deliveries. An acknowledgement never closes an assignment.
 - Poll returns unread messages, blocked reports, and results first. Then it returns unread assignments, then open work.
@@ -55,9 +55,9 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 | Object | Created by | Changed by |
 |---|---|---|
 | Seat | main: init, reserve | main: replace, release. The joiner: join |
-| Assignment | poll that admits a plan | executor: complete. Main: slate abort |
-| Delivery | send, blocked, complete, admitted plan | recipient: acknowledgement. Main: slate abort for linked work |
-| Slate | main: Converge init | executor: complete adds events. Main: finish, abort |
+| Assignment | poll that admits a plan | executor: Converge `act` or `complete`. Main: slate abort |
+| Delivery | send, blocked, complete, Converge `act`, admitted plan | recipient: acknowledgement. Main: slate abort for linked work |
+| Slate | main: Converge init | executor: Converge `act` and `complete` add events. Main: finish, abort |
 
 ## Liveness
 
@@ -120,4 +120,4 @@ Callers run `<gear> --host <host> cli coordination <verb>`.
 | `complete` | the executor seat of the assignment |
 | `blocked` | a seated participant that is not main |
 
-Converge `act` is the work command. Its executor runs it. Every other Converge verb belongs to main.
+Converge `act` is the work command. Its executor runs it. One call sends all actions of an assignment, completes it, and returns the next work. Every other Converge verb belongs to main.

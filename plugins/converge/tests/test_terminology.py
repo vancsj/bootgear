@@ -16,11 +16,11 @@ def test_no_refutation_command_saves_checks_and_replays_each_row(cv: Converge) -
     value = {"slate": "s1", "source_seq": len(cv.events()), "role": R1, "action": "no-refutation",
              "claim": "F001", "batch": 1, "checks": checks}
     path = cv.root / "no-refutation.json"
-    path.write_text(json.dumps(value))
+    path.write_text(json.dumps({"actions": [value]}))
     result = cv.ok("no-refutation", "s1", "--as", R1, "--input", str(path), "--json")
     data = json.loads(result.stdout)
-    assert data["event"] == "no-refutation"
-    assert data["claim_state"]["batch_state"] == "done"
+    assert data["events"][0]["event"] == "no-refutation"
+    assert data["claims"][0]["batch_state"] == "done"
     assert cv.events()[-1]["event"] == "no-refutation"
     replayed = ledger.read(cv.path(), "s1")
     assert [row["outcome"] for row in replayed.claims["F001"].state.attacks[1]] == ["no-refutation"] * len(checks)
@@ -85,7 +85,7 @@ def test_no_refutation_keeps_grouped_validation_and_role_refusals_atomic(cv: Con
                  {"angle": BATCH_1[0], "tell": "The caller exists", "evidence": "", "searches": "Read caller", "positive_control": ""},
                  {"angle": BATCH_1[0], "tell": "The caller exists", "evidence": "Read return", "searches": "", "positive_control": "Read control"}]}
     path = cv.root / "invalid-no-refutation.json"
-    path.write_text(json.dumps(value))
+    path.write_text(json.dumps({"actions": [value]}))
     before = cv.path().read_bytes()
     result = cv.ok("no-refutation", "s1", "--as", FINDER, "--input", str(path), code=2)
     for problem in ("checks[0]", "evidence", "positive_control", "checks[1]", "duplicate", "searches", "finder filed"):

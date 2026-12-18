@@ -61,7 +61,7 @@ Use separate finder, refuter, and cutter roles. Resume an existing slate through
 Each later visit starts a new slate. Reuse the seated native judges and advisors.
 
 Initialize the coordination store. Open one active slate with Converge.
-Use the returned invitations and role profiles. Let each role poll, act, and complete its own work.
+Use the returned invitations and role profiles. Let each role poll and act on its own work. `act` completes each assignment.
 Main keeps exactly one `poll --wait 300` active during coordinated work and restarts it after each return.
 Native roles may end after an idle non-waiting poll. Resume exact saved owners when ready work appears.
 Try resume before replacement. Keep advisor listeners and heartbeats active.

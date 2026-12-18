@@ -241,7 +241,7 @@ class Converge:
                 value["last"] = True
                 extra = tuple(item for item in extra if item != "--last")
             path = self.root / "check.json"
-            path.write_text(json.dumps(value))
+            path.write_text(json.dumps({"actions": [value]}))
             return self.ok("no-refutation", slate, "--as", agent, "--input", str(path), *extra, code=code)
         return self.ok("attack", slate, "--as", agent, "--claim", cid, "--batch", str(batch),
                        "--angle", angle, "--tell", "tell applies",

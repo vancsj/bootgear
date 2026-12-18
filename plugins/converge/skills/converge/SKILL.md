@@ -86,12 +86,15 @@ Check the returned claim and batch states after submission.
 Main starts its root heartbeat after init. A root on another host starts its heartbeat after join.
 Keep the root heartbeat independent of poll. Restart it when the command returns.
 A native sub-agent runs no heartbeat and starts no background task.
-Save one polled action input with its assignment ID and evidence to a JSON file.
-Run Converge `act --input FILE` in a separate command tool call. Follow its recovery output.
-Complete the assignment even when the work found zero claims. Poll again for work or results.
+Save one JSON object with the assignment ID and all its actions to a file:
+{"assignment_id": "<aN>", "actions": [<each action input with your evidence>]}.
+Run Converge `act --input FILE` in a separate command tool call. It completes the assignment and returns your next work.
+A refusal names every problem and writes nothing. Correct the batch and run it again.
+Send an empty `actions` list when the work found zero claims. Add `"reply"` for the receiver when needed.
+Add `"complete": false` only to save part of the work and keep the assignment open.
 Poll returns unread messages before assignments.
 Use `poll --ack` with the message ID to acknowledge delivery. It does not close an assignment.
-Use `complete` with the assignment ID and reply to close work. The owner can repeat an acknowledgement.
+Use `complete` with the assignment ID and reply only for an assignment without Converge work.
 Use `blocked` for blockers and `send` for information.
 Use `send` for questions to main. Never ask the end user from an advisor seat.
 
@@ -99,7 +102,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 - Main keeps exactly one `poll --wait 300` active during coordinated work.
 - After each return, start the next main poll. Acknowledge returned message IDs and handle the returned work.
-- Native participants poll without a wait after joining, completing work, or resuming. They may end their turns after `idle`.
+- Native participants poll without a wait after joining or resuming. `act` returns their next work. They may end their turns after `idle`.
 - Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
 - Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
 - Resume each exact owner from the seat table. Try resume before replacement. Keep its seat and independent role.
@@ -113,9 +116,9 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
-- **Gap hunter:** find what lenses missed. Complete the assignment even with zero claims.
-  Completing the assignment records `gap-hunt-done`, even with zero claims.
-  `gap-hunt-done` closes the gap hunt. `--last` closes only a fresh-eye batch.
+- **Gap hunter:** find what lenses missed. Send an empty `actions` list when you find zero claims.
+  The `act` call that completes the assignment records `gap-hunt-done`.
+  `gap-hunt-done` closes the gap hunt. `last: true` closes only a fresh-eye batch.
   Gap-hunt angles are free-form: use any one-line label.
   Handle finder replies for your own gap-hunt claims.
 - **Assertion finder (lens `claims`):** file each load-bearing statement of the artifact as one claim.
@@ -129,8 +132,8 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   `attacks` lists prior checks for this claim and batch, including attack and no-refutation rows.
   `angles` is empty because names are free-form.
   Each attack and each no-refutation row counts toward the cap.
-  Use `--last` on the final fresh-eye action to close the batch below its cap.
-  `--last` does not close a gap hunt. Then complete the assignment.
+  Put `last: true` on the final fresh-eye action to close the batch below its cap.
+  `last: true` does not close a gap hunt.
   Group checks with no refutation for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
 - **Cutter:** an assertion takes no cut. Default to cut for findings. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
@@ -218,7 +221,7 @@ Use `bootgear_worker_abort` only for an authorized cancellation.
 Use a saved Pi profile. Give each worker its own seat invitation. Keep the parent coordination root.
 Read-only workers use `bootgear_gear` with an argument array for coordination, Converge and ledger commands.
 Answer a worker through `bootgear_worker_answer` with its original worker ID and question ID.
-Pass a JSON action as `input` for `act --input -`. Workers poll without a wait.
+Pass the batch object as `input` for `act --input -`. Workers poll without a wait.
 The Pi extension runs the main heartbeat and waiting poll. Do not start duplicate waits.
 Handle each returned message. Use a single poll with --ack to acknowledge a delivery.
 For a full status refresh omit the worker ID. A completed worker turn can leave review work open.

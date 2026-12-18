@@ -410,7 +410,8 @@ _WORKFLOW_EXPORTS = {
     "activate", "active_slate", "workflow_for", "saved_store", "saved_workflow", "finish",
     "advisor_launch", "_planner_request", "_planner", "_admit_plan", "_valid_work",
     "_assign_from_plan", "_PlanNeeded", "_checked_plan", "_pending", "validate_ack",
-    "_poll", "_planned_transaction", "poll", "complete", "_complete", "send", "blocked",
+    "_poll", "_planned_transaction", "poll", "complete", "_complete", "check_completion",
+    "close_completion", "send", "blocked",
 }
 
 

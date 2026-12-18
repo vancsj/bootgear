@@ -16,7 +16,7 @@ Use the approved launcher and give it the seat invitation.
 Start the background heartbeat. Keep exactly one requester `poll --wait 300` active during coordinated work.
 After each return, start the next poll. Handle messages before assignments.
 Use `poll --ack mN` to acknowledge delivery. Acknowledgement does not complete work.
-Use `complete aN` to close an assignment. The owner can repeat an acknowledgement.
+Use `complete aN` to close an assignment without Converge work. The owner can repeat an acknowledgement.
 Main messages include context and whether action is needed.
 Keep shared seats until the owning workflow ends. To stop an advisor, release its seat.
 The seat keeps open assignments and unread messages.
@@ -24,10 +24,11 @@ The seat keeps open assignments and unread messages.
 ## Listen
 
 Use `join <invitation>` to take the seat.
-Poll with a wait interval. Poll again after an empty result, a `retry` result, or completion.
+Poll with a wait interval. Poll again after an empty result or a `retry` result.
 Poll returns messages before assignments. Acknowledge delivery with its `mN` ID.
 Resume open work after an interruption. Acknowledgement does not close an assignment.
-Complete work with its `aN` ID and include your reply in that call.
+Close work with the command that poll prints. Include your reply in that call. It returns your next work.
+Converge work closes with `act`. Other work keeps `complete aN`.
 Run the root heartbeat in the background, independent of poll. Restart it when it stops.
 Use `send` to ask main a question. Use `blocked` when work cannot proceed.
 Never ask the end user in listening mode.

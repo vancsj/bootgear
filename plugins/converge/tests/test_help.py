@@ -118,20 +118,22 @@ def _action_example(text: str) -> dict[str, object]:
             value, _ = decoder.raw_decode(text[offset:])
         except json.JSONDecodeError:
             continue
-        if isinstance(value, dict) and value.get("action") in {"attack", "no-refutation"}:
+        if isinstance(value, dict) and isinstance(value.get("actions"), list):
             return value
-    pytest.fail("help must include a JSON action object example")
+    pytest.fail("help must include a JSON batch object example")
 
 
-def _fill_action_context(value: dict[str, object], cv: Converge, claim: str) -> dict[str, object]:
+def _fill_action_context(batch: dict[str, object], cv: Converge, claim: str) -> dict[str, object]:
+    [value] = batch["actions"]  # type: ignore[misc]
     value = dict(value)
     value.update(slate="s1", source_seq=len(cv.events()), role="r1", claim=claim, batch=1)
-    return value
+    return {"actions": [value]}
 
 
 def test_no_refutation_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
     [claim] = cv.ready()
-    value = _action_example(cv("no-refutation", "--help").stdout)
+    batch = _action_example(cv("no-refutation", "--help").stdout)
+    [value] = batch["actions"]  # type: ignore[misc]
     assert value["action"] == "no-refutation"
     checks = value.get("checks")
     assert isinstance(checks, list) and checks
@@ -143,7 +145,7 @@ def test_no_refutation_help_json_example_runs_against_a_ready_slate(cv: Converge
         assert isinstance(check.get(field), str) and check[field].strip()
 
     path = cv.root / "no_refutation-help-example.json"
-    path.write_text(json.dumps(_fill_action_context(value, cv, claim)))
+    path.write_text(json.dumps(_fill_action_context(batch, cv, claim)))
     before = len(cv.events())
     result = cv("no-refutation", "s1", "--dir", str(cv.dir), "--as", "r1", "--input", str(path))
 
@@ -154,7 +156,8 @@ def test_no_refutation_help_json_example_runs_against_a_ready_slate(cv: Converge
 
 def test_act_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
     [claim] = cv.ready()
-    value = _action_example(cv("act", "--help").stdout)
+    batch = _action_example(cv("act", "--help").stdout)
+    [value] = batch["actions"]  # type: ignore[misc]
     action = value.get("action")
     assert isinstance(action, str) and action in {"attack", "no-refutation"}
     if action == "attack":
@@ -173,7 +176,7 @@ def test_act_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
             assert isinstance(field_value, str) and field_value.strip()
 
     path = cv.root / "act-help-example.json"
-    path.write_text(json.dumps(_fill_action_context(value, cv, claim)))
+    path.write_text(json.dumps(_fill_action_context(batch, cv, claim)))
     before = len(cv.events())
     result = cv("act", "s1", "--dir", str(cv.dir), "--as", "r1", "--input", str(path))
 

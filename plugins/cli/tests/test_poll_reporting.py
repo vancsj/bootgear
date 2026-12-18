@@ -22,7 +22,7 @@ from bootgear_cli import (
     participant_evidence,
 )
 
-from .gear_test_support import REPO
+from .gear_test_support import REPO, batch_body
 from .test_coordination import _coordination_event, coordination
 
 __all__ = ["coordination"]
@@ -142,19 +142,18 @@ def test_discovery_cache_reuses_and_invalidates_claim_and_workflow_inputs(coordi
     assert not calls
     actions = {row["input"]["action"]: row["input"] for row in assignment["work"]["actions"]}
     claim = call("main-a", "act", "--input", "-", participant="native-finder", route=CONVERGE,
-                 body=json.dumps({**actions["file"], "assignment_id": assignment["assignment_id"],
-                                  "loc": "src/example.py:1", "claim": "Caller loses a value",
-                                  "trigger": "Call the public route", "evidence": "Read the caller",
-                                  "tier": "traced"}))
+                 body=batch_body(assignment, [{**actions["file"], "loc": "src/example.py:1",
+                                               "claim": "Caller loses a value", "trigger": "Call the public route",
+                                               "evidence": "Read the caller", "tier": "traced"}], complete=False))
     read()
     assert len(calls) == 1
     assert cache.read_bytes() == published
     slate = root / "main-a" / "slates" / f"{opened['slate']}.jsonl"
     claim_bytes = slate.read_bytes()
     call("main-a", "act", "--input", "-", participant="native-finder", route=CONVERGE,
-         body=json.dumps({**actions["find-run"], "assignment_id": assignment["assignment_id"],
-                          "tell": "Caller loses a value", "searches": "Read caller",
-                          "positive_control": "Read the control", "result": [claim["id"]]}))
+         body=batch_body(assignment, [{**actions["find-run"], "tell": "Caller loses a value",
+                                       "searches": "Read caller", "positive_control": "Read the control",
+                                       "result": [claim["claims"][0]["claim"]]}], complete=False))
     assert slate.read_bytes() == claim_bytes
     assert {row["seat"] for row in read()["ready"]} == {"r1"}
     assert len(calls) == 2

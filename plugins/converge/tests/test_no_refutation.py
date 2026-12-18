@@ -49,7 +49,7 @@ def test_invalid_checks_report_all_problems_and_append_nothing(cv: Converge, com
     value = {"slate": "s1", "source_seq": len(cv.events()), "role": R1,
              "action": "no-refutation", "claim": "F001", "batch": 1, "checks": rows}
     path = cv.root / "invalid-group.json"
-    path.write_text(json.dumps(value))
+    path.write_text(json.dumps({"actions": [value]}))
     before = cv.path().read_bytes()
     result = cv.ok(command, "s1", "--as", R1, "--input", str(path), code=2)
     assert "checks[0]" in result.stderr and "evidence" in result.stderr

@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, NoReturn
 
-from bootgear_cli import clikit, coordination
+from bootgear_cli import clikit, coordination, coordination_cli
 
-from . import decisions, ledger, native_profiles, protocol, work
+from . import act_batch, ledger, native_profiles, plan, protocol, work
 from .cli_common import CATALOG, EXAMPLES, _refuse, _refuse_next, rereview_step
+from .model import Slate
+
+_ID_FORM = re.compile(r"a[1-9][0-9]*")
 
 ACTIVE_ACT_CATALOG = replace(CATALOG, examples={"act": EXAMPLES["act"]}, frequent=())
 
@@ -25,126 +28,119 @@ def refuse_active_action(args: argparse.Namespace, message: str, problems: list[
                  catalog=ACTIVE_ACT_CATALOG)
 
 
-class _RecordedDecision(ledger.LedgerError):
-    def __init__(self, slate_id: str):
-        self.slate_id = slate_id
-        super().__init__([("the action already exists with different evidence; report the recorded mistake to main "
-                           f"with source slate {slate_id}. Main must start a linked fresh review")])
+def _read_input(args: argparse.Namespace) -> Any:
+    try:
+        return json.loads(sys.stdin.read() if args.input == "-" else clikit.caller_path(args.input).read_text())
+    except (OSError, ValueError) as error:
+        refuse_active_action(args, "invalid action", [str(error)])
 
 
-def _digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
-def _work_action(store: coordination.Store, value: dict[str, Any]) -> dict[str, Any]:
-    active = coordination.active_slate(store)
-    if active is None:
-        _refuse(["no active coordination slate"])
-    slate_id = active["id"]
-    path = ledger.slate_path(store.path / "slates", slate_id)
-    slate = ledger.read(path, slate_id, workflow=active["workflow"])
-    assignment_id = value.get("assignment_id")
-    if not isinstance(assignment_id, str) or not re.fullmatch(r"a[1-9][0-9]*", assignment_id):
-        _refuse(["provide assignment_id from the poll result, such as a1"])
+def _assignment(store: coordination.Store, active: dict[str, Any], batch: act_batch.Batch,
+                problems: list[act_batch.Problem]) -> tuple[dict[str, Any] | None, bool]:
+    """The assignment that the batch may use, and whether the refusal is stale. Adds problems."""
+    assignment_id = batch.assignment_id
+    if not isinstance(assignment_id, str) or not _ID_FORM.fullmatch(assignment_id):
+        return None, True
     assignment = store.state["assignments"].get(assignment_id)
     if not assignment or assignment["executor_seat"] != store.seat:
-        _refuse([f"assignment_id {assignment_id} does not belong to this seat"])
-    if assignment.get("slate") != slate_id:
-        _refuse([f"assignment_id {assignment_id} does not hold work for the active slate"])
-    suggestions = [suggestion["input"] for suggestion in assignment["work"]["actions"]]
-    if not any(_matches(suggestion, value) for suggestion in suggestions):
-        _refuse([_stale(assignment_id, suggestions, value)])
-    action_hash = _digest(value)
-    kind = value["action"]
-    focus = {key: value[key] for key in ("claim", "lens", "angle", "batch", "when", "context")
-             if key in value}
-    if kind == "file":
-        focus.update({key: value.get(key) for key in ("loc", "trigger")})
-    elif kind == "no-refutation":
-        checks = value.get("checks")
-        if isinstance(checks, list):
-            focus["angles"] = [row.get("angle") for row in checks if isinstance(row, dict)]
-    action_id = _digest([assignment["assignment_id"], kind, focus])
-    for saved in slate.events:
-        if saved.get("action_id") == action_id:
-            if saved.get("action_hash") != action_hash:
-                if saved["event"] in {"reply", "verdict"}:
-                    raise _RecordedDecision(slate_id)
-                _refuse(["the action already exists with different evidence"])
-            return saved
-    if assignment["status"] != "open":
-        _refuse(["this assignment is complete"])
-    data = {key: field for key, field in value.items() if key != "assignment_id"}
-    data.update(slate=slate_id, role=store.seat)
-
-    def event(current):
-        return {**work.event(current, data, store.seat), "action_id": action_id, "action_hash": action_hash}
-
-    workflow_event = kind in {"find-run", "gap-hunt-done"} or (kind == "angle-na" and value.get("phase") == "find")
-    written = ledger.append(path, slate_id, {}, build=event, workflow=active["workflow"],
-                            workflow_event=workflow_event)
-    active["claim_seq"] = written["seq"]
-    assignment["progress_at"] = time.time()
-    return written
+        problems.append(("input", f"assignment_id {assignment_id} does not belong to this seat"))
+        return None, True
+    if assignment.get("slate") != active["id"]:
+        raise act_batch.BatchRefused(
+            [*problems, ("input", f"assignment_id {assignment_id} does not hold work for the active slate"),
+             *act_batch.kind_problems(batch)], stale=True)
+    if assignment["status"] == "canceled":
+        problems.append(("input", f"assignment_id {assignment_id} was canceled; poll for current work"))
+        return None, True
+    if batch.complete:
+        try:
+            coordination.check_completion(store, assignment_id, batch.reply)
+        except clikit.Refusal as error:
+            problems.append(("input", error.message))
+            return assignment, True
+    return assignment, False
 
 
-_MATCH_FIELDS = ("action", "context", "lens", "angle", "claim", "batch", "when", "round")
+def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch: act_batch.Batch,
+                 problems: list[act_batch.Problem]) -> tuple[act_batch.Applied, dict[str, Any]]:
+    """Transaction 1: write the batch and close the assignment. Returns the result and the assignment."""
+    if active is None:
+        raise act_batch.BatchRefused([*problems, ("input", "no active coordination slate"),
+                                      *act_batch.kind_problems(batch)], stale=True)
+    assignment, stale = _assignment(store, active, batch, problems)
+    role = store.state["seats"][store.seat]["role"]
+    host = clikit.host() or "claude"
+    offered = {"work": assignment["work"]} if assignment is not None else {}
+
+    def finish(slate: Slate) -> list[dict[str, Any]]:
+        return plan.completion_events(slate, store.seat, role, offered, host)["workflow"]
+
+    closing = assignment is not None and batch.complete and assignment["status"] == "open"
+    completion: Callable[[Slate], list[dict[str, Any]]] | None = finish if closing else None
+
+    path = ledger.slate_path(store.path / "slates", active["id"])
+    applied = act_batch.execute(path, active["id"], batch, actor=store.seat, workflow=active["workflow"],
+                                assignment=assignment, coordinated=True, completion=completion,
+                                problems=problems, stale=stale)
+    assert assignment is not None
+    if applied.wrote:
+        active["claim_seq"] = applied.last_seq
+        assignment["progress_at"] = time.time()
+    if batch.complete and assignment["status"] == "open":
+        coordination.close_completion(store, assignment, batch.reply, applied.completion_events)
+    return applied, assignment
 
 
-def _differs(suggestion: dict[str, Any], value: dict[str, Any]) -> list[str]:
-    return [field for field in _MATCH_FIELDS
-            if suggestion.get(field) and value.get(field) != suggestion[field]]
-
-
-def _matches(suggestion: dict[str, Any], value: dict[str, Any]) -> bool:
-    return not _differs(suggestion, value)
-
-
-def _shown(item: Any) -> str:
-    return item if isinstance(item, str) else json.dumps(item, sort_keys=True)
-
-
-def _stale(assignment_id: str, suggestions: list[dict[str, Any]], value: dict[str, Any]) -> str:
-    """The cause of a refusal when no suggestion of the assignment matches `value`."""
-    kind = value.get("action")
-    same = [suggestion for suggestion in suggestions if suggestion.get("action") == kind]
-    if not same:
-        held = ", ".join(dict.fromkeys(str(suggestion.get("action")) for suggestion in suggestions))
-        return f"assignment_id {assignment_id} holds no action {kind}; it holds: {held}"
-    closest = min(same, key=lambda suggestion: len(_differs(suggestion, value)))
-    field = _differs(closest, value)[0]
-    return (f"{field} is {_shown(value.get(field))}; assignment_id {assignment_id} "
-            f"expects {_shown(closest[field])}")
+def _next_work(caller: coordination.Caller) -> dict[str, Any]:
+    """Step 2: what a non-waiting poll returns. A failure becomes a `retry` or `stopped` result."""
+    try:
+        return coordination_cli.poll(caller, None, 0, coordination.DEFAULT_TIMEOUT)
+    except coordination.Stopped as error:
+        return {"status": "stopped", "seat": error.seat}
+    except clikit.Refusal as error:
+        return {"status": "retry", "reason": error.message}
+    except (OSError, ValueError) as error:
+        return {"status": "retry", "reason": str(error)}
 
 
 def cmd_act(args: argparse.Namespace) -> None:
+    batch, problems = act_batch.parse(_read_input(args), coordinated=True)
+    caller = coordination.Caller.from_environment()
+    program = clikit.gear_command("cli", "coordination")
+    poll_step = program + " poll"
+    steps = {"act_step": clikit.gear_command("converge", "converge") + f" act --input {args.input}",
+             "stale_step": "refresh the current work: " + poll_step, "catalog": ACTIVE_ACT_CATALOG}
+    slate_id = "the active slate"
     try:
-        value = json.loads(sys.stdin.read() if args.input == "-" else clikit.caller_path(args.input).read_text())
-    except (OSError, ValueError) as error:
-        refuse_active_action(args, "invalid action", [str(error)])
-    if not isinstance(value, dict):
-        refuse_active_action(args, "invalid action", ["input must be one JSON object"])
-    try:
-        with coordination.transaction(coordination.Caller.from_environment()) as store:
-            event = _work_action(store, value)
+        if batch is None:
+            raise act_batch.BatchRefused(problems)
+        with coordination.transaction(caller) as store:
             active = coordination.active_slate(store)
-            assert active is not None
-            slate = ledger.read(ledger.slate_path(store.path / "slates", active["id"]),
-                                active["id"], workflow=active["workflow"])
-            state = decisions.result(slate, event)
-    except _RecordedDecision as error:
-        _refuse_next(args, "refused", error.problems,
-                     f"report the recorded mistake to main with source slate {error.slate_id}; wait for fresh review work",
-                     catalog=ACTIVE_ACT_CATALOG)
+            slate_id = active["id"] if active else slate_id
+            applied, assignment = _transaction(store, active, batch, list(problems))
+            seat = store.seat
+            summary = {"assignment_id": assignment["assignment_id"], "status": assignment["status"],
+                       "reply": assignment.get("reply")}
+    except act_batch.BatchRefused as refusal:
+        recorded = f"report the recorded mistake to main with source slate {slate_id}; wait for fresh review work"
+        act_batch.refuse(args, refusal, recorded_step=recorded, **steps)
     except ledger.LedgerError as error:
         refuse_active_action(args, "refused", error.problems)
     except clikit.Refusal as error:
         refuse_active_action(args, "refused", [problem for _, problem in error.problems] or [error.message])
-    data = {key: value for key, value in event.items()
-            if key not in ("ts", "as", "action_id", "action_hash", "evidence_sha256")}
-    data.update(state)
-    clikit.emit(args.output_mode, data, [f"{event['event'].upper()} seq={event['seq']}", *decisions.lines(data)],
-                clikit.gear_command("cli", "coordination") + " poll")
+    data, lines = act_batch.report(applied)
+    lines.append(f"{'COMPLETE' if summary['status'] == 'complete' else 'OPEN'} {summary['assignment_id']}")
+    data["assignment"] = summary
+    if summary["status"] != "complete":
+        next_step: str | None = coordination_cli.act_step(caller, slate_id, summary["assignment_id"], open_after=True)
+    elif seat == "main":
+        _, _, next_step = coordination_cli.render(
+            "complete", {"assignment_id": summary["assignment_id"], "status": "complete"}, caller, program)
+    else:
+        polled = _next_work(caller)
+        data["next_work"], work_lines, next_step = coordination_cli.render("poll", polled, caller, program)
+        lines.extend(work_lines)
+    clikit.emit(args.output_mode, data, lines, next_step)
 
 
 def advisor_covered(store: coordination.Store, active: dict[str, Any]) -> bool:

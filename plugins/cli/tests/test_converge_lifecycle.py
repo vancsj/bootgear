@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bootgear_cli import coordination as store_api
 
+from .gear_test_support import batch_body
 from .test_converge_decisions import CONVERGE, Review
 from .test_coordination import coordination
 
@@ -62,7 +63,7 @@ def test_abort_cancels_only_named_slate_work_and_keeps_source_and_seats(coordina
     snapshot = files(review)
     assert review.call("main-a", "abort", review.slate, "--reason", "Retry", route=CONVERGE) == aborted
     review.call("main-a", "act", "--input", "-", participant="finder", route=CONVERGE,
-                body=json.dumps({**review.action(assignment, "find-run"), "assignment_id": assignment["assignment_id"]}),
+                body=batch_body(assignment, [review.action(assignment, "find-run")]),
                 error="active slate")
     review.call("main-a", "complete", assignment["assignment_id"], participant="finder", error="canceled")
     assert files(review) == snapshot
@@ -104,7 +105,6 @@ def finish_visit(review):
         result = review.call("main-a", "poll", "--ack", result["message_id"])
     assert result["work"]["phase"] == "cutoff", result
     review.act(None, result, review.action(result, "cutoff"))
-    review.call("main-a", "complete", result["assignment_id"])
     review.call("main-a", "finish", route=CONVERGE)
 
 
@@ -127,9 +127,9 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
         owner = "r1"
     if decision == "verdict":
         changed = {**review.action(assignment, "verdict", verdict="accept-reply"), "verdict": "reject-reply",
-                   "evidence": "The saved verdict was a mistake", "assignment_id": assignment["assignment_id"]}
+                   "evidence": "The saved verdict was a mistake"}
         refusal = review.call("main-a", "act", "--input", "-", participant=owner, route=CONVERGE,
-                              body=json.dumps(changed), error="report the recorded mistake to main")
+                              body=batch_body(assignment, [changed]), error="report the recorded mistake to main")
         next_step = json.loads(refusal)["error"]["next"]
         assert next_step.startswith("report the recorded mistake")
         assert review.slate in next_step and "main" in next_step
@@ -143,12 +143,10 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
                 error="finish")
     assert files(review) == before
     if completed:
-        review.finish_assignment(owner, assignment)
         if decision == "verdict":
             fresh = review.poll("r1")
             value = review.action(fresh, "no-refutation")
-            review.act("r1", fresh, value, checks=[{"angle": "return ownership", **CHECK}], last=True)
-            review.finish_assignment("r1", fresh)
+            review.act("r1", fresh, {**value, "checks": [{"angle": "return ownership", **CHECK}], "last": True})
         finish_visit(review)
     else:
         review.call("main-a", "abort", review.slate, "--reason", "Replace the mistaken visit", route=CONVERGE)
@@ -171,17 +169,18 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
     if decision == "withdrawal":
         for fresh_eye in (False, True):
             work = review.poll("r1")
+            batch = []
             for row in work["work"]["actions"]:
                 if row["input"]["action"] == "no-refutation":
                     checks = [{**item, **CHECK, **({"angle": "return ownership"} if fresh_eye else {})}
                               for item in row["input"]["checks"]]
-                    review.act("r1", work, row["input"], checks=checks, **({"last": True} if fresh_eye else {}))
-            review.finish_assignment("r1", work)
+                    batch.append({**row["input"], "checks": checks, **({"last": True} if fresh_eye else {})})
+            review.act("r1", work, *batch)
         expected = "upheld"
     else:
         review.attack()
         corrected = review.reply("withdraw")
-        assert corrected["claim_state"]["status"] == "killed"
+        assert corrected["claims"][0]["status"] == "killed"
         expected = "refuted"
     finish_visit(review)
     corrected_status = review.call("main-a", "status", correction["slate"],
@@ -247,11 +246,10 @@ def test_aborted_status_has_no_old_work_and_late_main_writes_refuse(coordination
         review.file()
     else:
         assignment = review.poll("finder")
-        for row in assignment["work"]["actions"]:
-            if row["input"]["action"] == "find-run":
-                review.act("finder", assignment, row["input"], tell="Read the empty fixture", searches="Read the fixture",
-                           positive_control="The assignment exists", result="none")
-        review.finish_assignment("finder", assignment)
+        review.act("finder", assignment, *[
+            {**row["input"], "tell": "Read the empty fixture", "searches": "Read the fixture",
+             "positive_control": "The assignment exists", "result": "none"}
+            for row in assignment["work"]["actions"] if row["input"]["action"] == "find-run"])
     review.call("main-a", "abort", review.slate, "--reason", "End the incomplete visit", route=CONVERGE)
     directory = str(review.root / "main-a" / "slates")
     before = files(review)
@@ -286,15 +284,14 @@ def test_recorded_mistake_and_stale_input_refusals_keep_distinct_next_steps(coor
     action = review.action(assignment, "verdict", verdict="accept-reply")
     review.act("r1", assignment, action)
     before = files(review)
-    changed = {**action, "verdict": "reject-reply", "evidence": "The verdict was mistaken",
-               "assignment_id": assignment["assignment_id"]}
+    changed = {**action, "verdict": "reject-reply", "evidence": "The verdict was mistaken"}
     recorded = review.call("main-a", "act", "--input", "-", participant="r1", route=CONVERGE,
-                           body=json.dumps(changed), error="report the recorded mistake")
+                           body=batch_body(assignment, [changed]), error="report the recorded mistake")
     assert json.loads(recorded)["error"]["next"].startswith("report the recorded mistake to main")
     assert review.slate in json.loads(recorded)["error"]["next"]
     assert files(review) == before
     stale = review.call("main-a", "act", "--input", "-", participant="r1", route=CONVERGE,
-                        body=json.dumps({**changed, "context": {"phase": "find"}}), error="expects")
+                        body=batch_body(assignment, [{**changed, "context": {"phase": "find"}}]), error="expects")
     assert json.loads(stale)["error"]["next"].startswith("refresh the current work:")
     assert files(review) == before
 

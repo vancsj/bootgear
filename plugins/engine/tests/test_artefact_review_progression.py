@@ -258,7 +258,7 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
                 if fresh:
                     value['last']=True
                 action_file=self.root/'no-refutation-action.json'
-                action_file.write_text(json.dumps(value))
+                action_file.write_text(json.dumps({'actions':[value]}))
                 self.converge('no-refutation','review-facts','--as','r1','--input',str(action_file))
         self.assertEqual(self.converge('status','review-facts')['phase'],'cutoff')
         self.converge('cutoff','review-facts')

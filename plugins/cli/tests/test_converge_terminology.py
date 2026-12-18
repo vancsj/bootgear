@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 
+from .gear_test_support import saved
 from .test_converge_decisions import Review
 from .test_coordination import coordination
 
@@ -25,8 +26,8 @@ def test_polled_new_names_preserve_targets_effects_and_idempotent_results(coordi
         selected = next(row for row in finder["work"]["actions"] if row["input"]["stance"] == "withdraw")
         assert selected["target"]["claim"] == claim and "whole claim" in selected["effect"]
         result = review.act("finder", finder, selected["input"])
-        assert result["claim_state"]["status"] == "killed"
-        assert review.act("finder", finder, selected["input"]) == result
+        assert result["claims"][0]["status"] == "killed"
+        assert review.act("finder", finder, selected["input"]) == saved(result)
     else:
         review.reply("rebut")
         refuter = review.poll("r1")
@@ -35,9 +36,9 @@ def test_polled_new_names_preserve_targets_effects_and_idempotent_results(coordi
         selected = next(row for row in refuter["work"]["actions"] if row["input"]["verdict"] == decision)
         assert selected["target"]["claim"] == claim and "rebuttal" in selected["effect"]
         evidence = {"evidence": "The caller ignores the return value"} if decision == "reject-reply" else {}
-        result = review.act("r1", refuter, selected["input"], **evidence)
-        assert result["claim_state"]["batch_state"] == ("done" if decision == "accept-reply" else "awaiting-reply-2")
-        assert review.act("r1", refuter, selected["input"], **evidence) == result
+        result = review.act("r1", refuter, {**selected["input"], **evidence})
+        assert result["claims"][0]["batch_state"] == ("done" if decision == "accept-reply" else "awaiting-reply-2")
+        assert review.act("r1", refuter, {**selected["input"], **evidence}) == saved(result)
 
 
 def test_no_refutation_actions_keep_ids_evidence_and_successive_assignments(coordination):
@@ -48,22 +49,21 @@ def test_no_refutation_actions_keep_ids_evidence_and_successive_assignments(coor
     checks = [{**row, "tell": "The source supports the claim", "evidence": "Read the return statement",
                "searches": "Read caller and control", "positive_control": "The control returns a value"}
               for row in fixed_action["checks"]]
-    result = review.act("r1", fixed, fixed_action, checks=checks)
-    assert result["event"] == "no-refutation"
-    assert result["claim_state"]["batch_state"] == "done"
+    result = review.act("r1", fixed, {**fixed_action, "checks": checks})
+    assert result["events"][0]["event"] == "no-refutation"
+    assert result["claims"][0]["batch_state"] == "done"
     path = review.root / "main-a/slates" / f"{review.slate}.jsonl"
     fixed_bytes = path.read_bytes()
-    assert review.act("r1", fixed, fixed_action, checks=checks) == result
+    assert review.act("r1", fixed, {**fixed_action, "checks": checks}) == saved(result)
     assert path.read_bytes() == fixed_bytes
-    review.finish_assignment("r1", fixed)
     fresh = review.poll("r1")
     assert fresh["assignment_id"] != fixed["assignment_id"]
     fresh_action = review.action(fresh, "no-refutation")
     assert fresh_action["batch"] == "fresh-eye"
     checks = [{**checks[0], "angle": "return ownership"}]
-    result = review.act("r1", fresh, fresh_action, checks=checks, last=True)
-    assert result["claim_state"]["status"] == "survived"
-    assert result["claim_state"]["batch_state"] == "done"
+    result = review.act("r1", fresh, {**fresh_action, "checks": checks, "last": True})
+    assert result["claims"][0]["status"] == "survived"
+    assert result["claims"][0]["batch_state"] == "done"
     fresh_bytes = path.read_bytes()
-    assert review.act("r1", fresh, fresh_action, checks=checks, last=True) == result
+    assert review.act("r1", fresh, {**fresh_action, "checks": checks, "last": True}) == saved(result)
     assert path.read_bytes() == fresh_bytes

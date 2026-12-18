@@ -141,7 +141,7 @@ class Slate:
                 value["last"] = True
                 extra = tuple(item for item in extra if item != "--last")
             path = self.root / "check.json"
-            path.write_text(json.dumps(value))
+            path.write_text(json.dumps({"actions": [value]}))
             return self.lines("no-refutation", "--as", agent, "--input", str(path), *extra, code=code)
         return self.lines("attack", "--as", agent, "--claim", claim, "--batch", batch,
                           "--angle", angle, "--tell", "tell applies",

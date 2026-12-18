@@ -40,7 +40,7 @@ def action(package: dict[str, Any], kind: str, claim: str = "F001") -> dict[str,
 def submit(cv: Converge, value: dict[str, Any], *, code: int = 0,
            command: str = "act") -> subprocess.CompletedProcess[str]:
     path = cv.root / "action.json"
-    path.write_text(json.dumps(value))
+    path.write_text(json.dumps({"actions": [value]}))
     return cv.ok(command, "s1", "--as", value["role"], "--input", str(path), code=code)
 
 
@@ -83,7 +83,7 @@ def test_action_accepts_stdin(cv: Converge) -> None:
     value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     result = subprocess.run([*GEAR_ARGS, "act", "s1", "--dir", str(cv.dir), "--as", R1,
-                             "--input", "-"], input=json.dumps(value), text=True,
+                             "--input", "-"], input=json.dumps({"actions": [value]}), text=True,
                             capture_output=True, env=cv.env, cwd=cv.project, check=False)
     assert result.returncode == 0, result.stderr
     assert cv.events()[-1]["event"] == "no-refutation"
@@ -119,7 +119,7 @@ def test_action_rejects_role_mismatch_with_complete_evidence(cv: Converge) -> No
     value["checks"] = checks(*BATCH_1)
     value["role"] = R2
     path = cv.root / "role-action.json"
-    path.write_text(json.dumps(value))
+    path.write_text(json.dumps({"actions": [value]}))
     before = cv.path().read_bytes()
     result = cv.ok("act", "s1", "--as", R1, "--input", str(path), code=2)
     assert "role must match --as r1" in result.stderr
@@ -333,7 +333,9 @@ class Coordinated:
         return json.loads(self.call("poll", participant="finder").stdout)
 
     def act(self, value: dict[str, Any], code: int = 0) -> subprocess.CompletedProcess[str]:
-        return self.call("act", "--input", "-", body=json.dumps(value), participant="finder",
+        action = {key: field for key, field in value.items() if key != "assignment_id"}
+        batch = {"assignment_id": value["assignment_id"], "actions": [action], "complete": False}
+        return self.call("act", "--input", "-", body=json.dumps(batch), participant="finder",
                          route=("converge", "converge"), code=code)
 
     def ledger(self) -> bytes:

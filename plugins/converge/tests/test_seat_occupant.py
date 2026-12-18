@@ -62,10 +62,9 @@ def _occupant(line):
 def _finish_finder(call, assignment):
     coverage = next(row["input"] for row in assignment["work"]["actions"]
                     if row["input"]["action"] == "find-run")
-    coverage.update(assignment_id=assignment["assignment_id"], tell="Read sample", searches="Read sources",
-                    positive_control="Read control", result="none")
-    call("main-a", "act", "--input", "-", body=json.dumps(coverage), participant="finder-agent", route=CONVERGE)
-    call("main-a", "complete", assignment["assignment_id"], participant="finder-agent")
+    coverage.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
+    batch = {"assignment_id": assignment["assignment_id"], "actions": [coverage]}
+    call("main-a", "act", "--input", "-", body=json.dumps(batch), participant="finder-agent", route=CONVERGE)
 
 
 def _seat_occupants(prose):

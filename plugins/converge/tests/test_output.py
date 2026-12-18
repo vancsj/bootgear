@@ -76,7 +76,7 @@ def _attack_args(cv: Converge, angle: str, agent: str, batch: str, outcome: str)
         if batch == "fresh-eye":
             value["last"] = True
         path = cv.root / "output-check.json"
-        path.write_text(json.dumps(value))
+        path.write_text(json.dumps({"actions": [value]}))
         return ["no-refutation", "s1", "--dir", str(cv.dir), "--as", agent, "--input", str(path)]
     return ["attack", "s1", "--dir", str(cv.dir), "--as", agent, "--claim", "F001",
             "--batch", batch, "--angle", angle, "--tell", "t",
@@ -164,10 +164,11 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                for angle in BATCH_1]
     attack = attacks[-1]
     assert attacks[0]["outcome"] == "refuted"
-    assert attack == {"event": "no-refutation", "seq": attack["seq"], "claim": "F001", "batch": 1,
-                      "claim_state": {**claim_state, "batch": 1, "batch_state": "awaiting-reply-1"},
-                      "checks": [{"angle": BATCH_1[-1], "tell": "t", "evidence": "e",
-                                  "searches": "s", "positive_control": "p"}],
+    assert attack == {"events": [{"event": "no-refutation", "seq": attack["events"][0]["seq"], "claim": "F001",
+                                  "batch": 1,
+                                  "checks": [{"angle": BATCH_1[-1], "tell": "t", "evidence": "e",
+                                              "searches": "s", "positive_control": "p"}]}],
+                      "claims": [{**claim_state, "batch": 1, "batch_state": "awaiting-reply-1"}],
                       "next": _writer_next(cv, R1, True)}
     reply = _json(cv, "reply", "s1", "--dir", d, "--as", FINDER, "--claim", "F001", "--batch", "1",
                   "--stance", "rebut", "--evidence", "b.py:4 passes None")
@@ -180,7 +181,7 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                        "claim_state": {**claim_state, "batch": 1, "batch_state": "done"},
                        "next": _writer_next(cv, R1)}
     fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "no-refutation"))
-    assert fresh["batch"] == "fresh-eye"
+    assert fresh["events"][0]["batch"] == "fresh-eye"
     assert fresh["next"] == _writer_next(cv, R2, True)
 
     cutoff = _json(cv, "cutoff", "s1", "--dir", d)

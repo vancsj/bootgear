@@ -274,7 +274,7 @@ class Scratch(unittest.TestCase):
         if "--last" in extra:
             action["last"] = True
         path = self.tmp / "no-refutation-action.json"
-        path.write_text(json.dumps(action))
+        path.write_text(json.dumps({"actions": [action]}))
         return self._converge("no-refutation", slate, "--dir", str(self.ledgers), "--as", agent,
                               "--input", str(path))
 

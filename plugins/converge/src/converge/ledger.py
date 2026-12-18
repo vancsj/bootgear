@@ -477,13 +477,24 @@ def _file_duplicate(slate: Slate, event: dict[str, Any]) -> list[str]:
     return []
 
 
-def append(path: Path, slate_id: str, event: dict[str, Any], *, create: bool = False,
-           build: Any = None, workflow: list[dict[str, Any]] | None = None,
-           workflow_event: bool = False) -> dict[str, Any]:
-    """Lock, replay, validate, append one line, fsync. Returns the written event.
+def step(slate: Slate, event: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Stamp `seq` and `ts`, validate, and refuse a repeated file; apply the event to `slate`
+    only when it is clean. Returns the stamped event and its problems."""
+    event = {"seq": len(slate.events) + 1, "ts": now(), **event}
+    problems = validate_event(slate, event)
+    if not problems:
+        problems.extend(_file_duplicate(slate, event))
+    if not problems:
+        apply_event(slate, event)
+    return event, problems
 
-    `build(slate)` may fill computed fields from the replayed state before validation.
-    """
+
+def write(path: Path, slate_id: str, build: Any, *, create: bool = False,
+          workflow: list[dict[str, Any]] | None = None) -> None:
+    """Lock the slate file, replay it once, and call `build(slate)`. It returns the claim
+    events for the file and the workflow events for `workflow`, already stamped with `step`
+    (file events first). Claim lines go out in one write and one fsync. `build` raises
+    `LedgerError` to refuse; then nothing is written."""
     created = False
     if create:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -502,25 +513,16 @@ def append(path: Path, slate_id: str, event: dict[str, Any], *, create: bool = F
         try:
             saved_workflow = coordination.workflow_for(path, slate_id) if workflow is None else workflow
             slate = _parse(_read_all(fd), slate_id, saved_workflow)
-            event = dict(event)
-            if build is not None:
-                event.update(build(slate))
-            event = {"seq": len(slate.events) + 1, "ts": now(), **event}
-            problems = validate_event(slate, event)
-            if not problems:
-                problems.extend(_file_duplicate(slate, event))
-            if problems:
-                raise LedgerError(problems)
-            if workflow_event:
+            file_events, workflow_events = build(slate)
+            if file_events:
+                data = "".join(json.dumps(event, sort_keys=False, ensure_ascii=False) + "\n"
+                               for event in file_events).encode("utf-8")
+                while data:
+                    data = data[os.write(fd, data):]
+                os.fsync(fd)
+            if workflow_events:
                 assert workflow is not None
-                workflow.append(event)
-                return event
-            line = json.dumps(event, sort_keys=False, ensure_ascii=False) + "\n"
-            data = line.encode("utf-8")
-            while data:
-                data = data[os.write(fd, data):]
-            os.fsync(fd)
-            return event
+                workflow.extend(workflow_events)
         except BaseException:
             if created and os.fstat(fd).st_size == 0:
                 path.unlink(missing_ok=True)
@@ -529,6 +531,29 @@ def append(path: Path, slate_id: str, event: dict[str, Any], *, create: bool = F
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
         os.close(fd)
+
+
+def append(path: Path, slate_id: str, event: dict[str, Any], *, create: bool = False,
+           build: Any = None, workflow: list[dict[str, Any]] | None = None,
+           workflow_event: bool = False) -> dict[str, Any]:
+    """Lock, replay, validate, append one line, fsync. Returns the written event.
+
+    `build(slate)` may fill computed fields from the replayed state before validation.
+    """
+    written: list[dict[str, Any]] = []
+
+    def one(slate: Slate) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        fields = dict(event)
+        if build is not None:
+            fields.update(build(slate))
+        stamped, problems = step(slate, fields)
+        if problems:
+            raise LedgerError(problems)
+        written.append(stamped)
+        return ([], [stamped]) if workflow_event else ([stamped], [])
+
+    write(path, slate_id, one, create=create, workflow=workflow)
+    return written[0]
 
 
 def given(event: dict[str, Any], key: str) -> bool:

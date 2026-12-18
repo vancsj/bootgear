@@ -14,7 +14,7 @@ from bootgear_cli.clikit import (
     gear_command,
 )
 
-from . import decisions, ledger, model, protocol, render, work
+from . import act_batch, ledger, model, protocol, render
 from .cli_common import (
     _coordinated,
     _coverage_problems,
@@ -22,6 +22,7 @@ from .cli_common import (
     _next_step,
     _open_summary,
     _opt,
+    _path,
     _read,
     _refuse,
     _refuse_canceled,
@@ -156,23 +157,32 @@ def cmd_action(args: argparse.Namespace) -> None:
         args.dir = args.dir or ledger.DEFAULT_DIR.expanduser()
         if args.agent is None:
             _refuse(["explicit slate action requires --as"])
-    args.action_next = f"refresh your work: {gear_command('cli', 'coordination')} poll"
+    stale_step = f"refresh your work: {gear_command('cli', 'coordination')} poll"
     try:
         text = sys.stdin.read() if args.input == "-" else caller_path(args.input).read_text()
         value = json.loads(text)
     except (OSError, json.JSONDecodeError) as exc:
-        _refuse_next(args, "invalid action", [str(exc)], args.action_next)
-    if not isinstance(value, dict):
-        _refuse_next(args, "invalid action", ["input must be one JSON object"], args.action_next)
-    if args.command == "no-refutation" and value.get("action") != "no-refutation":
-        _refuse_next(args, "invalid action", ["no-refutation requires action=no-refutation"], args.action_next)
+        _refuse_next(args, "invalid action", [str(exc)], stale_step)
+    batch, problems = act_batch.parse(value, coordinated=False, command=args.command)
+    act_step = f"{gear_command('converge', 'converge')} {args.command} {args.slate} --dir {args.dir} --as {args.agent} --input <batch.json>"
 
-    written = _write(args, {"event": value.get("action")},
-                     build=lambda slate: work.event(slate, value, args.agent))
-    data = {key: field for key, field in written.items() if key not in ("ts", "as")}
-    data.update(decisions.result(_read(args), written))
-    _written(args, data, f"{written['event'].upper()} seq={written['seq']} "
-             + str(written.get("claim", "")))
+    def guard(slate: Slate) -> None:
+        if slate.coordinated and not getattr(args, "coordination_authorized", False):
+            _refuse(["submit active slate actions through the current coordination assignment"])
+        if slate.coordinated:
+            _refuse_canceled(args, slate)
+
+    try:
+        if batch is None:
+            raise act_batch.BatchRefused(problems)
+        applied = act_batch.execute(_path(args), args.slate, batch, actor=args.agent,
+                                    workflow=_workflow(args, args.slate), problems=problems, guard=guard)
+    except act_batch.BatchRefused as refusal:
+        act_batch.refuse(args, refusal, act_step=act_step, stale_step=stale_step, recorded_step=stale_step)
+    except ledger.LedgerError as exc:
+        _refuse_next(args, "refused", exc.problems, stale_step)
+    data, lines = act_batch.report(applied)
+    emit(args.output_mode, data, lines, stale_step)
 
 
 def cmd_reply(args: argparse.Namespace) -> None:

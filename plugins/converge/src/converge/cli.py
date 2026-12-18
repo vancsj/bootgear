@@ -205,25 +205,46 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--last", action="store_true",
                    help="close the fresh-eye batch with this attack")
 
+    action_help = ("Each action has slate, source_seq, role, and action. "
+                   "A no-refutation action also has claim, batch, and checks. "
+                   "Each check has angle, tell, evidence, searches, and positive_control. "
+                   "Put last: true in a fresh-eye action to close the batch below its cap. "
+                   "Replace example context with current work and supply your own checked evidence.\n"
+                   'JSON example: {"actions":[{"slate":"s1","source_seq":1,"role":"r1","action":"no-refutation",'
+                   '"claim":"F001","batch":1,"checks":[{"angle":"cited-but-unread",'
+                   '"tell":"claim cites a source","evidence":"a.py:1 defines the cited entry",'
+                   '"searches":"rg entry a.py","positive_control":"entry found at a.py:1"}]}]}')
     for name in ("no-refutation", "act"):
         p = command(name, cmd_action, write=True, coordinated=name == "act")
         p.formatter_class = argparse.RawDescriptionHelpFormatter
-        p.description = ("Submit a generated JSON action from work. Its envelope has slate, source_seq, role, and action. "
-                         "No-refutation also has claim, batch, and checks. "
-                         "Each check has angle, tell, evidence, searches, and positive_control. "
-                         "Use last=true only to finish a fresh-eye batch below its cap. "
-                         "Replace example context with current work and supply your own checked evidence.\n"
-                         'JSON example: {"slate":"s1","source_seq":1,"role":"r1","action":"no-refutation",'
-                         '"claim":"F001","batch":1,"checks":[{"angle":"cited-but-unread",'
-                         '"tell":"claim cites a source","evidence":"a.py:1 defines the cited entry",'
-                         '"searches":"rg entry a.py","positive_control":"entry found at a.py:1"}]}')
+        p.description = ("Send all actions in one JSON object. "
+                         "For a separate slate, give its ID, --dir, and --as on the command line. "
+                         "The object has only actions: a list of one or more action inputs"
+                         + (", all with action no-refutation. " if name == "no-refutation" else ". ")
+                         + "All actions validate before any write. "
+                         "A refusal names each problem as actions[N] and writes nothing. "
+                         "A find-run result can name a claim filed by the same batch as actions[N]. "
+                         + action_help)
         p.add_argument("--input", required=True, metavar="FILE|-",
-                       help="one generated action object; - reads stdin; all checks validate before append")
+                       help="one batch JSON object; - reads stdin")
         if name == "act":
-            p.description = ("For active work, copy one action input from coordination poll. Add the required "
-                             "evidence and assignment_id. Gear resolves the slate and seat.\n\n"
-                             "For a separate slate, give its ID and --as on the command line. "
-                             + p.description)
+            p.description = ("Send all actions of one assignment in one JSON object. "
+                             "For active work, the object has these keys. "
+                             "assignment_id is required: use the ID from poll. "
+                             "actions is required: a list of action inputs from poll work, each with your evidence. "
+                             "complete is true or false; the default is true. "
+                             "reply is optional text for the receiver; use it only with complete true. "
+                             "Complete true completes the assignment and prints your next work. "
+                             "Complete false keeps the assignment open. "
+                             "The list can be empty only when the call completes the assignment, "
+                             "for example a gap hunt with zero claims. "
+                             "Gear resolves the slate and seat. "
+                             "All actions validate before any write. "
+                             "A refusal names each problem as actions[N] and writes nothing. "
+                             "A find-run result can name a claim filed by the same batch as actions[N].\n\n"
+                             "For a separate slate, give its ID, --dir, and --as on the command line. "
+                             "Its object has only actions, with at least one action. "
+                             + action_help)
 
     p = command("reply", cmd_reply, write=True)
     p.description = "Reply to the batch's refutation. rebut requires new evidence; withdraw carries no evidence or text."

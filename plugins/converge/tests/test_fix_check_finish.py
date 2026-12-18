@@ -63,15 +63,15 @@ class Run:
     def inputs(assignment: dict[str, Any], action: str) -> list[dict[str, Any]]:
         return [row["input"] for row in assignment["work"]["actions"] if row["input"]["action"] == action]
 
-    def act(self, seat: str, assignment: dict[str, Any], value: dict[str, Any], **fields: Any) -> Any:
-        body = json.dumps({**value, **fields, "assignment_id": assignment["assignment_id"]})
+    def act(self, seat: str, assignment: dict[str, Any], actions: list[dict[str, Any]], **fields: Any) -> Any:
+        """One batch for the assignment; it completes the assignment unless `fields` say otherwise."""
+        body = json.dumps({"assignment_id": assignment["assignment_id"], "actions": actions, **fields})
         return json.loads(self.converge("act", "--input", "-", participant=seat, body=body).stdout)
 
     def drain(self, seat: str, handle: Any) -> None:
         """Do the seat's work until its poll has none."""
         while (assignment := self.call("poll", participant=seat)).get("kind") == "assignment":
             handle(assignment)
-            self.run("complete", assignment["assignment_id"], participant=seat)
 
     def main_poll(self) -> dict[str, Any]:
         """Main's next work, after it reads every seat result."""
@@ -91,38 +91,44 @@ class Run:
         todo = list(claims)
 
         def handle(assignment: dict[str, Any]) -> None:
-            ids = []
+            actions: list[dict[str, Any]] = []
+            refs: list[str] = []
             for value in self.inputs(assignment, "file"):
                 while value["lens"] == "example" and todo:
-                    ids.append(self.act("finder", assignment, value, angle="sample", origin="lens",
-                                        loc="src/a.py:10", claim=todo.pop(0), trigger="Read the sample",
-                                        evidence="a.py:10 drops it.", tier="traced")["id"])
+                    refs.append(f"actions[{len(actions)}]")
+                    actions.append({**value, "angle": "sample", "origin": "lens", "loc": "src/a.py:10",
+                                    "claim": todo.pop(0), "trigger": "Read the sample",
+                                    "evidence": "a.py:10 drops it.", "tier": "traced"})
             for value in self.inputs(assignment, "find-run"):
-                self.act("finder", assignment, value, tell="Read the sample", searches="Read the path",
-                         positive_control="Read the control",
-                         result=ids if value["lens"] == "example" and ids else "none")
+                actions.append({**value, "tell": "Read the sample", "searches": "Read the path",
+                                "positive_control": "Read the control",
+                                "result": refs if value["lens"] == "example" and refs else "none"})
+            self.act("finder", assignment, actions)
 
         self.drain("finder", handle)
 
     def attack(self, assignment: dict[str, Any]) -> None:
+        actions = []
         for value in self.inputs(assignment, "no-refutation"):
             checks = [{**check, "angle": check["angle"] or "retry timing", "tell": "The claim cites a source",
                        "evidence": "a.py:10 read", "searches": "rg x", "positive_control": "rg y finds y"}
                       for check in value["checks"]]
             fresh_eye = value["batch"] == "fresh-eye"
-            self.act("r1", assignment, value, checks=checks, **({"last": True} if fresh_eye else {}))
+            actions.append({**value, "checks": checks, **({"last": True} if fresh_eye else {})})
+        self.act("r1", assignment, actions)
 
     def rate(self, ratings: tuple[str, ...], assignment: dict[str, Any]) -> None:
+        actions = []
         for value in self.inputs(assignment, "cut"):
             local = ratings[int(value["claim"][1:]) - 1] == "local"
             fix = ({"difficulty": "local", "patch": patch(lines=4), "callers": "none", "migration": "none"}
                    if local else {"difficulty": "cross-cutting", "choice": "patch the caller or move the check"})
-            self.act("cutter", assignment, value, impact="wrong-output", size="one", reach="normal", **fix,
-                     evidence={angle: "a.py:10 shows it" for angle in value["evidence"]})
+            actions.append({**value, "impact": "wrong-output", "size": "one", "reach": "normal", **fix,
+                            "evidence": {angle: "a.py:10 shows it" for angle in value["evidence"]}})
+        self.act("cutter", assignment, actions)
 
     def accept(self, assignment: dict[str, Any]) -> None:
-        for value in self.inputs(assignment, "accept"):
-            self.act("finder", assignment, value)
+        self.act("finder", assignment, self.inputs(assignment, "accept"))
 
     def slate_one(self, mode: str, ratings: tuple[str, ...], *, cut: bool = True) -> str:
         """Open slate 1 with one claim per rating, `local` for a fix-now patch and `wide` for any
@@ -264,7 +270,7 @@ def test_act_refuses_a_fix_check_action(run: Run) -> None:
     value = {"slate": "s1", "source_seq": 1, "role": "orch", "action": "fix-check", "claim": "F001",
              "outcome": "fail", "evidence": "tests fail"}
     result = run.converge("act", "s1", "--dir", str(store), "--as", "orch", "--input", "-",
-                          body=json.dumps(value), code=2)
+                          body=json.dumps({"actions": [value]}), code=2)
     items = _problems(result)
     assert any(item.startswith("action: choose from") and "fix-check" not in item for item in items), items
     assert path.read_bytes() == before

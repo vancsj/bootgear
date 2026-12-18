@@ -206,7 +206,7 @@ def package(slate: Slate, actor: str, role_host: str,
                 add("find-run", {"lens": lens, "angle": angle, "tell": "", "searches": "",
                                  "positive_control": "", "result": ""},
                     ["tell", "searches", "positive_control", "result"],
-                    ["result: none or a list of filed claim ids"])
+                    ["result: none, or a list of claim IDs; name a claim filed in this batch as actions[N]"])
                 add("angle-na", {"phase": "find", "lens": lens, "angle": angle, "reason": ""},
                     ["reason"], ["use only when the angle's tell does not apply"])
 
@@ -336,8 +336,10 @@ def package(slate: Slate, actor: str, role_host: str,
     return result
 
 
-def event(slate: Slate, value: dict[str, Any], actor: str) -> dict[str, Any]:
-    """Build one event while append holds the current slate's write lock."""
+def event(slate: Slate, value: dict[str, Any], actor: str, basis: Slate | None = None) -> dict[str, Any]:
+    """Build one event while the slate's write lock is held. The phase and cut-round context
+    checks read `basis` (default `slate`): the slate state that the poll of this work saw."""
+    context_slate = basis or slate
     problems = []
     if value.get("slate") != slate.slate_id:
         problems.append(f"action: slate must be {slate.slate_id!r}")
@@ -355,11 +357,11 @@ def event(slate: Slate, value: dict[str, Any], actor: str) -> dict[str, Any]:
     if not isinstance(context, dict):
         problems.append("action: context must be an object")
     else:
-        if "phase" in context and context["phase"] != protocol.slate_phase(slate):
+        if "phase" in context and context["phase"] != protocol.slate_phase(context_slate):
             problems.append(f"action: stale phase {context['phase']!r}; refresh work")
         if "round" in context:
             claim_id = context.get("claim")
-            claim = slate.claims.get(claim_id) if isinstance(claim_id, str) else None
+            claim = context_slate.claims.get(claim_id) if isinstance(claim_id, str) else None
             when = context.get("when")
             if claim is None or when not in protocol.WHEN or claim.state.cuts[when].round != context["round"]:
                 problems.append("action: stale cut round; refresh work")

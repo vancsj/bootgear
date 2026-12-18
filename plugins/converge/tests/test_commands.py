@@ -168,7 +168,8 @@ def test_attack_reply_verdict_refusals_print_the_next_step(cv: Converge) -> None
     err = _attack(cv, BATCH_1[0], agent=FINDER, code=2).stderr.splitlines()
     assert err[0] == f"example: {GEAR_COMMAND} {_example('no-refutation')}"
     assert any("finder filed F001 and may not attack it" in line for line in err)
-    assert err[-1] == _role_next(cv, FINDER, structured=True)
+    assert err[-1].startswith("next: correct each listed problem and run ")
+    assert err[-1].endswith(" again with the whole batch")
     err = _attack(cv, BATCH_1[0], batch=2, code=2).stderr
     assert "attack: F001's open batch is 1 (open); got batch 2" in err
     for angle in BATCH_1:

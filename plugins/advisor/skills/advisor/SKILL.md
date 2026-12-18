@@ -41,7 +41,8 @@ Run each coordination verb with this prefix.
 
 Join with the requester's invitation.
 Keep the turn active between assignments. Send questions to main.
-Use `blocked` when work cannot proceed. Complete each assignment and poll again.
+Use `blocked` when work cannot proceed. Run the work command that poll prints. Converge `act` completes the assignment and returns the next work.
+Use `complete` for an assignment without Converge work.
 End the turn when poll returns `stopped`.
 
 ## Rules
