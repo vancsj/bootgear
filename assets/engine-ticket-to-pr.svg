@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1090" viewBox="0 0 1800 1090" role="img">
+<title>Engine workflow: ticket to PR</title>
+<rect width="1800" height="1090" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">Engine workflow: ticket to PR</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Solid arrows show the main path. Dashed arrows show returns and side steps.</text>
+<path d="M237,305.0 L274,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="274,305.0 262,300.0 262,310.0" fill="#52627a"/>
+<path d="M489,305.0 L526,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="526,305.0 514,300.0 514,310.0" fill="#52627a"/>
+<path d="M741,305.0 L778,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="778,305.0 766,300.0 766,310.0" fill="#52627a"/>
+<path d="M993,305.0 L1030,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1030,305.0 1018,300.0 1018,310.0" fill="#52627a"/>
+<path d="M1245,305.0 L1282,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1282,305.0 1270,300.0 1270,310.0" fill="#52627a"/>
+<path d="M1497,305.0 L1534,305.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1534,305.0 1522,300.0 1522,310.0" fill="#52627a"/>
+<path d="M845.5,250 L845.5,205 L673.5,205 L673.5,250" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="673.5,250 668.5,238 678.5,238" fill="#9aa9bd"/>
+<path d="M593.5,250 L593.5,140 L1177.5,140 L1177.5,250" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1177.5,250 1172.5,238 1182.5,238" fill="#9aa9bd"/>
+<path d="M1097.5,250 L1097.5,205 L925.5,205 L925.5,250" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="925.5,250 920.5,238 930.5,238" fill="#9aa9bd"/>
+<path d="M825.5,360 L825.5,410 L683.5,410 L683.5,460" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="683.5,460 678.5,448 688.5,448" fill="#9aa9bd"/>
+<path d="M583.5,460 L583.5,360" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="583.5,360 588.5,372 578.5,372" fill="#9aa9bd"/>
+<path d="M885.5,360 L885.5,460" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="885.5,460 880.5,448 890.5,448" fill="#9aa9bd"/>
+<path d="M993,515 L1077.5,515 L1077.5,360" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1077.5,360 1082.5,372 1072.5,372" fill="#9aa9bd"/>
+<path d="M935.5,460 L935.5,435 L633.5,435 L633.5,360" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="633.5,360 638.5,372 628.5,372" fill="#9aa9bd"/>
+<path d="M1245,675 L1339.5,675 L1339.5,360" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1339.5,360 1344.5,372 1334.5,372" fill="#9aa9bd"/>
+<polygon points="1245,675 1257,680 1257,670" fill="#9aa9bd"/>
+<path d="M1581.5,360 L1581.5,590 L1197.5,590 L1197.5,640" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1197.5,640 1192.5,628 1202.5,628" fill="#9aa9bd"/>
+<path d="M1117.5,640 L1117.5,605 L760,605 L760,345 L778,345" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="778,345 766,340 766,350" fill="#9aa9bd"/>
+<path d="M1671.5,360 L1671.5,640" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1671.5,640 1666.5,628 1676.5,628" fill="#52627a"/>
+<path d="M1439.5,360 L1439.5,620 L1621.5,620 L1621.5,640" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1621.5,640 1616.5,628 1626.5,628" fill="#9aa9bd"/>
+<path d="M1534,705 L1245,705" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1245,705 1257,710 1257,700" fill="#9aa9bd"/>
+<path d="M1574,750 L1574,775 L1439.5,775 L1439.5,800" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1439.5,800 1434.5,788 1444.5,788" fill="#9aa9bd"/>
+<path d="M1282,855 L1137.5,855 L1137.5,750" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1137.5,750 1142.5,762 1132.5,762" fill="#9aa9bd"/>
+<path d="M1497,855 L1534,855" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1534,855 1522,850 1522,860" fill="#9aa9bd"/>
+<path d="M1671.5,750 L1671.5,800" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1671.5,800 1666.5,788 1676.5,788" fill="#52627a"/>
+<path d="M1641.5,910 L1641.5,950 L129.5,950 L129.5,910" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="129.5,910 134.5,922 124.5,922" fill="#52627a"/>
+<rect x="722.5" y="191" width="74" height="28" rx="4" fill="white"/>
+<text x="759.5" y="212" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">revise</text>
+<rect x="768.5" y="126" width="234" height="28" rx="4" fill="white"/>
+<text x="885.5" y="147" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">small approved patches</text>
+<rect x="964.5" y="191" width="94" height="28" rx="4" fill="white"/>
+<text x="1011.5" y="212" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">spec gap</text>
+<rect x="1267.5" y="419" width="144" height="28" rx="4" fill="white"/>
+<text x="1339.5" y="440" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">fail / retest</text>
+<rect x="1554.5" y="459" width="54" height="28" rx="4" fill="white"/>
+<text x="1581.5" y="480" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">fail</text>
+<rect x="838.5" y="591" width="94" height="28" rx="4" fill="white"/>
+<text x="885.5" y="612" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">spec gap</text>
+<rect x="1372.5" y="509" width="134" height="28" rx="4" fill="white"/>
+<text x="1439.5" y="530" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">no e2e suite</text>
+<rect x="1302.5" y="691" width="174" height="28" rx="4" fill="white"/>
+<text x="1389.5" y="712" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">accepted finding</text>
+<rect x="22" y="250" width="215" height="110" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="129.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">clarify</text>
+<text x="129.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settle the goal</text>
+<rect x="274" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="381.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">inspect</text>
+<text x="381.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Gather evidence</text>
+<rect x="526" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="633.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">spec</text>
+<text x="633.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Write the spec</text>
+<rect x="778" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="885.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">spec-review</text>
+<text x="885.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Check the spec</text>
+<rect x="1030" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1137.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">impl</text>
+<text x="1137.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Build the change</text>
+<rect x="1282" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1389.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">test-code</text>
+<text x="1389.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Run tests</text>
+<rect x="1534" y="250" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1641.5" y="288" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">e2e-test</text>
+<text x="1641.5" y="326" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Run the e2e suite</text>
+<rect x="526" y="460" width="215" height="110" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="633.5" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">spec-debate</text>
+<text x="633.5" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settle choices</text>
+<rect x="778" y="460" width="215" height="110" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="885.5" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">spec-cap</text>
+<text x="885.5" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">End after 2 rounds</text>
+<rect x="1030" y="640" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1137.5" y="678" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">fix</text>
+<text x="1137.5" y="716" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Correct the cause</text>
+<rect x="1534" y="640" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1641.5" y="678" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">review</text>
+<text x="1641.5" y="716" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Check the change</text>
+<rect x="1282" y="800" width="215" height="110" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="1389.5" y="838" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">review-debate</text>
+<text x="1389.5" y="876" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settle choices</text>
+<rect x="1534" y="800" width="215" height="110" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1641.5" y="838" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">delivery</text>
+<text x="1641.5" y="876" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Permitted actions</text>
+<rect x="22" y="800" width="215" height="110" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="129.5" y="838" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">succeeded</text>
+<text x="129.5" y="876" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Goal met</text>
+<rect x="22" y="985" width="1756" height="60" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="1022" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Each step can also end the run as failed.</text>
+</svg>

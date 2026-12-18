@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="820" viewBox="0 0 1800 820" role="img">
+<title>Artefact review: judge an output for its purpose</title>
+<rect width="1800" height="820" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">Artefact review: judge an output for its purpose</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Solid arrows show the main path. Dashed arrows show returns after new evidence.</text>
+<path d="M285,265.0 L325,265.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="325,265.0 313,260.0 313,270.0" fill="#52627a"/>
+<path d="M575,265.0 L615,265.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="615,265.0 603,260.0 603,270.0" fill="#52627a"/>
+<path d="M865,265.0 L905,265.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="905,265.0 893,260.0 893,270.0" fill="#52627a"/>
+<path d="M1155,265.0 L1195,265.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1195,265.0 1183,260.0 1183,270.0" fill="#52627a"/>
+<path d="M1445,265.0 L1485,265.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1485,265.0 1473,260.0 1473,270.0" fill="#52627a"/>
+<path d="M1610,340 L1610,460" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1610,460 1605,448 1615,448" fill="#52627a"/>
+<path d="M1485,535 L1445,535" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1445,535 1457,540 1457,530" fill="#52627a"/>
+<path d="M1195,535 L1155,535" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1155,535 1167,540 1167,530" fill="#52627a"/>
+<path d="M905,535 L865,535" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="865,535 877,540 877,530" fill="#52627a"/>
+<path d="M1610,190 L1610,120 L450,120 L450,190" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="450,190 445,178 455,178" fill="#9aa9bd"/>
+<path d="M740,190 L740,120" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1000,190 L1000,120" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1300,190 L1300,120" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1060,190 L1060,158 L770,158" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M770,158 L770,190" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="770,190 765,178 775,178" fill="#9aa9bd"/>
+<path d="M1585,460 L1585,400 L1030,400 L1030,340" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1030,340 1035,352 1025,352" fill="#9aa9bd"/>
+<path d="M1320,340 L1320,400" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1560,340 L1560,400" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1320,460 L1320,400" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1030,610 L1030,640 L20,640 L20,120 L450,120" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1320,610 L1320,640" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1610,610 L1610,640 L1030,640" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-dasharray="8 6"/>
+<rect x="503.0" y="106" width="474" height="28" rx="4" fill="white"/>
+<text x="740" y="127" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">changed input or inspection evidence → inspect</text>
+<rect x="1063.0" y="386" width="224" height="28" rx="4" fill="white"/>
+<text x="1175" y="407" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">new evidence → assess</text>
+<rect x="35" y="190" width="250" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="160.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">clarify</text>
+<text x="160.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settle the request</text>
+<text x="160.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and the inputs</text>
+<rect x="325" y="190" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="450.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">inspect</text>
+<text x="450.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Audience, purpose</text>
+<text x="450.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and evidence</text>
+<rect x="615" y="190" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="740.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">criteria</text>
+<text x="740.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Choose what</text>
+<text x="740.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">applies</text>
+<rect x="905" y="190" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1030.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">assess</text>
+<text x="1030.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Fresh reviewer</text>
+<text x="1030.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">rates the output</text>
+<rect x="1195" y="190" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1320.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">challenge</text>
+<text x="1320.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Second reviewer</text>
+<text x="1320.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">tests the ratings</text>
+<rect x="1485" y="190" width="250" height="150" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="1610.0" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">verify-facts</text>
+<text x="1610.0" y="266" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">converge settles</text>
+<text x="1610.0" y="294" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">factual claims</text>
+<rect x="1485" y="460" width="250" height="150" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="1610.0" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">judge</text>
+<text x="1610.0" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settle contested</text>
+<text x="1610.0" y="564" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">quality choices</text>
+<rect x="1195" y="460" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1320.0" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">coverage</text>
+<text x="1320.0" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Account for every</text>
+<text x="1320.0" y="564" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">criterion</text>
+<rect x="905" y="460" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1030.0" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">report</text>
+<text x="1030.0" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Quality judgements</text>
+<text x="1030.0" y="564" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and limits</text>
+<rect x="615" y="460" width="250" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="740.0" y="498" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">succeeded</text>
+<text x="740.0" y="536" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Review complete</text>
+<rect x="75" y="690" width="1650" height="90" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="727" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The review keeps the supplied output unchanged.</text>
+<text x="900.0" y="757" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">A completed review does not approve publication.</text>
+</svg>

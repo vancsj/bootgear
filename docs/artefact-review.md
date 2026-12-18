@@ -6,25 +6,9 @@ Review completion does not grant publication approval.
 
 ## Workflow
 
-```mermaid
-flowchart LR
-  clarify --> inspect --> criteria --> assess --> challenge
-  challenge --> verify-facts --> judge --> coverage --> report --> succeeded
-  criteria -.-> inspect
-  assess -.-> inspect
-  assess -.-> criteria
-  challenge -.-> inspect
-  challenge -.-> assess
-  verify-facts -.-> inspect
-  verify-facts -.-> assess
-  judge -.-> inspect
-  judge -.-> assess
-  coverage -.-> inspect
-  coverage -.-> assess
-  report -.-> inspect
-```
+![Artefact review stages, with returns to inspect, criteria and assess](../assets/artefact-review.svg)
 
-Dotted edges are back edges. A changed input or inspection evidence returns the run to `inspect`. New evidence or a supported challenge returns it to `assess`. Applicability that conflicts with the request returns it from `assess` to `criteria`. Each stage has `max_visits: 3`.
+Dashed arrows are returns. A changed input or inspection evidence returns the run to `inspect`. New evidence or a supported challenge returns it to `assess`. Applicability that conflicts with the request returns it from `assess` to `criteria`. Each stage has `max_visits: 3`.
 
 Inspection records the audience, purpose, reader task, delivery mode and available representations.
 Criteria selection fixes applicability before a fresh reviewer assesses the output.

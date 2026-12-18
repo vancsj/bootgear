@@ -1,0 +1,45 @@
+# Configuration
+
+Project settings are in `.bootgear/config/`. People own these files and commit them with the project. If a file is absent, the default applies.
+
+User settings are in the host profile: `~/.claude`, `~/.codex` or `~/.pi/agent`. `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `PI_CODING_AGENT_DIR` change these paths.
+
+## Rules for the agents
+
+| File | Used by | Purpose |
+|---|---|---|
+| `principles.md` | `engine`, `spec`, and the roles of other plugins | Constraints on all work. User, project and task principles merge, and the task wins a conflict. The user layer is `principles.md` in the host profile. If that folder has no such file, or the file cannot be read, the file in the default profile folder applies. An empty file in the host profile folder still counts, so no user principles apply. |
+| `review-standard.md` | `review`, `spec`, `engine` | Review rules with severities and a cutoff. |
+| `test-standard.md` | `test`, `review`, `spec`, `engine` | Test rules in the same format. |
+
+A standard lists `severities:` and `cutoff:`, then one heading for each rule: `## R### [severity]`.
+
+## Workflow
+
+| File | Used by | Purpose |
+|---|---|---|
+| `state-machine-<task_type>.yaml` | `engine` | Replaces the whole built-in workflow of that task type. See [state-machine.md](state-machine.md). |
+| `debate-parties.yaml` | `engine` | Who takes part in a debate. |
+| `converge-seats.yaml` | `engine` | Which roles run on this host or through an advisor. |
+| `artefact-review.yaml` | `engine` | Criteria for an artefact review. |
+| `cutoff-one-user.yaml` | `engine` | Cutoff for the triage of a problem that affects one user. |
+| `converge.yaml` | `converge` | Cutoff, angles, limits and workers. See [converge.md](converge.md#config-layers). |
+| `self-review.json` | `review` | Settings for the author self-review. |
+| `deputy.yaml` | `deputy` | How often the reminder to ask `deputy` appears. |
+
+Most YAML settings have layers: defaults, user, project, then an optional task file. A later layer wins. Mappings merge, and lists and single values replace the earlier value. `converge.yaml` can also append to a rule list.
+
+## Project skills
+
+A project skill can replace `spec`, `test` or `review`.
+
+- **In an engine run:** `clarify` asks which skills to use, and records them in the settlement.
+- **Standalone:** the plugin uses a project skill that fits the task.
+
+The project skill must return the same result as the skill that it replaces.
+
+## Ledger paths
+
+`memory-ledger` reads the first `config.yaml` that exists, in this order: `.memory-ledger/` and `.bootgear/` in the project, then the same folders in the home directory. See [memory-ledger.md](memory-ledger.md#roots-and-config).
+
+`LEDGER_DEPUTY_ROOT` moves the deputy ledger. Both `memory-ledger` and `deputy` read it. `deputy` does not read `memory.deputy_root` from the config file.

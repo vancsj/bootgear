@@ -5,6 +5,8 @@ question it answers, and each answer carries the checks that re-establish it. AI
 re-run those checks and sign the result; confidence is computed from the signatures. It is
 a cache for facts that are expensive to derive, not a note store.
 
+An evidence check was chosen because it passes. A second run confirms the check, not the claim. A session therefore also tries one check that could disprove the claim.
+
 ## Components
 
 | Part | Role |
@@ -18,7 +20,9 @@ a cache for facts that are expensive to derive, not a note store.
 
 ## Roots and config
 
-The **shared** ledger has a remote and reaches the team; the **local** ledger never leaves
+![Portable facts go to the shared ledger, machine facts to the local ledger, and user decisions to the deputy ledger](../assets/memory-ledger-placement.svg)
+
+The **shared** ledger can have a remote that reaches the team; the **local** ledger never leaves
 the machine. They are separate git repositories, not folders in one, because history is
 append-only: a local fact committed to a repo that later gains a remote cannot be removed.
 
@@ -26,7 +30,8 @@ append-only: a local fact committed to a repo that later gains a remote cannot b
   `$LEDGER_ROOT`/`$LEDGER_LOCAL_ROOT`, then `memory.root`/`memory.local_root` in the config
   file, then `~/.memory-ledger/shared` and `~/.memory-ledger/local`. The deputy root
   (`--deputy-root`, `$LEDGER_DEPUTY_ROOT`, `memory.deputy_root`, default
-  `~/.memory-ledger/deputy`) is opened only when a command names it. Relative paths resolve
+  `~/.memory-ledger/deputy`) is opened only when a command names it. The `deputy` plugin reads only
+  `$LEDGER_DEPUTY_ROOT` or the default, not `memory.deputy_root`. Relative paths resolve
   from the caller's cwd.
 - **Config file.** The first that exists of `./.memory-ledger/config.yaml`,
   `./.bootgear/config.yaml`, `~/.memory-ledger/config.yaml`, `~/.bootgear/config.yaml`. Flat
@@ -112,6 +117,8 @@ conf = min(round((1 − 0.70 × 0.55^yes) × 0.80^no, 2), 0.99)
   recomputes.
 
 ## Rivals and scope
+
+![Two answers to one question stay side by side with their own votes](../assets/memory-ledger-rivals.svg)
 
 - **Rival.** An answer that contradicts, narrows or corrects another is a new answer on the
   same question, starting at 0.30 with no inherited votes. `--keep-evidence aN` copies the

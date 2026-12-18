@@ -5,6 +5,21 @@ Every engine run moves through a state machine: a YAML graph of named nodes and 
 `plugins/engine/src/engine/state.py` owns the `transition`, `current`, `amend`, `show`, `validate`, and `diagram` commands. `state_rounds.py` owns `rounds`.
 `state_machine.py` validates the graph and renders its diagram. `session_ledger.py` handles shared ledger I/O.
 
+## Built-in workflows
+
+![The ticket-to-pr workflow with its returns and side steps](../assets/engine-ticket-to-pr.svg)
+
+| Task type | Main path | Returns and side steps |
+|---|---|---|
+| `ticket-writing` | inspect → ticket → ticket-review → succeeded | ticket-debate; back to ticket |
+| `ticket-to-pr` | inspect → spec → spec-review → impl → test-code → e2e-test → review → delivery → succeeded | See the diagram |
+| `triage` | inspect → triage → triage-review → succeeded | triage-debate; back to triage |
+| `change-review` | inspect → review → succeeded | review-debate, fix; from fix to spec, spec-review and spec-debate for a gap in the spec |
+| `design-doc` | inspect → spec → spec-review → succeeded | spec-debate; back to spec |
+| `artefact-review` | inspect → criteria → assess → challenge → verify-facts → judge → coverage → report → succeeded | See [artefact-review.md](artefact-review.md) |
+
+Every step can also end the run as `failed`.
+
 ## Schema
 
 ```yaml
@@ -75,7 +90,7 @@ Every non-terminal node can move to `failed`, even though no `next:` list names 
 
    Every `fix` node, plus `review-debate` in `change-review`, sets `max_visits` so the review and fix loops end.
 2. **Project**: `.bootgear/config/state-machine-<task_type>.yaml`. When this file exists, it replaces the built-in machine completely. It is not merged. People own it, and no skill writes it.
-3. **Per-run**: `clarify` can adjust the resolved machine for this run. For example, it can drop `fix` from a review of someone else's PR. It validates the result, shows the diagram and every `leave_check` argv for the user to approve, and records the complete machine in the settlement's `state_machine: |` block scalar.
+3. **Per-run**: `clarify` can adjust the resolved machine for this run. For example, it drops `fix` and the spec nodes from a review of someone else's PR. It validates the result, shows the diagram and every `leave_check` argv for the user to approve, and records the complete machine in the settlement's `state_machine: |` block scalar.
 
 The settlement requires a skill field only when the machine has a node that calls it:
 

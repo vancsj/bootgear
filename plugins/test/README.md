@@ -3,76 +3,44 @@
 > **A test result is something you ran, not something you read.**
 > Every failure gets its own verdict and its own evidence.
 
-An agent asked whether a change works is tempted to answer from the diff. It reads the code,
-decides the tests would pass, and reports a result nobody observed. When a run does fail, the
-same shortcut folds several failures into one explanation guessed from a test's name. `test`
-keeps the three jobs apart — writing cases, running them, triaging what failed — and ties
-each reported result to the exact command and the output it printed.
+An agent can read a diff, decide that the tests would pass, and report a result that nobody saw. `test` ties each result to the exact command and its output.
 
-```mermaid
-flowchart LR
-    I["test is invoked"] --> E{"Inside an engine run?"}
-    E -->|"yes"| O{"test_override set<br/>for this sub-task?"}
-    E -->|"no"| P{"Project test skill<br/>matches the sub-task?"}
-    O -->|"yes"| H["Hand off to that skill"]
-    O -->|"no"| D["Default implementation"]
-    P -->|"yes"| H
-    P -->|"no"| D
-```
-
-| Sub-task | What it does | Reports |
-|---|---|---|
-| writing cases | cases for the stated behaviour and its edge cases, in the project's existing framework | location and coverage |
-| running tests | runs the relevant suite | the exact command and its actual pass/fail output, or that it was not run |
-| triage | classifies each failure as a real regression, a flaky or environmental failure, or an incorrect test | one classification per failure, with its error text or stack trace, and whether it blocks |
-
-Only the sub-tasks a request needs are run. A small change gets a few cases and the relevant
-tests; a large or high-risk change gets wider coverage, integration or end-to-end runs as well
-as unit tests, and evidence for every failure.
-
-## A project test standard
-
-If the project has `.bootgear/config/test-standard.md`, `test` applies its rule IDs when
-writing cases and cites the rule behind each one. The file lists `severities:` and a
-`cutoff:`, then rules as `## R### [severity]`. A regression that cites a rule blocks when the
-rule's severity is at or above `cutoff`, and is reported as non-blocking below it. A
-regression with no cited rule, or in a project with no standard, blocks. When `test`
-delegates writing or triage to an agent, its brief also names the standards and the project
-and user principles files. See
-[docs/README.md](../../docs/README.md) for the project config files.
-
-## Overrides
-
-- **Inside an `engine` run**, `test` reads `test_override` from the run's settlement, and
-  any later amendment to it: a skill name for every sub-task, or a map keyed by the exact
-  sub-task label `execute` passes. With no match it uses its own default and does not search
-  further.
-- **Standalone**, it uses the current project's own test skill when one matches the sub-task.
-
-An override must report in the same per-sub-task format. See
-[docs/engine.md](../../docs/engine.md).
-
-## Commands
-
-| | |
-|---|---|
-| `/test:test` (Codex: `$test:test`) | write cases, run tests, or triage a failure for a change or requirement |
-
-## Setup
+## Install
 
 ```
 /plugin marketplace add vancsj/bootgear
 /plugin install test@bootgear
 ```
 
-Claude installs `cli` with `test`.
+On Codex, add `cli@bootgear` and `test@bootgear`. Then run `cli:setup` for `test`.
 
-On Codex, install `cli@bootgear` and `test@bootgear`.
-Call `cli:setup` with target `test` to prepare its declared dependencies and shared runtime.
+## Use
 
-## Standalone, or as bootgear gear
+Call `/test:test` (Codex: `$test:test`) with a change, a requirement or a failed run.
 
-`test` works on its own, with `cli` as its dependency. Installed with `engine`, it
-runs the `test-code` and `e2e-test` nodes of `ticket-to-pr` runs and reproduces the report in
-the `triage` node of `triage` runs. Its report feeds `execute`'s todo updates and goal
-check; `test` never decides whether the broader task is complete.
+| Job | What you get |
+|---|---|
+| Write cases | Tests in your project's framework, and what they cover |
+| Run tests | The exact command and its output, or a statement that it did not run |
+| Triage failures | One verdict for each failure: regression, flaky or environment problem, or incorrect test |
+
+`test` does only the jobs that you ask for. A small change gets a few cases. A risky change also gets integration or end-to-end tests.
+
+## How it works
+
+![A project skill or the default writes cases, runs tests and triages failures](../../assets/test-jobs.svg)
+
+The three jobs stay separate, so one guess cannot explain several failures. A project skill can replace any job. It must report in the same format.
+
+A regression blocks the task, unless it breaks a project rule below the cutoff. `test` never decides that the wider task is complete.
+
+`engine` uses `test` in `ticket-to-pr` runs, and in `triage` runs to reproduce a problem.
+
+## Configure
+
+Add your rules to `.bootgear/config/test-standard.md`. `test` cites the rule for each case. See [configuration](../../docs/configuration.md).
+
+## Related docs
+
+- [State machine](../../docs/state-machine.md#built-in-workflows): tests in an `engine` run.
+- [Engine design](../../docs/engine.md#delegation): how a run selects a test skill.

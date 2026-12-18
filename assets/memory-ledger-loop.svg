@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="900" viewBox="0 0 1800 900" role="img">
+<title>memory-ledger: retrieve to work, verify to vote</title>
+<rect width="1800" height="900" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">memory-ledger: retrieve to work, verify to vote</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Each session starts from settled answers and leaves them stronger.</text>
+<path d="M285,200.0 L325,200.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="325,200.0 313,195.0 313,205.0" fill="#52627a"/>
+<path d="M575,200.0 L615,200.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="615,200.0 603,195.0 603,205.0" fill="#52627a"/>
+<path d="M865,200.0 L905,200.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="905,200.0 893,195.0 893,205.0" fill="#52627a"/>
+<path d="M1155,200.0 L1195,200.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1195,200.0 1183,195.0 1183,205.0" fill="#52627a"/>
+<path d="M1445,200.0 L1485,200.0" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1485,200.0 1473,195.0 1473,205.0" fill="#52627a"/>
+<path d="M450,275 L450,350" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="450,350 445,338 455,338" fill="#9aa9bd"/>
+<path d="M740,275 L740,350" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="740,350 735,338 745,338" fill="#9aa9bd"/>
+<path d="M1030,275 L1030,350" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1030,350 1025,338 1035,338" fill="#9aa9bd"/>
+<path d="M1320,275 L1320,350" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1320,350 1315,338 1325,338" fill="#9aa9bd"/>
+<path d="M300,555 L300,435" fill="none" stroke="#2f7d63" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="300,435 305,447 295,447" fill="#2f7d63"/>
+<path d="M900,555 L900,435" fill="none" stroke="#2f7d63" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="900,435 905,447 895,447" fill="#2f7d63"/>
+<path d="M1500,555 L1500,435" fill="none" stroke="#7b5ea7" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1500,435 1505,447 1495,447" fill="#7b5ea7"/>
+<rect x="183.0" y="480" width="234" height="28" rx="4" fill="white"/>
+<text x="300" y="501" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">new answer + its check</text>
+<rect x="773.0" y="480" width="254" height="28" rx="4" fill="white"/>
+<text x="900" y="501" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">rival answer + its check</text>
+<rect x="1438.0" y="480" width="124" height="28" rx="4" fill="white"/>
+<text x="1500" y="501" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">user ruling</text>
+<rect x="35" y="125" width="250" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="160.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Question</text>
+<text x="160.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">A task needs a fact</text>
+<text x="160.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">that costs time</text>
+<rect x="325" y="125" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="450.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Resolve</text>
+<text x="450.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Search by question</text>
+<text x="450.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Find a match or none</text>
+<rect x="615" y="125" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="740.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Run the checks</text>
+<text x="740.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Re-run the evidence</text>
+<text x="740.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Try to disprove it</text>
+<rect x="905" y="125" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1030.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Sign</text>
+<text x="1030.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Record a pass</text>
+<text x="1030.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">or a failure</text>
+<rect x="1195" y="125" width="250" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1320.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Confidence</text>
+<text x="1320.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Count independent</text>
+<text x="1320.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">sessions</text>
+<rect x="1485" y="125" width="250" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="1610.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Answer</text>
+<text x="1610.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Use it, with its</text>
+<text x="1610.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">evidence</text>
+<rect x="65" y="350" width="1670" height="85" rx="17" fill="#f9fafc" stroke="#9aa9bd" stroke-width="2"/>
+<text x="900" y="386" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Ledger entry: one question</text>
+<text x="900" y="417" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Each answer has a claim, the checks that establish it, and one signature per AI session.</text>
+<rect x="75" y="555" width="450" height="180" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="300.0" y="593" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">No match</text>
+<text x="300.0" y="631" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Explore the code, data or docs</text>
+<text x="300.0" y="659" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Write the answer with a check</text>
+<text x="300.0" y="687" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The author’s own vote does not count</text>
+<rect x="590" y="555" width="620" height="180" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="593" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">The answer is wrong or too broad</text>
+<text x="900.0" y="631" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Add a rival answer to the same question</text>
+<text x="900.0" y="659" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Keep the old answer and its votes</text>
+<text x="900.0" y="687" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Readers compare the checks</text>
+<rect x="1275" y="555" width="450" height="180" rx="17" fill="#f3effa" stroke="#7f96b6" stroke-width="2"/>
+<text x="1500.0" y="593" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">No check can settle it</text>
+<text x="1500.0" y="631" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The user rules on an intent</text>
+<text x="1500.0" y="659" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">or a decision</text>
+<text x="1500.0" y="687" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Only a ruling gives confidence 1.00</text>
+<rect x="75" y="780" width="1650" height="90" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="817" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The signer is the AI session, not the person.</text>
+<text x="900.0" y="847" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Each independent session adds one vote. The author’s session does not count.</text>
+</svg>

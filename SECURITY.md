@@ -6,7 +6,7 @@ Report vulnerabilities privately through GitHub's
 [private vulnerability reporting](https://github.com/vancsj/bootgear/security/advisories/new).
 Do not open a public issue for a security problem.
 
-Include the affected plugin and version, the host (Claude Code or Codex CLI),
+Include the affected plugin and version, the host (Claude Code, Codex CLI or Pi),
 steps to reproduce, and the impact you expect.
 
 ## Supported versions

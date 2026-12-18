@@ -1,21 +1,39 @@
-# Converge
+# converge
 
-Converge checks factual claims through independent finding, refutation, and evaluation.
-It records evidence and verdicts in a slate and computes which findings meet the cutoff.
+> **A claim is settled when independent agents fail to break it.**
 
-Get Gear through the CLI plugin. Initialize one coordination store per shared host.
-Open a slate with `gear converge converge init`, a `--mode` (`finding`, `claim`, or `both`), and the applicable lenses and angles.
-Give the returned invitations to their assigned participants.
-Only the Converge planner creates tracked assignments. Main sends messages for other communication.
-Each participant joins once and polls the store. It sends all actions of an assignment in one `act` call. That call completes the assignment.
-Poll returns communication before assignments. Acknowledgement marks delivery; completion closes work.
-Completing a gap-hunt assignment records `gap-hunt-done`. `last: true` in an action closes a fresh-eye batch.
+`converge` checks factual claims. One agent finds them, others try to disprove them, and another decides which ones matter. The result is a report that keeps the evidence for each claim.
 
-Main reads results through the same poll command. Main renders the slate and runs its gate.
-Main then closes the slate with `gear converge converge finish`. It needs phase `done`.
-Main can abort an unfinished slate with a reason. Its coverage stays incomplete.
-A later review opens a new slate in the same store.
-Use `init --corrects` and `--correction-reason` for a recorded mistake. Keep the source mode and lenses.
-The new review uses independent checks and leaves the source evidence unchanged.
+Use it to check a review, an investigation or a document, or to settle a factual dispute. It settles facts, not preferences. A choice goes back to the caller.
 
-The [Converge skill](skills/converge/SKILL.md) describes the role rules and handback.
+## Install
+
+```
+/plugin marketplace add vancsj/bootgear
+/plugin install converge@bootgear
+```
+
+On Codex, add `cli@bootgear` and `converge@bootgear`. Then run `cli:setup` for `converge`.
+
+## Use
+
+Call `/converge:converge` (Codex: `$converge:converge`) with the artefact or the claims to check.
+
+| Mode | What it checks |
+|---|---|
+| `finding` | Problems that the finder reports about the artefact |
+| `claim` | Statements that the artefact makes |
+| `both` | Problems and statements |
+
+The report separates findings, small fixes, follow-ups and disproved claims. A claim below the cutoff becomes a follow-up. It does not disappear. A disputed claim stays marked as disputed.
+
+`spec`, `review` and `engine` call `converge` for you.
+
+## Configure
+
+Set the cutoff, the angles and the number of workers in `.bootgear/config/converge.yaml`. See [configuration](../../docs/configuration.md).
+
+## Related docs
+
+- [Converge design](../../docs/converge.md): roles, phases, config layers and gate.
+- [Decisions](../../docs/decisions.md): how facts and choices differ.

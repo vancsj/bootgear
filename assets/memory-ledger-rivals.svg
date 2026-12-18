@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="610" viewBox="0 0 1800 610" role="img">
+<title>memory-ledger: disagreement adds, never deletes</title>
+<rect width="1800" height="610" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">memory-ledger: disagreement adds, never deletes</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Two answers to one question stay side by side, each with its own votes.</text>
+<path d="M700,235 L700,280 L400,280 L400,330" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="400,330 395,318 405,318" fill="#52627a"/>
+<path d="M1100,235 L1100,280 L1400,280 L1400,330" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1400,330 1395,318 1405,318" fill="#52627a"/>
+<path d="M1075,405 L725,405" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="725,405 737,410 737,400" fill="#9aa9bd"/>
+<rect x="823.0" y="391" width="154" height="28" rx="4" fill="white"/>
+<text x="900" y="412" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">cites a1 by id</text>
+<rect x="475" y="125" width="850" height="110" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Question</text>
+<text x="900.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Which package manager does this repo use?</text>
+<rect x="75" y="330" width="650" height="150" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="400.0" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Answer a1 · confidence 0.79</text>
+<text x="400.0" y="406" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">pnpm for all installs</text>
+<text x="400.0" y="434" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Keeps every vote that it earned</text>
+<rect x="1075" y="330" width="650" height="150" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="1400.0" y="368" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Answer a2 · confidence 0.30</text>
+<text x="1400.0" y="406" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">a1 counts only the first of three paths</text>
+<text x="1400.0" y="434" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Starts with no independent votes</text>
+<rect x="75" y="520" width="1650" height="60" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="557" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The reader runs both sets of checks. Neither answer replaces the other.</text>
+</svg>

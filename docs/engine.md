@@ -194,9 +194,9 @@ All run state is in the session ledger, one file per run keyed by the host
 session id ([session-ledger.md](session-ledger.md)); the current node,
 transitions and machine amendments are its `## state` and `## machines`
 sections ([state-machine.md](state-machine.md)). Hook markers sit beside it.
-Project config is under `.bootgear/config/` ([README.md](README.md)).
+Project config is under `.bootgear/config/` ([configuration.md](configuration.md)).
 
-- No work question after `clarify`, except recovering a lost `session_dir` and a required confirmation checkpoint.
+- No work question after `clarify`, except to recover a lost `session_dir`, for a required confirmation checkpoint, and for a change to the locked invariant text of the spec.
 - Skills read the ledger only through `task session` / `task state`, never from
   model memory or by editing the file.
 - Skills retain the settled session directory. The default directory needs no explicit `--dir`; custom directories do.

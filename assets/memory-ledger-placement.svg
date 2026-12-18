@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="640" viewBox="0 0 1800 640" role="img">
+<title>memory-ledger: where a finding belongs</title>
+<rect width="1800" height="640" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">memory-ledger: where a finding belongs</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Choose the ledger before you write. Git history keeps every entry.</text>
+<path d="M700,245 L700,300 L300,300 L300,360" fill="none" stroke="#2f7d63" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="300,360 295,348 305,348" fill="#2f7d63"/>
+<path d="M900,245 L900,360" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="900,360 895,348 905,348" fill="#52627a"/>
+<path d="M1100,245 L1100,300 L1500,300 L1500,360" fill="none" stroke="#7b5ea7" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1500,360 1495,348 1505,348" fill="#7b5ea7"/>
+<rect x="378.0" y="286" width="244" height="28" rx="4" fill="white"/>
+<text x="500" y="307" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">portable and stays true</text>
+<rect x="798.0" y="280" width="204" height="28" rx="4" fill="white"/>
+<text x="900" y="301" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">about this machine,</text>
+<rect x="793.0" y="304" width="214" height="28" rx="4" fill="white"/>
+<text x="900" y="325" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">or expected to drift</text>
+<rect x="1203.0" y="286" width="254" height="28" rx="4" fill="white"/>
+<text x="1330" y="307" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">a standing user decision</text>
+<rect x="650" y="125" width="500" height="120" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">A durable finding</text>
+<text x="900.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Who needs it, and does it stay true?</text>
+<rect x="75" y="360" width="450" height="150" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="300.0" y="398" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Shared ledger</text>
+<text x="300.0" y="436" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Has a remote</text>
+<text x="300.0" y="464" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Other people can read it</text>
+<rect x="675" y="360" width="450" height="150" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="398" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Local ledger</text>
+<text x="900.0" y="436" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Has no remote</text>
+<text x="900.0" y="464" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Stays on this machine</text>
+<rect x="1275" y="360" width="450" height="150" rx="17" fill="#f3effa" stroke="#7f96b6" stroke-width="2"/>
+<text x="1500.0" y="398" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Deputy ledger</text>
+<text x="1500.0" y="436" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Has no remote</text>
+<text x="1500.0" y="464" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The user confirms each decision</text>
+<rect x="75" y="550" width="1650" height="60" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="587" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Leave progress, open work and temporary state with the task.</text>
+</svg>

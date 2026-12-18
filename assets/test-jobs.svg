@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="790" viewBox="0 0 1800 790" role="img">
+<title>test: a result is something you ran</title>
+<rect width="1800" height="790" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">test: a result is something you ran</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">Three separate jobs. Each result keeps its own evidence.</text>
+<path d="M365,200 L425,200" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="425,200 413,195 413,205" fill="#52627a"/>
+<path d="M755,200 L815,200" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="815,200 803,195 803,205" fill="#52627a"/>
+<path d="M1145,200 L1205,200" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1205,200 1193,195 1193,205" fill="#52627a"/>
+<path d="M1535,200 L1585,200" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1585,200 1573,195 1573,205" fill="#52627a"/>
+<path d="M590,350 L590,275" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="590,275 595,287 585,287" fill="#9aa9bd"/>
+<path d="M980,350 L980,275" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="980,275 985,287 975,287" fill="#9aa9bd"/>
+<path d="M1370,350 L1370,275" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1370,275 1375,287 1365,287" fill="#9aa9bd"/>
+<path d="M300,535 L300,435" fill="none" stroke="#2f7d63" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="300,435 305,447 295,447" fill="#2f7d63"/>
+<path d="M900,535 L900,435" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="900,435 905,447 895,447" fill="#52627a"/>
+<path d="M1500,535 L1500,435" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1500,435 1505,447 1495,447" fill="#52627a"/>
+<rect x="228.0" y="470" width="144" height="28" rx="4" fill="white"/>
+<text x="300" y="491" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">rules to cite</text>
+<rect x="788.0" y="470" width="224" height="28" rx="4" fill="white"/>
+<text x="900" y="491" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">override for each job</text>
+<rect x="1423.0" y="470" width="154" height="28" rx="4" fill="white"/>
+<text x="1500" y="491" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="normal" fill="#52627a">matching skill</text>
+<rect x="35" y="125" width="330" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="200.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Request</text>
+<text x="200.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">A change, a requirement</text>
+<text x="200.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">or a failed run</text>
+<rect x="425" y="125" width="330" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="590.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Write cases</text>
+<text x="590.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Expected behaviour</text>
+<text x="590.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and edge cases</text>
+<rect x="815" y="125" width="330" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="980.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Run tests</text>
+<text x="980.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Exact command</text>
+<text x="980.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Actual output</text>
+<rect x="1205" y="125" width="330" height="150" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1370.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Triage failures</text>
+<text x="1370.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Regression,</text>
+<text x="1370.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">flaky or environmental,</text>
+<text x="1370.0" y="257" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">or incorrect test</text>
+<rect x="1585" y="125" width="190" height="150" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="1680.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Report</text>
+<text x="1680.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">With evidence</text>
+<rect x="65" y="350" width="1670" height="85" rx="17" fill="#f9fafc" stroke="#9aa9bd" stroke-width="2"/>
+<text x="900" y="386" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Skill choice</text>
+<text x="900" y="417" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">A matching project test skill does the job. If there is none, the default does it.</text>
+<rect x="75" y="535" width="450" height="120" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="300.0" y="573" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Project test standard</text>
+<text x="300.0" y="611" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Rules, severities and a cutoff</text>
+<rect x="590" y="535" width="620" height="120" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="573" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Engine run</text>
+<text x="900.0" y="611" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">The settlement can name a project skill</text>
+<rect x="1275" y="535" width="450" height="120" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1500.0" y="573" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Standalone use</text>
+<text x="1500.0" y="611" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Finds a project test skill that fits</text>
+<rect x="75" y="695" width="1650" height="60" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="732" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Run only the jobs that the request needs. If a test did not run, the report says so.</text>
+</svg>

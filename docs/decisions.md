@@ -113,6 +113,17 @@ count as votes.
 Only the user creates an assertion. The user must confirm it in the
 conversation before `deputy.py assert` pins it.
 
+### Reminders
+
+Hooks add two reminders to the main agent's context. A subagent gets none.
+
+- **RECORD** tells the agent to preview a standing decision and wait for confirmation. It appears on a user prompt and when a question tool returns. It does not appear for a prompt that the host generated.
+- **ASK** tells the agent to call `deputy:ask` before it asks the user. By default it first appears on the tenth tool completion. It then needs ten more completions and 300 seconds. `deputy.yaml` changes both limits.
+
+The question tools are `AskUserQuestion` (Claude Code), `request_user_input` and `request_user_input_async` (Codex), and `bootgear_question` (Pi). On Claude Code, a failed tool call also counts toward ASK. Codex sends no hook event for hosted tools, so those calls do not count.
+
+Invalid configuration prints a diagnostic and skips ASK. The hooks print nothing when the deputy ledger does not exist. The counter is in `.deputy-reminder-state`, beside the deputy ledger, with one file for each host and session.
+
 ## Debate: choices only
 
 `debate` runs when `resolve` and `deputy` cannot settle a choice that passes

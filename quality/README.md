@@ -13,13 +13,13 @@ The Engine, Converge, spec, and review suites each run with
 Native adapter cases retain their distinct host contracts.
 
 The content check (`check_content.py`) rejects home-directory and scratchpad
-paths, `docs/` pointers from code or skills, development-diary phrases, and
-any term listed in the optional local denylist. The denylist lives outside the repo, at
+paths, `docs/` pointers from code or skills, development-diary phrases,
+sandbox-escalation phrases, and any term listed in the optional local denylist. The denylist lives outside the repo, at
 `~/.bootgear/content-denylist.txt` or the path in
 `BOOTGEAR_CONTENT_DENYLIST`, one term per line, so private terms are never
 committed.
 
-Ruff and BasedPyright failures are reported as `BASELINE` only when their
+A failed check is reported as `BASELINE` only when its
 normalized output matches `baseline.json` and its lock/config identity. New
 failures, missing tools, malformed baselines, and stale identities return a
 non-zero status.

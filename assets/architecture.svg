@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1080" viewBox="0 0 1800 1080" role="img">
+<title>Bootgear architecture</title>
+<rect width="1800" height="1080" fill="white"/>
+<text x="900" y="46" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#172b4d">Bootgear architecture</text>
+<text x="900" y="80" text-anchor="middle" font-family="Arial, sans-serif" font-size="23" font-weight="normal" fill="#52627a">One shared source for each plugin. Thin adapters connect it to each host. Arrows show the main calls, not every call.</text>
+<path d="M330,245 L330,310" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="330,310 325,298 335,298" fill="#9aa9bd"/>
+<path d="M900,245 L900,310" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="900,310 895,298 905,298" fill="#9aa9bd"/>
+<path d="M1470,245 L1470,310" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1470,310 1465,298 1475,298" fill="#9aa9bd"/>
+<path d="M900,395 L900,470" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="900,470 895,458 905,458" fill="#9aa9bd"/>
+<path d="M261,590 L261,670" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="261,670 256,658 266,658" fill="#52627a"/>
+<path d="M687,590 L687,670" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="687,670 682,658 692,658" fill="#52627a"/>
+<path d="M1113,590 L1113,670" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1113,670 1108,658 1118,658" fill="#52627a"/>
+<path d="M1539,590 L1539,670" fill="none" stroke="#52627a" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1539,670 1534,658 1544,658" fill="#52627a"/>
+<path d="M261,800 L261,860" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="261,860 256,848 266,848" fill="#9aa9bd"/>
+<path d="M1060,800 L1060,830 L400,830 L400,860" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="400,860 395,848 405,848" fill="#9aa9bd"/>
+<path d="M1160,800 L1160,830 L1120,830 L1120,860" fill="none" stroke="#9aa9bd" stroke-width="3" stroke-linejoin="round" stroke-dasharray="8 6"/>
+<polygon points="1120,860 1115,848 1125,848" fill="#9aa9bd"/>
+<path d="M1167,915 L1201,915" fill="none" stroke="#7b5ea7" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1201,915 1189,910 1189,920" fill="#7b5ea7"/>
+<rect x="65" y="125" width="530" height="120" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="330.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Claude Code</text>
+<text x="330.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Native plugin</text>
+<text x="330.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and hooks</text>
+<rect x="635" y="125" width="530" height="120" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Codex CLI</text>
+<text x="900.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Native plugin</text>
+<text x="900.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and hooks</text>
+<rect x="1205" y="125" width="530" height="120" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="1470.0" y="163" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">Pi</text>
+<text x="1470.0" y="201" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">One root package</text>
+<text x="1470.0" y="229" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and extension</text>
+<rect x="65" y="310" width="1670" height="85" rx="17" fill="#f9fafc" stroke="#9aa9bd" stroke-width="2"/>
+<text x="900" y="346" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">cli: Gear</text>
+<text x="900" y="377" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Finds registered plugins, runs their commands in one Python runtime, and holds the coordination store.</text>
+<rect x="65" y="470" width="1670" height="120" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="508" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">engine</text>
+<text x="900.0" y="546" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Drives a task through a state machine, and calls the plugins below</text>
+<rect x="65" y="670" width="392" height="130" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="261.0" y="708" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">spec</text>
+<text x="261.0" y="746" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Requirements</text>
+<text x="261.0" y="774" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and design</text>
+<rect x="491" y="670" width="392" height="130" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="687.0" y="708" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">test</text>
+<text x="687.0" y="746" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Cases, runs</text>
+<text x="687.0" y="774" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">and triage</text>
+<rect x="917" y="670" width="392" height="130" rx="17" fill="#eef4ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1113.0" y="708" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">review</text>
+<text x="1113.0" y="746" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Defects and</text>
+<text x="1113.0" y="774" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">feedback</text>
+<rect x="1343" y="670" width="392" height="130" rx="17" fill="#f3effa" stroke="#7f96b6" stroke-width="2"/>
+<text x="1539.0" y="708" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">advisor</text>
+<text x="1539.0" y="746" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Second opinion from</text>
+<text x="1539.0" y="774" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">another host</text>
+<rect x="65" y="860" width="534" height="110" rx="17" fill="#fff6df" stroke="#7f96b6" stroke-width="2"/>
+<text x="332.0" y="898" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">converge</text>
+<text x="332.0" y="936" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Settles factual claims</text>
+<rect x="633" y="860" width="534" height="110" rx="17" fill="#f3effa" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="898" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">deputy</text>
+<text x="900.0" y="936" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Answers from past user decisions</text>
+<rect x="1201" y="860" width="534" height="110" rx="17" fill="#f0f7ff" stroke="#7f96b6" stroke-width="2"/>
+<text x="1468.0" y="898" text-anchor="middle" font-family="Arial, sans-serif" font-size="25" font-weight="bold" fill="#172b4d">memory-ledger</text>
+<text x="1468.0" y="936" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Stores settled answers and checks</text>
+<rect x="65" y="1000" width="1670" height="60" rx="17" fill="#e7f5ed" stroke="#7f96b6" stroke-width="2"/>
+<text x="900.0" y="1037" text-anchor="middle" font-family="Arial, sans-serif" font-size="21" font-weight="normal" fill="#172b4d">Project skills, standards and settings stay in the project. Bootgear plugins hold no project knowledge.</text>
+</svg>
