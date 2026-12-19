@@ -128,12 +128,12 @@ def test_local_over_limit_refused(cv: Converge) -> None:
     problems = _cut(cv, **cheap(two))
     assert any(("cut: F001 difficulty local: the patch touches 2 non-test files; "
             "cutoff.cheap.files is 1") in problem for problem in problems)
-    assert any(("cut: F001 difficulty local: patch file src/b.py is not the claim's loc file "
+    assert any(("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
             "src/a.py") in problem for problem in problems)
     tests = patch(lines=4) + patch("tests/test_a.py") + patch("tests/test_b.py")
     assert ("cut: F001 difficulty local: the patch touches 2 test files; cutoff.cheap.tests is 1"
             in _cut(cv, **cheap(tests)))
-    assert ("cut: F001 difficulty local: patch file src/b.py is not the claim's loc file "
+    assert ("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
             "src/a.py") in _cut(cv, **cheap(patch("src/b.py", lines=5)))
     renamed = "diff --git a/src/a.py b/src/c.py\nrename from src/a.py\nrename to src/c.py\n"
     assert any(p.startswith("cut: F001 `patch`: ") and "rename" in p
@@ -145,8 +145,22 @@ def test_cut_patch_checks_the_file_of_a_range_claim(cv: Converge) -> None:
     for cid in cv.ready(cut="after", loc="src/a.py:10-20"):
         cv.no_refutation(cid)
     assert _cut(cv, **cheap(patch(lines=5))) == []
-    assert ("cut: F001 difficulty local: patch file src/b.py is not the claim's loc file "
+    assert ("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
             "src/a.py") in _cut(cv, **cheap(patch("src/b.py", lines=5)))
+
+
+@pytest.mark.parametrize("path", ["src/a.py", "src/b.py"])
+def test_cut_patch_accepts_any_file_of_a_multi_file_loc(cv: Converge, path: str) -> None:
+    for cid in cv.ready(cut="after", loc="src/a.py:10-20,30;src/b.py:5"):
+        cv.no_refutation(cid)
+    assert _cut(cv, **cheap(patch(path, lines=5))) == []
+
+
+def test_cut_patch_refuses_a_file_outside_a_multi_file_loc(cv: Converge) -> None:
+    for cid in cv.ready(cut="after", loc="src/a.py:10-20,30;src/b.py:5;src/a.py:40"):
+        cv.no_refutation(cid)
+    assert ("cut: F001 difficulty local: patch file src/c.py is not among the claim's loc files "
+            "src/a.py, src/b.py") in _cut(cv, **cheap(patch("src/c.py", lines=5)))
 
 
 def test_difficulty_class_precedence(cv: Converge) -> None:
@@ -251,6 +265,16 @@ def test_implementation_patch_eligibility(cv: Converge) -> None:
     rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert [c["artifact_patch_eligible"] for c in rendered["claims"]] == [True, False, False]
     assert all(row[0] != "fix-now" for row in _results(cv).values())
+
+
+def test_implementation_patch_eligibility_follows_every_loc_file(cv: Converge) -> None:
+    config = {"cutoff": {"difficulty_basis": "implementation", "cheap": {"enabled": False}}}
+    for cid in cv.ready(cut="after", claims=2, config=config, loc="src/a.py:1-3;src/b.py:9"):
+        cv.no_refutation(cid)
+    for cid, text in (("F001", patch("src/b.py", lines=2)), ("F002", patch("src/c.py", lines=2))):
+        cv.rate(cid, difficulty="trivial", patch=text, callers="none", migration="none")
+    status = cv.status()["by_id"]
+    assert [status[c]["artifact_patch_eligible"] for c in status] == [True, False]
 
 
 def test_implementation_basis_needs_remedy_callers_and_migration(cv: Converge) -> None:

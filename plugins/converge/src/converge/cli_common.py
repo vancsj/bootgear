@@ -37,7 +37,7 @@ _MISSING = "continue the finder with the missing angles, then "
 EXAMPLES = {
     "init": "init --mode both --lenses <a,b> --angles <file> --settlement <file>",
     "file": "file <slate> --dir <dir> --as finder --lens <lens> --angle <angle> --origin lens "
-            '--loc <path:line|path:start-end> --claim "<claim>" --trigger "<trigger>" --evidence "<evidence>" '
+            '--loc <path:range[,range][;path:range[,range]]> --claim "<claim>" --trigger "<trigger>" --evidence "<evidence>" '
             "--tier <tier>",
     "escalate": 'escalate <slate> --dir <dir> --as finder --claim F001 --wider "<text>" '
                 '--evidence "<route>"',

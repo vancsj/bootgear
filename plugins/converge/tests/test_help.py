@@ -28,6 +28,16 @@ def test_leaf_help_exposes_values_and_conditions(cv: Converge, command: str,
         assert term in text, (command, term, text)
 
 
+def test_file_help_shows_the_loc_form_with_several_files_and_ranges(cv: Converge) -> None:
+    text = cv("file", "--help").stdout
+    description = _argument_help(text, "--loc")
+    assert "path:line" in description
+    assert "path:start-end" in description
+    assert "';'" in description and "','" in description
+    example = next(line for line in text.splitlines() if line.startswith("example:"))
+    assert "--loc <path:range[,range][;path:range[,range]]>" in example
+
+
 def test_escalate_help_explains_the_no_widening_action(cv: Converge) -> None:
     text = cv("escalate", "--help").stdout
     assert "omit both" in text

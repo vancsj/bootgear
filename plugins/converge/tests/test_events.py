@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 from converge import ledger, model, protocol
 from events_test_support import _claim, _cut, _rebut, _reply, _state, _verdict
@@ -65,28 +67,55 @@ def test_events_need_init(cv: Converge) -> None:
 # -- file and escalate ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("loc", ["src/a.py:10", "src/a.py:10-20", "src/a.py:7-7"])
-def test_file_accepts_a_line_or_a_range(cv: Converge, loc: str) -> None:
+@pytest.mark.parametrize("loc", ["src/a.py:10", "src/a.py:10-20", "src/a.py:7-7", "a.py:1,5-9",
+                                 "a.py:1;b.py:2", "issue.md:22-24,82-89;a.py:10-20;b.py:5",
+                                 "a.py:1;a.py:5"])
+def test_file_accepts_lines_ranges_and_several_files(cv: Converge, loc: str) -> None:
     cv.init()
     assert cv.file(loc=loc) == "F001"
     assert [row["loc"] for row in cv.events() if row["event"] == "file"] == [loc]
 
 
-@pytest.mark.parametrize("loc", ["src/a.py:20-10", "src/a.py: 1", "src/a.py:1 -2", "src/a.py:1--2",
+LOC_FORMAT_TEXT = ("Use loc like path:line or path:start-end, for example src/app.py:10-20. "
+                   "For more places, join files with ';' and ranges with ',', "
+                   "for example a.py:1-5,9;b.py:3.")
+
+
+@pytest.mark.parametrize("loc", ["src/a.py: 1", "src/a.py:1 -2", "src/a.py:1--2",
                                  "src/a.py:1-", "src/a.py:-1", "src/a.py:1-2-3", "src/a.py",
-                                 "ticket 12", "free text about the claim"])
+                                 "ticket 12", "free text about the claim", "a.py:1,", "a.py:,1",
+                                 "a.py:1;", ";a.py:1", "a.py:1;;b.py:2", "a.py:1;5",
+                                 "a,b.py:3", "a.py:1, 2"])
 def test_file_refuses_a_malformed_loc_and_leaves_the_slate_unchanged(cv: Converge, loc: str) -> None:
     cv.init()
     before = cv.path().read_bytes()
     err = cv.file(loc=loc, code=2)
-    assert "Use loc like path:line or path:start-end, for example src/app.py:10-20." in err
+    assert LOC_FORMAT_TEXT in err
     assert "\\A" not in err
     assert cv.path().read_bytes() == before
 
 
-def test_file_names_a_reversed_range(cv: Converge) -> None:
+@pytest.mark.parametrize("loc", ["a.py:20-10", "a.py:1,30-20", "a.py:1;b.py:9-2",
+                                 "a.py:20-10;b.py:3", "a.py:20-10,1"])
+def test_file_names_a_reversed_range_and_leaves_the_slate_unchanged(cv: Converge, loc: str) -> None:
     cv.init()
-    assert "start 20 is greater than end 10" in cv.file(loc="src/a.py:20-10", code=2)
+    before = cv.path().read_bytes()
+    err = cv.file(loc=loc, code=2)
+    assert re.search(r"start \d+ is greater than end \d+", err)
+    assert cv.path().read_bytes() == before
+
+
+def test_file_names_every_reversed_range_in_one_refusal(cv: Converge) -> None:
+    cv.init()
+    err = cv.file(loc="a.py:20-10;b.py:9-2", code=2)
+    assert "start 20 is greater than end 10" in err
+    assert "start 9 is greater than end 2" in err
+
+
+def test_loc_helpers_split_paths_and_ranges() -> None:
+    loc = "issue.md:22-24,82;a.py:10-20;issue.md:5"
+    assert model.loc_paths(loc) == ["issue.md", "a.py"]
+    assert list(model.loc_ranges(loc)) == [(22, 24), (82, 82), (10, 20), (5, 5)]
 
 
 def test_file_needs_evidence_and_tier(cv: Converge) -> None:

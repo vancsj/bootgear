@@ -107,10 +107,11 @@ def _cut_patch(slate: Slate, claim: Claim, event: dict[str, Any], problems: list
         if count > limits[key]:
             problems.append(f"{where}: the patch {text.format(count)}; cutoff.cheap.{key} is "
                             f"{limits[key]}")
-    loc_path = claim.loc.rsplit(":", 1)[0]
+    loc_paths = model.loc_paths(claim.loc)
     for path in size["paths"]:
-        if not effort.same_file(path, loc_path, root):
-            problems.append(f"{where}: patch file {path} is not the claim's loc file {loc_path}")
+        if not any(effort.same_file(path, loc_path, root) for loc_path in loc_paths):
+            problems.append(f"{where}: patch file {path} is not among the claim's loc files "
+                            f"{', '.join(loc_paths)}")
     if difficulty == "local" and size["lines"] <= limits["trivial_lines"]:
         problems.append(f"{where}: the patch changes {size['lines']} lines, within "
                         f"cutoff.cheap.trivial_lines {limits['trivial_lines']}; type trivial")

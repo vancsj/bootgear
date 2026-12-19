@@ -92,7 +92,8 @@ def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[
         problems.append(f"{kind}: {claim.id} {when} cut is {state}; it takes no more {kind}")
 
 
-LOC_FORMAT = "Use loc like path:line or path:start-end, for example src/app.py:10-20."
+LOC_FORMAT = ("Use loc like path:line or path:start-end, for example src/app.py:10-20. "
+              "For more places, join files with ';' and ranges with ',', for example a.py:1-5,9;b.py:3.")
 ITEM_STATES = {"no-refutation": ("open",), "attack": ("open",), "angle-na": ("open",),
                "reply": ("awaiting-reply-1", "awaiting-reply-2"),
                "verdict": ("awaiting-verdict",)}
@@ -210,9 +211,8 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):
         problems.append(f"`loc` is {loc!r}. {LOC_FORMAT}")
     else:
-        start, _, end = loc.rpartition(":")[2].partition("-")
-        if end and int(start) > int(end):
-            problems.append(f"`loc` range start {start} is greater than end {end}. {LOC_FORMAT}")
+        problems.extend(f"`loc` range start {start} is greater than end {end}"
+                        for start, end in model.loc_ranges(loc) if start > end)
     ledger.nonempty(event, "claim", problems)
     ledger.nonempty(event, "trigger", problems)
     ledger.nonempty(event, "evidence", problems)

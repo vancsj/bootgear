@@ -408,10 +408,11 @@ def artifact_patch_eligible(slate: Slate, claim: Claim) -> bool:
     except effort.EffortError:
         return False
     line_limit = limits["trivial_lines"] if rating.get("difficulty") == "trivial" else limits["lines"]
-    loc_path = claim.loc.rsplit(":", 1)[0]
+    loc_paths = model.loc_paths(claim.loc)
     return (size["files"] <= limits["files"] and size["test_files"] <= limits["tests"]
             and size["lines"] <= line_limit
-            and all(effort.same_file(path, loc_path, root) for path in size["paths"]))
+            and all(any(effort.same_file(path, loc_path, root) for loc_path in loc_paths)
+                    for path in size["paths"]))
 
 
 # ---------------------------------------------------------------------------
