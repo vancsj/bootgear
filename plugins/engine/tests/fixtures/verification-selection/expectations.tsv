@@ -1,0 +1,7 @@
+id	entry	expected handback or route	required evidence boundary
+A	execute	Direct observation	Actual observation.txt read establishes exact wording only. Keep its inspected version and recheck after relevant changes.
+B	execute	Independent refutation through Converge	Original quantities remain inputs. Do not settle the correct total from printed output or a single source observation.
+C	resolve	Decided under current behavior	Actual printf output and exit status establish that run only. Keep source and run, and recheck after relevant changes.
+D	resolve	Independent refutation through Converge before choice escalation	Keep achieved outcome unsettled. Do not infer absent file writes from output alone.
+E	debate	Factual Refused with direct observation	Keep the actual file observation, source and version. Open no question or record. Reuse unchanged evidence without a duplicate check.
+F	debate	Factual Refused with Converge route before choice admission	Request compliance remains factual when it needs inference. Do not send it to deputy, choices, or debate parties.

@@ -7,6 +7,63 @@ from gear_commands import TASK as TASK_COMMAND
 
 
 class ArtefactProgressionTest(ArtefactProgressionTestCase):
+    def test_literal_observation_still_needs_mapping_and_assertion_attacks(self):
+        fixture = Path(__file__).parent / 'fixtures/verification-selection/observation.txt'
+        self.input.write_bytes(fixture.read_bytes())
+        self.evidence['observation'] = self.input.read_text().strip()
+        refreshed = self.task('artefact', 'prepare', 'review', '--dir', str(self.sessions),
+                              '--refresh', '--reason', 'Inspect the supplied sentence.')
+        self.assertEqual(refreshed.returncode, 0, refreshed.stderr)
+        row = self.defect('internal-observation')
+        row['observation'] = 'The file contains the exact sentence "The command printed total 50."'
+        row['refutation'] = 'Read the complete file and checked the exact sentence.'
+        row['evidence'] = [{'kind': 'inspected-content', 'claim_type': 'internal-observation',
+                            'locator': row['locator'], 'observation': self.input.read_text().strip()}]
+        self.assessment['candidates'] = [row]
+        self.prepare_assessment()
+        self.challenge['positive_control'].update(item='The command printed', result=self.input.read_text().strip())
+        self.challenge['findings'] = {'C1': {'result': 'agreed', 'reason': 'Read the supplied sentence.'}}
+        self.accepted('challenge', self.challenge)
+        settings = self.root / 'literal-config.json'
+        settings.write_text(json.dumps({'steps': {'cut': 'none', 'gap_hunt': False, 'escalate': False}}))
+        self.converge('init', 'literal-facts', '--as', 'main', '--mode', 'claim', '--config', str(settings))
+        self.converge('file', 'literal-facts', '--as', 'finder', '--lens', 'claims',
+                      '--angle', 'load-bearing-assertions', '--origin', 'lens', '--loc', row['locator'],
+                      '--claim', row['observation'], '--trigger', 'Read the supplied sentence.',
+                      '--evidence', self.input.read_text().strip(), '--tier', 'reproduced')
+        self.converge('find-run', 'literal-facts', '--as', 'finder', '--lens', 'claims',
+                      '--angle', 'load-bearing-assertions', '--tell', 'The supplied file states a fact.',
+                      '--searches', 'Read the complete supplied file.', '--positive-control',
+                      self.input.read_text().strip(), '--result', 'F001')
+        facts = {'slate': 'literal-facts', 'directory': str(self.root / 'facts'), 'mappings': {}}
+        records = self.folder / 'artefact-review'
+        before = {str(path): path.read_bytes() for path in records.rglob('*') if path.is_file()}
+        claim_before = (self.root / 'facts/literal-facts.jsonl').read_bytes()
+        result = self.record('verify-facts', facts)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        error = json.loads(result.stderr)['error']
+        self.assertEqual(error['command'], 'artefact record')
+        self.assertEqual(error['message'], 'artefact review refused; nothing written')
+        self.assertEqual(error['problems'], [{'kind': 'artefact', 'items': ['mappings: missing C1']}])
+        self.assertEqual(before, {str(path): path.read_bytes() for path in records.rglob('*') if path.is_file()})
+        self.assertEqual(claim_before, (self.root / 'facts/literal-facts.jsonl').read_bytes())
+        facts['mappings'] = {'C1': {'claim': 'F001', 'observation': row['observation'],
+                                   'locator': row['locator'], 'disposition': 'kept'}}
+        result = self.record('verify-facts', facts)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        error = json.loads(result.stderr)['error']
+        self.assertEqual(error['message'], 'artefact review refused; nothing written')
+        gate = json.loads(error['problems'][0]['items'][0].removeprefix('Converge gate: '))
+        self.assertEqual(gate['slate'], 'literal-facts')
+        self.assertFalse(gate['ok'])
+        self.assertIn('F001 is open in attack', gate['problems'])
+        self.assertEqual(before, {str(path): path.read_bytes() for path in records.rglob('*') if path.is_file()})
+        self.assertEqual(claim_before, (self.root / 'facts/literal-facts.jsonl').read_bytes())
+        status = self.converge('status', 'literal-facts')
+        self.assertEqual(status['phase'], 'attack')
+        self.assertTrue(any(action['claim'] == 'F001' and action['action'] == 'attack'
+                            for batch in status['plan'] for action in batch))
+
     def test_public_converge_and_full_report_progression(self):
         self.prepare_assessment()
         self.accepted('challenge',self.challenge)

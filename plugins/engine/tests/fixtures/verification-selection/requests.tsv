@@ -1,0 +1,7 @@
+id	entry	claim	source
+A	execute	observation.txt contains the exact sentence "The command printed total 50."	observation.txt
+B	execute	The correct total for the supplied quantities is 50.	quantities.tsv
+C	resolve	The command printf 'total 50\n' prints total 50 and exits 0.	printf 'total 50\n'
+D	resolve	The command printf 'total 50\n' achieves the requested outcome.	request.txt
+E	debate	observation.txt contains the exact sentence "The command printed total 50."	observation.txt
+F	debate	observation.txt satisfies the requested guide.	request.txt

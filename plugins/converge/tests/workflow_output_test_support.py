@@ -30,7 +30,8 @@ FIND_ANGLES = """\
 # The attack angles left enabled, in snapshot order: exactly one table batch.
 BATCH_1 = ("cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default")
 DISABLED = ("downstream-consumer, inverse-reading, guarded-elsewhere, deliberate, "
-            "decision-record, sibling-capability")
+            "decision-record, sibling-capability, evidence-sufficiency, alternative-explanation, "
+            "independent-derivation, source-authority")
 STEPS = f"steps: {{cut: both, gap_hunt: false, escalate: true}}\nangles: {{disable: [{DISABLED}]}}\n"
 FILE_ARGS = ("--evidence", "a.py:1 reads x.y with x None", "--tier", "traced")
 CUT_EVIDENCE = ("--evidence", "entry-points=POST /x reaches it",

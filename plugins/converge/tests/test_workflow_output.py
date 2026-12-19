@@ -219,10 +219,10 @@ def test_shared_fresh_eye_plan_explains_angle_choice(tmp_path: Path) -> None:
     slate.batch_1()
     [[row]] = slate.status()["plan"]
     assert row["angles"] == []
-    assert row["rule"] == (
-        "choose a new angle name not listed in `used`, including names outside the fixed list; "
-        "the fixed list is not a menu for this batch. "
-        "For example, use `retry after timeout`.")
+    assert "choose a new angle name not listed in `used`, including names outside the fixed list." in row["rule"]
+    assert "The fixed list is not a menu for this batch." in row["rule"]
+    assert ("Do not expose another refuter's reasoning for diversity, including source selections, "
+            "observations, conclusions, or arguments.") in row["rule"]
 
 
 def test_shared_fresh_eye_closes_at_cap_twenty_without_last(tmp_path: Path) -> None:

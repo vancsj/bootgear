@@ -84,10 +84,10 @@ def test_fresh_eye_row_has_empty_angles_and_used_list(cv: Converge) -> None:
     [[row]] = _plan(cv)
     assert row["angles"] == []
     assert row["used"] == [*BATCH_1, "retry timing"]
-    assert row["rule"] == (
-        "choose a new angle name not listed in `used`, including names outside the fixed list; "
-        "the fixed list is not a menu for this batch. "
-        "For example, use `retry after timeout`.")
+    assert "choose a new angle name not listed in `used`, including names outside the fixed list." in row["rule"]
+    assert "The fixed list is not a menu for this batch." in row["rule"]
+    assert ("Do not expose another refuter's reasoning for diversity, including source selections, "
+            "observations, conclusions, or arguments.") in row["rule"]
 
 
 def test_status_fixed_remaining_empty_is_not_nothing_to_attack(cv: Converge) -> None:

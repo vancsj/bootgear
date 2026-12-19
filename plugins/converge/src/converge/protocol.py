@@ -20,9 +20,12 @@ def _program() -> str:
     return current_program("converge", "converge")
 
 FRESH_EYE = "fresh-eye"
-FRESH_EYE_RULE = ("choose a new angle name not listed in `used`, including names outside the fixed list; "
-                  "the fixed list is not a menu for this batch. "
-                  "For example, use `retry after timeout`.")
+FRESH_EYE_RULE = (
+    "choose a new angle name not listed in `used`, including names outside the fixed list. "
+    "The fixed list is not a menu for this batch. "
+    "Try to defeat the claim through a different source, observation or reasoning method from the previous checks. "
+    "Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments."
+)
 WHEN = ("before", "after")
 STANCE = ("rebut", "withdraw")
 VERDICT = ("accept-reply", "reject-reply")

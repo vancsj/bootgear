@@ -63,6 +63,17 @@ Refuter r1 attacks claims in table batches.
 Refuter r2 hunts for gaps and runs the fresh-eye batch. The cutter rates claims before and after the attack.
 A slate can drop r2. Then r1 runs the fresh-eye batch and no gap hunt runs.
 
+The built-in fixed attack table starts with four methods, with evidence-sufficiency first.
+Evidence-sufficiency tests whether accurate observations can leave a conclusion false through a concrete counterexample.
+Alternative-explanation tests another cause of the same observations with a check that distinguishes the causes.
+Independent-derivation rebuilds a result from original inputs without the author's intermediate results and compares it with the claimed result.
+Source-authority tests whether accurate source content can establish the particular fact.
+Applicable methods require fixed coverage before fresh eyes. Existing not-applicable handling still applies.
+Fresh-eye work keeps free angle names and seeks a different source, observation, or reasoning method when useful.
+Their work retains original claim evidence and used angle names.
+Creating diversity does not expose another refuter's reasoning.
+The added rows use existing fixed coverage, the fresh-eye cap, completion rules, and gates.
+
 The phases run in this order: find, gap-hunt, escalate, cut-before, attack, cut-after, cutoff, done.
 The CLI computes the phase from the first open item.
 `steps.cut` and `steps.escalate` can skip the cut and escalate phases.

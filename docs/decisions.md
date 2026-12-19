@@ -22,7 +22,9 @@ path. A run never mixes the two.
 ```
 open question
   |
-  +-- fact --> converge --> survived | killed | disputed
+  +-- fact --> whole literal observation --> direct check
+  |        |  inference or unclear
+  |        +--> converge --> survived | killed | disputed
   |                           (a disputed fact stays in converge)
   |
   +-- choice in execute
@@ -42,7 +44,7 @@ open question
         |  escalate       --> debate, with deputy_slugs
         v
       debate        (only choices at or above debate_threshold)
-        |  factual dispute --> refused, sent to converge
+        |  factual dispute --> refused with direct observation or converge route
         |  no source can settle it --> inconclusive
         |  choice --> rounds --> closing outcome
 ```
@@ -51,6 +53,14 @@ A choice below `debate_threshold` in `threshold` mode is decided solo in
 `execute`. It does not reach `resolve`. For a narrow, reversible choice,
 `execute` first asks `deputy:ask`. An `answered` result is recorded as `solo`
 with its cited slugs. Any other result leaves the threshold path unchanged.
+
+Before separate factual investigation, one observation may settle only a whole literal claim without inference.
+If the observation can remain accurate while the complete claim is false, independent refutation remains required.
+Unclear cases also require independent refutation. The original claim stays intact.
+Whether an artifact meets a stated request is factual. Request compliance reaches Converge before choice admission.
+Direct evidence names the observed fact, source, and applicable version or run.
+Relevant source, input, environment, or state changes require rechecking before reuse.
+This selection preserves mandatory reviews, Converge coverage, assertion attacks, cuts, tests, source selections, and memory-ledger checks.
 
 ## Hard gates
 
@@ -88,6 +98,10 @@ disagreement, it moves to `deputy:ask`, then to `debate` if the deputy escalates
 When the settlement is silent or ambiguous, the same path applies. In a stuck
 round, `resolve` does not call `deputy:ask`. It reports that no domain settles the
 disagreement, and `debate` continues toward `debate_round_cap`.
+
+Resolve handles factual requests before choice escalation.
+It returns a direct observation as Decided with its settled domain, source, and applicable version or run.
+Inspected file contents and command results use current behavior. They do not establish inferred correctness.
 
 ## Deputy: the user's past decisions
 
@@ -148,10 +162,15 @@ Invalid configuration prints a diagnostic and skips ASK. The hooks print nothing
 A debate hands back exactly one of:
 
 - `Refused`: a factual dispute or a failed admission check. Nothing is recorded.
+  A complete literal fact carries its direct observation, source, and applicable version or run.
+  Other checkable factual disputes return the Converge route.
 - `inconclusive`: a fact no source can settle. Nothing is recorded.
 - A deputy assertion: an admitted direct call that the deputy answered with an
   assertion. No party runs.
 - A closed question.
+
+The caller uses an unchanged direct observation without another choice record or duplicate check.
+Relevant changes still require rechecking before reuse. A factual refusal opens no debate question.
 
 Each closing outcome maps to one ledger mode:
 

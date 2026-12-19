@@ -107,7 +107,19 @@ it, `resolve` hands `debate` the decision, domains, full `source_of_truth`,
 threshold, `task_type`, `goal` and merged principles. The order of `resolve`,
 the deputy and `debate` is in [decisions.md](decisions.md).
 
-`debate` argues only choices: factual disputes go back to converge. From a
+Before a separate factual investigation, Engine selects verification for the whole original claim.
+One observation can settle a literal claim directly when no inference remains.
+An accurate observation that can leave the claim false requires independent refutation. Unclear cases also require independent refutation.
+Observed facts retain their source and applicable version or run. Relevant changes require a recheck before reuse.
+Resolve returns direct facts as Decided under the applicable settled domain.
+File contents and command results use current behavior. Source authority remains separate from factual completeness.
+Debate returns direct facts in its factual Refused handback without opening a question or recording an outcome.
+The caller uses unchanged observations without another choice record or duplicate check. Relevant changes still require rechecking.
+Other checkable facts use Converge. Uncheckable facts remain inconclusive.
+Request compliance is factual even when it needs inference. It reaches Converge before choice admission.
+Mandatory reviews, Converge coverage, assertion attacks, cutting, tests, source selections, and memory-ledger checks remain required.
+
+`debate` argues only choices. From a
 caller's converge render, only `survived` findings and killed claims are briefed
 as settled fact; `disputed` findings and `unverified` follow-ups are not. It
 then:

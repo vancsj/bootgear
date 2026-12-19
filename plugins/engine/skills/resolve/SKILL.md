@@ -8,8 +8,13 @@ description: Settle a disagreement with the run's source of truth. Use before de
 Take the disagreement, caller, `<engine-root>`, and `<session-dir>`. Return one result to `execute` or `debate`.
 
 - **Decided** — the decision and its `source_of_truth` domain, or the user's applicable deputy assertion.
-- **Escalated** — return `debate`'s handback unchanged. It can be a recorded closed question, a factual refusal, or `inconclusive`.
-  Send factual disputes to `converge`. A refusal or inconclusive result records no outcome.
+  For a direct factual check, include the observed fact, source, and applicable version or run.
+  Recheck before reuse after relevant source, input, environment, or state changes.
+- **Escalated** — return `inconclusive` for an uncheckable fact, or return `debate`'s handback unchanged.
+  A debate handback can be a recorded closed question, a factual refusal, or `inconclusive`.
+  Use an unchanged observation from a factual refusal as evidence without another choice record or duplicate check.
+  Recheck before reuse after relevant source, input, environment, or state changes.
+  Send other checkable factual disputes to `converge`. A refusal or inconclusive result records no outcome.
 - **Not settled** — no domain settled a stuck round. Let `debate` continue toward `round_cap`.
 
 Use before debate for disagreements at or above `debate_threshold`. In threshold mode, `execute` decides lower claims solo.
@@ -18,8 +23,19 @@ In a stalled debate, use the positions supplied by `debate` before it reaches th
 ## Procedure
 
 1. If settlement is stale, call `recall` with the same run paths.
+   Classify factual requests before choice escalation.
+   Treat whether an artifact meets a stated request as factual, even when checking it requires inference.
+   Send request compliance to `converge` before choice classification.
+   Directly check only a whole literal claim that one observation settles without inference.
+   Ask whether the observation could remain accurate while the complete claim is false.
+   If yes, or if unclear, send checkable facts to `converge`.
+   Return uncheckable facts as **Escalated** with `inconclusive`. Record nothing for that result.
+   Preserve the original claim and all mandatory verification duties.
 2. Classify the domain: `scope and outcome`, `current behavior`, `implementation approach`, or `correctness`.
    Use scope for whether work belongs. Use current behavior for whether to change it.
+   Use current behavior for inspected file contents and command results. Keep the settled source authority.
+   Do not infer correctness or request fit from accurate source content.
+   Do not infer absent effects from observed output alone.
 3. Read and apply that domain's settled source. Read the ticket if it controls scope.
 4. If the source settles it, record the decision.
 

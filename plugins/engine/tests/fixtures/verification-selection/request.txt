@@ -1,0 +1,2 @@
+Produce a guide that explains how to add the supplied quantities and check the result.
+The command must save the total in result.txt.

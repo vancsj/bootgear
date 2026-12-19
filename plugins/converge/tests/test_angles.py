@@ -5,7 +5,8 @@ from converge import angles, model
 
 from conftest import PLUGIN_DIR, Converge
 
-ATTACK = {"cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
+ATTACK = {"evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority",
+          "cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
           "downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate",
           "decision-record", "sibling-capability"}
 EVALUATE = {"blast-radius": "impact", "reversibility": "impact", "who-notices": "impact",

@@ -67,6 +67,25 @@ Follow the printed reminders. Read only the section for the active handoff.
 - For artefact assessment or challenge, use [Artefact review](references/handoffs.md#artefact-review).
 - For the `impl` node of a ticket-to-PR run, use [impl-loop.md](references/impl-loop.md).
 
+### Select factual verification
+
+Before a separate factual investigation, select verification for the whole original claim.
+Use a direct check only when one observation settles that literal claim without inference.
+Ask whether the observation could remain accurate while the complete claim is false.
+If yes, or if unclear, use independent refutation through Converge.
+Keep the original claim intact. Do not narrow it to fit the direct route.
+Report the observed fact, its source, and the applicable version or run in existing task evidence.
+A sentence match establishes wording. An exit status establishes that run's process result.
+Correct calculations, request fit, achieved outcomes, and effects on other users require independent refutation.
+Before reuse, recheck after relevant source, input, environment, or state changes.
+Recorded observations apply only to their inspected version or actual run.
+
+Keep mandatory reviews, Converge coverage, assertion attacks, cutting, tests, source selections, and memory-ledger checks.
+Within those workflows, a supporting observation cannot replace checks of the complete finding or assertion.
+Keep goal checks and choice admission unchanged.
+Use an unchanged observation from debate's factual refusal as evidence without another choice record or duplicate check.
+Recheck that observation before reuse after relevant changes.
+
 ### Check durable facts
 
 Use only the public `memory-ledger:ledger` skill. Before new investigation, look up facts absent from the ticket, settlement, and earlier work.

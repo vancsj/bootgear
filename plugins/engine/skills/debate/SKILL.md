@@ -12,7 +12,7 @@ Return one result to `resolve` or the admitted caller.
 
 | Result | Handback |
 |---|---|
-| **Refused** | Factual dispute or failed admission check. Record nothing. Route to `converge` or `resolve`, respectively. |
+| **Refused** | Factual dispute or failed admission check. Record nothing. Return a direct observation or the required `converge` or `resolve` route. |
 | `inconclusive` | No source can settle a fact. Record nothing. |
 | **Deputy assertion** | Answer and cited slugs on an admitted direct call. Dispatch no parties. |
 | **Closed question** | Question ID, closing outcome, answer, dissent, and absence data. |
@@ -24,7 +24,20 @@ For `consented_stop` or `round_cap`, return main's decision. Include any answer 
 
 ### Admit and brief
 
-Before recording, classify the dispute. Send facts with a possible check to `converge`. Return `inconclusive` for an uncheckable fact.
+Before recording, handle factual disputes before testing choice admission.
+Treat whether an artifact meets a stated request as factual, even when checking it requires inference.
+Return factual **Refused** with the `converge` route for request compliance. Do not send it to deputy or debate parties.
+For other facts, select verification before starting the check.
+Directly check only a whole original literal claim that one observation settles without inference.
+Ask whether the observation could remain accurate while the complete claim is false.
+If yes, or if unclear, send checkable facts to `converge`. Return `inconclusive` for an uncheckable fact.
+For a direct check, return the existing factual **Refused** handback.
+Include the observation, source, and applicable version or run.
+Open no question and record nothing for that handback.
+The caller uses an unchanged observation as evidence without another choice record or duplicate check.
+The caller rechecks before reuse after relevant source, input, environment, or state changes.
+Preserve the original claim and all mandatory verification duties.
+
 For a direct choice, require all four conditions.
 
 - `debate_admission` names the caller.

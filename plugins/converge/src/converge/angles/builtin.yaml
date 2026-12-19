@@ -1,4 +1,20 @@
 # attack: refute a filed claim
+- id: evidence-sufficiency
+  tag: attack
+  tell: The claim draws a conclusion from an observation.
+  asks: Assume every cited observation is accurate. Can the conclusion still be false? Give a concrete case.
+- id: alternative-explanation
+  tag: attack
+  tell: The claim attributes an observation to a cause.
+  asks: What other cause could explain the same observation? Find a check that distinguishes the two causes.
+- id: independent-derivation
+  tag: attack
+  tell: The claim reports a derived result, such as a calculation, classification, comparison or conclusion.
+  asks: Derive the result independently from the original inputs. Avoid using the author's intermediate results. Do the results agree?
+- id: source-authority
+  tag: attack
+  tell: The claim relies on a source to establish a fact.
+  asks: Is the source authoritative for this particular fact? Could the source be accurate while the claim remains false?
 - id: cited-but-unread
   tag: attack
   tell: the claim names a source nobody opened

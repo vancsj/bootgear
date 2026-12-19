@@ -28,7 +28,7 @@
 
 - Every plugin script is a Gear command. Register it under `[commands]` in its plugin's `gear.toml`. Call it as `gear <plugin> <command>`. When `GEAR_CALLER_CWD` is set, the script resolves the caller's relative paths against it.
 - Explicit host and session arguments win, including standalone calls. Gear exports `BOOTGEAR_HOST`. It uses that variable or infers the host from session variables. For ties use the nearest `claude`, `codex` or `pi` ancestor, else Claude. Read `BOOTGEAR_SESSION_ID` first. Pi then uses only `PI_SESSION_ID`. Claude and Codex prefer their own variable, then the other (`CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`).
-- Bootgear supports Claude Code and Codex only without the host sandbox. Bootgear code has no fallback for an operation that a sandbox denies. A denied operation is an environment fault.
+- Bootgear execution on Claude Code and Codex requires an environment without the host sandbox. Bootgear code has no fallback for an operation that a sandbox denies. A denied operation is an environment fault.
 - Design the CLI output for an LLM reader. Minimize total task tokens and retries, including instruction reads, discovery, and recovery. Keep enough CLI guidance to complete the task, and keep skill docs brief.
 - Put the most important information last in the CLI output. The result, the errors, and the next step are the final lines. Readers often use `tail` on the output.
 - Write the CLI output for the role that sees it: the user, the main agent, or a role agent. Write each `next` line for the same role. Name only commands that this role can run.
@@ -64,3 +64,8 @@
 - Refine the artefact after each factual pass and after each judgement decision.
 - Set a threshold for each loop, so the loop ends. A threshold can change during a run. Work that a loop cannot close becomes a follow-up.
 - A solution has two parts. Converge checks its facts. The choice of solution is a judgement.
+
+## General principles
+
+- A new mechanism must remove more work or risk than it adds.
+- Use each concrete challenge to choose the next check that can settle it.

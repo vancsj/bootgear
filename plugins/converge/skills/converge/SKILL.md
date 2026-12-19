@@ -129,6 +129,9 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
   Use `no-refutation` for checked angles that do not refute the claim. Use `attack` only for a refutation.
   For fresh eyes, choose one-line names that do not appear in `used`.
+  Try to defeat the claim through a different source, observation or reasoning method from the previous checks.
+  Choose independently from original evidence and used angle names.
+  Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments.
   `attacks` lists prior checks for this claim and batch, including attack and no-refutation rows.
   `angles` is empty because names are free-form.
   Each attack and each no-refutation row counts toward the cap.
