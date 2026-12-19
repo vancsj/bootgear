@@ -1503,9 +1503,10 @@ def test_main_reports_every_unassigned_ready_owner(coordination, tmp_path):
 
 def _coordination_event(root, host, event, **fields):
     env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root))
-    for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID"):
+    for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID", "PI_SESSION_ID",
+                 "BOOTGEAR_COORDINATION_PARTICIPANT", "BOOTGEAR_COORDINATION_ROOT_SESSION_ID"):
         env.pop(name, None)
-    env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
+    env[{"codex": "CODEX_SESSION_ID", "pi": "PI_SESSION_ID", "claude": "CLAUDE_CODE_SESSION_ID"}[host]] = "main-a"
     payload = {"session_id": "main-a", "hook_event_name": event, **fields}
     result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host, "cli", "coordination-hook"],
                             env=env, input=json.dumps(payload), text=True, capture_output=True,
@@ -1628,3 +1629,25 @@ def test_pi_main_hook_reports_pending_work_without_repeated_reminders(coordinati
     assert index.read_bytes() == before
     call("main-a", "poll", "--ack", sent["message_id"])
     assert event()["coordination"] == {"heartbeat": True, "poll": False, "unread": []}
+
+
+@include_pi
+def test_done_wakes_main_after_result(coordination):
+    root, call, host = coordination
+    route = ("converge", "converge")
+    call("main-a", "init")
+    call("main-a", "init", "--refuters", "1", "--lenses", "example", route=route)
+    first = call("main-a", "poll")
+    action = batch_body(first, [first["work"]["actions"][0]["input"]])
+    call("main-a", "act", "--input", "-", route=route, body=action)
+    result = call("main-a", "poll")
+    assert result["kind"] == "result"
+    done = call("main-a", "poll", "--ack", result["message_id"], "--wait", "1")
+    assert done["status"] == "done"
+    assert "converged" in done["next"] and "--wait" not in done["next"]
+    assert call("main-a", "poll")["status"] == "done"
+    assert call("main-a", "poll", prose=True).count("next:") == 1
+    hook = _coordination_event(root, host, "Stop")
+    assert "Required main poll" not in str(hook)
+    call("main-a", "finish", route=route)
+    assert call("main-a", "poll")["status"] == "idle"

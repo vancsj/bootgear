@@ -101,11 +101,12 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 ### Keep main polling and resume ready owners
 
 - Main keeps exactly one `poll --wait 3000` active during coordinated work.
-- After each return, start the next main poll. Acknowledge returned message IDs and handle the returned work.
+- Acknowledge returned message IDs and handle the returned work. Restart the wait unless main receives `done`.
+- At `done`, check `converged`, verify the gate and read the render before finishing. Include any disputed claims.
 - Native participants poll without a wait after joining or resuming. `act` returns their next work. They may end their turns after `idle`.
 - Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
 - Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
-- Resume each exact owner from the seat table. Try resume before replacement. Keep its seat and independent role.
+- Resume each confirmed inactive owner from the seat table. Try resume before replacement. Keep its seat and independent role.
 - Follow native status refresh requests. Report failed tools with their diagnostics and follow the printed recovery step.
 - Keep advisor listeners and their heartbeats active until Gear stops their pairing.
 - Read liveness and activeness as separate values. A fresh heartbeat proves liveness only.

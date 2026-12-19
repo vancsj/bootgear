@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bootgear_cli import (
     coordination,
+    coordination_discovery,
     coordination_report,
     native_activity,
     participant_evidence,
@@ -151,3 +152,89 @@ def test_pi_single_worker_lookup_preserves_other_workers(tmp_path):
         event["tool_input"] = {"id": "r2"} if len(names) == 1 else {}
         native_activity.collect(store, "pi", event, time.monotonic() + 3)
     assert participant_evidence.read_all(store)["participants"]["r1"]["activeness"] == "active"
+@pytest.mark.parametrize("completion", ["PostToolUse", "PostToolUseFailure", "PostModelRequest"])
+def test_late_child_completion_does_not_hide_ready_work(participants, monkeypatch, completion):
+    _, host, _, _, store = participants
+    monkeypatch.setattr(coordination_discovery, "read", lambda *a, **kw: {
+        "state": "working", "ready": [{"seat": "child", "subjects": ["cut claim F026"]}]})
+
+    def record(name):
+        participant_evidence.record_hook_event(store, host, {
+            "session_id": "root", "agent_id": "agent-1", "hook_event_name": name,
+            "tool_name": "SubagentHandback", "tool_use_id": "t", "request_id": "r"})
+
+    record("PreModelRequest" if completion == "PostModelRequest" else "PreToolUse")
+    record("SubagentStop")
+    record(completion)
+    report = coordination_report.compute(store, time.monotonic() + 5)
+    assert report["status"] == "blocked"
+    assert report["blocked"][0]["seat"] == "child"
+    record("SubagentStart")
+    assert coordination_report.compute(store, time.monotonic() + 5)["status"] == "idle"
+
+
+def test_expiry_refreshes_unassigned_owner(participants, monkeypatch):
+    _, host, _, _, store = participants
+    start = time.time()
+    monkeypatch.setattr(time, "time", lambda: start)
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStart"})
+    start += 120
+    sample = participant_evidence.read_all(store, pending_seats={"child"})
+    assert sample["participants"]["child"]["activeness"] == "unknown"
+    assert sample["refreshes"][0]["seats"] == ["child"]
+    for status, expected in [("running", "active"), ("ended", "inactive")]:
+        participant_evidence.begin_status_refresh(store, "query")
+        participant_evidence.finish_status_refresh(store, "query", {"agent-1": status})
+        assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == expected
+        start += 121
+        if status == "running":
+            assert participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]
+
+
+@pytest.mark.parametrize("status", ["running", None])
+def test_stop_supersedes_native_observations_and_cooldown(participants, monkeypatch, status):
+    # Test standard R004, R006: Stop closes activity on every host.
+    _, host, _, _, store = participants
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)
+    participant_evidence.begin_status_refresh(store, "query")
+    participant_evidence.finish_status_refresh(store, "query", {"agent-1": status} if status else {}, "unavailable")
+    now += 1
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStop"})
+    sample = participant_evidence.read_all(store, pending_seats={"child"})
+    assert sample["participants"]["child"]["activeness"] == "inactive"
+    assert not sample["refreshes"]
+
+
+@pytest.mark.parametrize("event", ["SubagentStart", "PreToolUse", "PreModelRequest"])
+def test_new_turn_invalidates_old_native_result(participants, monkeypatch, event):
+    # Test standard R004, R006: old status cannot end a newer turn.
+    _, host, _, _, store = participants
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)
+    participant_evidence.begin_status_refresh(store, "query")
+    now += 1
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "root", "agent_id": "agent-1", "hook_event_name": event,
+        "tool_use_id": "work", "request_id": "request"})
+    now += 1
+    participant_evidence.finish_status_refresh(store, "query", {"agent-1": "ended"})
+    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
+
+
+def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monkeypatch):
+    # Test standard R004, R006: failure stays unknown without repeated checks.
+    _, _, _, _, store = participants
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)
+    participant_evidence.begin_status_refresh(store, "query")
+    participant_evidence.finish_status_refresh(store, "query", {}, "status unavailable")
+    now += 299
+    sample = participant_evidence.read_all(store, pending_seats={"child"})
+    assert sample["participants"]["child"]["activeness"] == "unknown"
+    assert "unavailable" in sample["participants"]["child"]["diagnostic"]
+    assert not sample["refreshes"]
+    now += 1
+    assert participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]

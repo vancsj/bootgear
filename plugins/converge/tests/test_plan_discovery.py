@@ -33,7 +33,7 @@ def _call(request: dict, host: str) -> subprocess.CompletedProcess[str]:
                           text=True, capture_output=True, timeout=15, check=False)
 
 
-@pytest.mark.parametrize("host", ["claude", "codex"])
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 def test_public_discovery_lists_unassigned_numbered_owners_without_writes(cv: Converge, host):
     cv.init("s1", "correctness", config={"parallelism": {"finder": 2}})
     request = _request(cv)
@@ -41,7 +41,8 @@ def test_public_discovery_lists_unassigned_numbered_owners_without_writes(cv: Co
     result = _call(request, host)
     assert result.returncode == 0, result.stderr
     data = json.loads(result.stdout)
-    assert set(data) == {"ready", "dependencies"}
+    assert set(data) == {"state", "ready", "dependencies"}
+    assert data["state"] == "working"
     ready = {row["seat"]: row["subjects"] for row in data["ready"]}
     assert set(ready) == {"finder", "finder-2"}
     assert any("changed-contract" in subject for subject in ready["finder"])

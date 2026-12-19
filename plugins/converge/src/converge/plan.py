@@ -74,7 +74,8 @@ def _discover(request: dict[str, Any], path: Path) -> dict[str, Any]:
         if package["actions"]:
             subjects = list(dict.fromkeys(_subject(row["input"]) for row in package["actions"]))
             ready.append({"seat": actor, "subjects": subjects})
-    return {"ready": ready, "dependencies": [
+    return {"state": "done" if protocol.slate_phase(slate) == "done" else "working",
+            "ready": ready, "dependencies": [
         {"path": str(path.relative_to(request["store"])), "fingerprint": after}]}
 
 

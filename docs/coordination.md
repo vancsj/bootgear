@@ -42,6 +42,9 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 - A delivery goes to a seat. Its kind is assignment, message, blocked, or result.
   The recipient acknowledges its own deliveries. An acknowledgement never closes an assignment.
 - Poll returns unread messages, blocked reports, and results first. Then it returns unread assignments, then open work.
+- Discovery returns `state`, `ready` and `dependencies` from one snapshot. Gear caches them together.
+  A `working` slate can have no ready actions. A `done` slate must have none.
+  Once deliveries and assignments clear, `done` wakes main for final checks. Participant polls keep their usual behavior.
 - A slate record names a planner, keeps the workflow events, and maps participants to seats.
   One slate is active at a time. Main opens, finishes, or aborts it. Finish needs all assignments of the slate closed.
   Abort cancels its open assignments and acknowledges deliveries linked to its assignments.
@@ -66,18 +69,19 @@ Liveness is `live`, `not-live`, or `unknown`. Activeness is `active`, `inactive`
 
 A participant is active when any of these holds:
 
-- A child session is open.
+- A child started or resumed within the 120-second activity window and has not stopped.
 - A tool or model request is in flight since the last Stop.
 - Tool, model, or prompt activity follows the last Stop within the activity window.
 - A poll lease is fresh.
 - Native status was `running` within the activity window.
 
 A participant is live when its heartbeat is fresh or when it is active. A heartbeat proves liveness only.
-A status is `unknown` when evidence cannot prove it. Four cases give `unknown`:
+Gear reports `unknown` when it lacks reliable evidence.
 
 - Evidence is missing or unreadable.
 - A binding changed during the read.
 - A native status check has no answer.
+- An open child has no current activity evidence.
 - The seat has no participant.
 
 Unknown never means dead. Replace refuses an occupied seat with unknown status.
@@ -85,8 +89,11 @@ Unknown never means dead. Replace refuses an occupied seat with unknown status.
 - Evidence comes from the heartbeat, the poll lease, hook activity, and native status.
   Hook events from a child map to that child. Heartbeat and poll calls do not count as activity.
   The hook reads native status from the agent-list tool call of main. It uses the query start time.
-- A native owner with open work can have unknown activeness. Then the poll of main asks for a native status refresh.
-- An idle poll of main returns a report: `main-work`, `blocked`, `unknown`, `native-status-refresh`, `unavailable`, or `idle`.
+  Stop clears outstanding requests. Late completions cannot reopen a stopped turn.
+- Main requests native status for an unknown owner with pending work, including ready actions before assignment.
+  A running result expires after 120 seconds. An inconclusive check has a 300-second retry interval.
+  Main resumes only a confirmed inactive owner.
+- Main can receive `main-work`, `blocked`, `unknown`, `native-status-refresh`, `unavailable`, `done` or `idle`.
   An owner of open work that is not active is `blocked` when its status is known. Otherwise it is `unknown`. Each row has a recovery line.
 
 ## Hooks
@@ -101,6 +108,7 @@ Claude also sends tool failures. Codex also sends model requests. The handler ha
   The hook denies main-only verbs for a native participant. It denies a `join` that uses shell substitution.
 - Guard main. While coordination is active, main gets a reminder after tool use, on prompt submit, and on Stop.
   The reminder appears when main has no fresh poll or its report shows open work.
+  At `done`, main follows the final checks without another waiting poll. New work restores the poll requirement.
   Stop with a reminder is blocked once. An idle main is never blocked. The guard takes no store lock.
 
 The `advisor` hook keeps a linked advisor listening. It blocks Stop until the advisor polls.

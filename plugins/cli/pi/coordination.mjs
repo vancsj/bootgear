@@ -19,6 +19,7 @@ export function coordinationDriver(run, report, fail) {
         value.blocked?.map(row=>[row.seat,row.subjects]),value.unknown?.map(row=>[row.seat,row.subjects]),
         value.main_work,value.diagnostics])
       if (last !== key) report(value)
+      if (value.status === "done") return
       last = key
       await delay(1000,undefined,{signal})
     }
@@ -52,7 +53,8 @@ export function pollInbox() {
     put(value) { pending.set(value.message_id ?? "status",value) },
     sync(state) {
       if (!state.poll) pending.clear()
-      else if (state.unread) {
+      else if (pending.get("status")?.status === "done") pending.delete("status")
+      if (state.poll && state.unread) {
         for (const key of pending.keys())
           if (key !== "status" && !state.unread.includes(key)) pending.delete(key)
       }

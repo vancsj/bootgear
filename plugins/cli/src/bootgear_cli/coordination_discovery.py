@@ -16,6 +16,7 @@ class InputsChanged(Exception):
 
 
 FIELDS = ("dev", "ino", "size", "mtime_ns", "ctime_ns")
+CACHE_SCHEMA = 2
 
 
 def remaining(deadline: float) -> float:
@@ -71,10 +72,14 @@ def _dependencies_match(store: coordination.Store, values: list[coordination.Rec
 
 def _validate(store: coordination.Store, value: object) -> coordination.Record:
     problems = []
-    if not isinstance(value, dict) or set(value) != {"ready", "dependencies"}:
-        clikit.refuse("coordination discovery failed: expected ready and dependencies")
+    if not isinstance(value, dict) or set(value) != {"state", "ready", "dependencies"}:
+        clikit.refuse("coordination discovery failed: expected state, ready and dependencies")
+    if value["state"] not in ("working", "done"):
+        problems.append("state: expected working or done")
     if not isinstance(value["ready"], list) or not isinstance(value["dependencies"], list):
         clikit.refuse("coordination discovery failed: ready and dependencies must be lists")
+    if value["state"] == "done" and value["ready"]:
+        problems.append("done state cannot have ready actions")
     found = set()
     for index, row in enumerate(value["ready"]):
         label = f"ready[{index}]"
@@ -118,16 +123,16 @@ def read(store: coordination.Store, deadline: float, *, publish: bool = False) -
     remaining(deadline)
     slate = coordination.active_slate(store)
     if slate is None:
-        return {"ready": [], "dependencies": []}
+        return {"state": "working", "ready": [], "dependencies": []}
     provider = _provider(slate)
     key = _request_key(store, provider)
     cached = coordination._read(cache_path) if cache_path.is_file() else None
     failure = None
     result = None
     try:
-        if (isinstance(cached, dict) and cached.get("request_key") == key
+        if (isinstance(cached, dict) and cached.get("schema_version") == CACHE_SCHEMA and cached.get("request_key") == key
                 and _dependencies_match(store, cached["dependencies"])):
-            result = {name: cached[name] for name in ("ready", "dependencies")}
+            result = _validate(store, {name: cached[name] for name in ("state", "ready", "dependencies")})
         else:
             request = {**coordination._planner_request(store), "discover": True,
                        "seats": seats(store), "deadline": deadline}
@@ -144,7 +149,7 @@ def read(store: coordination.Store, deadline: float, *, publish: bool = False) -
     if failure is not None:
         raise failure
     assert result is not None
-    if publish and (not isinstance(cached, dict) or cached.get("request_key") != key
+    if publish and (not isinstance(cached, dict) or cached.get("schema_version") != CACHE_SCHEMA or cached.get("request_key") != key
                     or cached.get("dependencies") != result["dependencies"]):
-        coordination._write(cache_path, {"request_key": key, "provider_identity": provider, **result})
+        coordination._write(cache_path, {"schema_version": CACHE_SCHEMA, "request_key": key, "provider_identity": provider, **result})
     return result

@@ -252,3 +252,30 @@ def test_owes_line_leaves_plain_subjects_as_written():
         "last_poll_age": 1.0, "stale": False, "recovery": "resume"}]})
     assert ("owes: a2: Refute the claim; m3: unread message; escalate x2; no-refutation x1; "
             "last poll 1.0s ago") in lines[1]
+
+
+def test_discovery_discards_cache_without_terminal_state_schema(coordination, monkeypatch):
+    root, call, host = coordination
+    _open(call, root)
+    call("main-a", "poll")
+    cache = root / "main-a" / "discovery.json"
+    old = json.loads(cache.read_text())
+    old.pop("schema_version")
+    old.pop("state")
+    cache.write_text(json.dumps(old))
+    monkeypatch.setenv("GEAR_ROOT", str(REPO))
+    monkeypatch.setenv("BOOTGEAR_HOST", host)
+    original = store_api._planner
+    calls = []
+
+    def planner(request, timeout):
+        calls.append(request)
+        return original(request, timeout)
+
+    monkeypatch.setattr(store_api, "_planner", planner)
+    store = store_api.observe(store_api.Caller(root, "main-a", host, None))
+    assert store is not None
+    result = coordination_discovery.read(store, time.monotonic() + 5, publish=True)
+    assert result["state"] == "working"
+    assert len(calls) == 1
+    assert json.loads(cache.read_text())["schema_version"] == coordination_discovery.CACHE_SCHEMA

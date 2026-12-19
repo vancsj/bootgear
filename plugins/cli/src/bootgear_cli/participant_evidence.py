@@ -149,6 +149,7 @@ def finish_status_refresh(store, tool_use_id: str | None,
     _update(store.path, root_identity, root_generation, finish_root)
     if observed_at is None:
         return
+    checked_at = observed_at
     for entry in store.state["seats"].values():
         identity = entry.get("occupant")
         if not identity or not identity.get("participant") or entry.get("mechanism") == "advisor":
@@ -158,8 +159,12 @@ def finish_status_refresh(store, tool_use_id: str | None,
         native_status = statuses.get(identity["participant"])
 
         def finish_child(value: Record, timestamp: float, status=native_status) -> None:
+            if (checked_at <= (value.get("ended_at") or 0)
+                    or checked_at < max(value.get(field) or 0 for field in
+                                         ("last_activity_at", "last_tool_at", "last_model_at"))):
+                return
             value.update(native_check_at=timestamp, native_status=status,
-                         native_status_at=observed_at if status else None,
+                         native_status_at=checked_at if status else None,
                          native_diagnostic=diagnostic or ("native status did not identify this participant"
                                                           if status is None else ""))
 
@@ -212,6 +217,12 @@ def record_hook_event(store, host: str, payload: Record) -> None:
     identity, generation = entry["occupant"], entry["generation"]
 
     def update(value: Record, timestamp: float) -> None:
+        request_key = (f":model:{payload.get('request_id', '')}" if event == "PostModelRequest"
+                       else str(payload.get("tool_use_id") or ""))
+        if (event in {"PostToolUse", "PostToolUseFailure", "PostModelRequest"}
+                and participant is not None and value.get("ended_at") is not None
+                and request_key not in value["in_flight"]):
+            return
         if event in {"PreToolUse", "PostToolUse", "PostToolUseFailure"}:
             if participant is not None:
                 value["lifecycle_active"] = True
@@ -234,10 +245,11 @@ def record_hook_event(store, host: str, payload: Record) -> None:
         elif event == "SubagentStart":
             value.update(last_activity_at=timestamp, lifecycle_active=True)
         elif event in {"SubagentStop", "Stop"}:
-            value.update(ended_at=timestamp, lifecycle_active=False)
+            value.update(ended_at=timestamp, lifecycle_active=False, native_status=None,
+                         native_status_at=None, native_check_at=None, native_diagnostic="")
             value["in_flight"].clear()
         elif event == "UserPromptSubmit":
-            value["last_activity_at"] = timestamp
+            value.update(last_activity_at=timestamp, lifecycle_active=participant is not None)
         else:
             return
 
@@ -264,16 +276,23 @@ def _derive_status(identity: Record, value: Record, now: float) -> Record:
     native_status_fresh = isinstance(native_status_at, (int, float)) and 0 <= now - native_status_at < ACTIVITY_TTL
     native_active = (native_status_fresh and native_status_at is not None
                      and native_status_at > ended_at and value.get("native_status") == "running")
-    active = bool(value.get("lifecycle_active")) or active_request or recent_activity or poll_active or native_active
+    native_ended = (value.get("native_status") == "ended" and isinstance(native_status_at, (int, float))
+                    and native_status_at > ended_at and native_status_at >= (activity_at or 0))
+    active = active_request or poll_active or (not native_ended and (recent_activity or native_active))
+    stale_child = (bool(identity.get("participant")) and not active and not native_ended
+                   and (value.get("lifecycle_active") or value.get("native_status") == "running"
+                        and isinstance(native_status_at, (int, float)) and native_status_at > ended_at))
     heartbeat_at = value.get("heartbeat_at")
     live_heartbeat = isinstance(heartbeat_at, (int, float)) and 0 <= now - heartbeat_at <= HEARTBEAT_TTL
-    if (value.get("native_check_at") is not None and not native_status_fresh
-            and value.get("native_status") is None and not live_heartbeat and not active):
-        return _unknown(identity, value.get("native_diagnostic") or "native status is unknown")
     liveness = "live" if live_heartbeat or active else "not-live"
+    unknown = not active and (stale_child or value.get("native_check_at") is not None
+                             and value.get("native_status") is None)
+    if unknown and not live_heartbeat:
+        liveness = "unknown"
     restart_at = value.get("restart_at")
     return {"identity": identity, "liveness": liveness,
-            "activeness": "active" if active else "inactive", "diagnostic": "",
+            "activeness": "active" if active else "unknown" if unknown else "inactive",
+            "diagnostic": (value.get("native_diagnostic") or "participant activity expired; refresh native status") if unknown else "",
             "heartbeat_at": heartbeat_at, "restart_at": restart_at,
             "restart_until": restart_at + RESTART_GRACE if isinstance(restart_at, (int, float)) else 0,
             "poll_at": poll_at, "activity_at": activity_at,
@@ -336,24 +355,26 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     refreshes = []
     main_identity = store.state["seats"].get("main", {}).get("occupant")
     if store.seat == "main" and main_identity:
-        main_status = participants["main"]
         root_evidence = evidence_by_seat.get("main")
         query = root_evidence.get("status_query") if root_evidence else None
         pending_work = {row["executor_seat"] for row in store.state["assignments"].values()
                         if row["status"] == "open"}
         pending_work.update(row["recipient"] for row in store.state["deliveries"] if not row["ack"])
+        pending_work.update(pending_seats or ())
         unknown_native = [seat for seat, entry in store.state["seats"].items()
                           if seat in pending_work and entry.get("occupant")
                           and entry["occupant"].get("participant") and entry.get("mechanism") != "advisor"
                           and participants[seat]["activeness"] == "unknown"]
-        last_check = main_status.get("native_check_at")
-        if (unknown_native and not query and (not isinstance(last_check, (int, float))
-                or timestamp - last_check >= 300)):
+        due = [seat for seat in unknown_native
+               if not evidence_by_seat[seat] or evidence_by_seat[seat].get("native_status") == "running"
+               or not isinstance(evidence_by_seat[seat].get("native_check_at"), (int, float))
+               or timestamp - evidence_by_seat[seat]["native_check_at"] >= 300]
+        if due and not query:
             host = main_identity["host"]
             refreshes.append({"host": host, "root_id": main_identity["shared_host_id"],
                               "tool": {"claude": "ListAgents", "codex": "collaboration.list_agents",
                                        "pi": "bootgear_worker_status"}[host],
-                              "seats": unknown_native})
+                              "seats": due})
     return {"participants": participants, "refreshes": refreshes}
 
 

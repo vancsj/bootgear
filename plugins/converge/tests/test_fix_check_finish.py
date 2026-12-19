@@ -172,7 +172,7 @@ def _problems(result: subprocess.CompletedProcess[str]) -> list[str]:
 
 def test_a_fix_now_claim_does_not_block_finish(run: Run) -> None:
     run.slate_one("finding", ("local",))
-    assert run.main_poll()["status"] == "idle"
+    assert run.main_poll()["status"] == "done"
     assert run.call("finish", route=CONVERGE)["status"] == "finished"
 
 

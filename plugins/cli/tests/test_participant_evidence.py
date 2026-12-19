@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from bootgear_cli import coordination, participant_evidence
 
 
-@pytest.fixture(params=["claude", "codex"])
+@pytest.fixture(params=["claude", "codex", "pi"])
 def participants(request, tmp_path):
     host = request.param
     root = tmp_path / "coordination"
@@ -104,7 +104,7 @@ def test_child_lifecycle_and_later_activity_use_agent_id(participants):
     assert status["main"]["activeness"] == "unknown"
 
     participant_evidence.record_hook_event(store, host, {
-        "session_id": "root", "agent_id": "agent-1", "hook_event_name": "PostToolUse",
+        "session_id": "root", "agent_id": "agent-1", "hook_event_name": "PreToolUse",
         "tool_name": "Read", "tool_use_id": "child-read-after-stop",
     })
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
@@ -159,7 +159,7 @@ def test_model_request_stays_active_until_post_event(participants, monkeypatch):
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"
 
 
-def test_child_tool_after_join_stays_active_until_stop(participants, monkeypatch):
+def test_child_tool_after_join_expires_until_native_refresh(participants, monkeypatch):
     _root, _main, _child, store = participants
     host = store.state["seats"]["main"]["occupant"]["host"]
     now = time.time()
@@ -168,7 +168,7 @@ def test_child_tool_after_join_stays_active_until_stop(participants, monkeypatch
              "tool_name": "Bash", "tool_use_id": "join-command"}
     participant_evidence.record_hook_event(store, host, event)
     monkeypatch.setattr(participant_evidence.time, "time", lambda: now + 150)
-    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
+    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "unknown"
     participant_evidence.record_hook_event(store, host, {**event, "hook_event_name": "SubagentStop"})
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"
 

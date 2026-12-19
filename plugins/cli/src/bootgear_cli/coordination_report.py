@@ -14,6 +14,11 @@ def active(store: coordination.Store) -> bool:
                 or any(not row["ack"] for row in store.state["deliveries"]))
 
 
+def finish_step() -> str:
+    command = clikit.gear_command("converge", "converge")
+    return f"Run {command} converged, then {command} gate and {command} render. Check the outcome, then {command} finish."
+
+
 def _work(store: coordination.Store, ready: list[coordination.Record]) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {}
     for row in ready:
@@ -59,7 +64,8 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
     participants = sample["participants"]
     blocked, unknown, main_work = [], [], []
     now = time.time()
-    for seat, subjects in _work(store, discovery["ready"]).items():
+    work = _work(store, discovery["ready"])
+    for seat, subjects in work.items():
         if seat == "main":
             main_work.extend(subjects)
             continue
@@ -76,6 +82,7 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
                "activeness": observation["activeness"], "pending": observation.get("pending", False)}
         if identity is not None and (observation["liveness"] == "unknown"
                                      or observation["activeness"] == "unknown"):
+            row["recovery"] = f"collect native status for seat {seat}; preserve its saved participant while status is unknown"
             unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
         else:
             polled = observation.get("poll_at")
@@ -83,6 +90,8 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
             blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
 
     result = {"status": "idle", "participants": participants}
+    if discovery.get("state") == "done" and not work:
+        result.update(status="done")
     if main_work:
         result.update(status="main-work", main_work=main_work)
     if blocked:
@@ -96,7 +105,7 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
         result.update(status="native-status-refresh", **sample["refreshes"][0])
     if errors:
         result["diagnostics"] = errors
-        if result["status"] == "idle":
+        if result["status"] in {"idle", "done"}:
             result["status"] = "unavailable"
     return result
 
@@ -118,8 +127,10 @@ def _owes(subjects: list[str]) -> str:
     return "; ".join(key if count is None else f"{key} x{count}" for key, count in groups.items())
 
 
-def lines(result: coordination.Record) -> list[str]:
+def lines(result: coordination.Record, *, include_next: bool = True) -> list[str]:
     output = [f"status: {result['status']}"]
+    if include_next and result["status"] == "done":
+        output.append("next: " + finish_step())
     if reason := result.get("reason"):
         output.append(f"reason: {reason}")
     for row in result.get("blocked", []):

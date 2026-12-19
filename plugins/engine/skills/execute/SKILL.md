@@ -22,8 +22,9 @@ Honor the settled advisor startup and launcher. Pass them to Debate and Converge
 Reuse the recorded seats. The consumer starts a deferred advisor when its first task is ready.
 Use the same seat to resume a stale participant. Replace its participant only when resume fails.
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
-During coordinated work, main keeps exactly one `poll --wait 3000` active and restarts it after each return.
-Resume each ready native owner by its saved seat-table ID, including work without an assignment.
+During coordinated work, main keeps exactly one `poll --wait 3000` active.
+Restart it after each return except `done`. At `done`, complete the slate checks before the next stage.
+Resume confirmed inactive native owners by saved seat ID, including owners of ready work without an assignment.
 Native participants may end after an idle non-waiting poll. Keep advisor listeners and heartbeats active.
 
 ### Run each iteration

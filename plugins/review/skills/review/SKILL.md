@@ -125,8 +125,9 @@ review angle packs <slate>: <names or none>; <reason>
 ### Run Converge
 
 Use Converge's seat roster. Ask each role to poll and submit its evidence with `act`.
-Main keeps exactly one `poll --wait 3000` active during coordinated work and restarts it after each return.
-Native roles may end after an idle non-waiting poll. Resume exact saved owners when ready work appears.
+Main keeps exactly one `poll --wait 3000` active during coordinated work.
+Restart it after each return except `done`. At `done`, check convergence, the gate and the render before finishing.
+Native roles may end after an idle non-waiting poll. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
 Read the changed behavior checks that apply. Give the cutter its selected cut dimensions. Skip unused lens rows.

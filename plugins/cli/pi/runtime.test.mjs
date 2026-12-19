@@ -98,3 +98,32 @@ test("pending deliveries survive a status refresh until read or acknowledged", a
   inbox.put({status:"blocked"})
   assert.match(inbox.take(),/m1/)
 })
+
+test("terminal poll reports once and stops its listener",async()=>{
+  const {coordinationDriver}=await import("./coordination.mjs")
+  const calls=[],reports=[]
+  const driver=coordinationDriver(async(args,signal)=>{
+    calls.push(args[0])
+    if(args[0]==="poll") return {status:"done"}
+    return new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true}))
+  },value=>reports.push(value),assert.fail)
+  driver.sync({heartbeat:true,poll:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,["heartbeat","poll"])
+  assert.deepEqual(reports,[{status:"done"}])
+  driver.sync({heartbeat:true,poll:false})
+  driver.sync({heartbeat:true,poll:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(calls,["heartbeat","poll","poll"])
+  await driver.shutdown()
+})
+
+test("a completed or reopened slate drops a queued terminal update",async()=>{
+  const {pollInbox}=await import("./coordination.mjs")
+  for(const poll of [false,true]) {
+    const inbox=pollInbox()
+    inbox.put({status:"done"})
+    inbox.sync({poll,unread:[]})
+    assert.equal(inbox.take(),undefined)
+  }
+})

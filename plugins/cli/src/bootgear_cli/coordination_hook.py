@@ -121,6 +121,9 @@ def main() -> None:
     payload = json.load(sys.stdin)
     if not isinstance(payload, dict):
         return
+    if payload.get("hook_event_name") == "Stop" and payload.get("stop_hook_active") is True:
+        _handle(payload)
+        return
     if clikit.host() == "pi" and payload.get("hook_event_name") in {"Stop", "PreCompact", "NativeStatus"}:
         caller = coordination.Caller.from_host_event(payload.get("agent_id"))
         try:
@@ -145,6 +148,7 @@ def _handle(payload: dict) -> None:
     deadline = time.monotonic() + coordination.DEFAULT_TIMEOUT
     notes = []
     managed = clikit.host() == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1"
+    report = None
     try:
         store = coordination.observe(coordination.Caller.from_host_event(
             payload.get("agent_id") if clikit.host() == "pi" else None))
@@ -165,22 +169,27 @@ def _handle(payload: dict) -> None:
                 and (name == "Stop" or (not managed and name in {"PostToolUse", "UserPromptSubmit"}))):
             if name == "Stop" and payload.get("stop_hook_active") is True:
                 return
+            report = coordination_report.compute(store, deadline)
             live, diagnostic = coordination_poll.valid(store, deadline)
-            if not live and not managed:
+            if not live and not managed and report["status"] != "done":
                 command = coordination.poll_command(clikit.gear_command("cli", "coordination"))
                 notes.append(f"Required main poll is missing ({diagnostic}). Run {command}. "
                              + coordination.poll_how(clikit.host()))
-            report = coordination_report.compute(store, deadline)
             if report["status"] != "idle":
                 notes.extend(coordination_report.lines(report))
     if (managed and not payload.get("agent_id")
             and name in {"SessionStart", "PostToolUse", "UserPromptSubmit", "NativeStatus"}):
         main = store is not None and store.seat == "main"
+        if store is not None and main and coordination_report.active(store) and report is None:
+            report = coordination_report.compute(store, deadline)
+            if report["status"] == "done":
+                notes.extend(coordination_report.lines(report))
         value = {"kind": "add_context", "content": "\n".join(notes)} if notes else {"kind": "observe"}
         unread = [row["body"]["message_id"] for row in store.state["deliveries"]
                   if not row["ack"] and row["recipient"] == "main"] if store is not None else []
         print(json.dumps({**value, "coordination": {
-            "heartbeat": main, "poll": main and store is not None and coordination_report.active(store),
+            "heartbeat": main, "poll": main and store is not None and coordination_report.active(store)
+            and (report is None or report["status"] != "done"),
             "unread": unread}}))
         return
     if output is not None:

@@ -173,6 +173,10 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
 
 
 def _step(command: str, result: coordination.Record, caller: coordination.Caller, program: str) -> str | None:
+    if command == "poll" and result.get("status") == "done":
+        from bootgear_cli import coordination_report
+
+        return coordination_report.finish_step()
     managed = _managed(caller)
     if managed and command == "init":
         return "Pi runs the heartbeat and main poll. Reserve a seat or open a Converge slate."
@@ -195,7 +199,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if command == "poll" and result.get("status") == "blocked":
         return "start or resume each exact blocked owner, then restore " + poll
     if command == "poll" and result.get("status") in {"native-status-refresh", "unknown", "unavailable"}:
-        return "restore " + poll + "; collect the named native status or resume the exact saved owner if status is unavailable"
+        return "restore " + poll + "; collect the named native status; preserve saved owners while status is unknown"
     if command == "poll" and result.get("status") == "idle" and caller.participant is not None:
         return "end this idle turn; main resumes this exact participant when work becomes ready"
     if command == "replace" and "join_command" in result:
@@ -256,7 +260,7 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     if "participants" in result:
         from bootgear_cli import coordination_report
 
-        lines = coordination_report.lines(result)
+        lines = coordination_report.lines(result, include_next=False)
     else:
         lines = [f"{key}: {value}" for key, value in result.items()]
     return result, lines, next_step
