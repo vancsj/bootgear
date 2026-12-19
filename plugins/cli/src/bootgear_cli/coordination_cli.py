@@ -13,7 +13,7 @@ from bootgear_cli import clikit, coordination, coordination_poll
 CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
     {"init": "init", "reserve": "reserve advisor advisor", "join": "join <invitation>",
-     "replace": "replace advisor", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
+     "replace": "replace advisor", "launched": "launched <invitation>", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
      "send": 'send advisor "The draft is ready"', "poll": f"poll --wait {coordination.POLL_WAIT}",
      "complete": 'complete <assignment-id> "Review complete"',
      "blocked": 'blocked "The draft cannot be read"'},
@@ -41,6 +41,7 @@ def _parser() -> argparse.ArgumentParser:
         "init": "Initialize the store for the current host.",
         "reserve": "Reserve a seat and return an invitation.",
         "join": "Join the seat named by an invitation.",
+        "launched": "Confirm a successful spawn or advisor launch with its current invitation. Main only; repeats keep the first deadline.",
         "replace": "Rotate the invitation of a seat. An occupant must be not live, have a known status, and be past restart grace.",
         "release": "Stop a participant and keep its unfinished work on the seat.",
         "heartbeat": "Refresh the liveness of the current participant.",
@@ -60,7 +61,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("seat")
         if name == "reserve":
             command.add_argument("role")
-        if name == "join":
+        if name in {"join", "launched"}:
             command.add_argument("invitation")
         if name == "send":
             command.add_argument("message", help="message body or '-' to read stdin")
@@ -105,7 +106,7 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
             pulse.check()
             result = coordination.poll(caller, acknowledgement, timeout)
             pulse.check()
-            if (result.get("status") not in {"idle", "retry"} or caller.participant is not None
+            if (result.get("status") not in {"idle", "retry", "joining"} or caller.participant is not None
                     or (remaining := deadline - time.monotonic()) <= 0):
                 return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
             acknowledgement = None
@@ -136,6 +137,8 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
         return coordination.replace(caller, args.seat, args.timeout)
     with coordination.transaction(caller, args.timeout) as store:
         match args.command:
+            case "launched":
+                return coordination.launched(store, args.invitation)
             case "reserve":
                 return coordination.reserve(store, args.seat, args.role)
             case "send":
@@ -184,6 +187,10 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if managed and has_work:
         return act_step(caller, result["slate"], result["assignment_id"])
     poll = program + " poll" if caller.participant is not None else coordination.poll_command(program)
+    if result.get("status") == "join-overdue":
+        return "check the original agent and its launch output; preserve its seat; restore " + poll
+    if result.get("status") == "joining":
+        return "wait for the original agent to join; restore " + poll
     if managed and caller.participant is None and result.get("kind") == "assignment":
         return f"Do the assigned work, then {program} complete {result['assignment_id']}"
     if managed and caller.participant is None and command == "poll" and result.get("message_id"):
@@ -195,7 +202,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if result.get("status") == "stopped":
         return None
     if result.get("kind") == "launch":
-        return result["launch"]
+        return (result["launch"] + "; after success run " + program + " launched " + result["invitation"])
     if command == "poll" and result.get("status") == "blocked":
         return "start or resume each exact blocked owner, then restore " + poll
     if command == "poll" and result.get("status") in {"native-status-refresh", "unknown", "unavailable"}:
@@ -203,9 +210,11 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if command == "poll" and result.get("status") == "idle" and caller.participant is not None:
         return "end this idle turn; main resumes this exact participant when work becomes ready"
     if command == "replace" and "join_command" in result:
-        return "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call."
+        return ("put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call. "
+                "After successful spawn run " + program + " launched " + result["invitation"])
     if command in {"reserve", "replace"}:
-        return "give the invitation to the participant assigned to this seat"
+        return ("give the invitation to the participant assigned to this seat; after successful launch run "
+                + program + " launched " + result["invitation"])
     if command == "init":
         return (f"start {program} heartbeat --wait 6180 in the background, then reserve a seat "
                 "or open a Converge slate")
@@ -219,7 +228,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
             if result.get("work"):
                 return act_step(caller, result["slate"], result["assignment_id"])
             return f"do the assigned work, then {program} complete {result['assignment_id']}"
-    if command in {"join", "send", "poll", "blocked", "complete"}:
+    if command in {"join", "launched", "send", "poll", "blocked", "complete"}:
         return poll
     return None
 

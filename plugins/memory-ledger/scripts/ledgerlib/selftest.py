@@ -302,10 +302,10 @@ def cmd_selftest(args, root):
                      "## a1 · no                           conf 0.49 · checked 2024-01-06\n"
                      "Because: pinned here.\nEvidence: echo x\n", encoding="utf-8")
         real_hash = Entry(f, local_root).answers[0].hash
-        host = args.context.host if args.context.host in {"claude", "codex"} else "claude"
+        host = args.context.host if args.context.host in {"claude", "codex", "pi"} else "claude"
         session = "mine-0000-0000"
-        mine = f"codex:{session}" if host == "codex" else "mine"
-        other = "codex:dave-0000-0000" if host == "codex" else "dave"
+        mine = f"{host}:{session}" if host in {"codex", "pi"} else "mine"
+        other = f"{host}:dave-0000-0000" if host in {"codex", "pi"} else "dave"
         f.write_text(f.read_text(encoding="utf-8")
                      + f"    ✓ {mine} 2024-01-06  h={real_hash}  e=1  (author)\n"
                      + f"    ✗ {other} 2024-01-07  h={real_hash}  e=1\n"
@@ -320,7 +320,7 @@ def cmd_selftest(args, root):
         impersonate_rc, impersonate_out = run_sign("--as", other)
         after_impersonate = f.read_text(encoding="utf-8")
         legacy_rc, legacy_out = run_sign()
-        refusal = ("conflicts with the Codex session identity" if host == "codex"
+        refusal = (f"conflicts with the {host.title()} session identity" if host in {"codex", "pi"}
                    else "not yours to correct")
         owner_named = other in impersonate_out and refusal in impersonate_out
         if not owner_named:
@@ -334,7 +334,7 @@ def cmd_selftest(args, root):
             ("dave's ✗ survives the attempt", f"✗ {other}" in after_impersonate, True),
             ("so does the output recorded under it",
              "dave's counter-example" in after_impersonate, True),
-            ("a no-op re-sign is refused", noop_refused, True)]:
+            (f"a no-op re-sign by {mine} is refused", noop_refused, True)]:
         ok = got == want
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'}  {got!s:<14} (want {want})  {label}")

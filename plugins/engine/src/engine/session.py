@@ -405,7 +405,7 @@ def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.Argumen
                         help="write the run's ticket body and record that the run owns it")
     s.add_argument("run_id", nargs="?", help=RUN_ID_HELP)
     s.add_argument("--body-file", type=caller_path, required=True,
-                   help="the ticket body: Markdown with the five part headings")
+                   help="the ticket body: Markdown with project template headings, or the five default headings")
     s.set_defaults(func=_run_id_command(cmd_write_ticket))
 
 

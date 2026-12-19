@@ -978,8 +978,15 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     result = call("main-a", "poll")
     launch = call("main-a", "poll", "--ack", result["message_id"])
     ready = next(row for row in call("main-a", "status", route=converge)["ready"] if row["seat"] == "r2")
-    assert launch == {"kind": "launch", "status": "ready", "seat": "r2",
-                      "next": f"start-advisor r2 {ready['invitation']}"}
+    assert launch == {"kind": "launch", "status": "ready", "seat": "r2", "invitation": ready["invitation"],
+                      "next": f"start-advisor r2 {ready['invitation']}; after success run "
+                              f"{GEAR} --host {main_host} cli coordination launched {ready['invitation']}"}
+    call("main-a", "launched", ready["invitation"])
+    waiting = call("main-a", "poll", "--wait", "0.01")
+    assert waiting["status"] == "joining"
+    assert "launch" not in waiting and "start-advisor" not in waiting["next"]
+    hook = _coordination_event(root, main_host, "Stop", stop_hook_active=False)
+    assert "joining" in str(hook) and "start the participant reserved for seat r2" not in str(hook)
     if required:
         call("main-a", "fallback", "r2", "launcher exited 1", route=converge,
              error="requires an external advisor")

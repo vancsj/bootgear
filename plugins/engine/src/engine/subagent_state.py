@@ -74,7 +74,8 @@ def has_running_descendant(session_id: str, runtime_started_at: float | None) ->
     if runtime_started_at is None:
         return False
     try:
-        home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))).expanduser()
+        from bootgear_cli.hook_loader import profile_root
+        home = profile_root("codex")
         database = home / "state_5.sqlite"
         try:
             database.stat()

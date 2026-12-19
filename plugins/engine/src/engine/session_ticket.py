@@ -30,10 +30,42 @@ from .session_settlement import (
 )
 
 
-def _missing_ticket_headings(body: str) -> list[str]:
+def _ticket_headings(project: Path) -> tuple[list[str], dict[str, str]]:
+    """Read the project's ticket headings and documented heading alternatives."""
+    import re
+    for candidate in (project, *project.parents):
+        if (candidate / ".git").exists():
+            project = candidate
+            break
+    template = project / ".github" / "ISSUE_TEMPLATE" / "ticket.md"
+    try:
+        text = template.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return list(TICKET_HEADINGS), {}
+    except (OSError, UnicodeError) as error:
+        refuse(f"cannot read ticket template {template}: {error}")
+    alternatives = {}
+    current = None
+    for line in text.splitlines():
+        if heading := HEADING_LINE_RE.match(line):
+            current = heading.group("text").casefold()
+        if current and (rename := re.search(r"rename.*?heading.*?`([^`]+)`", line, re.IGNORECASE)):
+            alternatives[current] = rename.group(1).casefold()
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.DOTALL)
+    text = re.split(r"<!--\s*Optional sections\.", text, maxsplit=1, flags=re.IGNORECASE)[0]
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    headings = [m.group("text") for line in text.splitlines() if (m := HEADING_LINE_RE.match(line))]
+    return headings, alternatives
+
+
+def _missing_ticket_headings(body: str, project: Path | None = None) -> list[str]:
+    import re
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
     found = {m.group("text").casefold() for line in body.splitlines()
              if (m := HEADING_LINE_RE.match(line))}
-    return [part for part in TICKET_HEADINGS if part.casefold() not in found]
+    headings, alternatives = _ticket_headings(project or caller_cwd())
+    return [part for part in headings if part.casefold() not in found
+            and alternatives.get(part.casefold()) not in found]
 
 
 def _with_ticket_fields(text: str, owned: list[str], ticket: str) -> str:
@@ -92,7 +124,7 @@ def cmd_write_ticket(args: argparse.Namespace) -> None:
     missing = _missing_ticket_headings(body)
     if missing:
         refuse(f"write-ticket refused: {args.body_file} lacks {len(missing)} of the "
-               f"{len(TICKET_HEADINGS)} part headings; nothing written",
+               f"{len(_ticket_headings(caller_cwd())[0])} part headings; nothing written",
                [("missing heading", f"no '{part}' heading") for part in missing])
     # c. Ownership.
     owned = data.get("owned_artifacts", [])

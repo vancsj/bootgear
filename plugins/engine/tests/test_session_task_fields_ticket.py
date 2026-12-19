@@ -82,6 +82,34 @@ class WriteTicketTest(LedgerCase):
     def _last_line(self, stream: str) -> str:
         return stream.strip().splitlines()[-1].strip()
 
+    def test_project_template_controls_drafts_and_rewrites(self):
+        template = self.project / ".github" / "ISSUE_TEMPLATE" / "ticket.md"
+        template.parent.mkdir(parents=True)
+        template.write_text("---\nname: Ticket\n---\n<!-- ## Hidden -->\n## Context\n"
+                            "<!-- Rename this heading to `Parent Story` for a story. -->\n"
+                            "## TL;DR\n## Scope\n## Acceptance Criteria\n## Details\n"
+                            "<!-- Optional sections. Keep one only when it has content. -->\n## Outcome\n")
+        self._ticket_run()
+        body = "## Context\nA gap.\n## TL;DR\n- Close it.\n## Scope\nHere.\n## Acceptance Criteria\n- Works.\n## Details\nNone.\n"
+        for text in (body, body.replace("## Context", "## Parent Story")):
+            result = self._write("tw-run", text)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self._ticket("tw-run").read_text(), text)
+
+    def test_project_template_is_found_from_a_subdirectory(self):
+        (self.project / ".git").mkdir()
+        template = self.project / ".github" / "ISSUE_TEMPLATE" / "ticket.md"
+        template.parent.mkdir(parents=True)
+        template.write_text("## Request\n")
+        nested = self.project / "nested"
+        nested.mkdir()
+        self._ticket_run()
+        body = self.tmp / "nested-body.md"
+        body.write_text("## Request\nA change.\n")
+        result = self._task("session", "write-ticket", "tw-run", "--dir", str(self.session_dir),
+                            "--body-file", str(body), cwd=nested)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_write_creates_the_body_and_records_ownership(self):
         self._ticket_run()
         result = self._write("tw-run", BODY)

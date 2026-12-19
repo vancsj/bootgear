@@ -146,6 +146,11 @@ def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
                 "last: true closes only a fresh-eye batch.")
     if not any(action.get("batch") == "fresh-eye" for action in actions):
         return message
+    kinds = {action.get("action") for action in actions}
+    if "reply" in kinds:
+        return message + " Use rebut with evidence or withdraw for each assigned attack."
+    if "verdict" in kinds:
+        return message + " Use accept-reply or reject-reply with evidence for each assigned reply."
     cap = package.get("caps", {}).get("angles_per_claim", 5)
     return ("The work field lists the fresh-eye checks. "
             "attacks lists prior checks for this claim and batch, including attack and no-refutation rows. "

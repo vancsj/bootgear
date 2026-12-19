@@ -119,3 +119,13 @@ def test_status_json_prints_the_plan(cv: Converge) -> None:
     data = cv.status()
     assert data["plan"] == _plan(cv)
     assert data["plan"][0][0] == _row("F001", "attack", "r1", 1, BATCH_1)
+
+
+def test_fresh_eye_reply_and_verdict_instructions():
+    from converge.plan import _description
+    package = {"phase": "refute"}
+    reply = _description(package, [{"action": "reply", "batch": "fresh-eye"}])
+    verdict = _description(package, [{"action": "verdict", "batch": "fresh-eye"}])
+    assert "rebut" in reply and "withdraw" in reply
+    assert "accept-reply" in verdict and "reject-reply" in verdict
+    assert "Use attack only" not in reply + verdict

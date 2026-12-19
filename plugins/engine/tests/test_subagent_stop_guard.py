@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import patch
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 
@@ -121,6 +122,12 @@ class SubagentStopGuardTest(unittest.TestCase):
                 "type": "event_msg",
                 "payload": {"type": kind, "turn_id": "child-turn"},
             }) + "\n")
+
+    def test_empty_codex_home_uses_default_profile(self):
+        from engine.subagent_state import has_running_descendant
+        self._running_codex_child()
+        with patch.dict(os.environ, {"HOME": str(self.home), "CODEX_HOME": ""}):
+            self.assertTrue(has_running_descendant(self.session_id, 0))
 
     def test_codex_stop_suppresses_running_child_and_resumes_after_completion(self):
         self._codex_start()

@@ -1,5 +1,5 @@
 name: ticket-writing
-description: "Draft a requirement-only issue body: problem, outcome, acceptance criteria, scope and verification notes. Input: a request. Output: the issue body. No design and no task list. That is design-doc."
+description: "Draft a requirement-only issue body with the project ticket template. Input: a request. Output: the issue body. No design and no task list. That is design-doc."
 
 nodes:
   clarify:
@@ -21,10 +21,10 @@ nodes:
   ticket:
     max_visits: 5
     reminder:
-      do: 'Draft the five parts as the Markdown headings `## Problem`, `## Outcome`, `## Acceptance criteria`, `##
-        Scope` and `## Verification notes`, in that order. List the open interpretations. Do not answer them. Write
+      do: 'Use .github/ISSUE_TEMPLATE/ticket.md from the project root for drafting and review when present.
+        Use its headings and documented alternatives. Without it, use Problem, Outcome, Acceptance criteria, Scope and Verification notes. List the open interpretations. Do not answer them. Write
         the body only with `task session write-ticket --dir <session-dir> --body-file <file>`. The verb checks
-        the five headings. ticket-review checks the body content. Input: the request. Output: the issue body. Does
+        the selected headings. ticket-review checks the body content. Input: the request. Output: the issue body. Does
         not: call the public spec skill, write design or task lists, or answer open interpretations. Complete spec-stage
         self-review in the stored ticket_path parent before independent ticket review.'
       leave: '`task session write-ticket` exited 0 for this draft, and the open interpretations are listed in the

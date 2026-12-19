@@ -320,3 +320,20 @@ def test_status_recovery_needs_a_recorded_decision_and_stays_conditional(coordin
     assert "DECISION RECOVERY: if a recorded reply or verdict was mistaken," in prose
     assert "RECORDED MISTAKE:" not in prose
     assert prose.splitlines()[-1].startswith("next:")
+
+
+def test_completed_source_cutoff_uses_main_authority_without_assignment(coordination):
+    review = Review(coordination)
+    assignment = review.poll("finder")
+    review.act("finder", assignment, *[
+        {**row["input"], "tell": "Read the caller", "searches": "Read the source",
+         "positive_control": "Read the control", "result": "none"}
+        for row in assignment["work"]["actions"] if row["input"]["action"] == "find-run"])
+    finish_visit(review)
+    before = state(review)
+    assert before["active_slate"] is None
+    result = review.call("main-a", "cutoff", review.slate, route=CONVERGE)
+    assert "seq" in result
+    after = state(review)
+    assert after["assignments"] == before["assignments"]
+    assert after["active_slate"] is None

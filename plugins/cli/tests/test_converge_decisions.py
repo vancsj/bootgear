@@ -128,3 +128,21 @@ def test_default_two_refuter_roster_supplies_each_saved_reviewer(coordination):
     review.file()
     assignment = review.poll("r1")
     assert assignment["work"]["items"][0]["reviewers"] == {"fixed": "r1", "fresh_eye": "r2"}
+
+
+@pytest.mark.parametrize("coordination", [("claude", "codex"), ("codex", "claude"), ("pi", "claude")],
+                         ids=["claude", "codex", "pi"], indirect=True)
+def test_fresh_eye_reply_and_verdict_assignments_keep_their_action_guidance(coordination):
+    review = Review(coordination, refuters=2)
+    review.file()
+    fixed = review.poll("r1")
+    action = review.action(fixed, "no-refutation")
+    review.act("r1", fixed, {**action, "checks": [{**row, **CHECK} for row in action["checks"]]})
+    review.attack("r2", fresh=True)
+    reply = review.poll("finder")
+    assert "rebut" in reply["message"] and "withdraw" in reply["message"]
+    assert "Use attack only" not in reply["message"]
+    review.reply("rebut")
+    verdict = review.poll("r2")
+    assert "accept-reply" in verdict["message"] and "reject-reply" in verdict["message"]
+    assert "Use attack only" not in verdict["message"]

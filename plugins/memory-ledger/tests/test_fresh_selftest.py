@@ -21,7 +21,7 @@ def _environment(home: Path) -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("host", ["claude", "codex"])
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 @pytest.mark.parametrize("launcher_host", ["claude", "codex"])
 def test_selftest_without_ledgers_or_user_config(
     tmp_path: Path, host: str, launcher_host: str, shared_runtimes: Path,
@@ -34,6 +34,8 @@ def test_selftest_without_ledgers_or_user_config(
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "all anchors hold" in result.stdout
+    if host == "pi":
+        assert "pi:mine-0000-0000" in result.stdout
     assert not (tmp_path / ".memory-ledger").exists()
 
 

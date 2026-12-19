@@ -76,7 +76,7 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
                 "^(startup|resume|clear|compact|fork)$",
             ],
             input=json.dumps({
-                "session_id": "fixture-codex",
+                "session_id": self.ledger.stem,
                 "cwd": str(cwd or self.cwd),
                 "hook_event_name": "SessionStart",
                 "source": source,
@@ -186,6 +186,7 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
                 self.assertEqual(self._context("startup"), f"{RECALL}\n\n{block}")
 
     def test_repo_hook_output_fits_the_limit(self):
+        self.ledger = self.session_dir / "00000000-0000-4000-8000-000000000001.md"
         self.ledger.write_text(ACTIVE_LEDGER)
         context = self._context("startup", cwd=REPO_ROOT)
         self.assertIn("Standards (read each file in full before you judge or write):", context)

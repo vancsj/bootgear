@@ -354,7 +354,14 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
             capture_output=True, text=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(json.loads(result.stdout)["angles"]), 14)
+        find_ids = {row["id"] for row in json.loads(result.stdout)["angles"]}
+        self.assertEqual(len(find_ids), 14)
+        self.assertEqual(find_ids, {
+            "request-criterion", "missing-requirement", "unresolved-term", "architecture-call",
+            "architecture-choice", "simpler-alternative", "disproportionate-scope", "unverifiable-outcome",
+            "implied-requirement", "design-assumption", "whole-design-alternative", "implementation-level",
+            "value-lineage", "lifecycle-composition",
+        })
 
         attack = subprocess.run(
             [*CONVERGE, "angles", "--tag", "attack", "--angles", str(angle_file), "--json"],
@@ -362,8 +369,10 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
         )
         self.assertEqual(attack.returncode, 0, attack.stderr)
         attack_ids = {row["id"] for row in json.loads(attack.stdout)["angles"]}
-        self.assertEqual(len(attack_ids), 14)
-        self.assertLessEqual(
-            {"settled-elsewhere", "wrong-outcome-test", "style-not-defect"},
-            attack_ids,
-        )
+        self.assertEqual(len(attack_ids), 18)
+        self.assertEqual(attack_ids, {
+            "evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority",
+            "cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
+            "downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate", "decision-record",
+            "sibling-capability", "settled-elsewhere", "wrong-outcome-test", "style-not-defect",
+        })

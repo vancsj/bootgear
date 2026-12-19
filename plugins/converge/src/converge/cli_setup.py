@@ -340,7 +340,8 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         lines.extend("SEAT " + " ".join(
             f"{key}={occupant_text(value) if key == 'occupant' else value}" for key, value in member.items()
             if key == "occupant" or value is not None) for member in participants)
-        emit(args.output_mode, data, lines, "start the invited native participants, then run "
+        emit(args.output_mode, data, lines, "start the invited native participants; after each successful spawn run "
+             + gear_command("cli", "coordination") + " launched <invitation>; then run "
              + gear_command("cli", "coordination") + " poll")
         return
     slate_seats = event.get("seats", {})

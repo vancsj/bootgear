@@ -9,7 +9,7 @@ from bootgear_cli import clikit, coordination, coordination_discovery
 
 
 def active(store: coordination.Store) -> bool:
-    return bool(store.state["active_slate"] or any(row["status"] == "open"
+    return bool(coordination.joining(store) or store.state["active_slate"] or any(row["status"] == "open"
                 for row in store.state["assignments"].values())
                 or any(not row["ack"] for row in store.state["deliveries"]))
 
@@ -64,10 +64,14 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
     participants = sample["participants"]
     blocked, unknown, main_work = [], [], []
     now = time.time()
+    progress = coordination.joining(store)
+    joining = {row["seat"] for row in progress["joining"]} if progress else set()
     work = _work(store, discovery["ready"])
     for seat, subjects in work.items():
         if seat == "main":
             main_work.extend(subjects)
+            continue
+        if seat in joining:
             continue
         entry = store.state["seats"][seat]
         identity = entry["occupant"]
@@ -92,6 +96,8 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
     result = {"status": "idle", "participants": participants}
     if discovery.get("state") == "done" and not work:
         result.update(status="done")
+    if progress:
+        result.update(progress)
     if main_work:
         result.update(status="main-work", main_work=main_work)
     if blocked:
@@ -133,6 +139,11 @@ def lines(result: coordination.Record, *, include_next: bool = True) -> list[str
         output.append("next: " + finish_step())
     if reason := result.get("reason"):
         output.append(f"reason: {reason}")
+    for row in result.get("joining", []):
+        overdue = row["remaining"] == 0
+        output.append(f"seat: {row['seat']} {'join overdue' if overdue else 'joining'}")
+        output.append("recovery: check the original agent and its launch output; preserve its seat" if overdue
+                      else "recovery: wait for the original agent to join")
     for row in result.get("blocked", []):
         age = "never-polled" if row["last_poll_age"] is None else f"last poll {row['last_poll_age']:.1f}s ago"
         flag = " STALE" if row["stale"] else ""

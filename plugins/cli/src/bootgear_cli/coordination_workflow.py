@@ -100,7 +100,7 @@ def advisor_launch(store: Store, seat: str) -> Record | None:
         return None
     record = store.state["seats"][seat]
     token = record["invitation"]
-    if record.get("mechanism") != "advisor" or record["occupant"] or not token:
+    if record.get("mechanism") != "advisor" or record["occupant"] or not token or record.get("launched_at") is not None:
         return None
     argv: list[str] | None = active.get("advisor_launch")
     if not argv:
@@ -108,7 +108,7 @@ def advisor_launch(store: Store, seat: str) -> Record | None:
     invitation = f"{store.path.name}/{token}"
     values = {"{seat}": seat, "{invitation}": invitation}
     command = shlex.join([values.get(word, word) for word in argv])
-    return {"kind": "launch", "status": "ready", "seat": seat, "launch": command}
+    return {"kind": "launch", "status": "ready", "seat": seat, "invitation": invitation, "launch": command}
 
 
 def _planner_request(store: Store, completion: Record | None = None) -> Record:
@@ -260,6 +260,8 @@ def _poll(store: Store, acknowledge: str | None, request: Record | None, result:
         current = _planner_request(store)
         if work := _admit_plan(store, slate, _checked_plan(current, request, result)):
             return work
+    if progress := coordination.joining(store):
+        return progress
     if result := _idle_exit(store):
         return result
     return {"status": "idle"}

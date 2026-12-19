@@ -168,7 +168,6 @@ def _lens_tables(item: Any, where: str, complete: bool, problems: list[str],
                                 f"(allowed: {', '.join(LENS_KEYS)})")
             elif allow_append and isinstance(rules, dict) and "append" in rules:
                 if not _is_append_shape(rules):
-                    problems.append(f"{where}.{lens}.{key} must be a list of rules")
                     problems.extend(f"{where}.{lens}.{key}: unknown key {extra!r} "
                                     "(allowed: append)" for extra in rules if extra != "append")
                 _rules(rules["append"], f"{where}.{lens}.{key}.append", problems)

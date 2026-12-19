@@ -49,6 +49,7 @@ Use the returned seats, invitations, and native profiles. Give each invitation o
 Use native model and effort profiles as guidance. Keep each participant for its reply work.
 Use `advisor:advisor` for an advisor seat. Follow the approved launch from requester `poll`.
 When opening the slate, pass `--artifact` and `--advisor-brief` for the advisor.
+After each successful native or advisor launch, report the current invitation through Gear with `cli coordination launched <invitation>`.
 Start each invitation once. The configured count is the maximum number of advisor seats.
 Keep advisor seats while the outer review has more visits. Release them when the review ends.
 If a participant disconnects, try to resume it before replacing its stale seat.

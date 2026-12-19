@@ -110,7 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--deputy-root", dest="deputy_root", metavar="PATH",
                    help=f"deputy ledger root (default: memory.deputy_root / "
                         f"$LEDGER_DEPUTY_ROOT / {DEFAULT_DEPUTY_ROOT})")
-    p.add_argument("--host", choices=("standalone", "claude", "codex", "gear"),
+    p.add_argument("--host", choices=("standalone", "claude", "codex", "pi", "gear"),
                    help="host adapter supplying context and signer identity")
     p.add_argument("--session-id", dest="session_id", metavar="ID",
                    help="the host session id; the environment normally supplies it")

@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Final
 
@@ -171,8 +172,10 @@ def _standards(context: HostContext) -> str | None:
         text = _read_text(Path(context.cwd) / relative)
         if text is None:
             continue
+        groups = groupby(rule_headings(text), key=lambda rule: rule[1])
         rules = ", ".join(
-            f"{rule_id} [{severity}]" for rule_id, severity in rule_headings(text)
+            f"{'/'.join(rule_id for rule_id, _ in group)} [{severity}]"
+            for severity, group in groups
         )
         lines.append(f"[{name}] {relative}: {rules}" if rules else f"[{name}] {relative}")
     if not lines:
@@ -355,9 +358,9 @@ def _stop_codex(event: Event, context: HostContext) -> Intent:
 
 def _question_boundary(event: Event, context: HostContext) -> Intent:
     path = _ledger_path(context)
-    if not path.is_file():
-        return Intent.observe()
     try:
+        if not path.is_file():
+            return Intent.observe()
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
         raise AdapterError("ledger_read_error", "active Engine ledger could not be read") from error

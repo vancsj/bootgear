@@ -24,7 +24,7 @@ RESTART_GRACE = 720
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
-MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release"})
+MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release", "launched"})
 POLL_WAIT = 3000
 _POLL_HOW = {
     "claude": "Run it in the background. A task notification wakes you when it returns.",
@@ -235,6 +235,35 @@ def _reservation(store: Store, seat: str, record: Record, status: str) -> Record
             "invitation": f"{store.path.name}/{record['invitation']}"}
 
 
+def launched(store: Store, invitation: str) -> Record:
+    """Confirm one launch without changing liveness or extending its join deadline."""
+    store.require_main()
+    owner, _, key = invitation.partition("/")
+    if owner != store.path.name or not key:
+        clikit.refuse("coordination invitation is no longer valid")
+    for seat, record in store.state["seats"].items():
+        if record.get("invitation") == key and record["occupant"] is None:
+            record.setdefault("launched_at", time.time())
+            return {"status": "joining", "seat": seat, "invitation": invitation}
+        if record.get("bound_invitation") == key and record["occupant"]:
+            return {"status": "joined", "seat": seat}
+    clikit.refuse("coordination invitation is no longer valid")
+
+
+def joining(store: Store) -> Record | None:
+    """Show launch progress without granting replacement permission."""
+    if store.seat != "main":
+        return None
+    rows = [{"seat": seat, "invitation": f"{store.path.name}/{entry['invitation']}",
+             "remaining": max(0, 300 - (time.time() - entry["launched_at"]))}
+            for seat, entry in store.state["seats"].items()
+            if entry.get("launched_at") is not None and entry["occupant"] is None and entry["invitation"]]
+    if not rows:
+        return None
+    return {"status": "join-overdue" if any(row["remaining"] == 0 for row in rows) else "joining",
+            "joining": rows}
+
+
 def native_join_command(invitation: str, host: str) -> str:
     return shlex.join([*clikit.gear_argv("cli", "coordination", host=host), "join", invitation])
 
@@ -280,6 +309,10 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
             state.setdefault("stopped", {})[_identity_key(occupant)] = seat
         if "mechanism" in current:
             record["mechanism"] = current["mechanism"]
+        slate = state["slates"].get(state["active_slate"])
+        if slate and seat in slate.get("roster", {}):
+            record["mechanism"] = "advisor" if seat in slate.get("advisors", ()) else "native_subagent"
+            slate.get("advisor_gaps", {}).pop(seat, None)
         state["seats"][seat] = record
         updated = coordination_store.publish(snapshot.path, index, before, state)
         _write(record_path, updated)
@@ -365,6 +398,8 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                     clikit.refuse("this invitation is for a native participant")
                 _bind(state, seat, identity)
                 now = time.time()
+                record.pop("launched_at", None)
+                record["bound_invitation"] = key
                 record.update(occupant=identity, invitation=None, generation=record["generation"] + 1)
                 state.setdefault("stopped", {}).pop(_identity_key(identity), None)
                 for assignment in state["assignments"].values():
@@ -386,6 +421,7 @@ def _stop(store: Store, seat: str) -> None:
     record = store.state["seats"][seat]
     occupant = record["occupant"]
     store.state.setdefault("stopped", {})[_identity_key(occupant)] = seat
+    record.pop("launched_at", None)
     record.update(occupant=None, generation=record["generation"] + 1)
 
 

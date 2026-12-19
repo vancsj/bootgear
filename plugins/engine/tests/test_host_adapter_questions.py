@@ -41,6 +41,17 @@ class QuestionBoundaryTest(unittest.TestCase):
             self.addCleanup(session_paths.unregister_session_path, session_id,
                             self.custom_dir, self.default_dir)
 
+    def test_ledger_stat_errors_use_adapter_error(self):
+        from host_adapter_test_support import AdapterError
+        for host in ("claude", "codex", "pi"):
+            event = self._event("codex" if host == "pi" else host)
+            for number in (13, 36):
+                with self.subTest(host=host, errno=number), patch.object(
+                        Path, "is_file", side_effect=OSError(number, "stat failed")):
+                    with self.assertRaises(AdapterError) as caught:
+                        policy._question_boundary(event, self._context(event))
+                    self.assertIn("ledger", str(caught.exception))
+
     def _event(self, host, *, record_prompt=False):
         tool_name, matcher = ("AskUserQuestion", "^AskUserQuestion$") if host == "claude" else (
             "request_user_input", "^request_user_input$")

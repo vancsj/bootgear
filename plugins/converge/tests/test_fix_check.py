@@ -230,3 +230,22 @@ def test_fix_check_pass_ignores_assertion_rows(cv: Converge) -> None:
     out = _check(cv, "pass", "--review-slate", slate).stdout.splitlines()
     assert out[0].endswith(" F001 outcome=pass")
     assert _results(cv) == {"F001": ("fixed", "fix-check passed")}
+
+
+def test_completed_coordinated_source_returns_cutoff_without_assignment(cv: Converge, monkeypatch) -> None:
+    import argparse
+    from pathlib import Path
+
+    from bootgear_cli import coordination
+    from converge import cli_common
+
+    _fix_now(cv, cheap(patch(lines=4)))
+    _review(cv, "no-refutation")
+    _check(cv, "pass", "--review-slate", "no-refutation")
+    slate = _slate(cv)
+    slate.coordinated = True
+    store = coordination.Store(Path(cv.dir).parent, {"active_slate": None, "slates": {"s1": {}}}, "main")
+    args = argparse.Namespace(coordination_store=store, dir=cv.dir, slate="s1")
+    step = cli_common._next_step(args, slate)
+    assert step.endswith(" cutoff s1")
+    assert "--dir" not in step and "poll" not in step

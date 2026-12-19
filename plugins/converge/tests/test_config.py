@@ -560,8 +560,7 @@ cutoff:
 
 def test_validate_groups_every_append_problem(cv: Converge) -> None:
     err = _validate(cv, APPEND_MISTAKES)
-    for fragment in ("cutoff.lenses.default.attack_if must be a list of rules",
-                     "cutoff.lenses.default.attack_if: unknown key 'extra' (allowed: append)",
+    for fragment in ("cutoff.lenses.default.attack_if: unknown key 'extra' (allowed: append)",
                      "cutoff.lenses.default.attack_if: unknown key 'other' (allowed: append)",
                      "cutoff.lenses.default.attack_if.append[0]: unknown field 'speed'",
                      "cutoff.lenses.default.report_if.append must be a list of rules",
@@ -645,3 +644,9 @@ def test_plain_overlay_replaces_the_appended_rule_list_at_pass_2(cv: Converge) -
     cv.init("s2", "security", MAIN, "--pass", "2", config=task)
     assert cv.events("s2")[0]["config"]["cutoff"]["lenses"]["security"] == {
         "attack_if": [{"reach": ["unreachable"]}], "report_if": [R2_RULE], "choice_if": [R3_RULE]}
+
+
+def test_append_stray_keys_have_no_false_list_error(cv: Converge) -> None:
+    error = _validate(cv, "cutoff:\n  lenses:\n    default:\n      attack_if:\n        append: []\n        stray: true\n")
+    assert "unknown key 'stray'" in error
+    assert "must be a list of rules" not in error
