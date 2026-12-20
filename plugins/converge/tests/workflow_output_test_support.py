@@ -84,7 +84,7 @@ class Slate:
         return f"{PROGRAM} {rest.format(dir=shlex.quote(str(self.dir)))}"
 
     def plan(self) -> str:
-        return self.cmd("status s1 --dir {dir} --json")
+        return self.cmd("status s1 --dir {dir}")
 
     def role_next(self, actor: str, *, structured: bool = False) -> str:
         prefix = "refresh your work: " if structured else "report the result to main; refresh your work: "

@@ -128,7 +128,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     cutoff = "current" if slate.cutoff_valid else ("stale" if slate.cutoff else "none")
     agents = slate.agent_ids()
     phase = "aborted" if cancellation else protocol.slate_phase(slate)
-    plan = [] if cancellation else protocol.batch_plan(slate)
+    plan = None if slate.coordinated else protocol.batch_plan(slate)
     adhoc = protocol.adhoc_angles(slate)
     step = _next_step(args, slate)
     ready = []
@@ -160,7 +160,7 @@ def cmd_status(args: argparse.Namespace) -> None:
             "task_config": slate.task_config,
             "gap_hunt_done": slate.gap_hunt_done,
             "phase": phase, "steps": slate.config["steps"], "caps": slate.config["caps"],
-            "plan": plan,
+            **({"plan": plan} if plan is not None else {}),
             "seats": slate.seats,
             "claims": claims, "adhoc_angles": adhoc, "next": step,
             **({"decision_recovery": recovery} if recovery else {}),
@@ -176,7 +176,7 @@ def cmd_status(args: argparse.Namespace) -> None:
               f"phase={phase} cutoff={cutoff} claims={len(claims)} "
               f"difficulty_basis={slate.config['cutoff']['difficulty_basis']} "
               f"agents={len(agents)}/{slate.agent_cap} advisor={advisor or '-'}"),
-             *map(_claim_line, claims), _adhoc_line(adhoc), *_plan_lines(plan)]
+             *map(_claim_line, claims), _adhoc_line(adhoc), *_plan_lines(plan or [])]
     if slate.task_config is not None:
         lines[0] += f" task_config={slate.task_config}"
     if cancellation:
@@ -231,7 +231,7 @@ def cmd_coverage(args: argparse.Namespace) -> None:
     if any(row.missing for row in coverage.values()):
         step = _MISSING + _step(args, "coverage")
     else:
-        step = _step(args, "status", "--json")
+        step = _step(args, "status")
     data: dict[str, Any] = {"lenses": {lens: {"ran": row.ran, "na": row.na, "missing": row.missing}
                                      for lens, row in coverage.items()}}
     emit(args.output_mode, data, lines, step)

@@ -88,7 +88,7 @@ Standalone callers obtain required confirmation and re-enter. They need no Engin
 
 Get the absolute path from `cli:gear`. Use `<gear> --host <host> review self-review <command>`.
 Commands are `settings`, `check`, `status`, `open`, `configure`, and `pass`.
-Use scalar routing flags and one JSON file or stdin for checkpoint input. Add `--json` for structured output.
+Use scalar routing flags and one JSON file or stdin for checkpoint input.
 Resolve caller-relative paths through `GEAR_CALLER_CWD` when set.
 
 | Host | `<host>` | Install missing CLI |

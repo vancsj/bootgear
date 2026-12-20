@@ -7,8 +7,8 @@ Run each bare verb in this doc with this prefix.
 ```
 
 Use the fixed task folder and public `status` only. Treat `record_path` as opaque.
-Run `status --task-folder TASK --stage spec --json` before opening or reusing a checkpoint.
-Absent storage returns `record_exists: false` and empty `checkpoints`. It creates no storage.
+Run `status --task-folder TASK --stage spec` before opening or reusing a checkpoint.
+Prose shows the record path, any diagnostic, the outcome and the next step. It adds the visit and pass count when a visit exists. Without storage, `status` creates none.
 
 For `open`, `configure`, and `pass`, supply `--task-folder TASK --project-root PROJECT --stage spec|code`.
 Use `--input FILE` or `--input -` with JSON on stdin. Follow `next`.

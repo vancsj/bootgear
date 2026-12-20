@@ -15,7 +15,7 @@ Use unique IDs and nonempty evidence paths. Resolve relative paths from the call
 Use `spec-feedback settings` for supported inputs and schemas. Run public intake.
 
 ```text
-<gear> --host <host> <spec-plugin> spec-feedback intake --task-folder <folder> --observations <file> --destination spec-review --json
+<gear> --host <host> <spec-plugin> spec-feedback intake --task-folder <folder> --observations <file> --destination spec-review
 ```
 
 With requirements, route to spec-review. Design is optional.
@@ -34,7 +34,7 @@ Raw observations, edits, retries, and compaction keep the budget. Renewal needs 
 Use the public gate before every affected ready exit.
 
 ```text
-<gear> --host <host> <spec-plugin> spec-feedback gate --task-folder <folder> --slate <slate> --converge-dir <absolute-dir> --observations <file> --checks <file> --json
+<gear> --host <host> <spec-plugin> spec-feedback gate --task-folder <folder> --slate <slate> --converge-dir <absolute-dir> --observations <file> --checks <file>
 ```
 
 Use the same slate after ready-inline fixes. Complete independent checks and Converge.
@@ -46,7 +46,7 @@ Only the user can change the text under `Goal`, `Acceptance checks`, and `Contra
 
 ## Handback
 
-Use `--json` or `--prose`. Default to prose unless `BOOTGEAR_OUTPUT=json`.
+Use `--json` or `--prose`. Default to prose unless `BOOTGEAR_OUTPUT=json`. The table lists the JSON fields.
 Resolve paths from `GEAR_CALLER_CWD` when set. Intake and gate do not write task artifacts.
 
 | Field | Meaning |

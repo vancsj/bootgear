@@ -99,7 +99,7 @@ def _writer_next(cv: Converge, actor: str, structured: bool = False) -> str:
 def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
     # Run through Gear so every command uses the prepared shared runtime.
     d = str(cv.dir)
-    plan = _next(cv, "status s1 --dir {dir} --json")
+    plan = _next(cv, "status s1 --dir {dir}")
     init = _json(cv, *_init_args(cv))
     assert init == {"slate": "s1", "lenses": ["correctness", "security"], "angles": init["angles"],
                     "path": str(cv.path()),
@@ -361,8 +361,9 @@ def test_next_after_coverage(cv: Converge) -> None:
     for angle in ("changed-contract", "failure-path"):
         cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", angle,
               "--lens", "correctness", "--reason", "n/a")
-    assert cv.ok("coverage", "s1").stdout.splitlines()[-1] == (
-        "next: " + _next(cv, "status s1 --dir {dir} --json"))
+    step = cv.ok("coverage", "s1").stdout.splitlines()[-1]
+    assert step == "next: " + _next(cv, "status s1 --dir {dir}")
+    assert "--json" not in step
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +376,7 @@ def test_next_after_cutoff_and_converged(cv: Converge) -> None:
     open_attack = cv.ok("converged", "s1", code=1).stdout.splitlines()
     assert open_attack == ["OPEN phase=attack claims=1", "F001 open in attack",
                            "next: attack: r2 attack F001 batch fresh-eye; plan: "
-                           + _next(cv, "status s1 --dir {dir} --json")]
+                           + _next(cv, "status s1 --dir {dir}")]
     cv.fresh_eye()
     assert cv.ok("converged", "s1", code=1).stdout.splitlines() == [
         "OPEN phase=cutoff claims=0", "next: " + _next(cv, "cutoff s1 --dir {dir}")]

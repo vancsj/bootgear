@@ -239,6 +239,18 @@ def test_abort_retires_unread_results_from_completed_source_assignments(coordina
     assert next(row for row in after["deliveries"] if row["body"]["message_id"] == result["body"]["message_id"])["ack"]
 
 
+def test_coordinated_status_has_no_plan_in_json_or_prose(coordination):
+    review = Review(coordination)
+    review.file()
+    directory = str(review.root / "main-a" / "slates")
+    status = review.call("main-a", "status", review.slate, "--dir", directory, route=CONVERGE)
+    assert status["phase"] == "attack"
+    assert "plan" not in status
+    prose = review.call("main-a", "status", review.slate, "--dir", directory, route=CONVERGE, prose=True)
+    assert prose.startswith("SLATE ")
+    assert not [line for line in prose.splitlines() if line.startswith("PLAN")]
+
+
 @pytest.mark.parametrize("with_claim", [False, True])
 def test_aborted_status_has_no_old_work_and_late_main_writes_refuse(coordination, with_claim):
     review = Review(coordination)
@@ -256,7 +268,7 @@ def test_aborted_status_has_no_old_work_and_late_main_writes_refuse(coordination
     status = review.call("main-a", "status", review.slate, "--dir", directory, route=CONVERGE)
     assert status["cancellation"]["status"] == "aborted"
     assert status["phase"] == "aborted"
-    assert status["plan"] == []
+    assert "plan" not in status
     assert status.get("ready", []) == []
     assert " init " in status["next"] and "--corrects " + review.slate in status["next"]
     gate = review.call("main-a", "gate", review.slate, "--dir", directory, route=CONVERGE, error="aborted")

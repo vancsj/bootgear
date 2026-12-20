@@ -32,7 +32,7 @@ def _cmd(cv: Converge, rest: str) -> str:
 
 
 def _plan(cv: Converge) -> str:
-    return _cmd(cv, "status s1 --dir {dir} --json")
+    return _cmd(cv, "status s1 --dir {dir}")
 
 
 def _role_next(cv: Converge, actor: str, *, structured: bool = False) -> str:
@@ -258,6 +258,7 @@ def test_status_prints_claims_plan_and_next(cv: Converge) -> None:
     assert data["adhoc_angles"] == []
     assert data["by_id"]["F002"]["status"] == "unverified"
     assert data["next"] == f"attack: r1 attack F001 batch 1; plan: {_plan(cv)}"
+    assert "--json" not in data["next"]
 
 
 def test_status_prints_phase_cutoff_when_no_plan_row_is_left(cv: Converge) -> None:

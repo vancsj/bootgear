@@ -241,7 +241,7 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
     if phase == "done":
         return _step(args, "render")
     step = (_step(args, "cutoff") if phase == "cutoff"
-            else f"{phase}: {_plan_text(slate)}; plan: {_step(args, 'status', '--json')}")
+            else f"{phase}: {_plan_text(slate)}; plan: {_step(args, 'status')}")
     if phase == "gap-hunt":
         step = "give r2 its gap hunt assignment on its executing host, including the completion action"
     return step
