@@ -67,8 +67,8 @@ def _site_packages(environment: Path) -> Path:
     return environment / f"lib/python{sys.version_info[0]}.{sys.version_info[1]}/site-packages"
 
 
-@pytest.fixture
-def env(tmp_path: Path, environment: Path) -> dict[str, str]:
+@pytest.fixture(params=["claude", "codex", "pi"])
+def env(request: pytest.FixtureRequest, tmp_path: Path, environment: Path) -> dict[str, str]:
     data = tmp_path / "gear-data" / "bootgear"
     data.mkdir(parents=True)
     (data / "python").write_text(f"{BASE_PYTHON}\n")
@@ -76,7 +76,7 @@ def env(tmp_path: Path, environment: Path) -> dict[str, str]:
     home = tmp_path / "gear-home"
     home.mkdir()
     return {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_DATA_HOME": str(data.parent),
-            "LANG": "C.UTF-8"}
+            "LANG": "C.UTF-8", "BOOTGEAR_HOST": request.param}
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def _start(root: Path, env: dict[str, str], *args: str, prefix: tuple[str, ...] 
            ) -> subprocess.Popen[str]:
     """Gear as a process whose pid is the Gear pid: bash replaces itself with the interpreter."""
     return subprocess.Popen(
-        [*prefix, str(GEAR), "--host", "claude", "--root", str(root), *args], cwd=root, env=env,
+        [*prefix, str(GEAR), "--host", env["BOOTGEAR_HOST"], "--root", str(root), *args], cwd=root, env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
@@ -132,6 +132,7 @@ def test_python_command_runs_in_the_gear_process(form: str, root: Path, env: dic
     assert report["path"][:len(expected)] == expected
     assert Path(report["path"][-1]).resolve() == _site_packages(environment).resolve()
     assert str(CLI_ROOT) not in report["path"]
+    assert not any(Path(entry).name == "site-packages" for entry in report["path"][:-1])
     values = report["env"]
     assert values["CALLER_VALUE"] == "kept"
     assert values["GEAR_CALLER_CWD"] == str(root)
@@ -140,7 +141,7 @@ def test_python_command_runs_in_the_gear_process(form: str, root: Path, env: dic
     assert values["GEAR_COMMAND"] == form
     assert values["GEAR_PLUGIN_ROOT"] == values["CLAUDE_PLUGIN_ROOT"] == values["PLUGIN_ROOT"] == str(plugin)
     assert values["BOOTGEAR_PROG"].endswith(f"demo {form}")
-    assert values["BOOTGEAR_HOST"] == "claude"
+    assert values["BOOTGEAR_HOST"] == env["BOOTGEAR_HOST"]
     assert Path(values["VIRTUAL_ENV"]).name == environment.name
     assert values["PATH"] == f"{values['VIRTUAL_ENV']}/bin{os.pathsep}{env['PATH']}"
     assert values["PYTHONPATH"] == os.pathsep.join(paths)
@@ -176,6 +177,10 @@ def test_a_signal_gives_the_caller_the_same_status(signum: signal.Signals, ignor
             assert process.stdout is not None
             assert int(process.stdout.readline()) == process.pid
             process.send_signal(signum)
+            if ignored:  # the command keeps running
+                with pytest.raises(subprocess.TimeoutExpired):
+                    process.wait(timeout=1)
+                return
             assert process.wait(timeout=10) == -signum
         finally:
             process.kill()
@@ -261,7 +266,7 @@ def test_user_site_packages_do_not_load(root: Path, env: dict[str, str], tmp_pat
 
 def test_ledger_doctor_names_the_runtime_interpreter(env: dict[str, str], environment: Path,
                                                      tmp_path: Path) -> None:
-    result = subprocess.run([str(GEAR), "--host", "claude", "--root", str(REPO),
+    result = subprocess.run([str(GEAR), "--host", env["BOOTGEAR_HOST"], "--root", str(REPO),
                              "memory-ledger", "ledger", "doctor"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
 

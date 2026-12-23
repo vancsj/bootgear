@@ -5,7 +5,6 @@ from __future__ import annotations
 import gc
 import os
 import runpy
-import signal
 import site
 import sys
 from collections.abc import Sequence
@@ -36,8 +35,6 @@ class Provider:
         """Run the provider as `__main__`. This changes the process for good: call it last."""
         os.dup(self.lock.fileno())  # never closed: locked until the process ends, atexit included
         gc.freeze()  # Gear's own objects stay to the end, so no later collection scans them
-        signal.signal(signal.SIGINT, signal.default_int_handler)
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
         os.environ.clear()
         os.environ.update(self.env)
         os.chdir(self.cwd)
@@ -57,7 +54,10 @@ class Provider:
         """`start`, the `PYTHONPATH` entries, the interpreter's own entries, the runtime packages."""
         prefixes = tuple({os.path.realpath(prefix) + os.sep for prefix in
                           (sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix)})
-        own = [entry for entry in sys.path if os.path.realpath(entry).startswith(prefixes)]
+        # The base interpreter's packages would hide the locked ones. A test interpreter is a virtual
+        # environment, and its packages are the locked ones.
+        own = [entry for entry in sys.path if os.path.realpath(entry).startswith(prefixes)
+               and (sys.prefix != sys.base_prefix or Path(entry).name != "site-packages")]
         configured = [os.path.abspath(entry) for entry in self.env["PYTHONPATH"].split(os.pathsep)]
         sys.path[:] = dict.fromkeys([start, *configured, *own])
         version = f"python{sys.version_info[0]}.{sys.version_info[1]}"

@@ -199,9 +199,10 @@ def test_a_timeout_raises_and_ends_the_process_group(harness: fork_gear.ForkGear
 
 
 @pytest.mark.parametrize("command", ["session-start", "coordination-hook", "pi-context"])
-def test_a_forked_module_command_prints_no_runpy_warning(command: str,
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+def test_a_forked_module_command_prints_no_runpy_warning(command: str, host: str,
                                                          harness: fork_gear.ForkGear) -> None:
-    call = [GEAR, "--host", "claude", "cli", command, "--help"]
+    call = [GEAR, "--host", host, "cli", command, "--help"]
     options: dict[str, Any] = {"capture_output": True, "text": True, "stdin": subprocess.DEVNULL}
 
     result = harness.run(call, **options)
