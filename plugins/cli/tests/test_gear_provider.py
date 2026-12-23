@@ -170,7 +170,10 @@ time.sleep(30)
 def test_a_signal_gives_the_caller_the_same_status(signum: signal.Signals, ignored: bool, root: Path,
                                                    env: dict[str, str]) -> None:
     (root / "plugins/demo/scripts/probe.py").write_text(WAIT)
-    prefix = ("bash", "-c", f'trap "" {signum.name[3:]}; exec "$@"', "bash") if ignored else ()
+    # A background job ignores SIGINT, so set the state of this case. SIGKILL has no state to set.
+    state = ("import os, signal, sys; n = int(sys.argv[1]); "
+             "n == signal.SIGKILL or signal.signal(n, int(sys.argv[2])); os.execv(sys.argv[3], sys.argv[3:])")
+    prefix = (sys.executable, "-c", state, str(int(signum)), str(int(ignored)))
 
     with _start(root, env, "demo", "script", prefix=prefix) as process:
         try:

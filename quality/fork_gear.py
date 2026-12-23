@@ -295,7 +295,6 @@ def _become(request: dict[str, Any], streams: list[int]) -> None:
         os.dup2(descriptor, target)
     for descriptor in streams:
         os.close(descriptor)
-    signal.signal(signal.SIGINT, signal.default_int_handler)
     os.environ.clear()
     os.environ.update(request["env"])
     os.chdir(request["cwd"])
