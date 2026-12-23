@@ -147,6 +147,19 @@ class Slate:
     coordinated: bool = False
     correction: dict[str, str] | None = None
     finder_plan: Plan | None = None
+    # State derived from the events. `ledger.apply_event` updates it for each event, so that
+    # validation reads the agents, roles and phases without a scan of the slate.
+    # Distinct agent ids in first-seen order, the init writer first.
+    agents: list[str] = field(default_factory=list)
+    event_kinds: set[str] = field(default_factory=set)
+    # The agent id seen first in each refuter role (`r1`, `r2`).
+    refuter_agents: dict[str, str] = field(default_factory=dict)
+    find_open: bool = True
+    # Claims that gate 1 skipped and nobody attacked.
+    unverified: set[str] = field(default_factory=set)
+    # Each claim's first open phase, or None, and the number of claims in each phase.
+    claim_phases: dict[str, str | None] = field(default_factory=dict)
+    phase_counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def initialised(self) -> bool:
@@ -194,12 +207,7 @@ class Slate:
 
     def agent_ids(self) -> list[str]:
         """Distinct agent ids in first-seen order, the init writer first."""
-        seen: list[str] = []
-        for event in self.events:
-            agent = event.get("as")
-            if isinstance(agent, str) and agent not in NON_AGENT_IDS and agent not in seen:
-                seen.append(agent)
-        return seen
+        return list(self.agents)
 
     def angle_ids(self, tag: str) -> list[str]:
         return [row["id"] for row in self.angles if row["tag"] == tag]

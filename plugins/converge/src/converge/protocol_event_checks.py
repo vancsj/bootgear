@@ -11,7 +11,6 @@ from .protocol import (
     STANCE,
     VERDICT,
     WHEN,
-    _find_open,
     _live,
     batch_state,
     cut_track_state,
@@ -21,7 +20,6 @@ from .protocol import (
     role_agents,
     slate_phase,
     table_batches,
-    unverified_ids,
 )
 from .protocol_cut_checks import (
     _validate_accept,
@@ -82,7 +80,7 @@ def _gate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
 
 def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[str]) -> None:
     kind, when = event["event"], event["when"]
-    if when == "after" and claim.id in unverified_ids(slate):
+    if when == "after" and claim.id in slate.unverified:
         problems.append(f"{kind}: {claim.id} is unverified; it takes no after cut")
         return
     state = cut_track_state(claim.state.cuts[when], slate.cap("cut_rounds"))
@@ -107,7 +105,7 @@ def _valid_batch(value: Any) -> bool:
 def _attack_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[str]) -> None:
     """The event belongs to the claim's open batch, in the batch state its kind needs."""
     kind = event["event"]
-    if claim.id in unverified_ids(slate):
+    if claim.id in slate.unverified:
         problems.append(f"{kind}: {claim.id} is unverified (cut before the attack); "
                         f"it takes no attack")
         return
@@ -165,7 +163,7 @@ def _refuter_role(slate: Slate, claim: Claim, agent: Any, batch: Any, kind: str,
 
 
 def _written(slate: Slate, kinds: tuple[str, ...]) -> bool:
-    return any(e["event"] in kinds for e in slate.events)
+    return not slate.event_kinds.isdisjoint(kinds)
 
 
 def _batch(event: dict[str, Any], problems: list[str]) -> int | str | None:
@@ -179,7 +177,7 @@ def _batch(event: dict[str, Any], problems: list[str]) -> int | str | None:
 def _find_owner(slate: Slate, agent: Any, lens: str, angle: str, kind: str,
                 problems: list[str]) -> None:
     if assignments.parallel(slate) or slate.finder_plan is not None:
-        if not _find_open(slate):
+        if not slate.find_open:
             problems.append(f"{kind}: find work is closed")
         owner = assignments.find_owners(slate).get((lens, angle))
         if owner is None:
@@ -205,7 +203,7 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     if origin == "gap-hunt" and slate.init_refuters != 2:
         problems.append("file: a one-refuter slate has no gap hunt; r2 files gap-hunt claims "
                         "and this slate has no r2")
-    if origin == "gap-hunt" and _find_open(slate):
+    if origin == "gap-hunt" and slate.find_open:
         problems.append("file: gap-hunt claims are filed after find coverage is complete")
     loc = event.get("loc")
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):

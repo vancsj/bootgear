@@ -177,19 +177,9 @@ def finder_role(claim: Claim) -> str:
     return "r2" if claim.origin == "gap-hunt" else "finder"
 
 
-def _attack_role(slate: Slate, event: dict[str, Any]) -> str:
-    if event.get("batch") == FRESH_EYE:
-        return fresh_eye_role(slate, slate.claims[event["claim"]])
-    return "r1"
-
-
 def role_agents(slate: Slate) -> dict[str, str]:
     """The agent id seen first in each refuter role (`r1`, `r2`)."""
-    agents: dict[str, str] = {}
-    for event in slate.events:
-        if event["event"] in ("no-refutation", "attack") or (event["event"] == "angle-na" and "claim" in event):
-            agents.setdefault(_attack_role(slate, event), event["as"])
-    return agents
+    return dict(slate.refuter_agents)
 
 
 # ---------------------------------------------------------------------------
@@ -235,25 +225,17 @@ def claim_open(slate: Slate, claim: Claim, phase: str, unverified: set[str]) -> 
 
 def claim_phase(slate: Slate, claim: Claim) -> str | None:
     """The first phase in which the claim has an open item, or None."""
-    unverified = unverified_ids(slate)
-    return next((p for p in CLAIM_PHASES if claim_open(slate, claim, p, unverified)), None)
-
-
-def _find_open(slate: Slate) -> bool:
-    from .render import coverage
-
-    return any(row.missing for row in coverage(slate).values())
+    return slate.claim_phases[claim.id]
 
 
 def slate_phase(slate: Slate) -> str:
     """The first phase, in `PHASES` order, with an open item."""
-    if _find_open(slate):
+    if slate.find_open:
         return "find"
     if assignments.needs_gap_hunt(slate) and not slate.gap_hunt_done:
         return "gap-hunt"
-    unverified = unverified_ids(slate)
     for phase in CLAIM_PHASES:
-        if any(claim_open(slate, c, phase, unverified) for c in slate.claims.values()):
+        if slate.phase_counts.get(phase):
             return phase
     return "done" if slate.cutoff_valid else "cutoff"
 
@@ -352,11 +334,7 @@ def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[st
 def unverified_ids(slate: Slate) -> set[str]:
     """Claims gate 1 skipped that were never attacked; empty unless `steps.cut` is `before`
     or `both`."""
-    if "before" not in _cut_steps(slate):
-        return set()
-    return {claim.id for claim in slate.claims.values()
-            if not gate1(slate, claim, claim.state.cuts["before"].latest())[0]
-            and not claim.state.attacks}
+    return set(slate.unverified)
 
 
 def gate_results(slate: Slate) -> dict[str, tuple[str, str]]:

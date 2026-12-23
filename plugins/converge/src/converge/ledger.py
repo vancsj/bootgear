@@ -225,7 +225,7 @@ def _agent_budget(slate: Slate, agent: Any, problems: list[str]) -> None:
     """Limit distinct writers, with one additional slot per extra worker."""
     if agent in model.NON_AGENT_IDS:
         return
-    seen = slate.agent_ids()
+    seen = slate.agents
     cap = slate.agent_cap
     if agent not in seen and len(seen) >= cap:
         limit = "effective agent cap" if cap != slate.cap("agents") else "caps.agents"
@@ -365,9 +365,14 @@ def validate_cutoff(slate: Slate, event: dict[str, Any], problems: list[str]) ->
 
 def apply_event(slate: Slate, event: dict[str, Any]) -> None:
     slate.events.append(event)
-    if event["event"] != "init":
+    if event["event"] == "init":
+        _apply_init(slate, event)
+    else:
         protocol_replay.apply_event(slate, event)
-        return
+    protocol_replay.track_event(slate, event)
+
+
+def _apply_init(slate: Slate, event: dict[str, Any]) -> None:
     slate.mode = event["mode"]
     slate.lenses = list(event["lenses"])
     slate.angles = event["angles"]

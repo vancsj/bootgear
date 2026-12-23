@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import model, render
 from .model import Claim, Slate
-from .protocol import ClaimState, worst
+from .protocol import (
+    CLAIM_PHASES,
+    FRESH_EYE,
+    ClaimState,
+    _cut_steps,
+    claim_open,
+    fresh_eye_role,
+    gate1,
+    worst,
+)
 
 # ---------------------------------------------------------------------------
 # apply
@@ -39,7 +49,9 @@ def apply_event(slate: Slate, event: dict[str, Any]) -> None:
         _apply_claim_event(slate.claims[event["claim"]], event)
     if kind == "fix-check":
         slate.cutoff_valid = False
-    if any(track.rounds for claim in slate.claims.values() for track in claim.state.cuts.values()):
+    # Any event after a cut round makes the cutoff stale. `event_kinds` holds the earlier
+    # kinds only, so this event's own kind is checked separately.
+    if kind == "cut" or "cut" in slate.event_kinds:
         slate.cutoff_valid = False
 
 
@@ -87,3 +99,48 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
         track = state.cuts[event["when"]]
         state.rebut_hashes["cut"].add(event["evidence_sha256"])
         track.pending = track.round
+
+
+# ---------------------------------------------------------------------------
+# derived state
+
+
+def _attack_role(slate: Slate, event: dict[str, Any]) -> str:
+    if event.get("batch") == FRESH_EYE:
+        return fresh_eye_role(slate, slate.claims[event["claim"]])
+    return "r1"
+
+
+def track_event(slate: Slate, event: dict[str, Any]) -> None:
+    """Update the state derived from `event` after it is applied. An event changes the phase
+    of its own claim only."""
+    kind, agent = event["event"], event["as"]
+    slate.event_kinds.add(kind)
+    if agent not in model.NON_AGENT_IDS and agent not in slate.agents:
+        slate.agents.append(agent)
+    if kind in ("init", "find-run") or (kind == "angle-na" and event["phase"] == "find"):
+        slate.find_open = any(row.missing for row in render.coverage(slate).values())
+    if kind in ("no-refutation", "attack") or (kind == "angle-na" and "claim" in event):
+        slate.refuter_agents.setdefault(_attack_role(slate, event), agent)
+    claim_id = event["id"] if kind == "file" else event.get("claim")
+    if claim_id is not None:
+        _track_claim(slate, slate.claims[claim_id])
+
+
+def _is_unverified(slate: Slate, claim: Claim) -> bool:
+    return ("before" in _cut_steps(slate) and not claim.state.attacks
+            and not gate1(slate, claim, claim.state.cuts["before"].latest())[0])
+
+
+def _track_claim(slate: Slate, claim: Claim) -> None:
+    if _is_unverified(slate, claim):
+        slate.unverified.add(claim.id)
+    else:
+        slate.unverified.discard(claim.id)
+    phase = next((p for p in CLAIM_PHASES if claim_open(slate, claim, p, slate.unverified)), None)
+    previous = slate.claim_phases.get(claim.id)
+    slate.claim_phases[claim.id] = phase
+    if previous is not None:
+        slate.phase_counts[previous] -= 1
+    if phase is not None:
+        slate.phase_counts[phase] = slate.phase_counts.get(phase, 0) + 1
