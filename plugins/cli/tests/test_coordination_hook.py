@@ -13,6 +13,8 @@ from .gear_test_support import GEAR, REPO
 from .test_coordination import _coordination_event, coordination
 from .test_poll_reporting import ANGLE_NAMES, LENS_NAMES, _crowded_finder
 
+pytestmark = pytest.mark.real_gear
+
 __all__ = ["coordination"]
 
 

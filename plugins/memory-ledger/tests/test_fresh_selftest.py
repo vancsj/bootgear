@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.real_gear
+
 REPO = Path(__file__).resolve().parents[3]
 GEAR = REPO / "plugins" / "cli" / "bin" / "gear"
 

@@ -44,6 +44,7 @@ A `gear.toml` file has these tables:
 
 - **Host.** Gear uses `--host`, else `BOOTGEAR_HOST`, else the host whose session variable is set. If several are set, it uses the nearest `claude`, `codex` or `pi` parent process, else `claude`.
 - **Runtime.** `cli:setup` prepares managed Python and the shared imports. A Python command runs in that runtime.
+- **Process.** A command that `gear.toml` registers as `python3 -m <module>` or `python3 <script>` runs in the Gear process. `gear event` handlers, `cli setup`, commands that are not Python, and `python3` commands with another leading option get their own process. The runtime lock stays held until the command ends.
 - **Caller paths.** Gear passes the caller's directory in `GEAR_CALLER_CWD`, and returns the exit code of the command unchanged.
 - **Sandbox.** On Claude Code and Codex, bootgear needs the host sandbox turned off. It has no fallback for an operation that a sandbox denies.
 - **Data.** Runtimes, the Python record and the host plugin lists are in `~/.bootgear`, or in `$XDG_DATA_HOME/bootgear` when that variable is set. `BOOTGEAR_COORDINATION_DIR` moves the [coordination store](coordination.md).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import os
 import runpy
 import signal
@@ -34,6 +35,7 @@ class Provider:
     def run(self) -> None:
         """Run the provider as `__main__`. This changes the process for good: call it last."""
         os.dup(self.lock.fileno())  # never closed: locked until the process ends, atexit included
+        gc.freeze()  # Gear's own objects stay to the end, so no later collection scans them
         signal.signal(signal.SIGINT, signal.default_int_handler)
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         os.environ.clear()

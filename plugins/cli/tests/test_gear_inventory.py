@@ -4,9 +4,12 @@ import json
 import stat
 from unittest.mock import patch
 
+import pytest
 from bootgear_cli import hook_loader
 
 from .cli_integration_test_support import GearIntegrationTestsCase
+
+pytestmark = pytest.mark.real_gear
 
 
 class HostPluginStoreTests(GearIntegrationTestsCase):

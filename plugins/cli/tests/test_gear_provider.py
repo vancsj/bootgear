@@ -15,6 +15,8 @@ from bootgear_cli import runtime
 
 from .gear_test_support import CLI_ROOT, GEAR, REPO
 
+pytestmark = pytest.mark.real_gear
+
 BASE_PYTHON = Path(sys.base_prefix, "bin",
                    f"python{sys.version_info[0]}.{sys.version_info[1]}").resolve()
 
@@ -218,6 +220,25 @@ def test_a_provider_exception_shows_its_traceback(error: str, root: Path,
     assert stderr.startswith("Traceback (most recent call last):\n")
     assert stderr.endswith(f"{error.split('(')[0]}: boom\n")
     assert "gear:" not in stderr
+
+
+def test_provider_objects_are_still_finalized(root: Path, env: dict[str, str]) -> None:
+    (root / "plugins/demo/scripts/probe.py").write_text(dedent("""\
+        import os
+
+        class Last:
+            def __init__(self):
+                self.itself = self
+
+            def __del__(self):
+                os.write(1, b"finalized\\n")
+
+        Last()
+    """))
+
+    _, code, stdout, stderr = _run(root, env, "demo", "script")
+
+    assert (code, stdout, stderr) == (0, "finalized\n", "")
 
 
 def test_user_site_packages_do_not_load(root: Path, env: dict[str, str], tmp_path: Path) -> None:

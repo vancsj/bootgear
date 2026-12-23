@@ -9,6 +9,7 @@ import stat
 import subprocess
 from unittest.mock import patch
 
+import pytest
 from bootgear_cli import hook_loader
 
 from .cli_integration_test_support import (
@@ -18,6 +19,8 @@ from .cli_integration_test_support import (
     REPO,
     GearIntegrationTestsCase,
 )
+
+pytestmark = pytest.mark.real_gear
 
 
 class GearIntegrationTests(GearIntegrationTestsCase):

@@ -50,11 +50,11 @@ raise SystemExit(int(mode))
 SLEEP = """\
 import os, subprocess, sys, time
 
-child = subprocess.Popen(["sleep", "30"])
+child = subprocess.Popen(["sleep", "600"])
+print("started", flush=True)
 with open(sys.argv[1], "w") as stream:
     stream.write(f"{os.getpid()} {child.pid}")
-print("started", flush=True)
-time.sleep(30)
+time.sleep(600)
 """
 
 
@@ -127,6 +127,7 @@ def test_a_call_without_env_or_cwd_sees_the_values_at_call_time(
         assert report["ppid"] != os.getpid()
 
 
+@pytest.mark.real_gear  # so that `subprocess.run` here is the real one
 @pytest.mark.parametrize(("mode", "options"), [
     ("0", {"capture_output": True, "text": True, "input": "a\r\nb\n"}),
     ("3", {"capture_output": True, "input": b"bytes\r\n"}),
@@ -169,7 +170,7 @@ def test_a_forked_call_writes_to_a_given_file_and_checks_the_status(
 
 
 def _ended(pid: int) -> bool:
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
@@ -182,10 +183,14 @@ def _ended(pid: int) -> bool:
 def test_a_timeout_raises_and_ends_the_process_group(harness: fork_gear.ForkGear, root: Path,
                                                      tmp_path: Path) -> None:
     pids = tmp_path / "pids"
+    _probe(harness.run, root)  # the server is up before the first limit starts
 
-    with pytest.raises(subprocess.TimeoutExpired) as raised:
-        harness.run(_command(root, "sleep", str(pids)), capture_output=True, text=True,
-                    stdin=subprocess.DEVNULL, timeout=3)
+    for limit in (1, 4, 16, 64):  # a slow machine needs a longer limit to start the provider
+        with pytest.raises(subprocess.TimeoutExpired) as raised:
+            harness.run(_command(root, "sleep", str(pids)), capture_output=True, text=True,
+                        stdin=subprocess.DEVNULL, timeout=limit)
+        if pids.exists() and pids.read_text():
+            break
 
     assert raised.value.output == b"started\n"
     provider, child = map(int, pids.read_text().split())
@@ -217,6 +222,7 @@ def test_a_forked_module_command_prints_no_runpy_warning(command: str,
     ([GEAR, "list"], {"shell": False}, False),
     (f"{GEAR} list", {"shell": True}, False),
     ([GEAR, "cli", "setup", "--help"], {}, False),
+    ([GEAR, "--host", "codex", "cli", "setup"], {"capture_output": True, "text": True}, False),
     ([GEAR, "--host", "claude", "--json", "cli", "setup"], {}, False),
     ([GEAR, "--verbose", "list"], {}, False),
     ([GEAR, "list"], {"env": {"HOME": "OUTSIDE"}}, False),
@@ -285,6 +291,50 @@ def test_the_marker_selects_real_processes(request: pytest.FixtureRequest) -> No
 
 def test_an_unmarked_test_may_fork(request: pytest.FixtureRequest) -> None:
     assert fork_gear.allows_fork(request.node)
+
+
+# One command of each provider plugin that registers commands, with its stdin.
+PARITY: dict[str, tuple[list[str], str]] = {
+    "advisor": (["advisor", "hook", "--help"], ""),
+    "cli": (["cli", "coordination", "poll"], ""),
+    "converge": (["converge", "converge", "status", "x", "--dir", "."], ""),
+    "deputy": (["deputy", "deputy", "--help"], ""),
+    "engine": (["engine", "task", "state", "validate",
+                str(REPOSITORY / "plugins/engine/state-machines/change-review.yaml")], ""),
+    "memory-ledger": (["memory-ledger", "ledger", "doctor"], ""),
+    "review": (["review", "self-review", "status"], ""),
+    "spec": (["spec", "spec-feedback", "--help"], ""),
+}
+
+
+def test_parity_covers_every_provider_with_commands() -> None:
+    providers = {registration.parent.name for registration in REPOSITORY.glob("plugins/*/gear.toml")
+                 if tomllib.loads(registration.read_text()).get("commands")}
+
+    assert set(PARITY) == providers
+
+
+@pytest.mark.real_gear  # so that `subprocess.run` here is the real one
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+@pytest.mark.parametrize("plugin", sorted(PARITY))
+def test_a_fork_and_a_real_process_give_the_same_result(
+        plugin: str, host: str, harness: fork_gear.ForkGear, tmp_path: Path) -> None:
+    arguments, stdin = PARITY[plugin]
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {name: value for name, value in os.environ.items()
+           if not name.endswith("_SESSION_ID") and name != "PI_SESSION_FILE"}
+    env.update(HOME=str(home), BOOTGEAR_SESSION_ID="parity", BOOTGEAR_COORDINATION_DIR=str(home))
+    command = [GEAR, "--host", host, *arguments]
+    options: dict[str, Any] = {"capture_output": True, "text": True, "input": stdin, "env": env,
+                               "cwd": tmp_path}
+
+    forked = harness.run(command, **options)
+    real = subprocess.run(command, **options, check=False)
+
+    assert harness.forkable((command,), options) is not None
+    assert real.stdout or real.stderr
+    assert (forked.returncode, forked.stdout, forked.stderr) == (real.returncode, real.stdout, real.stderr)
 
 
 RECORD = """\

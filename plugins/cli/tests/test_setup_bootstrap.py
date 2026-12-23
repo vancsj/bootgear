@@ -8,7 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 from .gear_test_support import GEAR
+
+pytestmark = pytest.mark.real_gear
 
 
 class SetupBootstrapTests(unittest.TestCase):

@@ -14,7 +14,6 @@ from bootgear_cli import runtime
 
 from quality import fork_gear
 
-_FORKED_SUITE = Path(__file__).resolve().parent / "plugins/converge"
 _forks = fork_gear.ForkGear()
 _forks.enabled = False  # only a test that allows forks gets one
 subprocess.run = _forks.run
@@ -26,7 +25,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
-    _forks.enabled = item.path.is_relative_to(_FORKED_SUITE) and fork_gear.allows_fork(item)
+    _forks.enabled = fork_gear.allows_fork(item)
     try:
         return (yield)
     finally:

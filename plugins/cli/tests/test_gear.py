@@ -10,10 +10,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from bootgear_cli import gear
 
 from .gear_test_support import GEAR, REPO
 from .host_fixture import HOSTS
+
+pytestmark = pytest.mark.real_gear
 
 
 class RepoRegistrationTests(unittest.TestCase):

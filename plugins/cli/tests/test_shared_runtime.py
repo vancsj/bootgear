@@ -8,10 +8,13 @@ from pathlib import Path
 from textwrap import dedent
 from unittest.mock import patch
 
+import pytest
 from bootgear_cli import runtime
 
 from .cli_integration_test_support import GearIntegrationTestsCase
 from .host_fixture import link_shared_runtime
+
+pytestmark = pytest.mark.real_gear
 
 
 class SharedRuntimeTests(GearIntegrationTestsCase):
@@ -100,8 +103,8 @@ class SharedRuntimeTests(GearIntegrationTestsCase):
             environment.parent.mkdir(parents=True)
             with environment.with_suffix(".lock").open("a+b") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                with self.assertRaisesRegex(runtime.RuntimeNotReady, "setup is in progress"), runtime.prepared():
-                    self.fail("provider started during repair")
+                with self.assertRaisesRegex(runtime.RuntimeNotReady, "setup is in progress"):
+                    runtime.acquire()
 
     def test_repair_keeps_ready_marker_when_a_provider_holds_the_lock(self) -> None:
         with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {

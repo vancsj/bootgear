@@ -12,6 +12,10 @@ The Engine, Converge, spec, and review suites each run with
 `BOOTGEAR_TEST_HOST=claude`, `BOOTGEAR_TEST_HOST=codex` and `BOOTGEAR_TEST_HOST=pi`.
 Native adapter cases retain their distinct host contracts.
 
+`conftest.py` replaces `subprocess.run` in tests. A test call of the repository `gear` then runs in a fork of one pre-imported process.
+A test with the `real_gear` marker uses real processes. `BOOTGEAR_TEST_REAL_GEAR=1` selects real processes for all tests.
+`Popen`, `cli setup`, other `gear` files and calls outside the main thread always use real processes.
+
 The content check (`check_content.py`) rejects home-directory and scratchpad
 paths, `docs/` pointers from code or skills, development-diary phrases,
 sandbox-escalation phrases, and any term listed in the optional local denylist. The denylist lives outside the repo, at

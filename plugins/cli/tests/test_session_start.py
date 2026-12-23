@@ -4,10 +4,13 @@ import json
 import subprocess
 from unittest.mock import patch
 
+import pytest
 from bootgear_cli import hook_loader
 
 from .cli_integration_test_support import CLI_ROOT, GearIntegrationTestsCase
 from .host_fixture import link_shared_runtime
+
+pytestmark = pytest.mark.real_gear
 
 
 class SessionStartTests(GearIntegrationTestsCase):

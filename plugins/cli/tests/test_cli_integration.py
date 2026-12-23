@@ -8,6 +8,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from .cli_integration_test_support import (
     GEAR,
     HOSTS,
@@ -16,6 +18,8 @@ from .cli_integration_test_support import (
     gear,
 )
 from .host_fixture import link_shared_runtime
+
+pytestmark = pytest.mark.real_gear
 
 
 class ResolveCommandTests(unittest.TestCase):

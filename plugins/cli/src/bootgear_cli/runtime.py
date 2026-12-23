@@ -147,10 +147,3 @@ def acquire(cli_root: Path = CLI_ROOT) -> tuple[IO[bytes], Path]:
         lock.close()
         raise
     return lock, _python(environment)
-
-
-@contextlib.contextmanager
-def prepared(cli_root: Path = CLI_ROOT) -> Iterator[Path]:
-    lock, interpreter = acquire(cli_root)
-    with lock:
-        yield interpreter

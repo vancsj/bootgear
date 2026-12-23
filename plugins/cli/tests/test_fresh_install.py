@@ -13,9 +13,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 from bootgear_cli import native_setup, runtime
 
 from .cli_integration_test_support import REPO, GearIntegrationTestsCase
+
+pytestmark = pytest.mark.real_gear
 
 
 class BuiltinInventoryTests(GearIntegrationTestsCase):
