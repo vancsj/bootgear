@@ -11,7 +11,7 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from pathlib import Path
-from typing import NoReturn
+from typing import IO, NoReturn
 
 from bootgear_cli.native_process import SetupError, run
 
@@ -129,18 +129,28 @@ def setup(cli_root: Path = CLI_ROOT, *, repair: bool = False) -> Path:
     return environment
 
 
-@contextlib.contextmanager
-def prepared(cli_root: Path = CLI_ROOT) -> Iterator[Path]:
+def acquire(cli_root: Path = CLI_ROOT) -> tuple[IO[bytes], Path]:
+    """The ready runtime's interpreter, and its shared lock, held until the file closes."""
     try:
         environment = environment_path(cli_root)
         lock = environment.with_suffix(".lock").open("rb")
     except FileNotFoundError as exc:
         raise RuntimeNotReady("Shared runtime is missing. Run cli:setup, then retry.") from exc
-    with lock:
+    try:
         try:
             fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise RuntimeNotReady("Shared runtime setup is in progress. Retry when it finishes.") from exc
         if not _ready(environment):
             raise RuntimeNotReady("Shared runtime is not ready. Run cli:setup, then retry.")
-        yield _python(environment)
+    except BaseException:
+        lock.close()
+        raise
+    return lock, _python(environment)
+
+
+@contextlib.contextmanager
+def prepared(cli_root: Path = CLI_ROOT) -> Iterator[Path]:
+    lock, interpreter = acquire(cli_root)
+    with lock:
+        yield interpreter

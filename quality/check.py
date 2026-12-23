@@ -78,7 +78,7 @@ CHECKS = (
     ),
     Check(
         "pytest-quality",
-        ("python", "-m", "pytest", "quality/tests"),
+        ("python", "-m", "pytest", "--confcutdir=.", "quality/tests"),
     ),
     *(Check(
         f"pytest-{provider}-{host}",

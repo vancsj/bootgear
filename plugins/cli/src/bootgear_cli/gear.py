@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import NoReturn
 
 from bootgear_cli import hook_loader
+from bootgear_cli.provider import Provider, runs_in_process
 from bootgear_cli.registrations import GearError, Plugin, _load_plugin, discover
 
 CLI_ROOT = Path(__file__).resolve().parents[2]
@@ -214,7 +215,8 @@ def _invoke(command: Sequence[str], *, cwd: Path, env: dict[str, str]) -> int:
 
 
 def _run(plugin: Plugin, command: Sequence[str], *, context: dict[str, str],
-         caller_cwd: Path | None = None) -> int:
+         caller_cwd: Path | None = None) -> int | Provider:
+    """Run a registered executable, or prepare a Python command for this process."""
     from bootgear_cli import clikit, runtime
 
     env = os.environ.copy()
@@ -235,9 +237,12 @@ def _run(plugin: Plugin, command: Sequence[str], *, context: dict[str, str],
                 result = _invoke((sys.executable, "-P", *executable[1:]),
                                  cwd=Path(env["GEAR_CALLER_CWD"]), env=env)
             else:
-                with runtime.prepared() as interpreter:
-                    env["VIRTUAL_ENV"] = str(interpreter.parent.parent)
-                    env["PATH"] = str(interpreter.parent) + os.pathsep + env.get("PATH", "")
+                lock, interpreter = runtime.acquire()
+                env["VIRTUAL_ENV"] = str(interpreter.parent.parent)
+                env["PATH"] = str(interpreter.parent) + os.pathsep + env.get("PATH", "")
+                if "COMMAND" in context and runs_in_process(executable[1:]):
+                    return Provider(executable[1:], plugin.root, env, interpreter, lock)
+                with lock:
                     result = _invoke((str(interpreter), *executable[1:]), cwd=plugin.root, env=env)
         else:
             result = _invoke(executable, cwd=plugin.root, env=env)
@@ -264,7 +269,7 @@ def route_command(
     args: Sequence[str],
     *,
     caller_cwd: Path | None = None,
-) -> int:
+) -> int | Provider:
     plugin = plugins.get(plugin_name)
     command = plugin.commands.get(command_name) if plugin is not None else None
     if plugin is None:
@@ -303,6 +308,7 @@ def route_event(
             context=_plugin_context(plugin, EVENT=event),
             caller_cwd=caller_cwd,
         )
+        assert isinstance(code, int)  # without COMMAND in the context, the handler has its own process
         if code == 0:
             continue
         if reminder.severity == "gate":
@@ -352,7 +358,8 @@ def command_parser(*, add_help: bool = True, exit_on_error: bool = True) -> Gear
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int | Provider:
+    """The exit status of a command, or the Python command left to run in this process."""
     os.environ.pop("BOOTGEAR_PROG", None)
     parser = command_parser()
     args = parser.parse_args(argv)
@@ -492,7 +499,11 @@ def resolve_command(command: str) -> list[str] | None:
 
 
 def entrypoint() -> NoReturn:
-    code = main()
+    result = main()
+    if isinstance(result, Provider):
+        result.run()  # outside every Gear error handler: a provider error keeps its traceback
+        raise SystemExit(0)
+    code = result
     if code < 0:
         signum = -code
         if signum not in {signal.SIGKILL, signal.SIGSTOP}:

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import shlex
+import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,26 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent / "plugins/cli/src"))
 
 from bootgear_cli import runtime
+
+from quality import fork_gear
+
+_FORKED_SUITE = Path(__file__).resolve().parent / "plugins/converge"
+_forks = fork_gear.ForkGear()
+_forks.enabled = False  # only a test that allows forks gets one
+subprocess.run = _forks.run
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", f"{fork_gear.MARKER}: run gear calls in real processes")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item) -> Iterator[None]:
+    _forks.enabled = item.path.is_relative_to(_FORKED_SUITE) and fork_gear.allows_fork(item)
+    try:
+        return (yield)
+    finally:
+        _forks.enabled = False
 
 
 @pytest.fixture(scope="session")

@@ -56,7 +56,7 @@ if [[ -n "${XDG_DATA_HOME:-}" ]]; then
 fi
 if [[ -r "$record" ]] && IFS= read -r interpreter < "$record" &&
         [[ "$interpreter" = /* && -f "$interpreter" && -x "$interpreter" ]]; then
-    exec "$interpreter" "$gear_plugin_dir/bootstrap.py" "$@"
+    exec "$interpreter" -s "$gear_plugin_dir/bootstrap.py" "$@"
 fi
 printf '%s\n' 'gear: Managed Python is unavailable. Run cli:setup, then retry.' >&2
 exit 2
