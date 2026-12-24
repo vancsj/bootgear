@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bootgear_cli.clikit import gear_argv
 
-from . import model, store
+from . import store
 from .constants import BROKEN_EVIDENCE, HASH_LEN, OUTPUT_RE
 from .model import _detect_mainline, answer_hash, band, confidence, ref_state
 from .scoring import cut_candidates, match_score, mint_slug, normalize
@@ -174,7 +174,6 @@ def cmd_selftest(args, root):
         cwd, prev = os.getcwd(), os.environ.get("LEDGER_REF")
         try:
             os.chdir(r)
-            model._MAINLINE_CACHE.clear()
             os.environ["LEDGER_REF"] = "origin/main"    # env must win over config
             merged_state = ref_state("feature/x")
         finally:
@@ -183,7 +182,6 @@ def cmd_selftest(args, root):
                 os.environ.pop("LEDGER_REF", None)
             else:
                 os.environ["LEDGER_REF"] = prev
-            model._MAINLINE_CACHE.clear()
     for label, got, want in [
             ("a main-default repo resolves its own mainline", detected, "origin/main"),
             ("a branch merged into main reads merged, not live", merged_state, "merged")]:

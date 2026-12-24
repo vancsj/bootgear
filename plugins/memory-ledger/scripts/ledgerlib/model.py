@@ -26,6 +26,7 @@ from .constants import (
     WELL_CONFIRMED_AT,
 )
 from .context import InvocationContext, contextual_path
+from .git_reads import git_read
 
 
 def local_today() -> date:
@@ -92,9 +93,7 @@ def resolve_repo(context: InvocationContext | None = None) -> Path | None:
                   or os.environ.get("LEDGER_REPO"))
     if configured:
         return contextual_path(str(configured), context)
-    top = subprocess.run(["git", "-C", str(context.cwd if context else Path.cwd()),
-                          "rev-parse", "--show-toplevel"],
-                         capture_output=True, text=True, check=False)
+    top = git_read(context.cwd if context else Path.cwd(), "rev-parse", "--show-toplevel")
     return Path(top.stdout.strip()) if top.returncode == 0 else None
 
 
@@ -108,8 +107,7 @@ def repo_name(path: Path | None = None,
     repo = path if path is not None else resolve_repo(context)
     if repo is None:
         return None
-    url = subprocess.run(["git", "-C", str(repo), "remote", "get-url", "origin"],
-                         capture_output=True, text=True, check=False)
+    url = git_read(repo, "remote", "get-url", "origin")
     if url.returncode == 0 and url.stdout.strip():
         return url.stdout.strip().rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
     return repo.name
@@ -131,13 +129,9 @@ def machine_path(value: str | None) -> bool:
             or ".." in re.split(r"[\\/]", v) or any(c.isspace() for c in v))
 
 
-_MAINLINE_CACHE: dict[str, str | None] = {}
-
-
 def _detect_mainline(here: Path) -> str | None:
     def git(*a):
-        return subprocess.run(["git", "-C", str(here), *a],
-                              capture_output=True, text=True, check=False)
+        return git_read(here, *a)
 
     # `origin/HEAD` is the authoritative answer where it exists, but `clone` is
     # the only thing that sets it — a repo created locally, or given a remote
@@ -177,12 +171,7 @@ def mainline_ref(here: Path | None = None,
         here = resolve_repo(context)
     if here is None:
         return None
-    key = str(here)
-    if key not in _MAINLINE_CACHE:
-        # Memoised per checkout: `lint` calls this once per ref-scoped answer, and
-        # the answer cannot change inside one process.
-        _MAINLINE_CACHE[key] = _detect_mainline(here)
-    return _MAINLINE_CACHE[key]
+    return _detect_mainline(here)
 
 
 def _repo_key(value: str) -> str:
@@ -253,8 +242,7 @@ def ref_state(ref: str, repo: str | None = None,
         return "unknown"
 
     def git(*a):
-        return subprocess.run(["git", "-C", str(here), *a],
-                              capture_output=True, text=True, check=False).returncode
+        return git_read(here, *a).returncode
 
     mainline = mainline_ref(here, context)
     for candidate in (ref, f"origin/{ref}"):

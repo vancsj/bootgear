@@ -14,6 +14,7 @@ from .constants import (
     GROUP_MIN_MEMBERS,
     REGROUP_MIN_FOLDER,
 )
+from .git_reads import cached_git_reads
 from .model import (
     is_confirmed_preference,
     local_today,
@@ -81,7 +82,7 @@ def group_suggestions(entries, root: Path, min_members: int = GROUP_MIN_MEMBERS,
     return out
 
 
-def report_folder_shape(root: Path) -> int:
+def report_folder_shape(root: Path, entries=None) -> int:
     """OVERSIZE for folders past the cap, REGROUP for clusters below it.
 
     One report per folder, never both. A folder over the cap has to be split, so
@@ -94,7 +95,8 @@ def report_folder_shape(root: Path) -> int:
     are shown and labelled `→ existing`: those are the cheapest splits available,
     since the destination is already there and its `_about.md` is already written.
     """
-    entries = load_entries(root)
+    if entries is None:
+        entries = load_entries(root)
     sizes = {f: len(m) for f, m in folder_members(entries).items()}
     tight = group_suggestions(entries, root)
     wide = group_suggestions(entries, root, skip_existing=False)
@@ -159,7 +161,9 @@ def lint_one(fix: bool, lg: Ledger, context=None) -> int:
     root = lg.root
     problems = 0
     seen: dict[str, str] = {}
-    for e in load_entries(root, lg.kind):
+    entries = load_entries(root, lg.kind)
+    mainline = mainline_ref(context=context)
+    for e in entries:
         leaf = Path(e.slug).name
         if leaf != "_about" and leaf in seen:
             print(f"DUPLICATE  {e.slug} collides with {seen[leaf]}")
@@ -238,8 +242,6 @@ def lint_one(fix: bool, lg: Ledger, context=None) -> int:
             # to a `main` repo's mainline was never recognised as the mainline
             # answer, so it was ref-checked on every run and never suppressed the
             # REF-LANDED line below.
-            context = getattr(args, "context", None)
-            mainline = mainline_ref(context=context)
             if rv and not on_mainline(rv, mainline):
                 state = ref_state(rv, a.repo_value, context)
                 # A landed branch is only unfinished business while nothing in
@@ -293,7 +295,7 @@ def lint_one(fix: bool, lg: Ledger, context=None) -> int:
               f"signature in the entry; nothing reads this file")
         problems += 1
 
-    problems += report_folder_shape(root)
+    problems += report_folder_shape(root, entries)
 
     for d in sorted(p for p in root.rglob("*")
                     if p.is_dir() and not any(s.startswith(".") for s in p.relative_to(root).parts)):
@@ -407,6 +409,11 @@ def dangling_links(ledgers: list[Ledger]) -> int:
 
 
 def cmd_lint(args, root):
+    with cached_git_reads():
+        return _lint(args)
+
+
+def _lint(args):
     ledgers = args.ledgers
     problems = 0
     for lg in ledgers:
