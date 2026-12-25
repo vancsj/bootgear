@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,7 @@ def _default_text(kind: str) -> str:
 class TempLedgerCase(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = Path(tempfile.mkdtemp(prefix="memory-ledger-rules-"))
+        self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
         self.home = self.temp / "home"
         self.home.mkdir()
         self.shared = self.temp / "shared"

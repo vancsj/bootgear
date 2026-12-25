@@ -221,6 +221,19 @@ class RemovalTests(CleanupCase):
         self.ok("cleanup", "finish")
         self.assertIn("no open cleanup", self.assert_refused("tech/a"))
 
+    def test_failed_commit_restores_the_group_and_says_so(self) -> None:
+        self.seed(self.local, "tech/_about", "tech/a")
+        self.start()
+        hook = self.local / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+        before = self.head(self.local)
+        result = self.run_ledger("cleanup", "remove", "--plan", self.plan("tech/a"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("group stale restored", result.stderr)
+        self.assertEqual(self.head(self.local), before)
+        self.assertEqual(self.git(self.local, "status", "--porcelain"), "")
+
     def test_nothing_is_pushed_to_a_remote(self) -> None:
         remote = self.temp / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
@@ -301,6 +314,13 @@ class KeptEntryTests(CleanupCase):
         self.assert_kept(out, "tech/by-team", "cited")
         self.assertFalse((self.local / "tech/cite.md").exists())
 
+    def test_entry_cited_by_a_planned_entry_stays_and_says_so(self) -> None:
+        self.entry(self.local, "tech/citer", note="ledger:tech/target")
+        self.seed(self.local, "tech/target")
+        self.start()
+        out = self.remove("tech/citer", "tech/target")
+        self.assert_kept(out, "tech/target", r"cited by local tech/citer \(also in the plan\)")
+
     def test_asserted_entry_stays(self) -> None:
         self.entry(self.local, "tech/pinned", asserted=True)
         self.commit(self.local)
@@ -329,6 +349,20 @@ class FolderTests(CleanupCase):
         out = self.remove("tech/one")
         self.assertTrue((self.local / "tech/_about.md").is_file())
         self.assertRegex(out, r"(?m)^KEPT +tech/_about +new or changed")
+
+    def test_entry_stays_while_a_changed_charter_links_it(self) -> None:
+        self.seed(self.local, "tech/_about", "tech/one")
+        self.start()
+        self.entry(self.local, "tech/_about", note="see [[tech/one]].")
+        out = self.remove("tech/one")
+        self.assertRegex(out, r"(?m)^KEPT +tech/one +linked by local tech/_about")
+
+    def test_entry_stays_while_a_charter_with_no_entry_below_links_it(self) -> None:
+        self.entry(self.local, "ops/_about", note="see [[tech/one]].")
+        self.seed(self.local, "tech/one")
+        self.start()
+        out = self.remove("tech/one")
+        self.assertRegex(out, r"(?m)^KEPT +tech/one +linked by local ops/_about")
 
     def test_charter_link_does_not_keep_the_last_entry_of_its_folder(self) -> None:
         self.entry(self.local, "tech/_about", note="start at [[tech/one]].")
@@ -384,12 +418,19 @@ class SetupTests(CleanupCase):
         self.assertIn("cleanup finish", out.splitlines()[-1])
         self.ok("cleanup", "finish")
 
+    def test_empty_ledger_with_no_commit_asks_for_no_save(self) -> None:
+        out = self.start()
+        self.assertNotIn("save --only", out)
+        self.assertEqual(out.splitlines()[-1], "next: nothing to clean")
+
     def test_ledger_with_no_commit_is_skipped_with_its_save_command(self) -> None:
         self.seed(self.shared, "tech/team")
         self.entry(self.local, "tech/a")
         out = self.start()
         self.assertRegex(out, r"(?m)^SKIP +local +no commit.*save --only local --no-push")
         self.assertEqual(self.in_scope(out), ["shared tech/team"])
+        self.assertIn("save --only local --no-push", out.splitlines()[-1])
+        self.assertIn("cleanup start", out.splitlines()[-1])
 
     def test_no_ledger_with_a_commit_ends_with_the_save_command(self) -> None:
         self.entry(self.local, "tech/a")
@@ -413,6 +454,13 @@ class SetupTests(CleanupCase):
         self.assertRegex(out, r"(?m)^WARN +local rules differ from the default")
         self.assertNotRegex(out, r"(?m)^WARN +shared")
 
+
+class SkillMetadataTests(unittest.TestCase):
+    def test_the_model_cannot_start_the_skill(self) -> None:
+        skill = RULES_DIR.parent / "skills" / "cleanup"
+        self.assertIn("disable-model-invocation: true", (skill / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertIn("allow_implicit_invocation: false",
+                      (skill / "agents" / "openai.yaml").read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

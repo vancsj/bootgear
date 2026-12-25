@@ -114,6 +114,9 @@ def cmd_cleanup_start(args, root):
     started: list[str] = []
     saves: list[str] = []
     for lg in args.ledgers:
+        if not (_has_commit(lg.root) or rules_path(lg.root).is_file() or any(lg.root.rglob("*.md"))):
+            print(f"SKIP     {lg.kind}  empty, nothing to clean")
+            continue
         if not _has_commit(lg.root):
             saves.append(_command(args, f"save --only {lg.kind} --no-push"))
             print(f"SKIP     {lg.kind}  no commit yet — run: {saves[-1]}")
@@ -137,15 +140,17 @@ def cmd_cleanup_start(args, root):
             review.extend(_review_lines(lg.kind, entry))
 
     finish = _command(args, "cleanup finish")
+    again = _command(args, "cleanup start" + (" --all" if args.all else ""))
     if not started:
-        again = _command(args, "cleanup start" + (" --all" if args.all else ""))
-        print(f"next: {', then '.join([*saves, again])}")
+        print(f"next: {', then '.join([*saves, again])}" if saves else "next: nothing to clean")
         return 0
     handle, name = tempfile.mkstemp(prefix="ledger-cleanup-", suffix=".md")
     with os.fdopen(handle, "w", encoding="utf-8") as out:
         out.write("".join(f"{line}\n" for line in review))
     print(f"REVIEW   {name}  ({in_scope} entries)")
-    if not in_scope:
+    if saves:
+        print(f"next: {', then '.join([*saves, again])}")
+    elif not in_scope:
         print(f"next: no entry to judge — run {finish}")
     elif LOCAL in started:
         plan = _command(args, "cleanup remove --plan <plan-file>")
@@ -187,18 +192,24 @@ def _read_plan(path: Path, entries: dict[str, Entry]) -> tuple[dict[str, str], l
     return planned, problems
 
 
-def _leaves(entry: Entry, leaving: set[str], entries: dict[str, Entry]) -> bool:
-    """Whether this local entry, or charter, goes when the `leaving` entries go."""
+def _leaves(entry: Entry, leaving: set[str], entries: dict[str, Entry], changed: set[str]) -> bool:
+    """Whether this local entry, or charter, goes when the `leaving` entries go.
+
+    A charter goes only with the last entry below its folder, and only when the
+    start tag holds it as it is now.
+    """
     if not _is_charter(entry):
         return entry.slug in leaving
     folder = entry.slug.rpartition("/")[0]
-    return bool(folder) and not any(s.startswith(f"{folder}/") and s not in leaving for s in entries)
+    below = [s for s in entries if folder and s.startswith(f"{folder}/")]
+    return bool(below) and leaving.issuperset(below) and _rel(entry) not in changed
 
 
 def _kept(args, local: Ledger, entries: dict[str, Entry], planned: dict[str, str], start: str) -> dict[str, str]:
     """{slug: reason} for the planned entries that stay."""
     texts = [(lg.kind, e, "\n".join(e.lines)) for lg in args.ledgers for e in load_entries(lg.root, lg.kind)]
-    changed = _changed(local.root, start, [_rel(entries[slug]) for slug in planned])
+    charters = [_rel(e) for _, e, _ in texts if _is_charter(e) and e.root == local.root]
+    changed = _changed(local.root, start, [*(_rel(entries[slug]) for slug in planned), *charters])
     kept: dict[str, str] = {}
     for slug in planned:
         if _rel(entries[slug]) in changed:
@@ -209,14 +220,15 @@ def _kept(args, local: Ledger, entries: dict[str, Entry], planned: dict[str, str
             cite = re.compile(rf"ledger:{re.escape(slug)}(?![\w/-])")
             for kind, entry, text in texts:
                 if (kind, entry.slug) != (LOCAL, slug) and cite.search(text):
-                    kept[slug] = f"cited by {kind} {entry.slug}"
+                    also = " (also in the plan)" if kind == LOCAL and entry.slug in planned else ""
+                    kept[slug] = f"cited by {kind} {entry.slug}{also}"
                     break
     # A kept entry is a staying entry, so its links and redirects keep more entries.
     while True:
         leaving = set(planned) - set(kept)
         found = False
         for kind, entry, text in texts:
-            if kind == LOCAL and _leaves(entry, leaving, entries):
+            if kind == LOCAL and _leaves(entry, leaving, entries, changed):
                 continue
             for slug in leaving - set(kept):
                 if f"[[{slug}]]" in text or entry.redirect == slug:
@@ -270,8 +282,12 @@ def cmd_cleanup_remove(args, root):
 
         count = f"{len(slugs)} {'entry' if len(slugs) == 1 else 'entries'}"
         body = "\n".join(f"- {path.removesuffix('.md')}" for path in [*paths, *charters])
-        _git(local.root, "--literal-pathspecs", "commit", "--quiet",
-             "-m", f"Clean up {group}: remove {count}\n\n{body}", "--", *paths, *charters)
+        done = _git(local.root, "--literal-pathspecs", "commit", "--quiet",
+                    "-m", f"Clean up {group}: remove {count}\n\n{body}", "--", *paths, *charters,
+                    check=False)
+        if done.returncode:
+            _git(local.root, "--literal-pathspecs", "checkout", "--quiet", "HEAD", "--", *paths, *charters)
+            refuse(f"cleanup remove: commit failed, group {group} restored: {done.stderr.strip()}")
         commit = _git(local.root, "rev-parse", "--short", "HEAD").stdout.strip()
 
         more = f" (+{len(slugs) - _SHOWN_PER_GROUP} more)" if len(slugs) > _SHOWN_PER_GROUP else ""

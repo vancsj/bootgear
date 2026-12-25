@@ -34,7 +34,7 @@ append-only: a local fact committed to a repo that later gains a remote cannot b
   `$LEDGER_ROOT`/`$LEDGER_LOCAL_ROOT`, then `memory.root`/`memory.local_root` in the config
   file, then `~/.memory-ledger/shared` and `~/.memory-ledger/local`. The deputy root
   (`--deputy-root`, `$LEDGER_DEPUTY_ROOT`, `memory.deputy_root`, default
-  `~/.memory-ledger/deputy`) is opened only when a command names it. The `deputy` plugin reads only
+  `~/.memory-ledger/deputy`) is opened only when a command names it, or by `cleanup`. The `deputy` plugin reads only
   `$LEDGER_DEPUTY_ROOT` or the default, not `memory.deputy_root`. Relative paths resolve
   from the caller's cwd.
 - **Config file.** The first that exists of `./.memory-ledger/config.yaml`,

@@ -26,7 +26,7 @@ Each `cleanup` command prints its result and the next command.
 
 1. Run `lint`. Keep the problem count.
 2. Run `cleanup start`. Add `--all` for the `all` argument.
-   If it skips a ledger with no commit, run the printed `save` command. Then run `cleanup start` again.
+   If it prints a `save` command for a skipped ledger, run the command. Then run `cleanup start` again.
    If no entry is in scope, go to step 9.
 3. Start two judges. Give each judge the review file, the rule file of each ledger, and the judge rules.
    For a large review file, split it into parts. Give each part to two judges.
