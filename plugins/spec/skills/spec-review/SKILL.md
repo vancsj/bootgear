@@ -51,13 +51,13 @@ Tell roles to skip covered runs and probe gaps. Allow memory-ledger reads and wr
 
 Give each role confirmed intent, primary artifacts, relevant repo evidence, standards, and role scope.
 Include raw observations when present. Keep author notes, transcripts, hypotheses, private lists, and other role reasoning out.
-Retain the advisor `r2` listener's earlier slate context.
+Retain each advisor listener's earlier slate context.
 Name host user principles and project principles and standards, when present. Include settlement principles in Engine.
 Tell roles to read them before finding, attacking, or cutting.
 
 ### Start or resume the slate
 
-Use separate finder, refuter, and cutter roles. Resume an existing slate through public role work.
+Use separate finder, refuter, gap hunter, and cutter roles. Resume an existing slate through public role work.
 Each later visit starts a new slate. Reuse the seated native judges and advisors.
 
 Initialize the coordination store. Open one active slate with Converge.
@@ -67,6 +67,7 @@ Restart it after each return except `done`. At `done`, check convergence, the ga
 Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
+One advisor brief serves every advisor seat. Name no role in it.
 
 Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`. Never list it.
 
@@ -104,6 +105,7 @@ Mark a check inapplicable only when the affected mechanism is absent.
 
 Cover each find angle from both files or record inapplicability. For an absent spec-only trigger, use `angle-na` with `trigger absent: <why>`.
 Run gap hunt for missed concerns and request fit in both directions.
+Give the gap hunter no render and no other role's evidence. Its work lists the filed claims.
 Keep normal escalation, cuts, attacks, finder replies, narrowing, withdrawal, verdicts, coverage, and gates.
 
 ### Write and rate claims

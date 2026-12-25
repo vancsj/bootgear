@@ -65,8 +65,8 @@ Refuter r1 checks all fixed angles for each claim before fresh eyes.
 The check budget groups whole claims. The default is 225 checks; fresh eyes have a separate limit of five.
 All checks finish before one finder reply submission and one verdict submission per refuter.
 A rejected reply leaves the claim disputed.
-Refuter r2 hunts for gaps and runs the fresh-eye batch. The cutter rates claims before and after the attack.
-A slate can drop r2. Then r1 runs the fresh-eye batch and no gap hunt runs.
+Refuter r2 runs the fresh-eye batch. The gap hunter runs the gap hunt. The cutter rates claims before and after the attack.
+A slate can drop r2. Then r1 runs the fresh-eye batch. The gap hunt still runs.
 
 The built-in fixed attack table starts with four methods, with evidence-sufficiency first.
 Evidence-sufficiency tests whether accurate observations can leave a conclusion false through a concrete counterexample.
@@ -84,15 +84,26 @@ The CLI computes the phase from the first open item.
 `steps.cut` and `steps.escalate` can skip the cut and escalate phases.
 
 The gap hunt searches for what the lenses missed. It starts when find coverage is complete.
-It needs two refuters and `steps.gap_hunt`. Only r2 files gap-hunt claims.
-The phase stays `gap-hunt` until r2 records `gap-hunt-done`, also with zero claims.
-In a coordinated slate, completing the r2 gap-hunt assignment records it.
+`steps.gap_hunt` controls it, not the refuter count. `init --no-gap-hunt` turns it off for one slate.
+Only a slate with a gap hunt has the gap hunter seat. Only agent `gap-hunter` files gap-hunt claims.
+It never attacks, gives a verdict or cuts.
+A gap-hunt claim takes the path of a finder claim, and the gap hunter is its finder.
+r1 attacks it in table batches, the fresh-eye batch follows, and the cutter rates it.
+The gap hunter reads the source itself. Its work gives the id, lens, location and text of the filed claims,
+and no other seat's evidence, attacks or ratings.
+The filing rule limits a finding to a defect in behavior, interface, security or data.
+It excludes style, wording, preference and repeats. The slate takes at most three gap-hunt claims with lens `tests`.
+The phase stays `gap-hunt` until the gap hunter records `gap-hunt-done`, also with zero claims.
+In a coordinated slate, completing the gap-hunt assignment records it.
+
+A slate records its seat roles at init. Converge refuses a slate with no record of them,
+and `abort` still closes such an active slate.
 
 The cutoff gives each finding a result: fix-now, fixed, finding, follow-up, or killed.
 Each assertion gets upheld, refuted, or disputed.
 A passed fix-check turns a fix-now result into fixed.
 The gate passes when coverage is complete, no claim is open, and the cutoff is current.
-A required advisor must also have covered its seat.
+With a required advisor, each advisor seat that got work needs external coverage, and at least one seat has it.
 Finish needs phase `done`.
 Main receives `done` even when a disputed claim prevents convergence.
 Main checks `converged`, verifies the gate and reads the render before it finishes the slate.
@@ -128,6 +139,7 @@ The effective config has these sections:
   `report_rules` lists rule IDs that always attack and always report.
   `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
 - `caps`: limits on cut rounds, findings per lens, agents, checks per batch, fresh-eye checks, batch size, and assertions.
+  The gap hunter seat adds one agent to `caps.agents`.
 - `angles`: `files` adds angle files. `disable` removes angle IDs.
   `init` and `angles` warn about a disabled ID that no loaded angle has.
   converge 0.18.13 and review 0.11.17 changed built-in angle IDs. Update the IDs in `disable` when you upgrade from an older version.
@@ -135,10 +147,17 @@ The effective config has these sections:
   Lenses are not config. They come from `init --lenses` and `init --mode`.
 - `steps`: switches for escalate, gap hunt, and the cut phases.
 - `parallelism`: worker counts for finder, r1, and r2. Each count has the ceiling `max_workers`.
+  The gap hunter is one worker.
 - `finder_routing`: a default model profile and groups of lenses with their own profile and workers.
   Init refuses a routing that exceeds the finder worker budget.
-- `native_profiles`: model profiles for r1, r2, and cutter. They apply to native-subagent seats only.
+- `native_profiles`: model profiles for r1, r2, gap-hunter, and cutter. They apply to native-subagent seats only.
+  The `r2` profile does not apply to the gap hunter.
+  On Claude Code, the built-in layer sets `gap-hunter` to `opus` at effort `high`.
+  Codex and Pi use the session model. A layer can replace the profile, or remove it with `null`.
 
 Seats are not config. The Engine settlement gives them through `init --settlement`.
-It names a mechanism for each seat: main, finder, r1, r2, and cutter.
-Every seat is a native subagent by default. Only r2 can be an advisor.
+It names a mechanism for each seat: main, finder, r1, r2, gap-hunter, and cutter.
+Every seat is a native subagent by default. Only r2 and gap-hunter can be advisors.
+With no `gap-hunter` entry, an advisor r2 gives the gap hunter its mechanism and launcher. `init` states this.
+Each advisor seat has its own listener. It launches with `advisor_roles.launchers.<seat>`, else with `launcher`.
+Advisor seats share one brief file, and each seat takes its role from its work.

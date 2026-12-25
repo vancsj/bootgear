@@ -33,6 +33,8 @@ The report separates findings, small fixes, follow-ups and disproved claims. A c
 
 Set the cutoff, the angles and the number of workers in `.bootgear/config/converge.yaml`. See [configuration](../../docs/configuration.md).
 
+A gap hunter looks for what the lenses missed. On Claude Code, a native gap hunter uses `opus` by default. Set `native_profiles.gap-hunter` to change the model, or set `steps.gap_hunt: false` to skip the gap hunt.
+
 ## Related docs
 
 - [Converge design](../../docs/converge.md): roles, phases, config layers and gate.

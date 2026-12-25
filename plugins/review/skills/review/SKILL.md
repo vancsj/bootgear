@@ -64,7 +64,7 @@ Use the caller's depth or `full`.
 
 - `quick`: lenses `correctness,contract,tests,consistency`. Use main, F, R1, and C. Skip gap hunt.
 - `full`: lenses `correctness,security,architecture,tests,simplicity,contract,consistency`.
-  Use main, F, R1, R2, and C. R2 runs gap hunt.
+  Use main, F, R1, R2, gap hunter, and C.
 
 Reuse seats. Keep the depth's role budget. A later debate uses its own budget.
 Coordinated slate: omit the slate, `--dir` and `--as`. Standalone slate: use the same `--dir` on every command, and omit it when the slate is in `~/.bootgear/converge`.
@@ -78,7 +78,7 @@ Run each bare verb in this doc with its route prefix.
 
 Open the active slate in the coordination store. Use the slate ID and path from init for historical checks.
 
-Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1`.
+Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1 --no-gap-hunt`.
 Pass `--mode both` when the input has a PR body or ticket text. Otherwise pass `--mode finding`. The mode adds lens `claims`. Never list it.
 Pass [find-angles.yaml](references/find-angles.yaml).
 For architecture, also pass [evaluate-angles.yaml](references/evaluate-angles.yaml).
@@ -150,8 +150,10 @@ From pass 2, give the finder the diff command from init and the previous render.
 Require out-of-diff claims to show a behavior change caused by the diff.
 For a `fix-now` re-review, use one round limited to patch-caused problems.
 
-Include the current render, diff, linked ticket, and test summary in the gap hunter's brief file.
+Include the diff, linked ticket, and test summary in the gap hunter's brief file.
+Give it no render: its work lists the filed claims.
 Ask what every lens missed and whether the diff omits requested work or adds unrequested work.
+In an advisor brief, ask this for work with a `gap-hunt` item, and name no role.
 
 ### Report and route findings
 

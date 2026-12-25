@@ -173,10 +173,10 @@ Use Converge `config resolve` at the review project before launcher approval.
 Include the approved task `converge.yaml` if the task folder has one. Show effective finder, r1, and r2 counts.
 Save an approved task config as `converge.yaml` in the settled task folder for both review stages.
 Resolve `converge-seats` without a task config. Offer only available roles among independent reviewer, adversarial reviewer, refuter, and gap hunter.
-Recommend adversarial reviewer and gap hunter, or adversarial reviewer alone when `r2` is `native_subagent`.
+Recommend adversarial reviewer and gap hunter, or adversarial reviewer alone when `gap-hunter` resolves to `native_subagent`.
 Take an explicit decline as no advisor for that role. Record `native_subagent` in its place only after that decline.
 
-Choose the advice mode before sign-off. Use a separate seat for debate and each persistent refuter.
+Choose the advice mode before sign-off. Use a separate seat for debate, each persistent refuter, and a persistent gap hunter.
 
 | Choice | Action |
 |---|---|
@@ -185,10 +185,13 @@ Choose the advice mode before sign-off. Use a separate seat for debate and each 
 
 Use `{invitation}` as one whole launcher argument. Use `{seat}` only when the launcher needs the seat name.
 Use the requester's launch command to select the model and effort.
-Show the exact launcher and planned roles at sign-off. Report any failure with its diagnostic.
+Give a Converge advisor seat its own launcher when `r2` and `gap-hunter` need different models or efforts.
+Show each exact launcher and the planned roles at sign-off. Report any failure with its diagnostic.
 
 Write task configs for both settings. Set selected debate parties to `advisor` and the rest to `native_subagent`.
-Name all five Converge seats. Use `advisor` only for `r2` when refuter or gap hunter is selected.
+Set `r2` to `advisor` only for refuter, and `gap-hunter` to `advisor` only for gap hunter.
+Name every Converge seat, except an inherited `gap-hunter` that keeps the gap hunter role.
+Write `gap-hunter: native_subagent` when the user declines gap hunter and `r2` is `advisor`.
 Use the following route. Add `--task-config-file <task-config-file>` for each task config.
 
 ```text
@@ -198,6 +201,7 @@ Use the following route. Add `--task-config-file <task-config-file>` for each ta
 For `debate-parties`, add `--report models`. Show `model_report`. Follow `next` and store `debate_party_config`, never `effective`.
 For `converge-seats`, follow `next` and store `converge_seats`.
 Record `advisor_roles: {roles, brief, startup}`, with one line for the brief. Add an approved one-line `launcher` when supplied.
+Add each seat's own launcher as `launchers: {r2: <one line>, gap-hunter: <one line>}`, with only the seats that differ.
 With no roles, omit startup and launcher.
 
 ### Confirm and initialize
@@ -238,7 +242,7 @@ Use the installed Engine plugin root as `<engine-root>`. All hosts support `nati
 - **Claude Code** — use `claude` and `CLAUDE_CODE_SESSION_ID`. Install missing `cli@bootgear` through the host.
   Only refuter and gap hunter need a listener. Debate is direct if `command -v codex` succeeds.
 - **Codex** — use `codex` and `CODEX_SESSION_ID`. If needed, run `codex plugin add cli@bootgear`.
-  Refuter and gap hunter share one listener use. Debate needs its own. If `advisor` is absent, report it and record no advisor role.
+  Refuter, gap hunter, and debate each need their own listener. If `advisor` is absent, report it and record no advisor role.
   After clarify, set the goal with the Codex goal tools.
 
 ### Pi

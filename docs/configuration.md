@@ -20,7 +20,7 @@ A standard lists `severities:` and `cutoff:`, then one heading for each rule: `#
 |---|---|---|
 | `state-machine-<task_type>.yaml` | `engine` | Replaces the whole built-in workflow of that task type. See [state-machine.md](state-machine.md). |
 | `debate-parties.yaml` | `engine` | Who takes part in a debate. |
-| `converge-seats.yaml` | `engine` | Which roles run on this host or through an advisor. |
+| `converge-seats.yaml` | `engine` | Which roles run on this host or through an advisor. `seats.gap-hunter` follows an advisor `seats.r2` when absent. |
 | `artefact-review.yaml` | `engine` | Criteria for an artefact review. |
 | `cutoff-one-user.yaml` | `engine` | Cutoff for the triage of a problem that affects one user. |
 | `converge.yaml` | `converge` | Cutoff, angles, limits and workers. See [converge.md](converge.md#config-layers). |

@@ -6,7 +6,7 @@ description: Verify the assertions of an artifact, its findings, or both through
 ## Inputs and outcomes
 
 Take the artifact, mode, lenses, find-angle paths, principles, standards, and optional config.
-In Engine, take the settlement. The caller can select one refuter or supply a gap-hunt brief.
+In Engine, take the settlement. The caller can select one refuter, turn off the gap hunt, or supply a gap-hunt brief.
 
 Return the final render to the caller. Include counts for findings, fix-now, fixed, follow-up, and killed.
 In mode `claim` or `both`, also include counts for upheld, refuted, and disputed assertions, with each refuted assertion's refuting attack.
@@ -39,6 +39,7 @@ Only the Converge planner creates tracked assignments. Main uses `send` for mess
 
 Initialize the coordination store once.
 Open a slate with Converge `init`. Pass the mode, lenses, angles, config, and settlement that apply.
+Pass `--no-gap-hunt` when the caller turns off the gap hunt. One refuter does not turn it off.
 Mode `finding` (default) converges on findings and needs lenses.
 Mode `claim` converges on the assertions of the artifact and takes no lenses.
 Mode `both` converges on both and needs lenses.
@@ -49,8 +50,9 @@ Use the returned seats, invitations, and native profiles. Give each invitation o
 Use native model and effort profiles as guidance. Keep each participant for its reply work.
 Use `advisor:advisor` for an advisor seat. Follow the approved launch from requester `poll`.
 When opening the slate, pass `--artifact` and `--advisor-brief` for the advisor.
+One advisor brief serves every advisor seat. Name no role in it.
 After each successful native or advisor launch, report the current invitation through Gear with `cli coordination launched <invitation>`.
-Start each invitation once. The configured count is the maximum number of advisor seats.
+Start each invitation once, with the launcher of its seat. The configured count is the maximum number of advisor seats.
 Keep advisor seats while the outer review has more visits. Release them when the review ends.
 If a participant disconnects, try to resume it before replacing its stale seat.
 Use the new invitation to give the replacement the same seat.
@@ -129,6 +131,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
 - **Gap hunter:** find what lenses missed. Send an empty `actions` list when you find zero claims.
+  Follow the rule of the `gap-hunt` item. Read the source yourself, and repeat no claim that the item lists.
   The `act` call that completes the assignment records `gap-hunt-done`.
   `gap-hunt-done` closes the gap hunt. `last: true` closes only a fresh-eye batch.
   Gap-hunt angles are free-form: use any one-line label.
@@ -181,7 +184,8 @@ Run the new assignments and checks independently. Keep the source events unchang
 
 ## Rules
 
-Keep finder, refuter, cutter, and main separate. Main must not write another role's evidence or judgment.
+Keep finder, refuter, gap hunter, cutter, and main separate. Main must not write another role's evidence or judgment.
+Give the gap hunter no other seat's evidence, attacks, or ratings.
 Never give a refuter its own claim. Use trusted agents if CLI role checks alone provide insufficient identity assurance.
 Keep facts in Converge and remedy choices with the caller.
 Keep production changes, outward sends, irreversible actions, goal approval, and mutation permissions out of deputy.

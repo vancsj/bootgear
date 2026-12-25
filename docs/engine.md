@@ -71,15 +71,19 @@ start -> clarify --(goal confirmed, settlement written)--> execute
 - advisor settings: `advisor_roles` (`{roles, brief, startup}`; the roles the other
   vendor's host takes, from `independent-reviewer`, `adversarial-reviewer`,
   `refuter` and `gap-hunter`) and `converge_seats` (each converge seat `main`,
-  `finder`, `r1`, `r2`, `cutter` mapped to `native_subagent` or `advisor`;
-  absent means all `native_subagent`). Only `r2` may be `advisor`. `refuter` or
-  `gap-hunter` needs `r2: advisor`; a named reviewer role needs that party in
+  `finder`, `r1`, `r2`, `gap-hunter`, `cutter` mapped to `native_subagent` or
+  `advisor`; absent means all `native_subagent`). Only `r2` and `gap-hunter` may
+  be `advisor`. `refuter` needs `r2: advisor`, and `gap-hunter` needs an advisor
+  `gap-hunter` seat. With no `gap-hunter` entry, an advisor `r2` gives that seat
+  its mechanism and launcher; a named reviewer role needs that party in
   `debate_roster`, not disabled, with `mechanism: advisor`. `session init` and
   `session validate` refuse every violation in one message. `task config resolve
-  --name converge-seats` prints the five-seat mapping. `startup` is the user's
+  --name converge-seats` prints the seat mapping, and names an inherited seat
+  outside it. `startup` is the user's
   `direct` or `deferred` choice. A direct call is one-shot advice and needs no
-  paired listener. Deferred startup stores the approved single-line `launcher`;
-  the listener starts at its first advisor task;
+  paired listener. Deferred startup stores the approved single-line `launcher`,
+  and optional `launchers` for single advisor seats; a listener starts at its
+  first advisor task;
 - `autonomy`: `no_further_questions` and an explicit list of permitted mutations;
 - domain overrides `spec_override` / `test_override` / `review_override`, a
   skill name or a `{sub-task-label: skill}` map, optional
