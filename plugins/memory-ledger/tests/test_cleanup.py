@@ -424,6 +424,10 @@ class SetupTests(CleanupCase):
         self.assertEqual(out.splitlines()[-1], "next: nothing to clean")
         self.ok("cleanup", "finish")
 
+    def test_rule_file_with_no_commit_asks_for_the_save(self) -> None:
+        self.ok("rules", "--init")
+        self.assertIn("save --only local --no-push", self.start())
+
     def test_ledger_with_no_commit_is_skipped_with_its_save_command(self) -> None:
         self.seed(self.shared, "tech/team")
         self.entry(self.local, "tech/a")
