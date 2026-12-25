@@ -245,7 +245,7 @@ class ClaudePackageContractTest(ClaudePackageContractTestCase):
              ("advisor_roles", "names refuter but converge_seats.r2 is native_subagent",
               "set converge_seats.r2: advisor")),
             (_roles("gap-hunter") + "debate_party_config: {}\n", ROSTER,
-             ("names gap-hunter but converge_seats.r2 is native_subagent",)),
+             ("names gap-hunter but converge_seats.gap-hunter is native_subagent",)),
             (_roles("adversarial-reviewer")
              + party.format(role="adversarial-reviewer", field="label: Adversary"), ROSTER,
              ("debate_party_config.parties.adversarial-reviewer.mechanism",
@@ -273,7 +273,7 @@ class ClaudePackageContractTest(ClaudePackageContractTestCase):
                 result = self._validate(f"debate_party_config: {{}}\nconverge_seats: {seats}\n")
                 self.assertEqual(result.returncode, 1, f"{seats}\n{result.stderr}")
                 self.assertIn(f"converge_seats.{seat}", result.stderr)
-                self.assertIn("only r2 may be advisor", result.stderr)
+                self.assertIn("only r2 and gap-hunter may be advisor", result.stderr)
                 self.assertIn(f"set converge_seats.{seat}: native_subagent", result.stderr)
 
     def test_settlement_lists_every_seat_problem_in_one_refusal(self):
@@ -285,7 +285,7 @@ class ClaudePackageContractTest(ClaudePackageContractTestCase):
         self.assertEqual(result.stderr.count("session validate refused"), 1, result.stderr)
         for fragment in ("unknown role 'bogus'", "duplicate roles refuter", "advisor_roles.brief",
                          "unknown seat 'r9'", "unknown mechanism 'robot'",
-                         "converge_seats.main", "only r2 may be advisor"):
+                         "converge_seats.main", "only r2 and gap-hunter may be advisor"):
             self.assertIn(fragment, result.stderr)
 
     def test_session_init_refuses_mismatched_seats_and_writes_no_ledger(self):
@@ -304,21 +304,42 @@ class ClaudePackageContractTest(ClaudePackageContractTestCase):
             self.assertIn("set converge_seats.r2: advisor", result.stderr)
             self.assertFalse((Path(tmp) / "seat-run.md").exists())
 
-    def test_converge_seats_resolve_to_all_five_seats(self):
+    def test_converge_seats_resolve_to_every_seat(self):
+        empty = self._resolve_seats()
+        self.assertCountEqual(empty["converge_seats"],
+                              ["main", "finder", "r1", "r2", "gap-hunter", "cutter"])
+        self.assertEqual(set(empty["converge_seats"].values()), {"native_subagent"})
+        self.assertNotIn("inherited_seats", empty)
+        both = self._resolve_seats(task="seats: {r2: advisor, gap-hunter: advisor}\n")
+        self.assertEqual(both["converge_seats"]["gap-hunter"], "advisor")
+        self.assertNotIn("inherited_seats", both)
+
+    def test_converge_seats_resolve_omits_an_inherited_gap_hunter(self):
         payload = self._resolve_seats(task="seats: {r2: advisor}\n")
         self.assertEqual(payload["converge_seats"], {
             "main": "native_subagent", "finder": "native_subagent", "r1": "native_subagent",
             "r2": "advisor", "cutter": "native_subagent"})
+        self.assertEqual(payload["inherited_seats"], {"gap-hunter": "r2"})
         self.assertIn("write `converge_seats` into settlement verbatim", payload["next"])
         self.assertIn("advisor_roles", payload["next"])
-        self.assertIn("only `r2` may be `advisor`", payload["next"])
+        self.assertIn("do not add an inherited seat", payload["next"])
+        self.assertIn("only `r2` and `gap-hunter` may be `advisor`", payload["next"])
         prose = self._resolve_seats_output(None, None, "seats: {r2: advisor}\n")
         self.assertIn("SEAT      r2 advisor\n", prose)
+        self.assertIn("SEAT      gap-hunter advisor (inherited from r2)\n", prose)
         self.assertIn("SEAT      main native_subagent\n", prose)
         self.assertTrue(prose.rstrip("\n").splitlines()[-1].startswith("next: write `converge_seats`"))
-        empty = self._resolve_seats()
-        self.assertEqual(set(empty["converge_seats"].values()), {"native_subagent"})
-        self.assertEqual(len(empty["converge_seats"]), 5)
+        accepted = self._validate(_roles("refuter", "gap-hunter") + "debate_party_config: {}\n"
+                                  f"converge_seats: {json.dumps(payload['converge_seats'])}\n")
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
+    def test_settlement_accepts_an_advisor_gap_hunter_with_its_own_launcher(self):
+        accepted = self._validate(
+            "advisor_roles:\n  roles: [gap-hunter]\n  brief: Act only in these roles.\n"
+            "  startup: deferred\n  launcher: start-advisor\n"
+            "  launchers: {gap-hunter: 'start-advisor {seat}'}\n"
+            "converge_seats: {r2: native_subagent, gap-hunter: advisor}\ndebate_party_config: {}\n")
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
 
     def test_resolved_converge_seats_validate_in_settlement(self):
         unknown = self._resolve_seats(task="seats: {r9: advisor}\n")["converge_seats"]

@@ -64,8 +64,9 @@ def _model_report(value: Any, path: tuple[str, ...] = ()) -> list[dict[str, Any]
 REPORT_ONLY_FIELDS = frozenset({"model", "profile"})
 SETTLE_NEXT = "write `debate_party_config` into settlement verbatim; model/profile are report-only"
 SEATS_NEXT = ("write `converge_seats` into settlement verbatim together with `advisor_roles`; "
-              "`refuter` or `gap-hunter` in `advisor_roles.roles` needs `r2: advisor`; "
-              "only `r2` may be `advisor`")
+              "do not add an inherited seat; "
+              "`refuter` in `advisor_roles.roles` needs `r2: advisor`, `gap-hunter` needs an advisor "
+              "`gap-hunter` seat; only `r2` and `gap-hunter` may be `advisor`")
 
 
 def _debate_party_config(effective: Any) -> dict[str, Any]:
@@ -84,15 +85,18 @@ def _debate_party_config(effective: Any) -> dict[str, Any]:
     }}
 
 
-def _converge_seats(effective: Any) -> Any:
-    """Every converge seat with its mechanism, native_subagent by default. A
-    non-mapping `seats` is returned verbatim so settlement validation refuses it."""
+def _converge_seats(effective: Any) -> tuple[Any, dict[str, str]]:
+    """Every converge seat with its mechanism, native_subagent by default, and the
+    inherited seats, which the settlement omits. A non-mapping `seats` is returned
+    verbatim so settlement validation refuses it."""
     value = effective.get("seats") if isinstance(effective, dict) else None
     if value is None:
-        return seats.resolved({})
+        return seats.resolved({}), {}
     if not isinstance(value, dict):
-        return value
-    return seats.resolved(value)
+        return value, {}
+    inherited = seats.inherited(value)
+    return {seat: mechanism for seat, mechanism in seats.resolved(value).items()
+            if seat not in inherited}, inherited
 
 
 def resolve(name: str, project_root: Path, user_path: Path | None,
@@ -132,7 +136,9 @@ def resolve(name: str, project_root: Path, user_path: Path | None,
         result["debate_party_config"] = _debate_party_config(effective)
         result["next"] = SETTLE_NEXT
     if name == "converge-seats":
-        result["converge_seats"] = _converge_seats(effective)
+        result["converge_seats"], inherited = _converge_seats(effective)
+        if inherited:
+            result["inherited_seats"] = inherited
         result["next"] = SEATS_NEXT
     if report_models:
         result["model_report"] = _model_report(effective)
@@ -163,6 +169,8 @@ def cmd_resolve(args: argparse.Namespace) -> None:
             prose.extend(f"SEAT      {seat} {mechanism}" for seat, mechanism in configured.items())
         else:
             prose.append(f"SEAT      <invalid> {configured!r}")
+        prose.extend(f"SEAT      {seat} advisor (inherited from {source})"
+                     for seat, source in result.get("inherited_seats", {}).items())
         prose.append(f"next: {SEATS_NEXT}")
     # `--json` predates the output modes and keeps its indented shape.
     emit("json" if args.json else "prose", result, prose,

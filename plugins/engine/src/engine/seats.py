@@ -9,13 +9,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
-SEATS = ("main", "finder", "r1", "r2", "cutter")
+SEATS = ("main", "finder", "r1", "r2", "gap-hunter", "cutter")
 MECHANISMS = ("advisor", "native_subagent")
 ADVISOR_SEAT = "r2"
+ADVISOR_SEATS = ("r2", "gap-hunter")
+# Seat -> the seat whose advisor mechanism and launcher it takes when it has no entry.
+INHERITS = {"gap-hunter": "r2"}
 ADVISOR_STARTUP = ("direct", "deferred")
 ADVISOR_ROLES = ("independent-reviewer", "adversarial-reviewer", "refuter", "gap-hunter")
-# Converge roles the advisor takes on a seat; only r2 holds any.
-SEAT_ROLES: dict[str, tuple[str, ...]] = {"r2": ("refuter", "gap-hunter")}
+# Converge roles the advisor takes on each advisor seat.
+SEAT_ROLES: dict[str, tuple[str, ...]] = {"r2": ("refuter",), "gap-hunter": ("gap-hunter",)}
 # Advisor roles that are debate parties of the same id.
 PARTY_ROLES = ("independent-reviewer", "adversarial-reviewer")
 STOCK_BRIEF = "Act only as this seat on this slate; do not extend the role."
@@ -23,10 +26,54 @@ STOCK_BRIEF = "Act only as this seat on this slate; do not extend the role."
 Problem = tuple[str, str]
 
 
+def inherited(seats: dict[str, Any]) -> dict[str, str]:
+    """Each seat with no entry that takes `advisor` from another seat, mapped to that seat."""
+    return {seat: source for seat, source in INHERITS.items()
+            if seat not in seats and seats.get(source) == "advisor"}
+
+
 def resolved(seats: dict[str, Any]) -> dict[str, Any]:
-    """Every seat native_subagent, overlaid with `seats` verbatim (unknown ids
-    are kept so validation refuses them)."""
-    return {**{seat: "native_subagent" for seat in SEATS}, **seats}
+    """Every seat native_subagent, then the inherited mechanisms, then `seats` verbatim
+    (unknown ids are kept so validation refuses them)."""
+    return {**{seat: "native_subagent" for seat in SEATS},
+            **dict.fromkeys(inherited(seats), "advisor"), **seats}
+
+
+def seat_launcher(advisor_roles: Any, converge_seats: Any, seat: str) -> str | None:
+    """The launcher of an advisor seat: its own, else the inherited seat's, else the shared one."""
+    if not isinstance(advisor_roles, dict):
+        return None
+    own = advisor_roles.get("launchers") or {}
+    source = inherited(converge_seats if isinstance(converge_seats, dict) else {}).get(seat, seat)
+    return own.get(seat) or own.get(source) or advisor_roles.get("launcher")
+
+
+def _launcher_problems(launcher: Any, field: str) -> list[Problem]:
+    if (not isinstance(launcher, str) or not launcher.strip()
+            or "\n" in launcher or "\r" in launcher):
+        return [(field, "must be a non-empty single-line approved launcher for deferred startup")]
+    placeholders = set(re.findall(r"\{[a-zA-Z][a-zA-Z0-9_-]*\}", launcher))
+    unsupported = sorted(placeholders - {"{invitation}", "{seat}"})
+    if unsupported:
+        return [(field, f"unsupported placeholders: {', '.join(unsupported)}. Use {{invitation}} and {{seat}}.")]
+    return []
+
+
+def _seat_launchers_problems(launchers: Any, startup: Any) -> list[Problem]:
+    field = "advisor_roles.launchers"
+    if launchers is None:
+        return []
+    if startup != "deferred":
+        return [(field, "requires deferred startup")]
+    if not isinstance(launchers, dict):
+        return [(field, f"must be a mapping of advisor seat to launcher; seats: {', '.join(ADVISOR_SEATS)}")]
+    problems: list[Problem] = []
+    for seat, launcher in launchers.items():
+        if seat not in ADVISOR_SEATS:
+            problems.append((field, f"unknown seat {seat!r}; seats: {', '.join(ADVISOR_SEATS)}"))
+        else:
+            problems.extend(_launcher_problems(launcher, f"{field}.{seat}"))
+    return problems
 
 
 def roles_problems(advisor_roles: Any) -> list[Problem]:
@@ -35,10 +82,11 @@ def roles_problems(advisor_roles: Any) -> list[Problem]:
     if not isinstance(advisor_roles, dict):
         return [("advisor_roles", "must be a mapping {roles: [...], brief: <one line>, startup: direct|deferred}")]
     problems: list[Problem] = []
-    extra = sorted(str(key) for key in advisor_roles if key not in ("roles", "brief", "startup", "launcher"))
+    extra = sorted(str(key) for key in advisor_roles
+                   if key not in ("roles", "brief", "startup", "launcher", "launchers"))
     if extra:
         problems.append(("advisor_roles", (f"unknown fields {', '.join(extra)}; "
-                                           f"only roles, brief, startup and launcher are allowed")))
+                                           f"only roles, brief, startup, launcher and launchers are allowed")))
     roles = advisor_roles.get("roles")
     if not isinstance(roles, list):
         problems.append(("advisor_roles.roles",
@@ -63,16 +111,9 @@ def roles_problems(advisor_roles: Any) -> list[Problem]:
     launcher = advisor_roles.get("launcher")
     if launcher is not None and startup != "deferred":
         problems.append(("advisor_roles.launcher", "requires deferred startup"))
-    elif startup == "deferred" and (not isinstance(launcher, str) or not launcher.strip()
-                                    or "\n" in launcher or "\r" in launcher):
-        problems.append(("advisor_roles.launcher",
-                         "must be a non-empty single-line approved launcher for deferred startup"))
-    elif isinstance(launcher, str):
-        placeholders = set(re.findall(r"\{[a-zA-Z][a-zA-Z0-9_-]*\}", launcher))
-        unsupported = sorted(placeholders - {"{invitation}", "{seat}"})
-        if unsupported:
-            problems.append(("advisor_roles.launcher",
-                             f"unsupported placeholders: {', '.join(unsupported)}. Use {{invitation}} and {{seat}}."))
+    elif startup == "deferred" or isinstance(launcher, str):
+        problems.extend(_launcher_problems(launcher, "advisor_roles.launcher"))
+    problems.extend(_seat_launchers_problems(advisor_roles.get("launchers"), startup))
     return problems
 
 
@@ -90,11 +131,10 @@ def seat_problems(converge_seats: Any) -> list[Problem]:
         if mechanism not in MECHANISMS:
             problems.append((f"converge_seats.{seat}",
                              f"unknown mechanism {mechanism!r}; allowed: {', '.join(MECHANISMS)}"))
-        elif mechanism == "advisor" and seat != ADVISOR_SEAT:
+        elif mechanism == "advisor" and seat not in ADVISOR_SEATS:
             problems.append((f"converge_seats.{seat}",
-                             ("only r2 may be advisor: the advisor's converge roles "
-                              "(refuter, gap-hunter) sit on r2 and one listener holds one seat; "
-                              f"set converge_seats.{seat}: native_subagent")))
+                             ("only r2 and gap-hunter may be advisor: they hold the advisor's converge "
+                              f"roles; set converge_seats.{seat}: native_subagent")))
     return problems
 
 

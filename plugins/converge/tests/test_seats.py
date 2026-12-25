@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from converge import ledger, model
+import pytest
+from converge import ledger, model, seats
 
 from conftest import GEAR_COMMAND, PLUGIN_DIR, Converge
 
@@ -40,7 +41,8 @@ def test_init_rejects_every_seat_problem(cv: Converge) -> None:
     problems = ledger.validate_event(model.Slate("s1"), event)
     text = "\n".join(problems)
     for fragment in ("seats: unknown seat 'r9'", "seats.r1: unknown mechanism 'robot'",
-                     "seats.main: only r2 may be advisor", "seats.finder: only r2 may be advisor",
+                     "seats.main: only r2 and gap-hunter may be advisor",
+                     "seats.finder: only r2 and gap-hunter may be advisor",
                      "advisor.roles: unknown role 'bogus'", "advisor.brief:",
                      "advisor: given only when seats.r2 is advisor"):
         assert fragment in text, text
@@ -49,7 +51,7 @@ def test_init_rejects_every_seat_problem(cv: Converge) -> None:
 def test_init_rejects_r1_advisor(cv: Converge) -> None:
     event = _init_event(cv, seats={"r1": "advisor", "r2": "advisor"}, advisor=ADVISOR)
     problems = ledger.validate_event(model.Slate("s1"), event)
-    assert any(p.startswith("seats.r1: only r2 may be advisor") for p in problems), problems
+    assert any(p.startswith("seats.r1: only r2 and gap-hunter may be advisor") for p in problems), problems
 
 
 def test_init_without_seats_replays_all_native(cv: Converge, tmp_path: Path) -> None:
@@ -126,8 +128,8 @@ def test_init_refuses_every_seat_shape_problem(cv: Converge) -> None:
     text = "\n".join(lines)
     for fragment in ("converge_seats: unknown seat 'r9'",
                      "converge_seats.r1: unknown mechanism 'robot'",
-                     "converge_seats.main: only r2 may be advisor",
-                     "converge_seats.finder: only r2 may be advisor",
+                     "converge_seats.main: only r2 and gap-hunter may be advisor",
+                     "converge_seats.finder: only r2 and gap-hunter may be advisor",
                      "advisor_roles.roles: unknown role 'bogus'", "advisor_roles.brief:"):
         assert fragment in text, text
     assert lines[-1] == NEXT_FIX.format(path=settlement)
@@ -146,10 +148,10 @@ def test_init_refuses_a_settlement_that_is_not_a_mapping(cv: Converge) -> None:
 def test_init_r2_advisor_without_roles_uses_defaults(cv: Converge) -> None:
     settlement = _settlement(cv, "converge_seats: {r2: advisor}\n")
     lines = cv(*_init_args(cv, "--settlement", str(settlement))).stdout.splitlines()
-    assert ("NOTE r2 is advisor with no advisor role in the settlement; it takes refuter, "
-            "gap-hunter and the stock brief") in lines
+    assert ("NOTE r2 is advisor with no advisor role in the settlement; it takes refuter "
+            "and the stock brief") in lines
     assert cv.events()[0]["advisor"] == {
-        "roles": ["refuter", "gap-hunter"],
+        "roles": ["refuter"],
         "brief": "Act only as this seat on this slate; do not extend the role.", "startup": "direct"}
 
 
@@ -163,7 +165,8 @@ def test_init_one_refuter_notes_the_unseated_advisor(cv: Converge) -> None:
     assert not lines[-1].startswith("next:")
     event = cv.events()[0]
     assert event["seats"] == {"main": "native_subagent", "finder": "native_subagent",
-                              "r1": "native_subagent", "cutter": "native_subagent"}
+                              "r1": "native_subagent", "gap-hunter": "advisor",
+                              "cutter": "native_subagent"}
     assert "advisor" not in event
     data = json.loads(cv(*_init_args(cv, "--settlement", str(settlement), "--refuters", "1",
                                      "--dir", str(cv.root / "j"), "--json"), env=PIPE).stdout)
@@ -183,8 +186,8 @@ def test_codex_role_settlement_matches_plain_init(cv: Converge) -> None:
     with_file = cv(*_init_args(cv, "--settlement", str(settlement))).stdout
     plain = cv(*_init_args(cv, "--dir", str(cv.root / "plain"))).stdout
     assert with_file.replace(str(cv.dir), "D") == plain.replace(str(cv.root / "plain"), "D")
-    assert cv.events()[0]["seats"] == {seat: "native_subagent"
-                                       for seat in ("main", "finder", "r1", "r2", "cutter")}
+    assert cv.events()[0]["seats"] == {seat: "native_subagent" for seat in
+                                       ("main", "finder", "r1", "r2", "gap-hunter", "cutter")}
 
 
 def test_status_reprints_seat_mechanisms(cv: Converge) -> None:
@@ -235,3 +238,90 @@ def test_invalid_startup_refuses_without_writing_a_slate(cv: Converge) -> None:
         result = cv(*_init_args(cv, "--settlement", str(settlement)), code=2)
         assert f"advisor_roles.{field}" in result.stderr
         assert not cv.path().exists()
+
+
+# ---------------------------------------------------------------------------
+# seat rules: the gap hunter seat
+
+
+DEFERRED = {"roles": ["refuter", "gap-hunter"], "brief": "Act only as this seat.",
+            "startup": "deferred", "launcher": "start-shared {invitation}"}
+
+
+def test_every_seat_is_native_without_a_config() -> None:
+    assert seats.resolved({}) == dict.fromkeys(
+        ("main", "finder", "r1", "r2", "gap-hunter", "cutter"), "native_subagent")
+    assert seats.inherited({}) == {}
+
+
+def test_gap_hunter_inherits_an_advisor_r2() -> None:
+    assert seats.resolved({"r2": "advisor"})["gap-hunter"] == "advisor"
+    assert seats.inherited({"r2": "advisor"}) == {"gap-hunter": "r2"}
+
+
+def test_an_explicit_gap_hunter_entry_wins() -> None:
+    both = seats.resolved({"r2": "advisor", "gap-hunter": "native_subagent"})
+    assert (both["r2"], both["gap-hunter"]) == ("advisor", "native_subagent")
+    assert seats.inherited({"r2": "advisor", "gap-hunter": "advisor"}) == {}
+    alone = seats.resolved({"gap-hunter": "advisor"})
+    assert (alone["r2"], alone["gap-hunter"]) == ("native_subagent", "advisor")
+
+
+def test_only_the_advisor_seats_may_be_advisor() -> None:
+    assert seats.seat_problems({"r2": "advisor", "gap-hunter": "advisor"}) == []
+    [(field, message)] = seats.seat_problems({"r1": "advisor"})
+    assert field == "converge_seats.r1"
+    assert message.startswith("only r2 and gap-hunter may be advisor")
+
+
+@pytest.mark.parametrize(("chosen", "role", "seat"), [
+    ({}, "gap-hunter", "gap-hunter"),
+    ({"r2": "advisor", "gap-hunter": "native_subagent"}, "gap-hunter", "gap-hunter"),
+    ({"gap-hunter": "advisor"}, "refuter", "r2"),
+])
+def test_a_named_role_needs_its_own_seat(chosen: dict[str, str], role: str, seat: str) -> None:
+    [(field, message)] = seats.seat_mismatch({"roles": [role]}, chosen)
+    assert field == "advisor_roles"
+    assert f"names {role} but converge_seats.{seat} is native_subagent" in message
+
+
+def test_an_old_advisor_r2_settlement_still_matches() -> None:
+    assert seats.seat_mismatch(DEFERRED, {"r2": "advisor"}) == []
+    assert seats.seat_roles(DEFERRED, "r2") == (["refuter"], "Act only as this seat.", False)
+    assert seats.seat_roles(DEFERRED, "gap-hunter") == (["gap-hunter"], "Act only as this seat.", False)
+
+
+def test_a_launcher_per_seat_overrides_the_shared_launcher() -> None:
+    roles = {**DEFERRED, "launchers": {"gap-hunter": "start-strong {seat} {invitation}"}}
+    both = {"r2": "advisor", "gap-hunter": "advisor"}
+    assert seats.roles_problems(roles) == []
+    assert seats.seat_launcher(roles, both, "gap-hunter") == "start-strong {seat} {invitation}"
+    assert seats.seat_launcher(roles, both, "r2") == "start-shared {invitation}"
+
+
+def test_an_inherited_gap_hunter_uses_the_r2_launcher() -> None:
+    roles = {**DEFERRED, "launchers": {"r2": "start-r2 {invitation}"}}
+    assert seats.seat_launcher(roles, {"r2": "advisor"}, "gap-hunter") == "start-r2 {invitation}"
+    explicit = {"r2": "advisor", "gap-hunter": "advisor"}
+    assert seats.seat_launcher(roles, explicit, "gap-hunter") == "start-shared {invitation}"
+    own = {**DEFERRED, "launchers": {"r2": "start-r2", "gap-hunter": "start-gap"}}
+    assert seats.seat_launcher(own, {"r2": "advisor"}, "gap-hunter") == "start-gap"
+
+
+def test_launchers_take_the_shared_launcher_rules() -> None:
+    bad = {**DEFERRED, "launchers": {"r1": "start", "r2": "", "gap-hunter": "start {model}"}}
+    problems = dict(seats.roles_problems(bad))
+    assert set(problems) == {"advisor_roles.launchers", "advisor_roles.launchers.r2",
+                             "advisor_roles.launchers.gap-hunter"}
+    assert "unknown seat 'r1'" in problems["advisor_roles.launchers"]
+    assert "{model}" in problems["advisor_roles.launchers.gap-hunter"]
+    direct = {"roles": ["refuter"], "brief": "b", "startup": "direct", "launchers": {"r2": "start"}}
+    assert seats.roles_problems(direct) == [("advisor_roles.launchers", "requires deferred startup")]
+    [(field, _)] = seats.roles_problems({**DEFERRED, "launchers": ["start"]})
+    assert field == "advisor_roles.launchers"
+
+
+def test_deferred_startup_keeps_requiring_the_shared_launcher() -> None:
+    roles = {key: value for key, value in DEFERRED.items() if key != "launcher"}
+    roles["launchers"] = {"r2": "start", "gap-hunter": "start"}
+    assert [field for field, _ in seats.roles_problems(roles)] == ["advisor_roles.launcher"]
