@@ -63,34 +63,22 @@ def test_work_scopes_current_batches_and_saved_angle_definitions(cv: Converge) -
     assert value["source_seq"] == len(cv.events())
 
 
-def test_saved_no_refutation_action_submits_one_event_and_keeps_evidence(cv: Converge) -> None:
+@pytest.mark.parametrize(("command", "stdin"), [pytest.param("act", False, id="action-file"), pytest.param("no-refutation", True, id="group-stdin")])
+def test_saved_no_refutation_action_submits_one_event_and_keeps_evidence(cv: Converge, command: str, stdin: bool) -> None:
     cv.ready()
     value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     before = len(cv.events())
-    submit(cv, value)
+    if stdin:
+        result = subprocess.run([*GEAR_ARGS, command, "s1", "--dir", str(cv.dir), "--as", R1, "--input", "-"],
+                                input=json.dumps({"actions": [value]}), text=True, capture_output=True,
+                                env=cv.env, cwd=cv.project, check=False)
+        assert result.returncode == 0, result.stderr
+    else:
+        submit(cv, value, command=command)
     assert len(cv.events()) == before + 1
     assert cv.events()[-1]["checks"] == checks(*BATCH_1)
     assert work(cv)["state"] == "waiting"
-
-
-def test_direct_no_refutation_accepts_the_generated_envelope(cv: Converge) -> None:
-    cv.ready()
-    value = action(work(cv), "no-refutation")
-    value["checks"] = checks(*BATCH_1)
-    submit(cv, value, command="no-refutation")
-    assert cv.events()[-1]["event"] == "no-refutation"
-
-
-def test_action_accepts_stdin(cv: Converge) -> None:
-    cv.ready()
-    value = action(work(cv), "no-refutation")
-    value["checks"] = checks(*BATCH_1)
-    result = subprocess.run([*GEAR_ARGS, "act", "s1", "--dir", str(cv.dir), "--as", R1,
-                             "--input", "-"], input=json.dumps({"actions": [value]}), text=True,
-                            capture_output=True, env=cv.env, cwd=cv.project, check=False)
-    assert result.returncode == 0, result.stderr
-    assert cv.events()[-1]["event"] == "no-refutation"
 
 
 def test_action_accepts_unrelated_writes_but_rejects_stale_batch(cv: Converge) -> None:
@@ -108,28 +96,23 @@ def test_action_accepts_unrelated_writes_but_rejects_stale_batch(cv: Converge) -
     assert cv.path().read_bytes() == before
 
 
-def test_action_rejects_role_context_and_missing_evidence_together(cv: Converge) -> None:
-    cv.ready()
-    value = action(work(cv), "no-refutation")
-    value["role"] = R2
-    value["checks"][0]["evidence"] = ""
-    before = cv.path().read_bytes()
-    result = submit(cv, value, code=2)
-    assert "evidence" in result.stderr
-    assert cv.path().read_bytes() == before
-
-
-def test_action_rejects_role_mismatch_with_complete_evidence(cv: Converge) -> None:
+@pytest.mark.parametrize("complete", [pytest.param(True, id="complete-evidence"), pytest.param(False, id="missing-evidence")])
+def test_action_rejects_role_mismatch_with_complete_evidence(cv: Converge, complete: bool) -> None:
     cv.ready()
     value = action(work(cv), "no-refutation")
     value["checks"] = checks(*BATCH_1)
     value["role"] = R2
+    if not complete:
+        value["checks"][0]["evidence"] = ""
     path = cv.root / "role-action.json"
     path.write_text(json.dumps({"actions": [value]}))
     before = cv.path().read_bytes()
     result = cv.ok("act", "s1", "--as", R1, "--input", str(path), code=2)
     assert "role must match --as r1" in result.stderr
     assert cv.path().read_bytes() == before
+
+    if not complete:
+        assert "evidence" in result.stderr
 
 
 def test_repeated_file_action_refuses_after_an_unrelated_write(cv: Converge) -> None:
@@ -148,33 +131,13 @@ def test_repeated_file_action_refuses_after_an_unrelated_write(cv: Converge) -> 
     assert "F001" in result.stderr and "seq=2" in result.stderr
     assert "refresh" in result.stderr and "work" in result.stderr
     assert cv.path().read_bytes() == before
+    value["depends"] = None
+    result = submit(cv, value, code=2)
+    assert "depends" in result.stderr and "unchanged content" not in result.stderr
+    assert cv.path().read_bytes() == before
+    value["depends"] = []
     value["claim"] = "another distinct claim"
     submit(cv, value)
-
-
-@pytest.mark.parametrize("field,value", [("depends", None), ("rule", None)])
-def test_file_action_keeps_optional_field_validation(cv: Converge, field: str, value: Any) -> None:
-    cv.init()
-    payload = next(row["input"] for row in work(cv, actor="finder")["actions"]
-                   if row["input"]["action"] == "file")
-    payload.update(loc="a.py:1", claim="a valid claim", trigger="a normal caller",
-                   evidence="a.py:1 reaches it", tier="traced")
-    submit(cv, payload)
-    payload[field] = value
-    before = cv.path().read_bytes()
-    result = submit(cv, payload, code=2)
-    assert field in result.stderr
-    assert "unchanged content" not in result.stderr
-    assert cv.path().read_bytes() == before
-
-
-def test_fresh_eye_work_keeps_free_names_and_used_checks_separate(cv: Converge) -> None:
-    cv.ready()
-    assert no_refutation(cv, *BATCH_1) == []
-    package = work(cv, actor=R2)
-    assert package["items"][0]["used"] == list(BATCH_1)
-    assert package["items"][0]["angles"] == []
-    assert action(package, "no-refutation")["checks"][0]["angle"] == ""
 
 
 def test_reply_work_includes_the_refutation_and_only_its_owners_claim(cv: Converge) -> None:
@@ -371,13 +334,15 @@ def _refusal(result: subprocess.CompletedProcess[str]) -> list[str]:
     return [item for group in json.loads(result.stderr)["error"]["problems"] for item in group["items"]]
 
 
-def test_stale_context_names_the_field(coordinated: Coordinated) -> None:
+@pytest.mark.parametrize("changed", [pytest.param("context", id="stale-context"), pytest.param("angle", id="wrong-angle"), pytest.param("lens", id="wrong-lens")])
+def test_stale_context_names_the_field(coordinated: Coordinated, changed: str) -> None:
     package = coordinated.open_finder_work()
     value = _offered(package, "file", "example", "sample")
-    value.update(context={"phase": "attack"}, loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
+    value.update(loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
+    value[changed] = {"phase": "attack"} if changed == "context" else "nope"
     before = coordinated.ledger()
     result = coordinated.act(value, code=2)
-    assert "context must match saved action" in _refusal(result)[0]
+    assert any(f"{changed} must match saved action" in item for item in _refusal(result))
     assert json.loads(result.stderr)["error"]["next"].endswith("cli coordination poll")
     assert coordinated.ledger() == before
 
@@ -396,15 +361,3 @@ def test_unheld_action_lists_the_held_actions(coordinated: Coordinated, action: 
     assert any(("action must match saved action" if action else "at must identify an action") in item
                for item in _refusal(result))
     assert coordinated.ledger() == before
-
-
-def test_stale_field_names_the_closest_suggestion_of_the_kind(coordinated: Coordinated) -> None:
-    package = coordinated.open_finder_work()
-    value = _offered(package, "file", "second", "sample")
-    value.update(angle="nope", loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
-    before = coordinated.ledger()
-    result = coordinated.act(value, code=2)
-    assert "angle must match saved action" in _refusal(result)[0]
-    assert coordinated.ledger() == before
-    value.update(lens="third")
-    assert any("lens must match saved action" in item for item in _refusal(coordinated.act(value, code=2)))

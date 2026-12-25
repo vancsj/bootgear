@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from converge import model
 from events_test_support import (
     _claim,
@@ -15,16 +16,6 @@ from events_test_support import (
 from conftest import BATCH_1, CUTTER, FINDER, R1, Converge
 
 # -- cut, accept and rebut -----------------------------------------------------------
-
-
-def test_cut_accept_and_rebut_need_when(cv: Converge) -> None:
-    cv.ready(cut="before")
-    assert "cut: missing required field `when`" in _cut(cv, None)
-    assert has_problem(_cut(cv, "during"), '`when`', "'during'")
-    assert _cut(cv, "before") == []
-    problems = cv.append("accept", FINDER, claim="F001", round=1)
-    assert any(("accept: missing required field `when`") in problem for problem in problems)
-    assert "rebut: missing required field `when`" in _rebut(cv, "e", when=None)
 
 
 def test_cut_values_and_evidence(cv: Converge) -> None:
@@ -59,6 +50,8 @@ def test_finder_answers_a_cut_round_before_the_next(cv: Converge) -> None:
     assert ("accept: F001 before cut round 2 is already accepted"
             in cv.append("accept", FINDER, claim="F001", round=2, when="before"))
 
+    assert has_problem(_rebut(cv, "e"), "rebut:", "evidence", "already given", "F001")
+
 
 def test_cut_rounds_and_cap_count_per_when(cv: Converge) -> None:
     cv.ready(cut="both", cut_rounds=2)
@@ -81,16 +74,12 @@ def test_cut_rounds_and_cap_count_per_when(cv: Converge) -> None:
     assert model.rank_key(_claim(cv))[0] == model.IMPACT.index("security")
 
 
-def test_rebut_needs_new_evidence(cv: Converge) -> None:
-    cv.ready(cut="before", cut_rounds=3)
-    assert _cut(cv, "before") == []
-    assert _rebut(cv, "e1") == []
-    assert _cut(cv, "before", rnd=2, impact="cosmetic") == []
-    assert (has_problem(_rebut(cv, "e1"), 'rebut:', 'evidence', 'already given', 'F001'))
-
-
 def test_cut_commands_take_when(cv: Converge) -> None:
     cv.ready(cut="before")
+    before = cv.path().read_bytes()
+    assert "cut: missing required field `when`" in _cut(cv, None)
+    assert "accept: missing required field `when`" in cv.append("accept", FINDER, claim="F001", round=1)
+    assert cv.path().read_bytes() == before
     out = cv.cut("F001", 1, when="before").stdout
     assert out.startswith("CUT seq=") and out.splitlines()[0].endswith("F001 when=before round=1")
     out = cv.rebut_cut("F001", "the retry path reaches it", when="before").stdout
@@ -111,17 +100,31 @@ def test_gate_escalate_needs_the_escalate_phase(cv: Converge) -> None:
     assert (has_problem(cv.append("escalate", FINDER, claim="F001"), 'escalate:', 'phase find', 'phase escalate'))
 
 
-def test_gate_before_cut_needs_the_cut_before_phase(cv: Converge) -> None:
-    cv.ready(cut="both")
-    assert _cut(cv, "before") == []
-    assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
-    assert (has_problem(_cut(cv, "before", rnd=2), 'cut:', 'phase attack', 'cut-before'))
-    assert (has_problem(_rebut(cv, "e1"), 'rebut:', 'phase attack', 'cut-before'))
-
-
-def test_gate_before_cut_is_refused_when_steps_cut_excludes_it(cv: Converge) -> None:
-    cv.ready(cut="after")
-    assert (has_problem(_cut(cv, "before"), 'cut:', 'phase attack', 'cut-before'))
+@pytest.mark.parametrize("state", [
+    pytest.param("finished-before", id="finished-before-phase"),
+    pytest.param("disabled-before", id="disabled-before-phase"),
+    pytest.param("disabled-after", id="disabled-after-phase"),
+    pytest.param("closed-claim", id="closed-claim-in-open-phase"),
+])
+def test_gate_before_cut_needs_the_cut_before_phase(cv: Converge, state: str) -> None:
+    cv.ready(cut="after" if state == "disabled-before" else "before" if state in ("disabled-after", "closed-claim") else "both",
+             claims=2 if state == "closed-claim" else 1)
+    if state != "disabled-before":
+        assert _cut(cv, "before") == []
+        assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
+    if state == "disabled-after":
+        cv.no_refutation()
+    before = cv.path().read_bytes()
+    when = "after" if state == "disabled-after" else "before"
+    problems = _cut(cv, when, rnd=1 if state.startswith("disabled") else 2)
+    if state == "closed-claim":
+        assert has_problem(problems, "F001", "before", "converged")
+        assert has_problem(cv.append("accept", FINDER, claim="F001", round=1, when="before"), "F001", "before", "converged")
+    else:
+        assert has_problem(problems, "phase", f"cut-{when}")
+        if state == "finished-before":
+            assert has_problem(_rebut(cv, "e1"), "rebut:", "phase attack", "cut-before")
+    assert cv.path().read_bytes() == before
 
 
 def test_gate_attack_needs_the_attack_phase(cv: Converge) -> None:
@@ -139,22 +142,3 @@ def test_gate_after_cut_needs_the_cut_after_phase(cv: Converge) -> None:
     cv.fresh_eye("F001")
     assert (has_problem(_cut(cv, "after"), 'cut:', 'phase attack', 'cut-after'))
     assert (has_problem(cv.append("accept", FINDER, claim="F001", round=1, when="after"), 'accept:', 'phase attack', 'cut-after'))
-
-
-def test_gate_after_cut_is_refused_when_steps_cut_excludes_it(cv: Converge) -> None:
-    cv.ready(cut="before")
-    assert _cut(cv, "before") == []
-    assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
-    cv.batch_1()
-    cv.fresh_eye()
-    assert (has_problem(_cut(cv, "after"), 'cut:', 'phase cutoff', 'cut-after'))
-
-
-def test_gate_claim_needs_an_open_item_of_the_phase(cv: Converge) -> None:
-    cv.ready(cut="before", claims=2)
-    assert _cut(cv, "before") == []
-    assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
-    assert has_problem(_cut(cv, "before",
-                                                                             rnd=2), 'cut:', 'F001', 'before', 'converged')
-    assert has_problem(cv.append(
-        "accept", FINDER, claim="F001", round=1, when="before"), 'accept:', 'F001', 'before', 'converged')

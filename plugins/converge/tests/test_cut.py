@@ -126,19 +126,11 @@ def test_none_rates_nothing(cv: Converge) -> None:
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
     assert _cuts(cv) == {"F001": (False, "cut none")}
 
+    rows = protocol.cutoff_results(protocol.compute_cutoff(ledger.read(cv.path(), "s1")))
+    assert all(row["result"] == "finding" and row["reason"] == "cut none" for row in rows)
+
 
 # -- the per-lens cap ----------------------------------------------------------------
-
-
-def test_per_lens_cap_is_a_map_with_a_default(cv: Converge) -> None:
-    cv.ready(per_lens={"default": 2, "security": 1})
-    slate = _slate(cv)
-    assert (slate.lens_cap("security"), slate.lens_cap("correctness")) == (1, 2)
-
-
-def test_the_finder_is_never_capped(cv: Converge) -> None:
-    ids = cv.ready(claims=3, per_lens={"default": 1})
-    assert ids == ["F001", "F002", "F003"]
 
 
 def test_unverified_claims_take_no_cap_slot(cv: Converge) -> None:

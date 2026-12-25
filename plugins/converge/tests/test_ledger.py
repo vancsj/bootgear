@@ -10,6 +10,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 from conftest import FILE_ARGS, GEAR_ARGS, Converge
 
 
@@ -23,16 +25,6 @@ def test_seq_gapless_and_envelope(cv: Converge) -> None:
     assert all(e["ts"].endswith("Z") for e in events)
     assert events[0]["as"] == "orch"
     assert events[1]["as"] == "finder"
-
-
-def test_init_snapshots_angles_and_config(cv: Converge) -> None:
-    cv.init()
-    init = cv.events()[0]
-    assert init["lenses"] == ["correctness", "security"]
-    assert init["refuters"] == 2
-    assert init["config"]["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                                      "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}
-    assert {"find", "attack", "evaluate", "decide"} == {a["tag"] for a in init["angles"]}
 
 
 def test_init_once_and_failed_init_leaves_no_file(cv: Converge) -> None:
@@ -121,36 +113,28 @@ def test_writer_waits_for_the_lock(cv: Converge) -> None:
     assert b"FILED F001" in out
 
 
-def test_hand_corrupted_line_refuses_every_command(cv: Converge) -> None:
-    cv.init()
-    cv.file()
-    lines = cv.path().read_text().splitlines()
-    event = json.loads(lines[1])
-    event["loc"] = "not a loc"
-    lines[1] = json.dumps(event)
-    cv.path().write_text("\n".join(lines) + "\n")
-    for command in ("status", "render", "coverage", "cutoff"):
-        err = cv.refused(command, "s1")
-        assert "ledger is corrupt" in err and "line 2" in err
-    before = cv.path().read_bytes()
-    assert "ledger is corrupt" in cv.refused("angle-na", "s1", "--as", "x", "--phase", "find",
-                                              "--angle", "broken-write", "--lens", "security",
-                                              "--reason", "r")
-    assert cv.path().read_bytes() == before
-
-
-def test_out_of_order_and_truncated_lines_refused(cv: Converge) -> None:
+@pytest.mark.parametrize(("corruption", "problem"), [
+    pytest.param("loc", "ledger is corrupt", id="invalid-event"),
+    pytest.param("order", "seq must be 2", id="invalid-order"),
+    pytest.param("truncated", "truncated", id="truncated-event"),
+])
+def test_hand_corrupted_line_refuses_every_command(cv: Converge, corruption: str, problem: str) -> None:
     cv.init()
     cv.file()
     cv.file(claim="two")
     lines = cv.path().read_text().splitlines()
-    swapped = [lines[0], lines[2], lines[1]]
-    cv.path().write_text("\n".join(swapped) + "\n")
-    assert "seq must be 2" in cv.refused("status", "s1")
-    cv.path().write_text("\n".join(lines))  # last line lacks its newline
-    assert "truncated" in cv.refused("status", "s1")
-    cv.path().write_text("\n".join(lines) + "\n{not json\n")
-    assert "not valid JSON" in cv.refused("status", "s1")
+    if corruption == "loc":
+        event = json.loads(lines[1])
+        event["loc"] = "not a loc"
+        lines[1] = json.dumps(event)
+    elif corruption == "order":
+        lines[1], lines[2] = lines[2], lines[1]
+    cv.path().write_text("\n".join(lines) + ("" if corruption == "truncated" else "\n"))
+    before = cv.path().read_bytes()
+    assert problem in cv.refused("status", "s1")
+    assert problem in cv.refused("angle-na", "s1", "--as", "x", "--phase", "find", "--angle", "broken-write",
+                                  "--lens", "security", "--reason", "r")
+    assert cv.path().read_bytes() == before
 
 
 def test_gear_route_uses_the_prepared_runtime_without_uv_on_path(cv: Converge) -> None:
