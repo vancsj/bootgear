@@ -26,7 +26,6 @@ from bootgear_cli.clikit import caller_path, emit, refuse
 from engine import state_machine, state_rounds
 from engine.flow import bindings, requirements, review_routes
 from engine.flow_preview import changes, preview
-from engine.session_decision_rules import _parse_decision_entry
 from engine.session_ledger import (
     MACHINES_SECTION,
     RUN_ID_HELP,
@@ -65,6 +64,8 @@ from engine.state_views import (
     _visit_count,
     current_node_report,
     current_node_view,
+    effective_settlement,
+    resolve_skills,
     try_current_node_view,  # noqa: F401
 )
 
@@ -341,22 +342,17 @@ def cmd_amend(args: argparse.Namespace) -> None:
     new_machine, file_problems = _file_problems(args.machine_file)
     problems += [("--machine-file", p) for p in file_problems]
     if new_machine is not None and not file_problems:
-        if "operations" in old_machine and "operations" not in new_machine:
-            # The complete graph printed by show contains destinations, not result labels.
-            new_machine["operations"] = {
-                name: record for name, record in old_machine["operations"].items()
-                if name in new_machine["nodes"]
-            }
+        if "operations" in old_machine:
+            # A copy from show can mix retained, expanded steps with new operations.
+            operations = new_machine.setdefault("operations", {})
+            for name, record in old_machine["operations"].items():
+                step = operations.get(name, {})
+                if name in new_machine["nodes"] and "uses" not in step:
+                    operations[name] = {**step, **record}
             problems.extend(("--machine-file", issue) for issue in review_routes(new_machine)[0])
         if "operations" in new_machine:
-            settlement = yaml.safe_load(_section_body(text, "settlement"))
+            settlement = effective_settlement(text)
             needed = requirements(new_machine["operations"]) - {"ticket_path"}
-            for line in _section_body(text, "decisions").splitlines():
-                entry = _parse_decision_entry(line)
-                if entry and entry[0] == "solo" and entry[2].startswith("AMENDMENT "):
-                    field, _, change = entry[2][10:].partition(":")
-                    if field in {"spec_skill", "test_skill", "review_skill"} and " -> " in change:
-                        settlement[field] = change.split(" -> ")[1].strip()
             for key in sorted(needed - settlement.keys()):
                 remedy = ("start a new run with this binding" if key == "task_folder"
                           else "supply the required binding before adding this operation")
@@ -393,6 +389,7 @@ def cmd_amend(args: argparse.Namespace) -> None:
     new_text = _append_to_section(_with_machine_entry(text, entry), "decisions", decision)
     _write_atomic(path, new_text)
 
+    resolve_skills(new_machine, new_text)
     node = new_nodes[current]
     prose = [(f"AMENDED  state_machine v{from_version} -> v{to_version} at {current} "
               f"(added: {', '.join(added) or 'none'}; removed: "

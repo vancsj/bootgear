@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from .operations import expand, fields, is_definition
+from .operations import expand, fields, is_definition, skill_field
 
 BUILTINS = Path(__file__).resolve().parents[2] / "state-machines"
 
@@ -54,6 +54,24 @@ def _legacy_fields():
             skills.setdefault(name, set()).update(
                 key for key in fields({"nodes": {name: node}}) if key.endswith("_skill"))
     return skills, contracts
+
+
+def reminder_skills(machine: dict) -> dict[str, str]:
+    """Keep shipped reminders intact. Use the same bindings as settlement for other graphs."""
+    nodes = machine["nodes"]
+    original = builtin_sources().get(str(machine.get("name")))
+    if original and nodes.keys() == original["nodes"].keys() and nodes == expand(original)["nodes"]:
+        return {}
+    skills, _ = _legacy_fields()
+    result = {}
+    for name in nodes:
+        step = machine.get("operations", {}).get(name, {})
+        if "uses" in step:
+            if field := skill_field(step):
+                result[name] = field
+        elif skills.get(name):
+            result[name] = next(iter(skills[name]))
+    return result
 
 
 def requirements(operations: dict) -> set[str]:

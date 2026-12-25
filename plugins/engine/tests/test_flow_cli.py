@@ -56,6 +56,47 @@ def adhoc(machine):
     return valid_settlement(machine).split("\n", 1)[1]
 
 
+@pytest.mark.parametrize("item,instruction", [
+    ("change", ""), ("change", "do: Check the patch, "), ("document", "reminder: {do: Check the patch}, "),
+], ids=["default", "custom", "nested"])
+def test_review_names_the_settled_skill(tmp_path, task, item, instruction):
+    path = tmp_path / "settlement"
+    machine = f"start: audit\nnodes:\n  audit: {{uses: review, input: {item}, {instruction}next: {{pass: succeeded}}}}\n"
+    path.write_text(adhoc(machine).replace("review_skill: review", "review_skill: check-diff"))
+    task("session", "init", "local", "--settlement-file", str(path))
+    task("state", "transition", "local", "--to", "audit", "--reason", "ready", "--confirm-leave")
+    reminder = json.loads(task("state", "current", "local", "--json"))["reminder"]
+    assert "check-diff" in reminder["do"]
+    if instruction:
+        assert "patch" in reminder["do"]
+
+
+def test_trimmed_workflow_names_the_test_skill_and_keeps_the_review_gate(tmp_path, task):
+    import yaml
+
+    source = yaml.safe_load((Path(__file__).parents[1] / "state-machines/ticket-to-pr.yaml").read_text())
+    nodes = source["nodes"]
+    source["nodes"] = {key: nodes[key] for key in ("clarify", "test-code", "review", "succeeded", "failed")}
+    for name, result, target in (("clarify", "done", "test-code"), ("test-code", "pass", "review"),
+                                 ("review", "pass", "succeeded")):
+        nodes[name]["next"] = {result: target}
+        nodes[name]["reminder"].pop("branches", None)
+    path = tmp_path / "settlement"
+    path.write_text(valid_settlement(yaml.safe_dump(source)).replace("test_skill: test", "test_skill: check-suite"))
+    task("session", "init", "trim", "--settlement-file", str(path))
+    task("state", "transition", "trim", "--to", "test-code", "--reason", "ready", "--confirm-leave")
+    assert "check-suite" in task("state", "current", "trim")
+    edited = json.loads(task("state", "show", "trim", "--json"))["machine"]
+    edited["nodes"]["review"]["next"].append("retry")
+    edited["nodes"]["retry"] = {"uses": "inspect", "next": {"done": "test-code"}}
+    path.write_text(yaml.safe_dump(edited))
+    task("state", "amend", "trim", "--machine-file", str(path), "--reason", "add retry")
+    assert "check-suite" in task("state", "current", "trim")
+    task("state", "transition", "trim", "--to", "review", "--reason", "passed", "--confirm-leave")
+    review = json.loads(task("state", "current", "trim", "--json"))["reminder"]
+    assert review["exit_checks"]["succeeded"]["argv"][:2] == ["converge", "gate"]
+
+
 def test_local_run_restores_the_saved_version(tmp_path, task, monkeypatch):
     from engine.operations import OPERATIONS
 

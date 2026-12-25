@@ -33,7 +33,7 @@ start -> clarify --(goal confirmed, settlement written)--> execute
      +--> succeeded | failed  ->  converge prune  ->  final pitch  ->  session close
 ```
 
-- **clarify** assesses the request and validates a fixed or custom workflow.
+- **clarify** tries a built-in workflow unchanged, then a trimmed copy. It defines a task-specific workflow only if neither fits.
   It shows the diagram and exit commands for approval.
   The goal specifies success and failure. After approval, it calls `task session init` once.
 - **execute** first runs `task session validate`; a refusal fails the run. Each
@@ -48,7 +48,8 @@ start -> clarify --(goal confirmed, settlement written)--> execute
 
 `clarify` writes the settlement into the session ledger at `session init`. After that, only `session write-ticket` changes it, and only `ticket_path` and `owned_artifacts`. It holds:
 
-- `request_assessment`, the resolved `state_machine` and an optional `task_type` label for a fixed workflow.
+- `request_assessment`, the resolved `state_machine` and the original `task_type` for an unchanged or trimmed workflow.
+  A task-specific workflow omits `task_type`.
   [Operations](state-machine.md#operations) determine the extra fields.
   Use absolute or home paths for `work_dir` and `task_folder`. Init creates the task folder.
   A `triage_cutoff` of `one-user` needs the project's `cutoff-one-user.yaml`. Otherwise use `product`.

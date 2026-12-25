@@ -9,7 +9,7 @@ OPERATIONS = {
                 "The settlement is written to the run ledger and the goal is confirmed."),
     "inspect": ("Inspect the inputs and record the evidence.", "The evidence and open unknowns are recorded."),
     "author": ("Write the permitted artifact from the inputs and evidence.", "The artifact and author checks are complete."),
-    "test": ("Run the relevant tests and read their output.", "The test output and result are recorded."),
+    "test": ("Use {test_skill} to run the relevant tests and read their output.", "The test output and result are recorded."),
     "review": ("Independently review the inputs against the request and standards.", "The review and its evidence are recorded."),
     "decide": ("Settle the choices within the permitted scope.", "The decision and its evidence are recorded."),
     "fix": ("Apply the accepted corrections and run the affected checks.", "The corrections and check results are recorded."),
@@ -24,9 +24,21 @@ INPUT_FIELDS = {
     "change": {"task_folder"}, "implementation": {"task_folder"}, "spec": {"task_folder"},
     "design": {"work_dir"}, "diagnosis": {"triage_cutoff"},
 }
-OPERATION_FIELDS = {
-    ("author", "spec"): {"spec_skill"}, ("author", "design"): {"spec_skill"},
-    ("author", "diagnosis"): {"test_skill"}, ("review", "change"): {"review_skill"},
+OPERATION_SKILLS = {
+    ("author", "spec"): "spec_skill", ("author", "design"): "spec_skill",
+    ("author", "diagnosis"): "test_skill", ("review", "change"): "review_skill",
+}
+SKILL_DEFAULTS = {"spec_skill": "spec", "test_skill": "test", "review_skill": "review",
+                  "spec_review_skill": "spec-review"}
+_ACTIONS = {
+    ("author", "spec"): "Use {spec_skill} to write the spec.",
+    ("author", "design"): "Use {spec_skill} to write the design.",
+    ("author", "diagnosis"): "Use {test_skill} to reproduce the problem and record the diagnosis.",
+    **{("review", item): "Use {review_skill} to independently review the " + item + " against the request and standards."
+       for item in ("change", "document", "evidence")},
+    ("review", "diagnosis"): "Use converge to check the diagnosis against the evidence.",
+    **{("review", item): "Use {spec_review_skill} to independently review the " + item + "."
+       for item in ("spec", "design", "ticket")},
 }
 _SPEC_GATE = ["spec-feedback", "gate", "--task-folder", "{task_folder}", "--slate", "{slate}",
               "--converge-dir", "{converge_dir}", "--observations", "{observations}", "--checks", "{checks}"]
@@ -48,17 +60,32 @@ DEFAULT_CHECKS = {
 _SOURCE_KEYS = {"uses", "input", "rounds", "exit_checks", "replace_checks", "do", "leave", "branches", "test_record"}
 
 
+def skill_field(operation: dict) -> str | None:
+    """The domain skill for a step, including optional independent spec review."""
+    uses, item = operation.get("uses"), operation.get("input")
+    if uses == "test":
+        return "test_skill"
+    if not isinstance(uses, str) or not isinstance(item, str):
+        return None
+    if uses == "review" and item in ("spec", "design", "ticket"):
+        return "spec_review_skill"
+    if uses == "review" and item in ("document", "evidence"):
+        return "review_skill"
+    return OPERATION_SKILLS.get((uses, item))
+
+
 def fields(source: dict) -> set[str]:
     """Return settlement fields required by the operations and their inputs."""
     required: set[str] = set()
     for node in source.get("nodes", {}).values():
         if not isinstance(node, dict) or node.get("uses") not in OPERATIONS:
             continue
-        operation, item = node["uses"], node.get("input")
+        item = node.get("input")
         if isinstance(item, str):
             required.update(INPUT_FIELDS.get(item, set()))
-            required.update(OPERATION_FIELDS.get((operation, item), set()))
-        if operation == "test":
+            if skill := OPERATION_SKILLS.get((node["uses"], item)):
+                required.add(skill)
+        if node["uses"] == "test":
             required.add("test_skill")
         if isinstance(item, str) and item.startswith("artefact."):
             required.update({"task_folder", "artefact_review"})
@@ -159,8 +186,10 @@ def _node(name: str, source: dict, errors: list[str]) -> tuple[dict, dict, dict]
         reminder = {}
     if isinstance(operation, str) and operation in OPERATIONS:
         defaults = OPERATIONS[operation]
-        action = "Use task test run -- PROGRAM [ARG ...] for each test. Read the output."
-        reminder.setdefault("do", action if node.get("test_record") else defaults[0])
+        action = _ACTIONS.get((operation, item), defaults[0]) if isinstance(item, str) else defaults[0]
+        if node.get("test_record"):
+            action = "Use {test_skill} with task test run -- PROGRAM [ARG ...] for each test and read the output."
+        reminder.setdefault("do", action)
         reminder.setdefault("leave", defaults[1])
     for key in ("do", "leave", "branches"):
         if key in source:

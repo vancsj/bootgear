@@ -8,6 +8,9 @@ from pathlib import Path
 
 import yaml
 
+from engine.flow import reminder_skills
+from engine.operations import SKILL_DEFAULTS
+from engine.session_decision_rules import _parse_decision_entry
 from engine.session_ledger import (
     MACHINES_SECTION,
     _heading_re,
@@ -127,6 +130,35 @@ def _current_node(text: str, path: Path) -> str:
     return m.group("node")
 
 
+def effective_settlement(text: str) -> dict:
+    """Include skill amendments when checking a new flow or showing its reminders."""
+    settlement = yaml.safe_load(_section_body(text, "settlement"))
+    for line in _section_body(text, "decisions").splitlines():
+        entry = _parse_decision_entry(line)
+        if entry and entry[0] == "solo" and entry[2].startswith("AMENDMENT "):
+            field, _, change = entry[2][10:].partition(":")
+            if field in SKILL_DEFAULTS and " -> " in change:
+                settlement[field] = change.split(" -> ", 1)[1].removesuffix(", per user request").strip()
+    return settlement
+
+
+def resolve_skills(machine: dict, text: str) -> None:
+    """Resolve skill names for display without rewriting the saved machine."""
+    fields = reminder_skills(machine)
+    if not fields:
+        return
+    settlement = effective_settlement(text)
+    for name, field in fields.items():
+        skill = settlement.get(field) or SKILL_DEFAULTS[field]
+        if isinstance(skill, dict):
+            skill = skill.get(name) or ", ".join(f"{label}={value}" for label, value in skill.items())
+        reminder = machine["nodes"][name].setdefault("reminder", {})
+        action = reminder.get("do") or ""
+        marker = "{" + field + "}"
+        call = f"{skill} (`{field}`)"
+        reminder["do"] = action.replace(marker, call) if marker in action else f"{action} Use {call} for this step.".strip()
+
+
 def _rendered_do(reminder: dict) -> str | None:
     """`reminder.do`, with a legacy `reminder.skill` folded in. `validate`
     rejects `skill`, but a machine settled before it was dropped can still
@@ -205,6 +237,7 @@ def _current_node_lookup(text: str, path: Path) -> tuple[dict, str, dict]:
     exits on every malformed ledger."""
     version, machine = _run_machine(text, path)
     nodes = machine["nodes"]
+    resolve_skills(machine, text)
     current = _current_node(text, path)
     current_node = nodes.get(current)
     if not isinstance(current_node, dict):

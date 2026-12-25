@@ -46,7 +46,7 @@ For shallow checks, state why they suffice. Reassess later only for new scope.
 
 Show the node reminders first.
 
-Use a fixed workflow first. Record its name as `task_type`.
+Check these built-in workflows.
    - `ticket-writing` — draft an issue body without design.
    - `ticket-to-pr` — implement a ticket.
    - `triage` — investigate one reported problem.
@@ -54,8 +54,14 @@ Use a fixed workflow first. Record its name as `task_type`.
    - `design-doc` — write requirements and design without tasks.
    - `artefact-review` — assess supplied output against a rubric.
 
-If two fit, ask the user. If none fits, define a workflow for this run.
-Omit `task_type`. Write the graph in a working file. No project file is necessary.
+Choose the first option that fits. If two workflows fit at that level, ask the user.
+
+1. Use a built-in workflow unchanged.
+2. Trim a built-in workflow if removing steps is sufficient. An exact request may need no spec or spec review.
+3. Define a workflow for this task only if no trimmed workflow fits.
+
+Keep the original `task_type` for the first two options. Omit it only for the third.
+For the third option, write the graph in a working file. No project file is necessary.
 Set `start` to the first work node. Map each result to its destination in `next`.
 For example, use `audit: {uses: review, input: change, next: {pass: succeeded}}` under `nodes`.
 Choose clarify, inspect, author, test, review, decide, fix or deliver. Use `do` and `leave` for a plain step.
@@ -78,16 +84,22 @@ Use absolute or home paths for folders and artefact files.
 
 ### 3. Resolve the state machine
 
-1. For a fixed workflow, start from the built-in machine. If `.bootgear/config/state-machine-<task_type>.yaml` exists, use it as a full replacement.
-2. Apply run-specific changes last. For `change-review` of another author's change, remove `fix`, `spec`, `spec-review`, and `spec-debate`.
-   Remove all edges, reminder branches, and exit checks for these nodes. Keep them if the user requests fixes.
+1. For a built-in workflow, check for `.bootgear/config/state-machine-<task_type>.yaml`. Use it as a full replacement when present.
+2. Apply changes to a working copy of the selected definition.
+   For `change-review` of another author's change, remove `fix`, `spec`, `spec-review`, and `spec-debate` unless the user requests fixes.
    Compare commit or diff authors, or the PR author, with the user. A missing author counts as a mismatch.
    Preserve the agreed correction scope and mutations.
-3. Run `engine task state validate <path> --preview`. For an edited copy, add `--against <original>`.
+   For every trim, keep `clarify`, both terminals and each retained step's text, operation, input, skill and command gates.
+   Remove skipped nodes, their edges, branches, checks and round references.
+   Reconnect each continuing result to the next retained step or `succeeded`. Keep its result name.
+   Update destination keys in reminder branches and checks. Combine branch conditions when results share a destination.
+3. Run `engine task state validate <path> --preview`. For a trim, add `--against <built-in>`.
+   Use the original project file for comparison when it replaces the built-in.
    Include the required fields. Correct errors. Show notices, changed routes and commands before approval.
    For a missing independent review, add review or record the user's explicit reason in `review_reason` on the graph.
 4. Run `engine task state diagram <path>` on the validated machine.
-5. Show the diagram and reminders at sign-off. For each `reminder.leave_check` or `reminder.exit_checks`, show:
+5. At sign-off, show the choice (unchanged, trimmed or task-specific), the reason, the diagram and the reminders.
+   For each `reminder.leave_check` or `reminder.exit_checks`, show:
    - Exact argv, tier, and exit it gates.
    - Resolved command prefix. Gear uses `gear.toml` for registered routes and `command -v` for other commands.
    - Any unresolved command.

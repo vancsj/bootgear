@@ -22,7 +22,15 @@ Every step can also end the run as `failed`.
 
 ## Operations
 
-Choose a fixed workflow first. If none fits, write a graph for this run. Omit `task_type`.
+Try a built-in workflow unchanged first. If removing steps is enough, trim a copy and keep the original `task_type`.
+Only if neither fits, write a graph for this run and omit `task_type`.
+At sign-off, show the choice and the reason.
+
+Keep the text, operation, skill and gates of each retained step.
+Remove skipped steps and their edges, branches, checks and round references.
+Reconnect continuing results by name and update their branch and check destinations.
+Compare the copy with its source using `task state validate <copy> --preview --against <built-in>`.
+When a project replaces the built-in, use that replacement as the source.
 This example checks an existing change. The review gate runs before lint.
 
 ```yaml
@@ -171,13 +179,9 @@ Every non-terminal node can move to `failed`, even though no `next:` list names 
 2. **Project**: `.bootgear/config/state-machine-<task_type>.yaml`. When this file exists, it replaces the built-in machine completely. It is not merged. People own it, and no skill writes it.
 3. **Per-run**: `clarify` can adjust the resolved machine for this run. For example, it drops `fix` and the spec nodes from a review of someone else's PR. It validates the result, shows the diagram and every `leave_check` argv for the user to approve, and records the complete machine in the settlement's `state_machine: |` block scalar.
 
-The settlement requires a skill field only when the machine has a node that calls it:
-
-- `spec_skill` needs a `spec` node.
-- `test_skill` needs a `test-code`, `e2e-test` or `triage` node.
-- `review_skill` needs a `review` node.
-
-A machine that renames these nodes drops the requirement.
+For operation definitions, the retained operations and inputs determine the required skills and default gates.
+Renaming a step keeps its operation. For complete graphs without operations, the step names determine skill requirements.
+For trimmed and task-specific operations, the reminder names the settled skill even with custom `do` text.
 
 After the settlement is written, the tiers are never resolved again. The run's machine starts as the settlement machine, which is v1. Only `amend` can change it.
 
