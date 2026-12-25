@@ -27,7 +27,7 @@ def describe(claim: Claim, value: dict[str, Any]) -> dict[str, Any]:
         if value["verdict"] == "accept-reply":
             effect = "accept the finder's rebuttal and close this batch; an earlier disputed claim state remains disputed"
         else:
-            effect = "reject the finder's rebuttal; the finder must reply again in this batch"
+            effect = "reject the finder's rebuttal; the claim stays disputed"
     if effect is None:
         return {}
     return {"target": {"claim": claim.id, "kind": kind(claim), "batch": value["batch"]},

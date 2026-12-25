@@ -31,7 +31,7 @@ def test_init_snapshots_angles_and_config(cv: Converge) -> None:
     assert init["lenses"] == ["correctness", "security"]
     assert init["refuters"] == 2
     assert init["config"]["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                                      "angles_per_claim": 5, "batch_items": 30, "claims": 20}
+                                      "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}
     assert {"find", "attack", "evaluate", "decide"} == {a["tag"] for a in init["angles"]}
 
 

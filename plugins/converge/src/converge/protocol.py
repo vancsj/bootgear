@@ -92,10 +92,9 @@ def first_refuted(claim: Claim, batch: int | str) -> dict[str, Any] | None:
 
 
 def table_batches(slate: Slate) -> list[list[str]]:
-    """The attack angles in snapshot order, in fixed chunks of `caps.angles_per_claim`."""
+    """All fixed angles form one complete set per claim."""
     angles = slate.angle_ids("attack")
-    size = slate.cap("angles_per_claim")
-    return [angles[i:i + size] for i in range(0, len(angles), size)]
+    return [angles] if angles else []
 
 
 def batch_ids(slate: Slate) -> list[int | str]:
@@ -104,10 +103,10 @@ def batch_ids(slate: Slate) -> list[int | str]:
 
 def batch_complete(slate: Slate, claim: Claim, batch: int | str) -> bool:
     """A table batch is complete when each of its angles is attacked or not applicable; the
-    fresh-eye batch after `caps.angles_per_claim` attacks or one with `last: true`."""
+    fresh-eye batch after `caps.fresh_eye` attacks or one with `last: true`."""
     attacks = claim.state.attacks.get(batch, [])
     if batch == FRESH_EYE:
-        return (len(attacks) >= slate.cap("angles_per_claim")
+        return (len(attacks) >= slate.cap("fresh_eye")
                 or any(e.get("last") is True for e in attacks))
     assert isinstance(batch, int)
     attacked = {e["angle"] for e in attacks}
@@ -116,7 +115,7 @@ def batch_complete(slate: Slate, claim: Claim, batch: int | str) -> bool:
 
 def batch_state(slate: Slate, claim: Claim, batch: int | str) -> str:
     """`open` while the batch takes attacks, then `done`, `awaiting-reply-1`,
-    `awaiting-verdict`, `awaiting-reply-2` or `killed`."""
+    `awaiting-verdict` or `killed`."""
     if not batch_complete(slate, claim, batch):
         return "open"
     if first_refuted(claim, batch) is None:
@@ -131,13 +130,14 @@ def batch_state(slate: Slate, claim: Claim, batch: int | str) -> str:
         return "awaiting-verdict"
     if verdicts[0]["verdict"] == "accept-reply":
         return "done"
-    if len(replies) < 2:
-        return "awaiting-reply-2"
-    return "killed" if replies[1]["stance"] == "withdraw" else "done"
+    return "done"
 
 
 def next_batch(slate: Slate, claim: Claim) -> int | str | None:
     """The claim's open batch: the first one not `done`; None once the attack is finished."""
+    for batch in batch_ids(slate):
+        if not batch_complete(slate, claim, batch):
+            return batch
     for batch in batch_ids(slate):
         if batch_state(slate, claim, batch) != "done":
             return batch
@@ -347,7 +347,7 @@ def gate_results(slate: Slate) -> dict[str, tuple[str, str]]:
     results: dict[str, tuple[str, str]] = {}
     for claim in sorted(slate.live_claims(), key=model.rank_key):
         if claim.is_assertion:
-            results[claim.id] = (("disputed", "rebutted twice") if claim.state.status == "disputed"
+            results[claim.id] = (("disputed", "rebuttal rejected") if claim.state.status == "disputed"
                                  else ("upheld", "survived the attack"))
             continue
         if claim.id in unverified:
@@ -476,9 +476,21 @@ def batch_plan(slate: Slate) -> list[list[dict[str, Any]]]:
     if phase not in CLAIM_PHASES:
         return []
     unverified = unverified_ids(slate)
-    rows = [_claim_rows(slate, claim, phase)
-            for claim in sorted(slate.claims.values(), key=model.rank_key)
-            if claim_open(slate, claim, phase, unverified)]
+    rows = []
+    for claim in sorted(slate.claims.values(), key=model.rank_key):
+        if not claim_open(slate, claim, phase, unverified):
+            continue
+        row = _claim_rows(slate, claim, phase)
+        if phase == "attack" and row["action"] != "attack":
+            for batch in batch_ids(slate):
+                state = batch_state(slate, claim, batch)
+                if state == "awaiting-reply-1":
+                    rows.append(_plan_row(claim, "reply", finder_role(claim), batch))
+                elif state == "awaiting-verdict":
+                    role = fresh_eye_role(slate, claim) if batch == FRESH_EYE else "r1"
+                    rows.append(_plan_row(claim, "verdict", role, batch))
+        else:
+            rows.append(row)
     if assignments.parallel(slate):
         for row in rows:
             claim = slate.claims[row["claim"]]
@@ -486,6 +498,22 @@ def batch_plan(slate: Slate) -> list[list[dict[str, Any]]]:
                 row["agent"] = assignments.claim_owner(slate, claim, row["agent_role"])
             elif row["action"] in ("escalate", "reply", "accept"):
                 row["agent"] = claim.finder
+    if phase == "attack":
+        checks_open = any(row["action"] == "attack" for row in rows)
+        replies_open = any(row["action"] == "reply" for row in rows)
+        kind = "attack" if checks_open else "reply" if replies_open else "verdict"
+        rows = [row for row in rows if row["action"] == kind]
+        groups: dict[tuple, list[dict[str, Any]]] = {}
+        for row in rows:
+            key = (row.get("agent", row["agent_role"]), row["batch"] if kind == "attack" else None)
+            groups.setdefault(key, []).append(row)
+        result = []
+        for group in groups.values():
+            width = (len(slate.angle_ids("attack")) if group[0]["batch"] != FRESH_EYE
+                     else slate.cap("fresh_eye"))
+            size = max(1, slate.cap("checks_per_batch") // max(1, width)) if kind == "attack" else len(group)
+            result.extend(group[i:i + size] for i in range(0, len(group), size))
+        return result
     size = slate.cap("batch_items")
     return [rows[i:i + size] for i in range(0, len(rows), size)]
 

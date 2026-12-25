@@ -27,7 +27,9 @@ An assignment has a numbered `a` ID. Its executor sends all its actions in one `
 The same call completes the assignment with an optional reply. It returns the next work of the seat or `idle`.
 With `complete: false`, the call keeps the assignment open.
 Messages have numbered `m` IDs. The recipient acknowledges them in poll.
-Poll also admits the next eligible Converge batch and returns an approved advisor launch.
+Poll also admits the next eligible Converge batch and returns ready participant launches.
+Delivery uses occupant generations, compact action coordinates, changed fields, and bounded retrieval pages.
+Authorized lookup restores delivered angle, claim, work, and result text from committed offers.
 The advisor receives the current artifact and brief with its work.
 Work names each claim's kind, truth target, and assigned reviewers.
 Decision actions state their target and effect. Action results show the claim and relevant batch states.
@@ -59,7 +61,10 @@ None of the three is a finding or a follow-up. A disputed assertion blocks `conv
 
 Each slate has these roles. Main opens the slate, computes the cutoff, and finishes the slate.
 The finder files claims, replies to attacks, and accepts cuts.
-Refuter r1 attacks claims in table batches.
+Refuter r1 checks all fixed angles for each claim before fresh eyes.
+The check budget groups whole claims. The default is 225 checks; fresh eyes have a separate limit of five.
+All checks finish before one finder reply submission and one verdict submission per refuter.
+A rejected reply leaves the claim disputed.
 Refuter r2 hunts for gaps and runs the fresh-eye batch. The cutter rates claims before and after the attack.
 A slate can drop r2. Then r1 runs the fresh-eye batch and no gap hunt runs.
 
@@ -122,7 +127,7 @@ The effective config has these sections:
 - `cutoff`: per-lens rules `attack_if`, `report_if`, and `choice_if`.
   `report_rules` lists rule IDs that always attack and always report.
   `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
-- `caps`: limits on cut rounds, findings per lens, agents, angles per claim, batch size, and assertions.
+- `caps`: limits on cut rounds, findings per lens, agents, checks per batch, fresh-eye checks, batch size, and assertions.
 - `angles`: `files` adds angle files. `disable` removes angle IDs.
   `init` and `angles` warn about a disabled ID that no loaded angle has.
   converge 0.18.13 and review 0.11.17 changed built-in angle IDs. Update the IDs in `disable` when you upgrade from an older version.

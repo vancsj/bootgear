@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from .gear_test_support import assignment_actions
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bootgear_cli import coordination as store_api
@@ -140,7 +142,7 @@ def test_discovery_cache_reuses_and_invalidates_claim_and_workflow_inputs(coordi
 
     assert {row["seat"] for row in read()["ready"]} == {"finder"}
     assert not calls
-    actions = {row["input"]["action"]: row["input"] for row in assignment["work"]["actions"]}
+    actions = {row["input"]["action"]: row["input"] for row in assignment_actions(assignment)}
     claim = call("main-a", "act", "--input", "-", participant="native-finder", route=CONVERGE,
                  body=batch_body(assignment, [{**actions["file"], "loc": "src/example.py:1",
                                                "claim": "Caller loses a value", "trigger": "Call the public route",

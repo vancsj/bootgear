@@ -91,7 +91,7 @@ def test_refuted_attack_stays_separate_from_no_refutation_group(cv: Converge) ->
 
 
 def test_fresh_eye_counts_checks_and_closes_only_after_the_final_check(cv: Converge) -> None:
-    cv.ready(angles_per_claim=5)
+    cv.ready(fresh_eye=5)
     assert no_refutation(cv, *BATCH_1) == []
     assert no_refutation(cv, "route one", "route two", agent=R2, batch="fresh-eye", last=True) == []
     slate = ledger.read(cv.path(), "s1")

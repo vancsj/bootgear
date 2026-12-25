@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from .gear_test_support import assignment_actions
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bootgear_cli import coordination as store_api
@@ -30,7 +32,7 @@ def files(review):
             if path.is_file() and (path.name == "store.json" or "records" in path.parts or "slates" in path.parts)}
 
 
-def test_abort_cancels_only_named_slate_work_and_keeps_source_and_seats(coordination):
+def test_abort_cancels_only_named_slate_work_and_releases_its_workers(coordination):
     review = Review(coordination)
     assignment = review.poll("finder")
     original = (review.root / "main-a" / "slates" / f"{review.slate}.jsonl").read_bytes()
@@ -46,7 +48,11 @@ def test_abort_cancels_only_named_slate_work_and_keeps_source_and_seats(coordina
     assert set(aborted["bypassed"]) == {"claim work", "cutoff", "assignment completion", "external advisor coverage"}
     after = state(review)
     assert after["active_slate"] is None
-    assert after["seats"] == before["seats"]
+    assert after["seats"]["main"] == before["seats"]["main"]
+    for name in set(after["seats"]) - {"main"}:
+        assert after["seats"][name]["role"] == before["seats"][name]["role"]
+        assert after["seats"][name]["occupant"] is None
+        assert after["seats"][name]["generation"] > before["seats"][name]["generation"]
     assert after["assignments"][assignment["assignment_id"]]["status"] == "canceled"
     assert after["assignments"][unrelated["assignment_id"]]["status"] == "open"
     assert all(row["ack"] for row in after["deliveries"]
@@ -143,10 +149,6 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
                 error="finish")
     assert files(review) == before
     if completed:
-        if decision == "verdict":
-            fresh = review.poll("r1")
-            value = review.action(fresh, "no-refutation")
-            review.act("r1", fresh, {**value, "checks": [{"angle": "return ownership", **CHECK}], "last": True})
         finish_visit(review)
     else:
         review.call("main-a", "abort", review.slate, "--reason", "Replace the mistaken visit", route=CONVERGE)
@@ -170,7 +172,7 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
         for fresh_eye in (False, True):
             work = review.poll("r1")
             batch = []
-            for row in work["work"]["actions"]:
+            for row in assignment_actions(work):
                 if row["input"]["action"] == "no-refutation":
                     checks = [{**item, **CHECK, **({"angle": "return ownership"} if fresh_eye else {})}
                               for item in row["input"]["checks"]]
@@ -210,7 +212,7 @@ def test_correction_refusals_preserve_workflow_files(coordination, failure):
     elif failure == "lenses":
         error = "lenses"
     elif failure == "wrong-seat":
-        kwargs["participant"], error = "finder", "main"
+        kwargs["participant"], error = "finder", "participant has no seat"
     else:
         source = review.root / "main-a" / "slates" / f"{review.slate}.jsonl"
         source.write_text(source.read_text() + '{"event":"not-an-event"}\n')
@@ -261,7 +263,7 @@ def test_aborted_status_has_no_old_work_and_late_main_writes_refuse(coordination
         review.act("finder", assignment, *[
             {**row["input"], "tell": "Read the empty fixture", "searches": "Read the fixture",
              "positive_control": "The assignment exists", "result": "none"}
-            for row in assignment["work"]["actions"] if row["input"]["action"] == "find-run"])
+            for row in assignment_actions(assignment) if row["input"]["action"] == "find-run"])
     review.call("main-a", "abort", review.slate, "--reason", "End the incomplete visit", route=CONVERGE)
     directory = str(review.root / "main-a" / "slates")
     before = files(review)
@@ -340,7 +342,7 @@ def test_completed_source_cutoff_uses_main_authority_without_assignment(coordina
     review.act("finder", assignment, *[
         {**row["input"], "tell": "Read the caller", "searches": "Read the source",
          "positive_control": "Read the control", "result": "none"}
-        for row in assignment["work"]["actions"] if row["input"]["action"] == "find-run"])
+        for row in assignment_actions(assignment) if row["input"]["action"] == "find-run"])
     finish_visit(review)
     before = state(review)
     assert before["active_slate"] is None

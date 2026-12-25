@@ -6,6 +6,7 @@ import os
 import subprocess
 
 import pytest
+from coordination_test_support import assignment_actions
 
 from conftest import GEAR, REPO_ROOT
 
@@ -60,7 +61,7 @@ def _occupant(line):
 
 
 def _finish_finder(call, assignment):
-    coverage = next(row["input"] for row in assignment["work"]["actions"]
+    coverage = next(row["input"] for row in assignment_actions(assignment)
                     if row["input"]["action"] == "find-run")
     coverage.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
     batch = {"assignment_id": assignment["assignment_id"], "actions": [coverage]}
@@ -120,19 +121,17 @@ def test_init_names_an_unjoined_seat_none(seats):
 
 @pytest.mark.parametrize("prose", [False, True])
 def test_init_names_the_occupant_of_a_joined_seat(seats, prose):
-    call, init, main_host, other_host = seats
+    call, init, _main_host, other_host = seats
     call("main-a", "init")
     _join_and_finish_first_slate(call, init())
-    finder = f"{main_host}/main-a/finder-agent"
     advisor = f"{other_host}/other-a/none"
     if prose:
         occupants = _seat_occupants(init(prose=True))
-        assert occupants == {"finder": f"occupant={finder}", "r1": "occupant=none",
+        assert occupants == {"finder": "occupant=none", "r1": "occupant=none",
                              "r2": f"occupant={advisor}", "cutter": "occupant=none"}
     else:
         members = {row["seat"]: row for row in init()["participants"]}
-        assert members["finder"]["occupant"] == {"host": main_host, "shared_host_id": "main-a",
-                                                 "participant": "finder-agent"}
+        assert members["finder"]["occupant"] is None
         assert members["r2"]["occupant"] == {"host": other_host, "shared_host_id": "other-a",
                                              "participant": None}
         assert members["r1"]["occupant"] is None

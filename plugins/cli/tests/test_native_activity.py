@@ -98,7 +98,7 @@ def test_stop_ends_native_running_observations(participants, monkeypatch, reply_
     assert status["liveness"] == "live"
 
 
-def test_native_status_refresh_names_the_host_tool_and_root(participants):
+def test_native_status_uses_lifecycle_or_names_the_host_tool_and_root(participants):
     _root, host, main, _child, store = participants
     with coordination.transaction(main) as current:
         coordination._assign_from_plan(current, "child", "main", "Review the work",
@@ -108,6 +108,12 @@ def test_native_status_refresh_names_the_host_tool_and_root(participants):
 
     result = coordination_report.compute(store, time.monotonic() + 3)
 
+    if host == "claude":
+        assert result["status"] == "unknown" and "tool" not in result
+        native_activity.collect(store, host, {"session_id": "root", "agent_id": "agent-1",
+                                             "hook_event_name": "SubagentStart"}, time.monotonic() + 3)
+        assert coordination_report.compute(store, time.monotonic() + 3)["status"] == "idle"
+        return
     assert result["status"] == "native-status-refresh"
     assert result["tool"] == STATUS_TOOLS[host]
     assert result["root_id"] == "root"
@@ -182,6 +188,12 @@ def test_expiry_refreshes_unassigned_owner(participants, monkeypatch):
     start += 120
     sample = participant_evidence.read_all(store, pending_seats={"child"})
     assert sample["participants"]["child"]["activeness"] == "unknown"
+    if host == "claude":
+        assert not sample["refreshes"]
+        participant_evidence.record_hook_event(store, host, {
+            "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStop"})
+        assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"
+        return
     assert sample["refreshes"][0]["seats"] == ["child"]
     for status, expected in [("running", "active"), ("ended", "inactive")]:
         participant_evidence.begin_status_refresh(store, "query")
@@ -226,7 +238,7 @@ def test_new_turn_invalidates_old_native_result(participants, monkeypatch, event
 
 def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monkeypatch):
     # Test standard R004, R006: failure stays unknown without repeated checks.
-    _, _, _, _, store = participants
+    _, host, _, _, store = participants
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now)
     participant_evidence.begin_status_refresh(store, "query")
@@ -237,4 +249,5 @@ def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monk
     assert "unavailable" in sample["participants"]["child"]["diagnostic"]
     assert not sample["refreshes"]
     now += 1
-    assert participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]
+    refreshes = participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]
+    assert bool(refreshes) == (host != "claude")

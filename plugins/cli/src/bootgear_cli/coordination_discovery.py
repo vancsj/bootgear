@@ -54,8 +54,10 @@ def _provider(slate: coordination.Record) -> coordination.Record:
 
 
 def _request_key(store: coordination.Store, provider: coordination.Record) -> str:
+    from bootgear_cli.coordination_workflow import planner_slate
+
     return coordination._key(str(store.path), clikit.host() or "", json.dumps(
-        {"slate": coordination.active_slate(store), "seats": seats(store), "provider": provider}, sort_keys=True))
+        {"slate": planner_slate(coordination.active_slate(store)), "seats": seats(store), "provider": provider}, sort_keys=True))
 
 
 def _fingerprint(path: Path) -> coordination.Record:

@@ -145,6 +145,7 @@ def test_attack_reply_verdict_walk_the_dispute(cv: Converge) -> None:
     out = _lines(cv, "angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",
                  "--angle", BATCH_1[4], "--reason", "no default in the diff")
     assert out[-1] == _role_next(cv, R1, structured=False)
+    cv.finish_checks()
     out = _lines(cv, "reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
                  "--stance", "rebut", "--evidence", "the caller in b.py:4 passes None",
                  "--text", "None from b.py:4 crashes the parser")
@@ -156,10 +157,6 @@ def test_attack_reply_verdict_walk_the_dispute(cv: Converge) -> None:
     assert out == [f"VERDICT seq={_seq(out)} F001 batch=1 verdict=accept-reply",
                    "CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=done",
                    _role_next(cv, R1, structured=False)]
-    out = _attack(cv, "retry timing", "--last", agent=R2, batch="fresh-eye").stdout.splitlines()
-    assert out == [(f"NO-REFUTATION seq={_seq(out)} F001"),
-                   "CLAIM claim=F001 kind=finding status=survived batch=fresh-eye batch_state=done",
-                   _role_next(cv, R2, structured=True)]
     assert cv.status()["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
 
 
@@ -174,9 +171,10 @@ def test_attack_reply_verdict_refusals_print_the_next_step(cv: Converge) -> None
     assert "attack: F001's open batch is 1 (open); got batch 2" in err
     for angle in BATCH_1:
         _attack(cv, angle, outcome="refuted" if angle == BATCH_1[0] else "no-refutation")
+    cv.finish_checks()
     err = cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
                 "--verdict", "accept-reply", code=2).stderr.splitlines()
-    assert ("  - verdict: F001 batch 1 is awaiting-reply-1; verdict needs awaiting-verdict"
+    assert ("  - verdict: collect all finder replies before verdicts"
             in err)
     assert err[-1] == _role_next(cv, R1, structured=False)
     err = cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
@@ -185,6 +183,7 @@ def test_attack_reply_verdict_refusals_print_the_next_step(cv: Converge) -> None
     err = cv.ok("reply", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
                 "--stance", "withdraw", code=2).stderr
     assert "reply: only F001's finder finder may reply" in err
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
           "--stance", "rebut", "--evidence", "b.py:4 passes None")
     err = cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
@@ -196,6 +195,7 @@ def test_withdraw_kills_the_claim(cv: Converge) -> None:
     _to_attack(cv)
     for angle in BATCH_1:
         _attack(cv, angle, outcome="refuted" if angle == BATCH_1[0] else "no-refutation")
+    cv.finish_checks()
     out = _lines(cv, "reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
                  "--stance", "withdraw")
     assert out == [f"REPLY seq={_seq(out)} F001 batch=1 stance=withdraw",
@@ -248,7 +248,7 @@ def test_status_prints_claims_plan_and_next(cv: Converge) -> None:
     assert data["phase"] == "attack"
     assert data["steps"] == TASK["steps"]
     assert data["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                            "angles_per_claim": 5, "batch_items": 30, "claims": 20}
+                            "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}
     assert data["plan"] == [[{"claim": "F001", "action": "attack", "agent_role": "r1",
                               "batch": 1, "angles": list(BATCH_1[1:])}]]
     assert {key: data["by_id"]["F001"][key]
@@ -453,18 +453,11 @@ def test_cutoff_gate_render_converged(cv: Converge) -> None:
 def test_converged_lists_the_disputed_findings(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
           "--evidence", "b.py:4 passes None")
     cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
           "--verdict", "reject-reply", "--evidence", "b.py:4 is dead code")
-    out = _lines(cv, "reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
-                 "--stance", "rebut", "--evidence", "the router reaches b.py:4")
-    assert out[1] == "CLAIM claim=F001 kind=finding status=disputed batch=1 batch_state=done"
-    assert out[-1] == _role_next(cv, FINDER, structured=False)
-    assert _lines(cv, "converged", "s1", code=1) == [
-        "OPEN phase=attack claims=1", "F001 open in attack",
-        f"next: attack: r2 attack F001 batch fresh-eye; plan: {_plan(cv)}"]
-    cv.fresh_eye()
     cv.rate(impact="security")
     cv.ok("cutoff", "s1")
     assert _lines(cv, "converged", "s1", code=1) == [

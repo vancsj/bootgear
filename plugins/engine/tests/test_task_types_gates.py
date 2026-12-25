@@ -154,6 +154,8 @@ class GateChecks(Scratch):
                                          "--searches", "uv run pytest -q",
                                          "--positive-control", "the output names x")
                 self.assertEqual(refuted.returncode, 0, refuted.stderr)
+                fresh = self._attack(slate, "r2", "fresh-eye", "retry timing", "--last")
+                self.assertEqual(fresh.returncode, 0, fresh.stderr)
                 withdrawn = self._converge("reply", slate, "--dir", str(self.ledgers), "--as",
                                           "finder", "--claim", "F001", "--batch", "1",
                                           "--stance", "withdraw")

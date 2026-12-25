@@ -167,6 +167,7 @@ def test_shared_attack_reply_verdict_walk_the_dispute(tmp_path: Path) -> None:
     out = slate.lines("angle-na", "--as", R1, "--phase", "attack", "--claim", "F001",
                       "--angle", BATCH_1[4], "--reason", "no default in the diff")
     assert out[-1] == slate.role_next(R1, structured=False)
+    slate.finish_checks()
     out = slate.lines("reply", "--as", FINDER, "--claim", "F001", "--batch", "1",
                       "--stance", "rebut", "--evidence", "the caller in b.py:4 passes None",
                       "--text", "None from b.py:4 crashes the parser")
@@ -178,10 +179,6 @@ def test_shared_attack_reply_verdict_walk_the_dispute(tmp_path: Path) -> None:
     assert out == [f"VERDICT seq={_seq(out)} F001 batch=1 verdict=accept-reply",
                    "CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=done",
                    slate.role_next(R1, structured=False)]
-    out = slate.check("retry timing", "--last", agent=R2, batch="fresh-eye")
-    assert out == [f"NO-REFUTATION seq={_seq(out)} F001",
-                   "CLAIM claim=F001 kind=finding status=survived batch=fresh-eye batch_state=done",
-                   slate.role_next(R2, structured=True)]
     assert slate.status()["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
 
 
@@ -227,7 +224,7 @@ def test_shared_fresh_eye_plan_explains_angle_choice(tmp_path: Path) -> None:
 
 def test_shared_fresh_eye_closes_at_cap_twenty_without_last(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
-    slate.to_attack(config=STEPS + "caps: {angles_per_claim: 20}\n")
+    slate.to_attack(config=STEPS + "caps: {fresh_eye: 20}\n")
     slate.batch_1()
     for n in range(1, 21):
         slate.check(f"angle {n}", agent=R2, batch="fresh-eye")
@@ -268,6 +265,7 @@ def test_shared_withdraw_kills_the_claim(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
     slate.to_attack()
     slate.batch_1(refuted=(BATCH_1[0],))
+    slate.finish_checks()
     out = slate.lines("reply", "--as", FINDER, "--claim", "F001", "--batch", "1",
                       "--stance", "withdraw")
     assert out == [f"REPLY seq={_seq(out)} F001 batch=1 stance=withdraw",
@@ -343,13 +341,11 @@ def test_shared_converged_lists_the_disputed_findings(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
     slate.to_attack()
     slate.batch_1(refuted=(BATCH_1[0],))
+    slate.finish_checks()
     slate.ok("reply", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
              "--evidence", "b.py:4 passes None")
     slate.ok("verdict", "--as", R1, "--claim", "F001", "--batch", "1",
              "--verdict", "reject-reply", "--evidence", "b.py:4 is dead code")
-    slate.ok("reply", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
-             "--evidence", "the router reaches b.py:4")
-    slate.check("retry timing", "--last", agent=R2, batch="fresh-eye")
     slate.cut("F001", "after", "security")
     slate.accept("F001", "after")
     slate.ok("cutoff")
@@ -393,4 +389,4 @@ def test_shared_status_prints_claims_plan_and_next(tmp_path: Path) -> None:
     assert data["difficulty_basis"] == "artifact"
     assert all(row["artifact_patch_eligible"] is False for row in data["claims"])
     assert data["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                            "angles_per_claim": 5, "batch_items": 30, "claims": 20}
+                            "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}

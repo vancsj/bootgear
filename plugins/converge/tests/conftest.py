@@ -249,12 +249,39 @@ class Converge:
                        "--positive-control", "rg bar finds bar", *extra, code=code)
 
     def batch_1(self, cid: str = "F001", refuted: tuple[str, ...] = (), agent: str = R1) -> None:
+        claim = ledger.read(self.path(), "s1").claims[cid]
         for angle in BATCH_1:
+            if angle in claim.used_angles or angle in claim.na_reasons:
+                continue
             outcome = "refuted" if angle in refuted else "no-refutation"
             assert self.check(cid, angle, agent=agent, outcome=outcome) == []
 
     def fresh_eye(self, cid: str = "F001", agent: str = R2) -> None:
+        from converge import protocol
+
+        slate = ledger.read(self.path(), "s1")
+        if protocol.batch_complete(slate, slate.claims[cid], protocol.FRESH_EYE):
+            return
         assert self.check(cid, "retry timing", agent=agent, batch="fresh-eye", last=True) == []
+
+    def finish_checks(self, slate_id: str = "s1") -> None:
+        """Complete the public check prerequisites before testing dispute decisions."""
+        from converge import assignments, protocol
+
+        slate = ledger.read(self.path(slate_id), slate_id)
+        for claim in slate.live_claims():
+            if claim.id in slate.unverified:
+                continue
+            for batch, angles in enumerate(protocol.table_batches(slate), start=1):
+                spent = claim.used_angles | claim.na_reasons.keys()
+                for angle in angles:
+                    if angle not in spent:
+                        assert self.check(claim.id, angle, batch=batch, slate=slate_id,
+                                          agent=assignments.claim_owner(slate, claim, "r1")) == []
+            if not protocol.batch_complete(slate, claim, protocol.FRESH_EYE):
+                role = protocol.fresh_eye_role(slate, claim)
+                assert self.check(claim.id, "independent control", batch="fresh-eye", slate=slate_id,
+                                  agent=assignments.claim_owner(slate, claim, role), last=True) == []
 
     def no_refutation(self, cid: str = "F001", fresh_eye_agent: str = R2) -> None:
         """Every batch of a `ready` slate's claim has no refutation."""

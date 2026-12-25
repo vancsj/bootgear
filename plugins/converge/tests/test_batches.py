@@ -41,85 +41,40 @@ def _reply(cv: Converge, batch: Any = 1, evidence: str = "e1") -> list[str]:
 # -- table batches ----------------------------------------------------------------
 
 
-def test_table_batches_are_fixed_chunks_of_angles_per_claim(cv: Converge) -> None:
-    cv.ready(claims=2, config=TWO_BATCHES, angles_per_claim=3)
+def test_table_batches_keep_all_angles_together(cv: Converge) -> None:
+    cv.ready(claims=2, config=TWO_BATCHES, fresh_eye=3)
     slate = _slate(cv)
-    assert protocol.table_batches(slate) == [list(TABLE[0:3]), list(TABLE[3:6]),
-                                             list(TABLE[6:9]), [TABLE[9]]]
-    assert [protocol.next_batch(slate, c) for c in slate.claims.values()] == [1, 1]
-
-
-def test_batch_completes_with_attacks_and_not_applicable_angles(cv: Converge) -> None:
-    cv.ready(config=TWO_BATCHES)
-    for angle in BATCH_1[:4]:
+    assert protocol.table_batches(slate) == [list(TABLE)]
+    for angle in TABLE[:-1]:
         assert cv.check("F001", angle) == []
     assert (_next(cv), _batch_state(cv, 1)) == (1, "open")
-    assert _na(cv, BATCH_1[4]) == []
-    assert (_next(cv), _batch_state(cv, 1)) == (2, "done")
-    assert _batch_state(cv, 2) == "open"
+    assert _na(cv, TABLE[-1]) == []
+    assert (_next(cv), _batch_state(cv, 1)) == ("fresh-eye", "done")
+    assert _next(cv, "F002") == 1
 
 
-def test_attack_outside_the_open_batch_is_refused(cv: Converge) -> None:
+def test_extra_fixed_batch_is_refused(cv: Converge) -> None:
     cv.ready(config=TWO_BATCHES)
-    open_batch = ", ".join(BATCH_1)
-    assert (any((f"attack: angle {BATCH_2[0]!r} is not in F001's open batch 1 ({open_batch})") in problem for problem in cv.check("F001", BATCH_2[0])))
-    assert (any(("attack: F001's open batch is 1 (open); got batch 2") in problem for problem in cv.check("F001", BATCH_2[0], batch=2)))
-    assert (any(("attack: F001's open batch is 1 (open); got batch fresh-eye") in problem for problem in cv.check("F001", "retry timing", agent=R2, batch="fresh-eye")))
-    assert (f"angle-na: angle {BATCH_2[0]!r} is not in F001's open batch 1 ({open_batch})"
-            in _na(cv, BATCH_2[0]))
+    assert cv.check("F001", TABLE[0], batch=2)
+    assert cv.check("F001", "new angle", agent=R2, batch="fresh-eye")
 
 
-def test_next_batch_starts_when_the_dispute_is_done(cv: Converge) -> None:
-    cv.ready(config=TWO_BATCHES)
-    cv.batch_1(refuted=(BATCH_1[1],))
-    assert (_next(cv), _batch_state(cv, 1)) == (1, "awaiting-reply-1")
-    assert (any(("attack: F001's open batch is 1 (awaiting-reply-1); got batch 2") in problem for problem in cv.check("F001", BATCH_2[0], batch=2)))
-    assert ("verdict: F001 batch 1 is awaiting-reply-1; verdict needs awaiting-verdict"
-            in cv.append("verdict", R1, claim="F001", batch=1, verdict="accept-reply"))
-    assert _reply(cv) == []
-    assert (any(("attack: F001 batch 1 is awaiting-verdict; attack needs open") in problem for problem in cv.check("F001", BATCH_1[0])))
-    assert ("reply: F001 batch 1 is awaiting-verdict; reply needs awaiting-reply-1 or "
-            "awaiting-reply-2") in _reply(cv, evidence="e2")
-    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="accept-reply") == []
-    assert _next(cv) == 2
-    assert cv.check("F001", BATCH_2[0], batch=2) == []
-
-
-def test_reply_waits_for_the_batch_to_complete(cv: Converge) -> None:
+def test_reply_waits_for_fixed_and_fresh_checks(cv: Converge) -> None:
     cv.ready()
-    assert cv.check("F001", BATCH_1[0], outcome="refuted") == []
-    assert ("reply: F001 batch 1 is open; reply needs awaiting-reply-1 or awaiting-reply-2"
-            in _reply(cv))
-
-
-def test_every_claim_gets_its_own_batch(cv: Converge) -> None:
-    cv.ready(claims=2, config=TWO_BATCHES)
-    cv.batch_1("F001")
-    assert (_next(cv, "F001"), _next(cv, "F002")) == (2, 1)
-    assert cv.check("F001", BATCH_2[0], batch=2) == []
-    assert cv.check("F002", BATCH_1[0]) == []
+    cv.batch_1(refuted=(BATCH_1[0],))
+    assert any("finish all fixed and fresh-eye" in item for item in _reply(cv))
+    cv.fresh_eye()
+    assert _reply(cv) == []
 
 
 def test_table_batches_are_attacked_by_r1(cv: Converge) -> None:
     cv.ready(claims=2)
     assert cv.check("F001", BATCH_1[0]) == []
-    assert (any(("attack: table batches are attacked by r1 (r1), not r2") in problem for problem in cv.check("F002", BATCH_1[0], agent=R2)))
-    assert "angle-na: table batches are attacked by r1 (r1), not r2" in _na(
-        cv, BATCH_1[0], "F002", R2)
+    assert any("table batches are attacked by r1" in item for item in cv.check("F002", BATCH_1[0], agent=R2))
+    assert any("table batches are attacked by r1" in item for item in _na(cv, BATCH_1[0], "F002", R2))
 
 
-# -- the fresh-eye batch ------------------------------------------------------------
-
-
-def test_fresh_eye_follows_the_last_table_batch(cv: Converge) -> None:
-    cv.ready(config=TWO_BATCHES)
-    cv.batch_1()
-    for angle in BATCH_2:
-        assert cv.check("F001", angle, batch=2) == []
-    assert _next(cv) == "fresh-eye"
-
-
-def test_fresh_eye_batch_holds_up_to_angles_per_claim_attacks(cv: Converge) -> None:
+def test_fresh_eye_batch_holds_up_to_fresh_eye_attacks(cv: Converge) -> None:
     cv.ready(claims=2)
     cv.batch_1()
     for n in range(1, 6):
@@ -131,7 +86,7 @@ def test_fresh_eye_batch_holds_up_to_angles_per_claim_attacks(cv: Converge) -> N
 
 
 def test_fresh_eye_batch_closes_at_configured_cap_without_last(cv: Converge) -> None:
-    cv.ready(angles_per_claim=20)
+    cv.ready(fresh_eye=20)
     cv.batch_1()
     for n in range(1, 21):
         assert cv.check("F001", f"angle {n}", agent=R2, batch="fresh-eye") == []

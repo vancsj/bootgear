@@ -286,6 +286,7 @@ def test_unrefuted_assertion_is_upheld_and_a_withdrawn_one_is_refuted(cv: Conver
     _cover(cv, "claims")
     _attacked(cv, "F001")
     _attacked(cv, "F002", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert cv.append("reply", FINDER, claim="F002", batch=1, stance="withdraw") == []
     cv.ok("cutoff", "s1")
     rows = _cutoff_rows(cv)
@@ -296,14 +297,14 @@ def test_unrefuted_assertion_is_upheld_and_a_withdrawn_one_is_refuted(cv: Conver
     assert cv.ok("converged", "s1").stdout.startswith("CONVERGED")
 
 
-def test_twice_rebutted_assertion_is_disputed_and_blocks_converged(cv: Converge) -> None:
+def test_rejected_reply_assertion_is_disputed_and_blocks_converged(cv: Converge) -> None:
     _open(cv, "claim")
     _assert(cv)
     _cover(cv, "claims")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert _reply(cv, evidence="first b.py:1") == []
     assert _verdict(cv, "reject-reply", evidence="no b.py:2") == []
-    assert _reply(cv, evidence="second b.py:3") == []
     cv.fresh_eye("F001")
     cv.ok("cutoff", "s1")
     row = _cutoff_rows(cv)["F001"]
@@ -400,11 +401,12 @@ def _mixed_slate(cv: Converge) -> None:
     for cid in ("F001", "F002", "F004"):
         cv.batch_1(cid, refuted=(BATCH_1[0],))
     for cid in ("F001", "F002"):
+        cv.finish_checks()
         assert cv.append("reply", FINDER, claim=cid, batch=1, stance="withdraw") == []
     _attacked(cv, "F003")
+    cv.finish_checks()
     assert _reply(cv, "F004", evidence="first b.py:1") == []
     assert _verdict(cv, "reject-reply", "F004", evidence="no b.py:2") == []
-    assert _reply(cv, "F004", evidence="second b.py:3") == []
     cv.fresh_eye("F004")
 
 

@@ -31,6 +31,7 @@ def test_no_refutation_command_saves_checks_and_replays_each_row(cv: Converge) -
 def test_withdraw_replays_whole_claim_withdrawal(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     result = cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
                    "--stance", "withdraw", "--json")
     assert json.loads(result.stdout)["claim_state"]["status"] == "killed"
@@ -40,10 +41,11 @@ def test_withdraw_replays_whole_claim_withdrawal(cv: Converge) -> None:
     assert "killed by" in cv.ok("render", "s1").stdout
 
 
-@pytest.mark.parametrize("verdict,state", [("accept-reply", "done"), ("reject-reply", "awaiting-reply-2")])
+@pytest.mark.parametrize("verdict,state", [("accept-reply", "done"), ("reject-reply", "done")])
 def test_explicit_reply_verdicts_replay_the_existing_batch_states(cv: Converge, verdict: str, state: str) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
           "--evidence", "A second caller returns the value")
     evidence = ("--evidence", "The caller ignores the return value") if verdict == "reject-reply" else ()
@@ -54,8 +56,6 @@ def test_explicit_reply_verdicts_replay_the_existing_batch_states(cv: Converge, 
     assert replayed.claims["F001"].state.verdicts[1][0]["verdict"] == verdict
     assert protocol.batch_state(replayed, replayed.claims["F001"], 1) == state
     if verdict == "reject-reply":
-        cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
-              "--evidence", "A third caller proves the result")
         assert cv.status()["by_id"]["F001"]["status"] == "disputed"
 
 
@@ -69,6 +69,7 @@ def test_removed_protocol_names_refuse_without_changing_the_ledger(cv: Converge,
     else:
         cv.batch_1(refuted=(BATCH_1[0],))
         if legacy != "decline":
+            cv.finish_checks()
             cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
                   "--evidence", "The caller returns the value")
         before = cv.path().read_bytes()

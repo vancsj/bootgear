@@ -231,7 +231,11 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
             p.description = ("Send all actions of one assignment in one JSON object. "
                              "For active work, the object has these keys. "
                              "assignment_id is required: use the ID from poll. "
-                             "actions is required: a list of action inputs from poll work, each with your evidence. "
+                             'For each entry in actions, set "at" to its number in work.coordinates.actions. '
+                             'Add only the template answers. For cut, map template evidence_keys to text inside '
+                             'each action’s evidence. Never submit evidence_keys or a top-level evidence field. '
+                             'For attack, supply evidence text in the action. For no-refutation, use each checks entry. '
+                             'If cutoff is number 0, send {"assignment_id":"a1","actions":[{"at":0}]}. '
                              "complete is true or false; the default is true. "
                              "reply is optional text for the receiver; use it only with complete true. "
                              "Complete true completes the assignment and prints your next work. "

@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from .gear_test_support import REPO, batch_body, saved
+from .gear_test_support import REPO, assignment_actions, batch_body, saved
 from .test_coordination import coordination
 
 __all__ = ["coordination"]
@@ -34,9 +34,14 @@ class Review:
 
     def open(self, *extra, **kwargs):
         lenses = [] if self.mode == "claim" else ["--lenses", "example"]
-        return self.call("main-a", "init", "--mode", self.mode, "--refuters", str(self.refuters),
-                         *lenses, "--config", str(self.config), "--angles", str(self.angles), *extra,
-                         route=CONVERGE, **kwargs)
+        opened = self.call("main-a", "init", "--mode", self.mode, "--refuters", str(self.refuters),
+                           *lenses, "--config", str(self.config), "--angles", str(self.angles), *extra,
+                           route=CONVERGE, **kwargs)
+        if isinstance(opened, dict) and hasattr(self, "slate"):
+            for row in opened["participants"]:
+                if row.get("invitation"):
+                    self.call("main-a", "join", row["invitation"], participant=row["seat"])
+        return opened
 
     def poll(self, seat):
         return self.call("main-a", "poll", participant=seat)
@@ -46,7 +51,7 @@ class Review:
                          body=batch_body(assignment, actions, **top))
 
     def action(self, assignment, kind, **match):
-        return next(row["input"] for row in assignment["work"]["actions"]
+        return next(row["input"] for row in assignment_actions(assignment)
                     if row["input"]["action"] == kind
                     and all(row["input"].get(key) == value for key, value in match.items()))
 
@@ -55,7 +60,7 @@ class Review:
         action = self.action(assignment, "file")
         batch = [{**action, "loc": "example.py:1", "claim": "The caller returns its value",
                   "trigger": "Call the public route", "evidence": "Read the return statement", "tier": "traced"}]
-        for row in assignment["work"]["actions"]:
+        for row in assignment_actions(assignment):
             value = row["input"]
             if value["action"] == "find-run":
                 batch.append({**value, **{key: val for key, val in CHECK.items() if key != "evidence"},
@@ -67,6 +72,11 @@ class Review:
         action = self.action(assignment, "attack")
         self.act(seat, assignment, {**action, **CHECK, "angle": "return ownership" if fresh else "cited-but-unread",
                                     **({"last": True} if fresh else {})})
+        if not fresh and self.refuters == 1:
+            pending = self.poll(seat)
+            value = self.action(pending, "no-refutation")
+            self.act(seat, pending, {**value, "last": True,
+                                     "checks": [{"angle": "independent control", **CHECK}]})
         return assignment
 
     def reply(self, stance, evidence="A separate caller returns the value"):
@@ -91,7 +101,7 @@ def test_decision_work_names_truth_target_effect_and_result(coordination, mode, 
     assert item["truth_target"] == ("quoted statement" if kind == "assertion" else "reported defect")
     assert item["reviewers"] == {"fixed": "r1", "fresh_eye": "r1"}
     reply = review.poll("finder")
-    withdrawal = next(row for row in reply["work"]["actions"] if row["input"].get("stance") == "withdraw")
+    withdrawal = next(row for row in assignment_actions(reply) if row["input"].get("stance") == "withdraw")
     assert withdrawal["target"] == {"claim": claim, "kind": kind, "batch": 1}
     assert "whole claim" in withdrawal["effect"]
     assert "other batches" in withdrawal["effect"]
@@ -107,20 +117,13 @@ def test_verdict_effects_keep_prior_dispute_and_supply_saved_reviewers(coordinat
     review.attack()
     review.reply("rebut")
     assignment = review.poll("r1")
-    rows = {row["input"]["verdict"]: row for row in assignment["work"]["actions"]}
+    rows = {row["input"]["verdict"]: row for row in assignment_actions(assignment)}
     assert "accept" in rows["accept-reply"]["effect"] and "rebuttal" in rows["accept-reply"]["effect"]
     assert "reject" in rows["reject-reply"]["effect"] and "rebuttal" in rows["reject-reply"]["effect"]
     rejected = review.verdict("reject-reply")
-    assert rejected["claims"][0]["batch_state"] == "awaiting-reply-2"
-    review.reply("rebut", evidence="Another return statement proves the result")
-    fresh = review.poll("r1")
-    assert fresh["work"]["items"][0]["reviewers"] == {"fixed": "r1", "fresh_eye": "r1"}
-    assert "Ask main which reviewers" not in fresh["message"]
-    review.attack(fresh=True)
-    review.reply("rebut", evidence="The fresh caller returns the result")
-    accepted = review.verdict("accept-reply")
-    assert accepted["claims"] == [{"claim": claim, "kind": "finding", "status": "disputed",
-                                   "batch": "fresh-eye", "batch_state": "done"}]
+    assert rejected["claims"] == [{"claim": claim, "kind": "finding", "status": "disputed",
+                                   "batch": 1, "batch_state": "done"}]
+    assert review.poll("finder")["status"] == "idle"
 
 
 def test_default_two_refuter_roster_supplies_each_saved_reviewer(coordination):

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from .gear_test_support import assignment_actions
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bootgear_cli import clikit, coordination_discovery, participant_evidence
@@ -22,7 +24,7 @@ __all__ = ["coordination"]
 def _close_empty(call):
     first = call("main-a", "poll")
     call("main-a", "act", "--input", "-", route=CONVERGE,
-         body=batch_body(first, [first["work"]["actions"][0]["input"]]))
+         body=batch_body(first, [assignment_actions(first)[0]["input"]]))
     result = call("main-a", "poll")
     return call("main-a", "poll", "--ack", result["message_id"])
 
@@ -33,12 +35,14 @@ def test_disputed_done_wakes_main_and_reopening_restores_work(coordination):
     review = Review(coordination)
     review.file()
     review.attack()
-    review.reply("rebut")
-    review.verdict("reject-reply")
-    review.reply("rebut", evidence="A second caller keeps the result")
-    review.attack(fresh=True)
-    review.reply("rebut", evidence="The fresh caller keeps the result")
-    review.verdict("accept-reply")
+    assignment = review.poll("finder")
+    replies = [row["input"] for row in assignment_actions(assignment)
+               if row["input"]["action"] == "reply" and row["input"]["stance"] == "rebut"]
+    review.act("finder", assignment, *[{**value, "evidence": f"Read independent route {value['batch']}"} for value in replies])
+    assignment = review.poll("r1")
+    verdicts = [row["input"] for row in assignment_actions(assignment)
+                if row["input"]["action"] == "verdict" and row["input"]["verdict"] == "reject-reply"]
+    review.act("r1", assignment, *[{**value, "evidence": "The caller ignores the value"} for value in verdicts])
     work = call("main-a", "poll")
     while work.get("kind") == "result":
         work = call("main-a", "poll", "--ack", work["message_id"])

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from .gear_test_support import assignment_actions
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from bootgear_cli import clikit, coordination_cli, coordination_report
@@ -73,7 +75,7 @@ def test_each_verified_change_yields_retry_then_drives_successive_assignments(co
         work = review.poll("r1")
         assert work["kind"] == "assignment"
         batch = []
-        for row in work["work"]["actions"]:
+        for row in assignment_actions(work):
             if row["input"]["action"] == "no-refutation":
                 checks = [{**item, **CHECK, **({"angle": "return ownership"} if fresh else {})}
                           for item in row["input"]["checks"]]

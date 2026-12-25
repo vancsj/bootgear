@@ -224,7 +224,11 @@ def package(slate: Slate, actor: str, role_host: str,
         if not slate.coordinated:
             add("gap-hunt-done", {}, conditions=["record after gap hunt, including with zero claims"])
 
-    for chunk in plan:
+    own_chunks = [chunk for chunk in plan if any(
+        row["agent_role"] == role and row.get("agent", actor) == actor for row in chunk)]
+    if phase == "attack":
+        own_chunks = own_chunks[:1]
+    for chunk in own_chunks:
         for row in chunk:
             if row["agent_role"] != role or row.get("agent", actor) != actor:
                 continue

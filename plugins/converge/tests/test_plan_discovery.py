@@ -73,11 +73,11 @@ def test_public_discovery_tracks_claim_reply_and_waiting_owners(cv: Converge, ho
     for angle in BATCH_1[1:]:
         cv.check_cli("F002", angle, agent="r1-2")
     owners = ready()
-    assert set(owners) == {"finder-2", "r1"}
-    assert any("reply" in subject and "F002" in subject for subject in owners["finder-2"])
+    assert set(owners) == {"r2", "r1"}
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", "finder-2", "--claim", "F002", "--batch", "1", "--stance", "rebut",
           "--evidence", "caller rejects the reported value")
-    assert set(ready()) == {"r1", "r1-2"}
+    assert set(ready()) == {"r1-2"}
 
 
 def test_discovery_retries_a_changed_read(cv: Converge, monkeypatch):
@@ -168,14 +168,14 @@ def test_public_ordinary_plan_keeps_launch_and_completion_shapes(cv: Converge, h
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
 def test_public_fresh_eye_plan_explains_scope_cap_and_closure(cv: Converge, host):
-    cv.ready(angles_per_claim=7)
+    cv.ready(fresh_eye=7)
     cv.batch_1()
     request = _request(cv)
     request.update(discover=False, seat="r2", role="r2")
     result = _call(request, host)
     assert result.returncode == 0, result.stderr
     message = json.loads(result.stdout)["message"]
-    assert "attacks" in message and "angles" in message and "used" in message
+    assert "attacks" in message and "Choose your own angle names" in message and "used" in message
     assert "7 checks" in message
     assert "last: true" in message
     assert "does not close a gap hunt" in message

@@ -157,6 +157,7 @@ def test_unverified_set_holds_after_a_kill(cv: Converge) -> None:
     cv.rate("F001", "before", impact="security")
     cv.rate("F002", "before", **BELOW)
     cv.batch_1("F001", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert cv.append("reply", FINDER, claim="F001", batch=1, stance="withdraw") == []
     assert protocol.unverified_ids(_slate(cv)) == {"F002"}
     assert protocol.slate_phase(_slate(cv)) == "cutoff"

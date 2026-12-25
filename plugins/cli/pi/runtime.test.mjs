@@ -70,6 +70,27 @@ test("coordination has one main poll and an independent heartbeat until shutdown
   assert.deepEqual(reports,[])
 })
 
+test("coordination ignores elapsed drift and reports a replaced owner",async()=>{
+  const {coordinationDriver}=await import("./coordination.mjs")
+  const reports=[]
+  const row={seat:"finder",identity:{participant:"first"},subjects:["read caller"],recovery:"resume first"}
+  const values=[{status:"blocked",blocked:[{...row,last_poll_age:1}]},
+    {status:"blocked",blocked:[{...row,last_poll_age:2}]},
+    {status:"blocked",blocked:[{...row,identity:{participant:"second"},recovery:"resume second"}]}]
+  let done
+  const received=new Promise(resolve=>{done=resolve})
+  const driver=coordinationDriver(async(_args,signal)=>values.shift() ??
+    new Promise(resolve=>signal.addEventListener("abort",resolve,{once:true})),value=>{
+    reports.push(value);if(reports.length===2)done()
+  },assert.fail)
+  driver.sync({poll:true})
+  let timer
+  try {
+    await Promise.race([received,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("owner update missing")),4000)})])
+    assert.deepEqual(reports.map(value=>value.blocked[0].identity.participant),["first","second"])
+  } finally {clearTimeout(timer);await driver.shutdown()}
+})
+
 test("discard a queued poll after acknowledgement before the model reads it",async()=>{
   const {pollInbox}=await import("./coordination.mjs")
   const inbox=pollInbox()

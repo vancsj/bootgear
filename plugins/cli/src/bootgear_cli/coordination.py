@@ -231,6 +231,19 @@ def reserve(store: Store, seat: str, role: str) -> Record:
 
 
 def _reservation(store: Store, seat: str, record: Record, status: str) -> Record:
+    from bootgear_cli import coordination_wait
+
+    active = store.state["slates"].get(store.state["active_slate"], {})
+    native = (seat in active.get("roster", {}) and record.get("mechanism") != "advisor"
+              and (seat not in active.get("advisors", ()) or record.get("mechanism") == "native_subagent"))
+    if native:
+        owner = store.state["seats"]["main"]["occupant"]["host"]
+        if not coordination_wait.available(store, owner, seat):
+            record.pop("invited", None)
+            record["staged"] = True
+            return {"seat": seat, "role": record["role"], "status": "staged"}
+        record.pop("staged", None)
+        record["invited"] = True
     return {"seat": seat, "role": record["role"], "status": status,
             "invitation": f"{store.path.name}/{record['invitation']}"}
 
@@ -314,12 +327,12 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
             record["mechanism"] = "advisor" if seat in slate.get("advisors", ()) else "native_subagent"
             slate.get("advisor_gaps", {}).pop(seat, None)
         state["seats"][seat] = record
+        result = _reservation(Store(snapshot.path, state, "main"), seat, record, "replaced")
+        if (slate and seat in slate.get("roster", {}) and record.get("mechanism") != "advisor"
+                and "invitation" in result):
+            result["join_command"] = native_join_command(result["invitation"], caller.host)
         updated = coordination_store.publish(snapshot.path, index, before, state)
         _write(record_path, updated)
-        result = _reservation(Store(snapshot.path, state, "main"), seat, record, "replaced")
-    slate = state["slates"].get(state["active_slate"])
-    if slate and seat in slate.get("roster", {}) and record.get("mechanism") != "advisor":
-        result["join_command"] = native_join_command(result["invitation"], caller.host)
     return result
 
 
@@ -391,14 +404,20 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                 clikit.refuse(f"participant already holds a seat: {seat}")
         for seat, record in state["seats"].items():
             if record["invitation"] == key and record["occupant"] is None:
+                from bootgear_cli import coordination_wait
+
                 mechanism = record.get("mechanism")
                 if mechanism == "advisor" and caller.path == path:
                     clikit.refuse("this seat requires an external advisor")
                 if mechanism == "native_subagent" and caller.path != path:
                     clikit.refuse("this invitation is for a native participant")
+                if caller.path == path and not coordination_wait.available(Store(path, state, "main"), caller.host, seat):
+                    clikit.refuse("native worker capacity is full; end idle turns before joining this seat")
                 _bind(state, seat, identity)
                 now = time.time()
                 record.pop("launched_at", None)
+                record.pop("invited", None)
+                record.pop("staged", None)
                 record["bound_invitation"] = key
                 record.update(occupant=identity, invitation=None, generation=record["generation"] + 1)
                 state.setdefault("stopped", {}).pop(_identity_key(identity), None)
@@ -422,6 +441,7 @@ def _stop(store: Store, seat: str) -> None:
     occupant = record["occupant"]
     store.state.setdefault("stopped", {})[_identity_key(occupant)] = seat
     record.pop("launched_at", None)
+    record.pop("invited", None)
     record.update(occupant=None, generation=record["generation"] + 1)
 
 

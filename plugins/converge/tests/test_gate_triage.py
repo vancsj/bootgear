@@ -111,6 +111,7 @@ def test_a_killed_claim_needs_no_row_or_tier(cv: Converge, tier: str) -> None:
     kept, killed = _slate(cv, "reproduced", tier)
     _survive(cv, kept)
     assert cv.check(killed, RERUN, outcome="refuted") == []
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", killed, "--batch", "1",
           "--stance", "withdraw")
     _cutoff(cv)
@@ -172,6 +173,7 @@ def test_missing_heading(cv: Converge, missing: str) -> None:
 def test_no_surviving_claim(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     assert _gate(cv)[0].startswith("GATE ok s1 ")
@@ -183,6 +185,7 @@ def test_no_surviving_claim(cv: Converge) -> None:
 def test_unresolved_cause_passes_when_no_claim_survives(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     report = _report(cv, [_row(cid)], cause="Status: unresolved")
@@ -272,6 +275,7 @@ def test_solutions_with_no_entry_is_refused(cv: Converge) -> None:
 def test_unresolved_cause_needs_a_report_row(cv: Converge) -> None:
     (cid,) = _slate(cv, "reproduced")
     assert cv.check(cid, RERUN, outcome="refuted") == []
+    cv.finish_checks()
     cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     report = _report(cv, [], cause="Status: unresolved")
@@ -317,10 +321,10 @@ def test_a_disputed_claim_fails_while_another_survives(cv: Converge) -> None:
     assert cv.check(disputed, RERUN, outcome="refuted") == []
     reply = ("reply", "s1", "--as", FINDER, "--claim", disputed, "--batch", "1",
              "--stance", "rebut")
+    cv.finish_checks()
     cv.ok(*reply, "--evidence", "the re-run shows the quoted output")
     cv.ok("verdict", "s1", "--as", R1, "--claim", disputed, "--batch", "1",
           "--verdict", "reject-reply", "--evidence", "the re-run passes")
-    cv.ok(*reply, "--evidence", "the re-run fails on a clean checkout")
     cv.fresh_eye(disputed)
     _cutoff(cv)
     assert cv.status()["by_id"][disputed]["status"] == "disputed"

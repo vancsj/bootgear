@@ -152,7 +152,9 @@ def test_refuter_continues_other_assigned_claims_during_a_dispute(cv: Converge) 
     for angle in BATCH_1:
         cv.check_cli("F003", angle)
     dispute = _work(cv, "r1")
-    assert dispute["waiting_for_reply"] == ["F001"]
+    assert dispute["waiting_for_reply"] == []
+    cv.finish_checks()
+    assert _work(cv, "r1")["waiting_for_reply"] == ["F001"]
     cv.ok("reply", "s1", "--as", "finder", "--claim", "F001", "--batch", "1",
           "--stance", "rebut", "--evidence", "new counterexample evidence")
     cv.ok("verdict", "s1", "--as", "r1", "--claim", "F001", "--batch", "1", "--verdict", "accept-reply")

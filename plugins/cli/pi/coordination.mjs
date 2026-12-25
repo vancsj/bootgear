@@ -16,8 +16,10 @@ export function coordinationDriver(run, report, fail) {
       }
       // Unacknowledged messages and blocked reports can return immediately.
       const key = value.message_id ?? JSON.stringify([value.status,value.seat,value.kind,
-        value.blocked?.map(row=>[row.seat,row.subjects]),value.unknown?.map(row=>[row.seat,row.subjects]),
-        value.main_work,value.diagnostics])
+        value.kind === "report" ? value.id : undefined,
+        value.blocked?.map(row=>[row.seat,row.identity,row.liveness,row.activeness,row.pending,row.subjects,row.recovery]),
+        value.unknown?.map(row=>[row.seat,row.identity,row.liveness,row.activeness,row.pending,row.subjects,row.recovery,row.diagnostic]),
+        value.joining?.map(row=>[row.seat,row.invitation,row.remaining===0]),value.main_work,value.diagnostics])
       if (last !== key) report(value)
       if (value.status === "done") return
       last = key

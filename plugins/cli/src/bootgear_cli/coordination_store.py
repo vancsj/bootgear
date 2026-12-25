@@ -97,6 +97,20 @@ def validate(index: Record, shared_host_id: str | None = None) -> None:
             or not isinstance(index.get("stopped"), dict)
             or not isinstance(index.get("next_assignment"), int) or not isinstance(index.get("next_message"), int)):
         clikit.refuse("invalid coordination store index")
+    invalid = []
+    for delivery in records["deliveries"]:
+        if not isinstance(delivery, dict) or "paged_for" not in delivery:
+            continue
+        scope = delivery["paged_for"]
+        if not isinstance(scope, dict) or any(
+            not isinstance(index["seats"].get(seat), dict)
+            or not isinstance(generation, int) or isinstance(generation, bool)
+            or not 0 < generation <= index["seats"][seat].get("generation", 0)
+            for seat, generation in scope.items()
+        ):
+            invalid.append(str(delivery.get("message_id", "unknown")))
+    if invalid:
+        clikit.refuse("invalid paged delivery authorization: " + ", ".join(invalid))
 
 
 def read_index(path: Path, shared_host_id: str | None = None) -> Record:
@@ -131,7 +145,8 @@ def load_state(root: Path, index: Record) -> Record:
                         for key, ref in references["assignments"].items()},
         "requests": deepcopy(index["requests"]),
         "deliveries": [{"recipient": item["recipient"], "ack": item["ack"],
-                        "body": _read_ref(root, item["record"])}
+                        "body": _read_ref(root, item["record"]),
+                        **({"paged_for": deepcopy(item["paged_for"])} if "paged_for" in item else {})}
                        for item in references["deliveries"]],
         "next_assignment": index["next_assignment"],
         "next_message": index["next_message"],
@@ -179,6 +194,8 @@ def publish(root: Path, index: Record, before: Record, after: Record) -> Record:
             reference = _write_version(root, "deliveries", message_id, body, None)
         item = {"recipient": row["recipient"], "kind": body["kind"],
                 "message_id": message_id, "ack": row["ack"], "record": reference}
+        if row.get("paged_for"):
+            item["paged_for"] = deepcopy(row["paged_for"])
         if body["kind"] == "assignment":
             item["assignment_id"] = body["assignment_id"]
         deliveries.append(item)

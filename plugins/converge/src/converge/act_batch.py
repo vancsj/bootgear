@@ -11,6 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
+from bootgear_cli import clikit
+
 from . import decisions, ledger, work
 from .cli_common import _refuse_next
 from .model import Slate
@@ -57,11 +59,13 @@ class Applied:
 class BatchRefused(Exception):
     """The batch has problems; nothing was written. `stale` and `recorded` pick the `next` step."""
 
-    def __init__(self, problems: list[Problem], *, stale: bool = False, recorded: bool = False):
+    def __init__(self, problems: list[Problem], *, stale: bool = False, recorded: bool = False,
+                 incomplete_fixed: bool = False):
         super().__init__("; ".join(item for _, item in problems))
         self.problems = problems
         self.stale = stale
         self.recorded = recorded
+        self.incomplete_fixed = incomplete_fixed
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +231,10 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
         every = [*problems, *((f"actions[{index}]", item) for index in sorted(found) for item in found[index]),
                  *complete_problems]
         if every:
-            raise BatchRefused(every, stale=flags["stale"], recorded=flags["recorded"])
+            fixed = bool(complete_problems and assignment and any(
+                item.get("action") == "attack" and isinstance(item.get("batch"), int)
+                for item in assignment["work"]["items"]))
+            raise BatchRefused(every, stale=flags["stale"], recorded=flags["recorded"], incomplete_fixed=fixed)
         outcome["applied"] = Applied([results[index] for index in sorted(results)], slate, completion_events,
                                      bool(file_events or workflow_events))
         return file_events, workflow_events
@@ -324,6 +331,8 @@ def refusal_step(refusal: BatchRefused, *, act_step: str, stale_step: str, recor
         return recorded_step
     if refusal.stale:
         return stale_step
+    if refusal.incomplete_fixed:
+        return clikit.gear_command("cli", "coordination") + " poll"
     if all(kind == "complete" for kind, _ in refusal.problems):
         return f"add the remaining actions to the batch, or set complete to false, then run {act_step} again"
     return f"correct each listed problem and run {act_step} again with the whole batch"

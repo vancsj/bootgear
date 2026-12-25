@@ -91,7 +91,24 @@ def finish(store: Store) -> None:
     if any(item.get("slate") == slate["id"] and item["status"] == "open"
            for item in store.state["assignments"].values()):
         clikit.refuse("complete the active slate's assignments before finishing it")
+    release_natives(store, slate)
     store.state["active_slate"] = None
+
+
+def release_natives(store: Store, slate: Record) -> None:
+    """Wake slate workers through stopped bindings and preserve outer seats."""
+    for seat in slate.get("roster", {}):
+        entry = store.state["seats"].get(seat)
+        if not entry or entry.get("mechanism") == "advisor":
+            continue
+        if entry.get("occupant") and entry["occupant"].get("participant"):
+            coordination._stop(store, seat)
+        elif entry["occupant"] is None:
+            entry.update(invitation=None, generation=entry["generation"] + 1)
+        else:
+            continue
+        for name in ("invited", "launched_at", "staged"):
+            entry.pop(name, None)
 
 
 def advisor_launch(store: Store, seat: str) -> Record | None:
@@ -114,13 +131,20 @@ def advisor_launch(store: Store, seat: str) -> Record | None:
 def _planner_request(store: Store, completion: Record | None = None) -> Record:
     slate = active_slate(store)
     assert slate is not None
-    request = {"slate": slate, "store": str(store.path), "seat": store.seat,
+    request = {"slate": planner_slate(slate), "store": str(store.path), "seat": store.seat,
                "role": store.state["seats"][store.seat]["role"]}
     if completion is not None:
-        request["complete"] = completion
+        request["complete"] = {key: value for key, value in completion.items()
+                               if key not in {"presentations", "responses"}}
     elif store.seat == "main":
         request["pending_advisors"] = [seat for seat in slate.get("advisors", ()) if advisor_launch(store, seat)]
     return request
+
+
+def planner_slate(slate: Record | None) -> Record | None:
+    """Keep delivery bookkeeping out of the provider's planning inputs."""
+    return ({key: value for key, value in slate.items() if key not in {"delivery_history", "reports"}}
+            if slate is not None else None)
 
 
 def _planner(request: Record, timeout: float) -> Record | None:
@@ -129,7 +153,9 @@ def _planner(request: Record, timeout: float) -> Record | None:
         result = subprocess.run(argv, input=json.dumps(request), text=True, capture_output=True,
                                 check=False, timeout=timeout)
         if result.returncode == PLANNER_REFUSAL_CODE:
-            clikit.refuse(result.stderr.strip() or f"coordination planner refused with code {result.returncode}")
+            step = clikit.gear_command("cli", "coordination") + " poll" if request.get("complete") else None
+            raise clikit.Refusal(result.stderr.strip() or f"coordination planner refused with code {result.returncode}",
+                                 next_step=step)
         if result.returncode:
             clikit.refuse(f"coordination planner failed: {result.stderr.strip() or result.returncode}")
         plan = json.loads(result.stdout)
@@ -278,7 +304,9 @@ def _planned_transaction(caller: Caller, timeout: float,
         try:
             with transaction(caller, max(0, deadline - time.monotonic()), accept_stopped=accept_stopped) as store:
                 try:
-                    return apply(store, request, result)
+                    from bootgear_cli import coordination_delivery
+
+                    return coordination_delivery.project(store, apply(store, request, result))
                 except _PlanNeeded:
                     if retry_changed and request is not None:
                         return {"status": "retry", "reason": "planning inputs changed; poll again"}
@@ -312,8 +340,20 @@ def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEO
     report = coordination_report.compute(snapshot, deadline, publish=True)
     with transaction(caller, max(0, deadline - time.monotonic()), accept_stopped=True) as store:
         if work := _pending(store):
-            return work
+            from bootgear_cli import coordination_delivery
+
+            return coordination_delivery.project(store, work)
         if coordination_discovery.snapshot_key(store) == coordination_discovery.snapshot_key(snapshot):
+            from bootgear_cli import coordination_wait
+
+            for row in report.get("blocked", []):
+                seat = row["seat"]
+                entry = store.state["seats"][seat]
+                if entry.get("staged") and entry["occupant"] is None and coordination_wait.available(store, caller.host, seat):
+                    reservation = coordination.reserve(store, seat, entry["role"])
+                    command = coordination.native_join_command(reservation["invitation"], caller.host)
+                    return {**reservation, "kind": "launch", "mechanism": "native_subagent", "join_command": command,
+                            "launch": f"start the native {entry['role']} participant; its first command is {command}"}
             return report
         return {"status": "retry", "reason": "report inputs changed; poll again"}
 

@@ -316,6 +316,7 @@ def test_reply_rules(cv: Converge) -> None:
     assert ("reply: `text` is given only with stance rebut"
             in _reply(cv, stance="withdraw", evidence=None, text="narrower"))
     assert "`text` must be a non-empty string" in _reply(cv, text=" ")
+    cv.finish_checks()
     assert _reply(cv, text="x breaks y only for None") == []
     assert _claim(cv).text == "x breaks y only for None"
     assert _claim(cv).original == "claim 1"
@@ -324,6 +325,7 @@ def test_reply_rules(cv: Converge) -> None:
 def test_verdict_rules(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[1], BATCH_1[3]))
+    cv.finish_checks()
     assert _reply(cv) == []
     assert ("verdict: only r1, who recorded the first refuted attack of F001 batch 1, "
             "gives the verdict") in _verdict(cv, "accept-reply", agent=R2)
@@ -338,6 +340,7 @@ def test_verdict_rules(cv: Converge) -> None:
 def test_accept_reply_keeps_the_revised_text_and_survived(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert _reply(cv, text="narrower claim") == []
     assert _verdict(cv, "accept-reply") == []
     state = _state(cv)
@@ -345,22 +348,24 @@ def test_accept_reply_keeps_the_revised_text_and_survived(cv: Converge) -> None:
     assert state.verdicts[1][0]["verdict"] == "accept-reply"
 
 
-def test_second_rebut_disputes_and_needs_new_evidence(cv: Converge) -> None:
+def test_rejected_reply_disputes_and_refuses_a_second_reply(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert _reply(cv, evidence="first") == []
     assert _verdict(cv, "reject-reply", evidence="still wrong") == []
     assert ("reply: this evidence was already given for F001; a rebut needs new evidence"
             in _reply(cv, evidence="first"))
-    assert _reply(cv, evidence="second") == []
+    assert _reply(cv, evidence="second")
     state = _state(cv)
     assert state.status == "disputed"
-    assert [r["stance"] for r in state.replies[1]] == ["rebut", "rebut"]
+    assert [r["stance"] for r in state.replies[1]] == ["rebut"]
 
 
 def test_withdraw_kills_the_claim(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1(refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert _reply(cv, stance="withdraw", evidence=None) == []
     assert _state(cv).status == "killed"
     assert not _claim(cv).live

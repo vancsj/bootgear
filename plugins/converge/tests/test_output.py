@@ -170,6 +170,10 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                                               "searches": "s", "positive_control": "p"}]}],
                       "claims": [{**claim_state, "batch": 1, "batch_state": "awaiting-reply-1"}],
                       "next": _writer_next(cv, R1, True)}
+    fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "no-refutation"))
+    assert fresh["events"][0]["batch"] == "fresh-eye"
+    assert fresh["next"] == _writer_next(cv, R2, True)
+
     reply = _json(cv, "reply", "s1", "--dir", d, "--as", FINDER, "--claim", "F001", "--batch", "1",
                   "--stance", "rebut", "--evidence", "b.py:4 passes None")
     assert reply == {"seq": reply["seq"], "claim": "F001", "batch": 1, "stance": "rebut",
@@ -180,9 +184,6 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
     assert verdict == {"seq": verdict["seq"], "claim": "F001", "batch": 1, "verdict": "accept-reply",
                        "claim_state": {**claim_state, "batch": 1, "batch_state": "done"},
                        "next": _writer_next(cv, R1)}
-    fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "no-refutation"))
-    assert fresh["events"][0]["batch"] == "fresh-eye"
-    assert fresh["next"] == _writer_next(cv, R2, True)
 
     cutoff = _json(cv, "cutoff", "s1", "--dir", d)
     assert cutoff == {"seq": cutoff["seq"],

@@ -36,10 +36,6 @@ def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -
           "--positive-control", "PRIVATE_CONTROL")
     for angle in BATCH_1[1:]:
         cv.check_cli("F001", angle, agent=R1)
-    cv.ok("reply", "s1", "--as", "finder", "--claim", "F001", "--batch", "1",
-          "--stance", "rebut", "--evidence", "PRIVATE_FINDER_REPLY")
-    cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
-          "--verdict", "accept-reply")
     offer = _offer(cv, R2)
     item = offer["work"]["items"][0]
     assert item["evidence"] == FILE_EVIDENCE

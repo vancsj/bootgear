@@ -216,9 +216,9 @@ def test_cheap_needs_accept_not_repeat(cv: Converge) -> None:
 def test_cheap_requires_survived(cv: Converge) -> None:
     cv.ready(cut="after")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     for n, (kind, fields) in enumerate((("reply", {"stance": "rebut"}),
-                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}),
-                                        ("reply", {"stance": "rebut"}))):
+                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}))):
         agent = R1 if kind == "verdict" else FINDER
         if kind == "reply":
             fields = {**fields, "evidence": f"e{n}",

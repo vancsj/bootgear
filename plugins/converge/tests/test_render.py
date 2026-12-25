@@ -21,6 +21,7 @@ def _sections(out: str) -> dict[str, str]:
 def _reply(cv: Converge, stance: str, evidence: str | None = None, cid: str = "F003") -> None:
     fields = {} if evidence is None else {"evidence": evidence,
                                           "evidence_sha256": ledger.evidence_hash(evidence)}
+    cv.finish_checks()
     assert cv.append("reply", FINDER, claim=cid, batch=1, stance=stance, **fields) == []
 
 
@@ -31,9 +32,6 @@ def _full_slate(cv: Converge) -> None:
     for cid in ("F001", "F002", "F004"):
         cv.no_refutation(cid)
     cv.batch_1("F003", refuted=(BATCH_1[0],))
-    _reply(cv, "rebut", "b.py:4 passes None")
-    assert cv.append("verdict", R1, claim="F003", batch=1, verdict="reject-reply",
-                     evidence="b.py:4 is dead code") == []
     _reply(cv, "withdraw")
     cv.rate("F001", impact="wrong-output")
     cv.rate("F002", impact="cosmetic")
@@ -71,8 +69,7 @@ def test_render_after_cutoff(cv: Converge) -> None:
         ("| 3 | F002 | correctness | src/a.py:10 | claim 2 | cosmetic | one | normal | 0 | "
         f"cross-cutting | survived | {CHOICE} | no rule matched |")]
     assert sections["Killed"] == (
-        f"- **F003** killed by r1 ({BATCH_1[0]}, batch 1) — claim 3 — evidence: read a.py:10 "
-        "· verdict reject-reply: b.py:4 is dead code")
+        f"- **F003** killed by r1 ({BATCH_1[0]}, batch 1) — claim 3 — evidence: read a.py:10")
     assert sections["Coverage"].startswith("- **correctness** — ran: none · n/a: ")
 
 
@@ -100,7 +97,6 @@ def test_render_disputed_finding_is_not_converged(cv: Converge) -> None:
     _reply(cv, "rebut", "e1", cid="F001")
     assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply",
                      evidence="b") == []
-    _reply(cv, "rebut", "e2", cid="F001")
     cv.fresh_eye()
     cv.rate(impact="security")
     cv.ok("cutoff", "s1")

@@ -77,8 +77,12 @@ Use `none recorded` when absent. Tell roles to skip covered runs and probe uncov
 
 ### Get current work
 
-Join the assigned seat. Native participants run a non-waiting coordination poll.
-Use the assignment's evidence, angles, and action inputs. Fill only evidence and judgment fields.
+Join the assigned seat. Follow each printed poll and action step.
+Use the assignment's evidence, angles, and action coordinates. Fill only conclusion and evidence fields.
+After partial fixed checks, poll again. Check each remaining angle ID for its claim.
+Use evidence text for each attack or each check. Only cut actions map angle IDs to evidence.
+Recover omitted definitions with `cli coordination lookup angle ID` or `lookup claim ID`.
+Read every printed work page before submission. Keep its presentation number on later page requests.
 Read each item's kind and truth target. Test an assertion's quoted statement or a finding's reported defect.
 Use the supplied reviewer seats. Read each decision's target and effect before submission.
 A `withdraw` reply withdraws the whole claim, including other batches.
@@ -87,8 +91,13 @@ Check the returned claim and batch states after submission.
 Main starts its root heartbeat after init. A root on another host starts its heartbeat after join.
 Keep the root heartbeat independent of poll. Restart it when the command returns.
 A native sub-agent runs no heartbeat and starts no background task.
-Save one JSON object with the assignment ID and all its actions to a file:
-{"assignment_id": "<aN>", "actions": [<each action input with your evidence>]}.
+Save the assignment ID and all its actions in one JSON file.
+
+```json
+{"assignment_id": "a1", "actions": [{"at": 2, "reason": "No caller uses this path."}]}
+```
+
+Use the number for the selected action in each coordinate. Add the evidence and decision fields from its template.
 Run Converge `act --input FILE` in a separate command tool call. It completes the assignment and returns your next work.
 A refusal names every problem and writes nothing. Correct the batch and run it again.
 Send an empty `actions` list when the work found zero claims. Add `"reply"` for the receiver when needed.
@@ -101,10 +110,11 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 ### Keep main polling and resume ready owners
 
-- Main keeps exactly one `poll --wait 3000` active during coordinated work.
+- Main keeps exactly one printed waiting poll active during coordinated work.
 - Acknowledge returned message IDs and handle the returned work. Restart the wait unless main receives `done`.
 - At `done`, check `converged`, verify the gate and read the render before finishing. Include any disputed claims.
-- Native participants poll without a wait after joining or resuming. `act` returns their next work. They may end their turns after `idle`.
+- Native participants follow the printed poll step after joining, resuming, and each action.
+  End the idle turn when Gear says so. Waiting participants count against native capacity.
 - Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
 - Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
 - Resume each confirmed inactive owner from the seat table. Try resume before replacement. Keep its seat and independent role.
@@ -130,12 +140,13 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
   Use `no-refutation` for checked angles that do not refute the claim. Use `attack` only for a refutation.
-  For fresh eyes, choose one-line names that do not appear in `used`.
+  Complete all fixed and fresh checks before finder replies. Submit the assigned replies and verdicts once per owner.
+  A rejected reply leaves the claim disputed.
+  For fresh eyes, choose your own one-line angle names. Avoid names in `used`.
   Try to defeat the claim through a different source, observation or reasoning method from the previous checks.
   Choose independently from original evidence and used angle names.
   Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments.
   `attacks` lists prior checks for this claim and batch, including attack and no-refutation rows.
-  `angles` is empty because names are free-form.
   Each attack and each no-refutation row counts toward the cap.
   Put `last: true` on the final fresh-eye action to close the batch below its cap.
   `last: true` does not close a gap hunt.
@@ -198,9 +209,13 @@ Use public Gear commands to inspect coordination.
 Use `--host claude` for Claude commands.
 Use Agent and SendMessage for native roles. Run waits through Bash. Main runs the heartbeat for its own seat through Bash.
 A native sub-agent runs no heartbeat and starts no background task.
-Run the waiting poll `poll --wait 3000` and other main waits as background Bash tasks.
-A task completion notification wakes main.
-Run native polls without a wait.
+Follow Gear's printed poll duration, timeout, and foreground or background instruction.
+Use the long foreground wait for eligible interactive main sessions and native seats.
+For streamed or unknown main sessions, use the background wait.
+With eligible cache and capacity evidence, natives end after two consecutive empty waits.
+Otherwise, end idle turns and let main resume the saved owner.
+Collect a backgrounded poll once before another poll starts.
+Use hook lifecycle status. Do not request ListAgents.
 Resume an ended participant from the seat table with SendMessage to its agent ID.
 Install missing `cli@bootgear` through the host.
 

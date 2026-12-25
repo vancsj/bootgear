@@ -70,7 +70,19 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     assignment, stale = _assignment(store, active, batch, problems)
     role = store.state["seats"][store.seat]["role"]
     host = clikit.host() or "claude"
-    offered = {"work": assignment["work"]} if assignment is not None else {}
+    offered = assignment or {}
+    if assignment is not None:
+        from bootgear_cli import coordination_delivery
+
+        expanded = []
+        for index, value in enumerate(batch.actions):
+            if isinstance(value, dict) and "at" in value:
+                try:
+                    value = coordination_delivery.expand(assignment, value)
+                except ValueError as error:
+                    problems.append((f"actions[{index}]", str(error)))
+            expanded.append(value)
+        batch.actions = expanded
 
     def finish(slate: Slate) -> list[dict[str, Any]]:
         return plan.completion_events(slate, store.seat, role, offered, host)["workflow"]
@@ -86,6 +98,8 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     if applied.wrote:
         active["claim_seq"] = applied.last_seq
         assignment["progress_at"] = time.time()
+        if not batch.complete and (left := plan.fixed_angles(applied.slate, assignment["work"])):
+            assignment["remaining_angles"] = left
     if batch.complete and assignment["status"] == "open":
         coordination.close_completion(store, assignment, batch.reply, applied.completion_events)
     return applied, assignment
@@ -132,7 +146,10 @@ def cmd_act(args: argparse.Namespace) -> None:
     lines.append(f"{'COMPLETE' if summary['status'] == 'complete' else 'OPEN'} {summary['assignment_id']}")
     data["assignment"] = summary
     if summary["status"] != "complete":
-        next_step: str | None = coordination_cli.act_step(caller, slate_id, summary["assignment_id"], open_after=True)
+        next_step: str | None = coordination_cli.act_step(caller, slate_id, summary["assignment_id"],
+                                                          open_after=True, phase=assignment["work"]["phase"])
+        if "remaining_angles" in assignment:
+            next_step = poll_step
     elif seat == "main":
         _, _, next_step = coordination_cli.render(
             "complete", {"assignment_id": summary["assignment_id"], "status": "complete"}, caller, program)
@@ -140,6 +157,12 @@ def cmd_act(args: argparse.Namespace) -> None:
         polled = _next_work(caller)
         data["next_work"], work_lines, next_step = coordination_cli.render("poll", polled, caller, program)
         lines.extend(work_lines)
+    from bootgear_cli import coordination_delivery
+
+    data, page_step = coordination_delivery.response(caller, summary["assignment_id"], {**data, "next": next_step})
+    if page_step:
+        lines = [f"{key}: {value}" for key, value in data.items()]
+        next_step = page_step
     clikit.emit(args.output_mode, data, lines, next_step)
 
 
@@ -254,6 +277,9 @@ def cmd_abort(args: argparse.Namespace) -> None:
                       "bypassed": ["claim work", "cutoff", "assignment completion", "external advisor coverage"],
                       "canceled_assignments": canceled}
             record["cancellation"] = result
+            from bootgear_cli.coordination_workflow import release_natives
+
+            release_natives(store, record)
             store.state["active_slate"] = None
     clikit.emit(args.output_mode, result,
                 [f"ABORTED {slate_id} destination={result['destination']} coverage=incomplete",

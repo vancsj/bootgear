@@ -19,6 +19,7 @@ from bootgear_cli import (
     coordination_poll,
     coordination_report,
     native_activity,
+    participant_evidence,
 )
 from bootgear_cli.coordination import (
     HOST_CALLER,
@@ -124,7 +125,7 @@ def main() -> None:
     if payload.get("hook_event_name") == "Stop" and payload.get("stop_hook_active") is True:
         _handle(payload)
         return
-    if clikit.host() == "pi" and payload.get("hook_event_name") in {"Stop", "PreCompact", "NativeStatus"}:
+    if clikit.host() == "pi" and payload.get("hook_event_name") in {"PreCompact", "NativeStatus"}:
         caller = coordination.Caller.from_host_event(payload.get("agent_id"))
         try:
             coordination._state_path(caller)
@@ -149,6 +150,7 @@ def _handle(payload: dict) -> None:
     notes = []
     managed = clikit.host() == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1"
     report = None
+    missing_poll = False
     try:
         store = coordination.observe(coordination.Caller.from_host_event(
             payload.get("agent_id") if clikit.host() == "pi" else None))
@@ -171,10 +173,23 @@ def _handle(payload: dict) -> None:
                 return
             report = coordination_report.compute(store, deadline)
             live, diagnostic = coordination_poll.valid(store, deadline)
-            if not live and not managed and report["status"] != "done":
+            missing_poll = not live and not managed and report["status"] != "done"
+            if missing_poll:
+                from bootgear_cli import coordination_wait
+
+                duration = coordination_wait.seconds(store, clikit.host() or "")
+                tool = payload.get("tool_input")
+                if (duration and name == "PostToolUse" and payload.get("tool_name") == "Bash"
+                        and isinstance(tool, dict) and participant_evidence._gear_verb(tool.get("command")) == "poll"):
+                    # The foreground result already tells main what to do next.
+                    return
                 command = coordination.poll_command(clikit.gear_command("cli", "coordination"))
+                how = coordination.poll_how(clikit.host())
+                if duration:
+                    command = clikit.gear_command("cli", "coordination") + f" poll --wait {duration}"
+                    how = f"Run it in the foreground with timeout {duration * 1000 + 50000}."
                 notes.append(f"Required main poll is missing ({diagnostic}). Run {command}. "
-                             + coordination.poll_how(clikit.host()))
+                             + how)
             if report["status"] != "idle":
                 notes.extend(coordination_report.lines(report))
     if (managed and not payload.get("agent_id")
@@ -184,6 +199,8 @@ def _handle(payload: dict) -> None:
             report = coordination_report.compute(store, deadline)
             if report["status"] == "done":
                 notes.extend(coordination_report.lines(report))
+        if store is not None and main:
+            _reminders(store, payload, report, missing_poll, notes)
         value = {"kind": "add_context", "content": "\n".join(notes)} if notes else {"kind": "observe"}
         unread = [row["body"]["message_id"] for row in store.state["deliveries"]
                   if not row["ack"] and row["recipient"] == "main"] if store is not None else []
@@ -192,6 +209,8 @@ def _handle(payload: dict) -> None:
             and (report is None or report["status"] != "done"),
             "unread": unread}}))
         return
+    if store is not None and store.seat == "main" and not payload.get("agent_id"):
+        _reminders(store, payload, report, missing_poll, notes)
     if output is not None:
         if notes:
             output["additionalContext"] = "\n".join(notes)
@@ -206,6 +225,19 @@ def _handle(payload: dict) -> None:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}))
         else:
             print(context, file=sys.stderr)
+
+
+def _reminders(store, payload, report, missing_poll, notes):
+    name = payload.get("hook_event_name")
+    if ((name == "SessionStart" and payload.get("source") == "clear")
+            or not coordination_report.active(store)):
+        participant_evidence.reminder_changed(store, None, False, reset=True)
+    elif report is not None and not participant_evidence.reminder_changed(store, report, missing_poll):
+        blocked = name == "Stop" and bool(notes)
+        notes.clear()
+        if blocked:
+            notes.append("Coordination remains open. Complete pending work." if report["status"] != "done"
+                         else "Coordination is done. Finish the slate.")
 
 
 if __name__ == "__main__":

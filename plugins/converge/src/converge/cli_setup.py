@@ -364,6 +364,7 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
     active = coordination.active_slate(store)
     assert active is not None
     active["roster"] = roster
+    active["max_workers"] = slate.parallelism["max_workers"]
     advisors = [seat for seat, role in roster.items() if slate.mechanism(role) == "advisor"]
     if require_advisor and not advisors:
         _refuse(["this task requires an external advisor seat in its settlement"])

@@ -12,7 +12,7 @@ from converge import ledger, model
 from conftest import HOST, MAIN, Converge
 
 DEFAULT_CAPS = {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
-                "angles_per_claim": 5, "batch_items": 30, "claims": 20}
+                "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}
 
 
 def _effective(cv: Converge, *args: str, env: dict[str, str] | None = None) -> dict:
@@ -66,11 +66,11 @@ def test_layers_merge_later_wins(cv: Converge) -> None:
     project_cfg.mkdir(parents=True)
     (project_cfg / "converge.yaml").write_text("caps: {per_lens: {security: 2}}\n")
     task = cv.root / "task.yaml"
-    task.write_text("caps: {angles_per_claim: 2}\nsteps: {cut: after, escalate: false}\n"
+    task.write_text("caps: {fresh_eye: 2}\nsteps: {cut: after, escalate: false}\n"
                     "cutoff: {lenses: {security: {report_if: [{impact: [security]}]}}}\n")
     eff = _effective(cv, "--config", str(task))
     assert eff["caps"] == {"cut_rounds": 4, "per_lens": {"default": 5, "security": 2},
-                           "agents": 5, "angles_per_claim": 2, "batch_items": 30, "claims": 20}
+                           "agents": 5, "checks_per_batch": 225, "fresh_eye": 2, "batch_items": 30, "claims": 20}
     assert eff["steps"] == {"escalate": False, "gap_hunt": True, "cut": "after"}
     assert eff["cutoff"]["lenses"]["security"] == {"report_if": [{"impact": ["security"]}]}
     assert eff["cutoff"]["lenses"]["default"] == config_mod.DEFAULTS["cutoff"]["lenses"]["default"]
@@ -120,11 +120,11 @@ def test_validate_lists_every_problem(cv: Converge) -> None:
 
 def test_caps_are_positive_integers(cv: Converge) -> None:
     err = _validate(cv, "caps: {cut_rounds: 0, agents: 6, batch_items: true, "
-                        "angles_per_claim: -1}\n")
+                        "fresh_eye: -1}\n")
     assert "caps.cut_rounds must be a positive integer; got 0" in err
     assert "caps.agents must be at most 5" in err
     assert "caps.batch_items must be a positive integer; got True" in err
-    assert "caps.angles_per_claim must be a positive integer; got -1" in err
+    assert "caps.fresh_eye must be a positive integer; got -1" in err
     for value in ("0", "true", "-1"):
         assert "caps.agents must be a positive integer" in _validate(
             cv, f"caps: {{agents: {value}}}\n")
@@ -133,7 +133,7 @@ def test_caps_are_positive_integers(cv: Converge) -> None:
 
 def test_caps_keys(cv: Converge) -> None:
     err = _validate(cv, "caps: {retries: 3}\n")
-    assert ("unknown key caps.retries (allowed: cut_rounds, per_lens, agents, angles_per_claim, "
+    assert ("unknown key caps.retries (allowed: cut_rounds, per_lens, agents, checks_per_batch, fresh_eye, "
             "batch_items, claims)") in err
 
 

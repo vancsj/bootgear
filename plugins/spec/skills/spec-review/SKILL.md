@@ -62,9 +62,9 @@ Each later visit starts a new slate. Reuse the seated native judges and advisors
 
 Initialize the coordination store. Open one active slate with Converge.
 Use the returned invitations and role profiles. Let each role poll and act on its own work. `act` completes each assignment.
-Main keeps exactly one `poll --wait 3000` active during coordinated work.
+Main keeps exactly one printed waiting poll active during coordinated work.
 Restart it after each return except `done`. At `done`, check convergence, the gate and the render before finishing.
-Native roles may end after an idle non-waiting poll. Resume the saved owner when inactive with ready work.
+Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
 
@@ -174,7 +174,8 @@ Keep `session_dir`. Use `--dir` only for a custom session directory.
 
 Use `claude` for `<host>` and `$CLAUDE_CODE_SESSION_ID` for `<run-id>`.
 Invoke skills through Skill. Take the absolute path from `cli:gear`.
-Run the waiting poll as a background Bash task. A task notification wakes main.
+Follow Gear's printed duration, timeout, and foreground or background instruction.
+Collect a backgrounded poll once before another poll starts.
 Run `<gear> --host claude engine task <command>` and `<gear> --host claude spec spec-feedback <command>`.
 Use `converge:converge` through the declared dependency. If needed, run `/plugin install cli@bootgear`.
 

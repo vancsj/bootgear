@@ -212,17 +212,13 @@ def test_fix_check_pass_ignores_assertion_rows(cv: Converge) -> None:
         for angle in BATCH_1:
             outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "no-refutation"
             assert cv.check(cid, angle, slate=slate, outcome=outcome) == []
+    cv.finish_checks(slate)
     assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="withdraw") == []
-    for step in ("first", "second"):
-        evidence = f"{step} b.py:1"
-        assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
-                         evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
-        if step == "first":
-            assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
-                             verdict="reject-reply", evidence="no b.py:2") == []
-    for cid in ("F001", "F003"):
-        assert cv.check(cid, "retry timing", agent=R2, batch="fresh-eye", last=True,
-                         slate=slate) == []
+    evidence = "first b.py:1"
+    assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
+                     evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
+    assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
+                     verdict="reject-reply", evidence="no b.py:2") == []
     cv.ok("cutoff", slate)
     rows = {row.claim.id: row.result
             for row in protocol.compute_cutoff(ledger.read(cv.path(slate), slate))}

@@ -55,8 +55,8 @@ def _cut_event(claim: Claim, course: int, when: str) -> dict[str, Any]:
             **CUT_DEFAULTS, **({"impact": "cosmetic"} if skipped else {}), **after, "evidence": CUT_EVIDENCE_MAP}
 
 
-def _attack_event(slate: Slate, claim: Claim, course: int) -> dict[str, Any]:
-    batch = protocol.next_batch(slate, claim)
+def _attack_event(slate: Slate, claim: Claim, course: int, planned_batch=None) -> dict[str, Any]:
+    batch = planned_batch if planned_batch is not None else protocol.next_batch(slate, claim)
     assert batch is not None
     state, base = protocol.batch_state(slate, claim, batch), {"claim": claim.id, "batch": batch}
     if state == "awaiting-verdict":
@@ -72,7 +72,7 @@ def _attack_event(slate: Slate, claim: Claim, course: int) -> dict[str, Any]:
         return {"event": "no-refutation", "as": R2, **base, "last": True, "checks": [{"angle": "second-source", **CHECK}]}
     assert isinstance(batch, int)
     angles = protocol.open_angles(slate, claim, batch)
-    refute = batch == 2 and course in (CHEAP, WITHDRAWN, DISPUTED)
+    refute = batch == 1 and course in (CHEAP, WITHDRAWN, DISPUTED)
     if refute and len(angles) == 1:
         return {"event": "attack", "as": R1, **base, "angle": angles[0], **CHECK}
     if batch == 1 and len(angles) > 1:
@@ -103,6 +103,12 @@ def _workflow(slate: Slate, claims: int) -> Iterator[dict[str, Any]]:
            "reason": "no I/O"}
     yield {"event": "gap-hunt-done", "as": R2}
     for phase in protocol.CLAIM_PHASES:
+        if phase == "attack":
+            while protocol.slate_phase(slate) == "attack":
+                row = protocol.batch_plan(slate)[0][0]
+                claim = slate.claims[row["claim"]]
+                yield _attack_event(slate, claim, (int(claim.id[1:]) - 1) % 6, row["batch"])
+            continue
         for index, claim in enumerate(slate.claims.values()):
             while _open_in(slate, claim, index % 6, phase):
                 if phase == "escalate":

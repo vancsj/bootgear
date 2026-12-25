@@ -93,7 +93,7 @@ def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[
 LOC_FORMAT = ("Use loc like path:line or path:start-end, for example src/app.py:10-20. "
               "For more places, join files with ';' and ranges with ',', for example a.py:1-5,9;b.py:3.")
 ITEM_STATES = {"no-refutation": ("open",), "attack": ("open",), "angle-na": ("open",),
-               "reply": ("awaiting-reply-1", "awaiting-reply-2"),
+               "reply": ("awaiting-reply-1",),
                "verdict": ("awaiting-verdict",)}
 
 
@@ -105,6 +105,13 @@ def _valid_batch(value: Any) -> bool:
 def _attack_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[str]) -> None:
     """The event belongs to the claim's open batch, in the batch state its kind needs."""
     kind = event["event"]
+    if kind in {"reply", "verdict"}:
+        if slate.checks_open:
+            problems.append(f"{kind}: finish all fixed and fresh-eye checks before replies")
+            return
+        if kind == "verdict" and slate.pending_replies:
+            problems.append("verdict: collect all finder replies before verdicts")
+            return
     if claim.id in slate.unverified:
         problems.append(f"{kind}: {claim.id} is unverified (cut before the attack); "
                         f"it takes no attack")
@@ -123,7 +130,11 @@ def _attack_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: li
         batch = event.get("batch")
         if not _valid_batch(batch):
             return
-        if batch != current:
+        if (kind in {"reply", "verdict"} and isinstance(batch, (int, str))
+                and batch in [*range(1, len(table_batches(slate)) + 1), FRESH_EYE]):
+            current = batch
+            state = batch_state(slate, claim, batch)
+        elif batch != current:
             problems.append(f"{kind}: {claim.id}'s open batch is {current} ({state}); "
                             f"got batch {batch}")
             return
@@ -382,7 +393,7 @@ def _validate_no_refutation(slate: Slate, event: dict[str, Any], problems: list[
     batch = event.get("batch")
     if claim is not None and batch == FRESH_EYE:
         used = len(claim.state.attacks.get(FRESH_EYE, []))
-        cap = slate.cap("angles_per_claim")
+        cap = slate.cap("fresh_eye")
         if used + len(rows) > cap:
             problems.append(f"no-refutation: {used} prior checks plus {len(rows)} checks exceed "
                             f"the fresh-eye cap {cap}")

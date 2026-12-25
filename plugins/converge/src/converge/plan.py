@@ -84,6 +84,12 @@ def _subject(value: dict[str, Any]) -> str:
     return " ".join([value["action"], *(f"{key} {value[key]}" for key in coordinates if value.get(key))])
 
 
+def fixed_angles(slate: Slate, offer: dict[str, Any]) -> dict[str, list[str]]:
+    """Restrict remaining fixed checks to claims in this assignment."""
+    return {row["id"]: protocol.open_angles(slate, slate.claims[row["id"]], row["batch"])
+            for row in offer["items"] if row.get("action") == "attack" and isinstance(row.get("batch"), int)}
+
+
 def completion_events(slate: Slate, actor: str, role: str, completion: dict[str, Any],
                       role_host: str) -> dict[str, Any]:
     """The workflow events that complete an assignment, or a `DomainRefusal` that names the remaining subjects."""
@@ -92,6 +98,14 @@ def completion_events(slate: Slate, actor: str, role: str, completion: dict[str,
         if problems := ledger.validate_event(slate, event):
             raise DomainRefusal(problems)
         return {"workflow": [event]}
+    fixed = fixed_angles(slate, completion["work"])
+    if fixed:
+        if any(fixed.values()):
+            # A refused batch commits nothing. Report the same checks as the next poll.
+            saved = completion.get("remaining_angles", {row["id"]: row["angles"] for row in completion["work"]["items"]})
+            raise DomainRefusal([f"{claim}: {len(names)} fixed angles left"
+                                 for claim, names in saved.items() if names])
+        return {"workflow": []}
     current = _offer(slate, actor, role, role_host)
     remaining = _focus(current["work"]) & _focus(completion["work"]) if current else set()
     if remaining:
@@ -151,12 +165,10 @@ def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
         return message + " Use rebut with evidence or withdraw for each assigned attack."
     if "verdict" in kinds:
         return message + " Use accept-reply or reject-reply with evidence for each assigned reply."
-    cap = package.get("caps", {}).get("angles_per_claim", 5)
+    cap = package.get("caps", {}).get("fresh_eye", 5)
     return ("The work field lists the fresh-eye checks. "
             "attacks lists prior checks for this claim and batch, including attack and no-refutation rows. "
-            "An empty attacks list means no checks are recorded for this claim and batch. "
-            "angles is empty because fresh-eye names are free-form. "
-            "used lists names already used for the claim across batches; choose a name outside used. "
+            "Choose your own angle names for fresh-eye checks. Avoid names in used across all batches. "
             "reviewers names the assigned fixed and fresh-eye seats for each claim. "
             "Use no-refutation for checks that do not refute the claim. Use attack only for a refutation. "
             f"The cap is {cap} checks. Each attack and each no-refutation check row counts once. "

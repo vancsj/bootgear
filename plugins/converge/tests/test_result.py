@@ -154,6 +154,7 @@ def test_killed_unverified_and_cut_none_rows(cv: Converge) -> None:
     cv.rate("F002", "before", impact="wrong-output")
     cv.rate("F003", "before", impact="cosmetic")
     cv.batch_1("F001", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     assert cv.append("reply", FINDER, claim="F001", batch=1, stance="withdraw") == []
     cv.no_refutation("F002")
     rows = _rows(cv)
@@ -233,9 +234,9 @@ def test_hand_edited_cutoff_is_refused_on_replay(cv: Converge) -> None:
 
 def _dispute(cv: Converge) -> None:
     cv.batch_1("F001", refuted=(BATCH_1[0],))
+    cv.finish_checks()
     for n, (kind, fields) in enumerate((("reply", {"stance": "rebut"}),
-                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}),
-                                        ("reply", {"stance": "rebut"}))):
+                                        ("verdict", {"verdict": "reject-reply", "evidence": "b"}))):
         agent = R1 if kind == "verdict" else FINDER
         if kind == "reply":
             fields = {**fields, "evidence": f"e{n}", "evidence_sha256": ledger.evidence_hash(f"e{n}")}

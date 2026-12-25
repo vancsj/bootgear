@@ -70,8 +70,9 @@ def test_attack_rows(cv: Converge) -> None:
     for angle in BATCH_1[2:]:
         assert cv.check("F001", angle) == []
     cv.batch_1("F002")
-    assert _strip_rule(_plan(cv)) == [[_row("F001", "reply", "finder", 1),
+    assert _strip_rule(_plan(cv)) == [[_fresh_row("F001", "r2", (BATCH_1[0], *BATCH_1[2:])),
                                        _fresh_row("F002", "r2", BATCH_1)]]
+    cv.finish_checks()
     assert cv.append("reply", FINDER, claim="F001", batch=1, stance="rebut", evidence="e",
                      evidence_sha256=ledger.evidence_hash("e")) == []
     assert _plan(cv)[0][0] == _row("F001", "verdict", "r1", 1)

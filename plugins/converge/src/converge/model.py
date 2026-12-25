@@ -160,6 +160,8 @@ class Slate:
     # Each claim's first open phase, or None, and the number of claims in each phase.
     claim_phases: dict[str, str | None] = field(default_factory=dict)
     phase_counts: dict[str, int] = field(default_factory=dict)
+    checks_open: set[str] = field(default_factory=set)
+    pending_replies: dict[str, list[int | str]] = field(default_factory=dict)
 
     @property
     def initialised(self) -> bool:

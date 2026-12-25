@@ -14,9 +14,18 @@ from threading import Event
 
 import pytest
 
+from .gear_test_support import assignment_actions
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from .gear_test_support import GEAR, REPO, assert_poll_text, batch_body, saved
+from .gear_test_support import (
+    GEAR,
+    REPO,
+    assert_poll_text,
+    batch_body,
+    recover_output,
+    saved,
+)
 
 HOST_PAIRS = [("claude", "codex"), ("codex", "claude")]
 include_pi = pytest.mark.parametrize("coordination", [*HOST_PAIRS, ("pi", "claude")],
@@ -422,7 +431,7 @@ def test_slow_planner_does_not_block_heartbeat_or_delivery(coordination, monkeyp
     argv = [operation]
     if operation == "complete":
         assignment = call("main-a", "poll")
-        action = assignment["work"]["actions"][0]["input"]
+        action = assignment_actions(assignment)[0]["input"]
         call("main-a", "act", "--input", "-", body=batch_body(assignment, [action], complete=False), route=converge)
         argv.append(assignment["assignment_id"])
     args = coordination_cli._parser().parse_args(argv)
@@ -474,7 +483,7 @@ def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypa
     assignment = call("main-a", "poll", participant="finder")
 
     def act(action, angle, **fields):
-        value = next(row["input"] for row in assignment["work"]["actions"]
+        value = next(row["input"] for row in assignment_actions(assignment)
                      if row["input"]["action"] == action and row["input"]["angle"] == angle)
         call("main-a", "act", "--input", "-", participant="finder", route=converge,
              body=batch_body(assignment, [{**value, **fields}], complete=False))
@@ -565,10 +574,11 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     call("main-a", "init", "--refuters", "1", route=converge, error="finish the active slate")
     first = call("main-a", "poll")
     duplicate = call("main-a", "poll")
-    assert first == duplicate
+    assert first["assignment_id"] == duplicate["assignment_id"]
+    assert "templates" not in duplicate["work"]
     assert first["slate"] == one["slate"]
     assert first["work"]["phase"] == "cutoff"
-    template = first["work"]["actions"][0]["input"]
+    template = assignment_actions(first)[0]["input"]
     assert "assignment_id" not in template and "batch" not in first
     refusal = call("main-a", "act", "--input", "-", route=converge, body=json.dumps(template),
                    error="actions")
@@ -628,7 +638,7 @@ def test_parallel_finders_can_use_their_poll_action_files(coordination):
         assert f"to {filename}." in guidance
         assert Path(filename).parent == (root / "main-a").resolve()
         path = Path(filename)
-        action = next(row["input"] for row in assignment["work"]["actions"]
+        action = next(row["input"] for row in assignment_actions(assignment)
                       if row["input"]["action"] == "find-run")
         action.update(tell="Read the assigned path", searches="Read the samples",
                       positive_control="Read the control", result="none")
@@ -663,7 +673,7 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     assert finder_work["work"]["phase"] == "find"
     call("main-a", "complete", finder_work["assignment_id"], participant="native-finder",
          error="finish the assignment")
-    action = next(row["input"] for row in finder_work["work"]["actions"]
+    action = next(row["input"] for row in assignment_actions(finder_work)
                   if row["input"]["action"] == "find-run")
     action.update(tell="No issue", searches="Read the sample", positive_control="Read the control", result="none")
     call("main-a", "act", "--input", "-", body=batch_body(finder_work, [action]), route=converge,
@@ -725,11 +735,13 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
         call("main-a", "join", seats[seat]["invitation"], participant=seat)
 
     def act(seat, assignment, actions):
-        return call("main-a", "act", "--input", "-", body=batch_body(assignment, actions),
-                    route=converge, participant=seat)
+        result = call("main-a", "act", "--input", "-", body=batch_body(assignment, actions),
+                      route=converge, participant=seat)
+        return recover_output(result, lambda kind, identifier, offset, presentation: call(
+            "main-a", "lookup", kind, identifier, "--offset", str(offset), "--presentation", str(presentation), participant=seat))
 
     finding = call("main-a", "poll", participant="finder")
-    actions = {row["input"]["action"]: row["input"] for row in finding["work"]["actions"]}
+    actions = {row["input"]["action"]: row["input"] for row in assignment_actions(finding)}
     files = [{**actions["file"], "loc": f"src/example.py:{number + 1}", "claim": f"Caller {number + 1} loses a value.",
               "trigger": f"Call route {number + 1}.", "evidence": f"Check caller {number + 1}.", "tier": "traced"}
              for number in range(3)]
@@ -739,9 +751,9 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
     assert done["assignment"]["status"] == "complete"
     assert len(done["claims"]) == 3
     first = call("main-a", "poll", participant="r1")
-    first_checks = [row["input"] for row in first["work"]["actions"] if row["input"]["action"] == "no-refutation"]
+    first_checks = [row["input"] for row in assignment_actions(first) if row["input"]["action"] == "no-refutation"]
     assert len(first_checks) == 3
-    call("main-a", "complete", first["assignment_id"], participant="r1", error="finish the assignment")
+    call("main-a", "complete", first["assignment_id"], participant="r1", error="fixed angles left")
 
     def checked(action, **fields):
         checks = [{**check, "tell": "No contrary evidence.", "evidence": "Read the caller.",
@@ -753,18 +765,18 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
 
     result = act("r1", first, [checked(action) for action in first_checks])
     work = result["next_work"]
-    assert {row["input"]["batch"] for row in work["work"]["actions"]
-            if row["input"]["action"] == "no-refutation"} == {2}
+    assert {row["input"]["batch"] for row in assignment_actions(work)
+            if row["input"]["action"] == "no-refutation"} == {"fresh-eye"}
     for _ in range(8):
         if work.get("status") == "idle":
             break
-        fresh = any(row["input"].get("batch") == "fresh-eye" for row in work["work"]["actions"])
+        fresh = any(row["input"].get("batch") == "fresh-eye" for row in assignment_actions(work))
         if fresh:
             assert all(term in work["message"] for term in
-                       ("attacks", "angles", "used", "5 checks", "last: true", "does not close a gap hunt",
+                       ("attacks", "Choose your own angle names", "used", "5 checks", "last: true", "does not close a gap hunt",
                         "including attack and no-refutation rows"))
         batch = [checked(row["input"], **({"last": True} if row["input"]["batch"] == "fresh-eye" else {}))
-                 for row in work["work"]["actions"] if row["input"]["action"] == "no-refutation"]
+                 for row in assignment_actions(work) if row["input"]["action"] == "no-refutation"]
         result = act("r1", work, batch)
         work = result["next_work"]
     assert work["status"] == "idle"
@@ -954,7 +966,7 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     root, call, main_host = coordination
     converge = ("converge", "converge")
     config = root.parent / "converge.yaml"
-    config.write_text("parallelism: {finder: 1, r1: 1, r2: 1, max_workers: 3}\n")
+    config.write_text("parallelism: {finder: 1, r1: 1, r2: 1, max_workers: 4}\n")
     settlement = root.parent / "settlement.yaml"
     settlement.write_text("converge_seats: {r2: advisor}\n"
                           "advisor_roles:\n  roles: [refuter, gap-hunter]\n  brief: Act as r2.\n"
@@ -971,7 +983,7 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     assert "r2" not in {row["seat"] for row in call("main-a", "status", route=converge)["ready"]}
     call("main-a", "join", roster["finder"]["invitation"], participant="finder")
     finding = call("main-a", "poll", participant="finder")
-    coverage = next(row["input"] for row in finding["work"]["actions"]
+    coverage = next(row["input"] for row in assignment_actions(finding)
                     if row["input"]["action"] == "find-run")
     coverage.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
     call("main-a", "act", "--input", "-", body=batch_body(finding, [coverage]), participant="finder", route=converge)
@@ -1009,15 +1021,13 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     call("main-a", "finish", route=converge)
     assert call("main-a", "gate", opened["slate"], "--dir", str(Path(opened["path"]).parent),
                 route=converge)["ok"]
-    call("main-a", "init", "--lenses", "example", "--angles", str(angles),
-         "--config", str(config), "--settlement", str(settlement), "--require-advisor", route=converge,
-         error="release a seated native refuter")
     reopened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
-                    "--config", str(config), "--settlement", str(settlement), route=converge)
+                    "--config", str(config), "--settlement", str(settlement), "--require-advisor", route=converge)
     assert reopened["task_config"] == str(config)
     reused = next(row for row in reopened["participants"] if row["seat"] == "r2")
-    assert reused["status"] == "joined"
-    assert reused["mechanism"] == "native_subagent"
+    assert reused["status"] == "reserved"
+    assert reused["mechanism"] == "advisor"
+    assert reused["occupant"] is None
 
 
 def test_init_refuses_unknown_advisor_launcher_placeholders(coordination):
@@ -1058,7 +1068,7 @@ def test_both_gate_forms_require_external_coverage(coordination):
     finder = next(row for row in opened["participants"] if row["seat"] == "finder")
     call("main-a", "join", finder["invitation"], participant="finder")
     finding = call("main-a", "poll", participant="finder")
-    action = next(row["input"] for row in finding["work"]["actions"] if row["input"]["action"] == "find-run")
+    action = next(row["input"] for row in assignment_actions(finding) if row["input"]["action"] == "find-run")
     action.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
     call("main-a", "act", "--input", "-", body=batch_body(finding, [action]), participant="finder", route=converge)
     call("main-a", "cutoff", route=converge)
@@ -1068,7 +1078,7 @@ def test_both_gate_forms_require_external_coverage(coordination):
 
 
 @include_pi
-def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
+def test_coordinated_dispute_stops_after_one_reply(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
     config = root.parent / "reply-config.yaml"
@@ -1089,7 +1099,7 @@ def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
     def act(seat, assignment, *items):
         actions = []
         for action, fields in items:
-            value = next(row["input"] for row in assignment["work"]["actions"]
+            value = next(row["input"] for row in assignment_actions(assignment)
                          if row["input"]["action"] == action)
             actions.append({**value, **fields})
         return call("main-a", "act", "--input", "-", body=batch_body(assignment, actions),
@@ -1103,7 +1113,7 @@ def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
                       "positive_control": "Read the control", "result": ["actions[0]"]}))
 
     attack = work("r1")
-    checks = next(row["input"]["checks"] for row in attack["work"]["actions"]
+    checks = next(row["input"]["checks"] for row in assignment_actions(attack)
                   if row["input"]["action"] == "no-refutation")
     first, *remaining = checks
     evidence = {"tell": "Read the other path", "searches": "Read callers",
@@ -1113,15 +1123,14 @@ def test_coordinated_dispute_delivers_two_distinct_replies(coordination):
         items.append(("no-refutation", {"checks": [{**check, **evidence} for check in remaining]}))
     act("r1", attack, *items)
 
+    fresh = work("r1")
+    act("r1", fresh, ("no-refutation", {"last": True, "checks": [{"angle": "independent caller", **evidence}]}))
     first_reply = work("finder")
     act("finder", first_reply, ("reply", {"evidence": "A separate caller loses the result."}))
     verdict = work("r1")
     act("r1", verdict, ("verdict", {"verdict": "reject-reply", "evidence": "The caller rejects this route."}))
 
-    second_reply = work("finder")
-    assert second_reply.get("kind") == "assignment", second_reply
-    assert second_reply["assignment_id"] != first_reply["assignment_id"]
-    act("finder", second_reply, ("reply", {"evidence": "The original caller accepts a third route."}))
+    assert work("finder")["status"] == "idle"
 
 
 def test_send_cannot_be_completed_and_complete_can_carry_a_reply(coordination):
@@ -1203,13 +1212,12 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
                       "--artifact", str(artifact), "--advisor-brief", str(brief), route=converge)
         assert len(opened["slate"].removeprefix("review-")) == 8
         roster = {row["seat"]: row for row in opened["participants"]}
-        if visit == 1:
-            call("main-a", "join", roster["finder"]["invitation"], participant="finder")
-        else:
+        call("main-a", "join", roster["finder"]["invitation"], participant="finder")
+        if visit != 1:
             assert roster["r2"]["status"] == "joined"
 
         finding = call("main-a", "poll", participant="finder")
-        action = next(row["input"] for row in finding["work"]["actions"]
+        action = next(row["input"] for row in assignment_actions(finding)
                       if row["input"]["action"] == "find-run")
         action.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
         call("main-a", "act", "--input", "-", body=batch_body(finding, [action]), participant="finder",
@@ -1247,9 +1255,12 @@ def test_main_poll_reports_unknown_native_owner_with_open_work(coordination):
     assert call("main-a", "poll")["status"] == "idle"
     assignment = call.plan("finder-1", "Find relevant claims")
     result = call("main-a", "poll")
-    assert result["status"] == "native-status-refresh", result
-    assert result["root_id"] == "main-a"
-    assert result["tool"] == ("ListAgents" if host == "claude" else "collaboration.list_agents")
+    assert result["status"] == ("unknown" if host == "claude" else "native-status-refresh"), result
+    if host == "claude":
+        assert "tool" not in result
+    else:
+        assert result["root_id"] == "main-a"
+        assert result["tool"] == "collaboration.list_agents"
     [owner] = result["unknown"]
     assert owner["seat"] == "finder-1"
     assert owner["identity"] == {"host": host, "shared_host_id": "main-a", "participant": "native-agent-a"}
@@ -1316,9 +1327,12 @@ def test_main_poll_names_every_unknown_native_owner_with_open_work(coordination)
         call("main-a", "join", call("main-a", "reserve", seat, "finder")["invitation"], participant=agent)
         call.plan(seat, f"Work for {seat}")
     result = call("main-a", "poll")
-    assert result["status"] == "native-status-refresh", result
-    assert result["root_id"] == "main-a"
-    assert result["tool"] == ("ListAgents" if host == "claude" else "collaboration.list_agents")
+    assert result["status"] == ("unknown" if host == "claude" else "native-status-refresh"), result
+    if host == "claude":
+        assert "tool" not in result
+    else:
+        assert result["root_id"] == "main-a"
+        assert result["tool"] == "collaboration.list_agents"
     owners = {row["seat"]: row for row in result["unknown"]}
     assert set(owners) == {"finder-1", "finder-2"}
     for seat, owner in owners.items():
@@ -1575,7 +1589,7 @@ def test_main_stop_stays_blocked_when_owner_status_stays_unknown(coordination):
     call("main-a", "join", native_invite, participant="native-finder")
     call.plan("finder", "Review the caller")
     refresh = call("main-a", "poll")
-    assert refresh["status"] == "native-status-refresh"
+    assert refresh["status"] == ("unknown" if host == "claude" else "native-status-refresh")
     _finish_native_refresh(root, host, {}, "native status did not identify the participant")
 
     main = store_api.Caller(root, "main-a", host, None)
@@ -1645,7 +1659,7 @@ def test_done_wakes_main_after_result(coordination):
     call("main-a", "init")
     call("main-a", "init", "--refuters", "1", "--lenses", "example", route=route)
     first = call("main-a", "poll")
-    action = batch_body(first, [first["work"]["actions"][0]["input"]])
+    action = batch_body(first, [assignment_actions(first)[0]["input"]])
     call("main-a", "act", "--input", "-", route=route, body=action)
     result = call("main-a", "poll")
     assert result["kind"] == "result"

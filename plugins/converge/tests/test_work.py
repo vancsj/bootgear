@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from converge import ledger
 from converge import work as work_model
+from coordination_test_support import assignment_actions
 from test_no_refutation import checks, no_refutation
 
 from conftest import (
@@ -176,6 +177,7 @@ def test_reply_work_includes_the_refutation_and_only_its_owners_claim(cv: Conver
     cv.ready()
     assert cv.append("attack", R1, claim="F001", batch=1, **checks(BATCH_1[0])[0]) == []
     assert no_refutation(cv, *BATCH_1[1:]) == []
+    cv.finish_checks()
     package = work(cv, actor="finder")
     assert package["items"][0]["attacks"][0]["evidence"] == checks(BATCH_1[0])[0]["evidence"]
     assert {row["input"]["action"] for row in package["actions"]} == {"reply"}
@@ -189,41 +191,27 @@ def test_reply_work_includes_the_refutation_and_only_its_owners_claim(cv: Conver
 
 def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converge) -> None:
     cv.ready(cut="after", claims=2)
-    first = {**checks(BATCH_1[0])[0], "evidence": "first claim refutation"}
-    assert cv.append("attack", R1, claim="F001", batch=1, **first) == []
-    assert no_refutation(cv, *BATCH_1[1:]) == []
-    assert cv.append("reply", "finder", claim="F001", batch=1, stance="rebut",
-                     evidence="first claim finder response",
-                     evidence_sha256=ledger.evidence_hash("first claim finder response")) == []
+    for cid, evidence in (("F001", "first claim refutation"), ("F002", "other claim refutation")):
+        assert cv.append("attack", R1, claim=cid, batch=1,
+                         **{**checks(BATCH_1[0])[0], "evidence": evidence}) == []
+        assert cv.append("no-refutation", R1, claim=cid, batch=1, checks=checks(*BATCH_1[1:])) == []
+    assert cv.append("attack", R2, claim="F001", batch="fresh-eye", last=True,
+                     **{**checks("new route")[0], "evidence": "fresh-eye refutation"}) == []
+    cv.fresh_eye("F002")
+    for cid, batch, evidence in (("F001", 1, "first claim finder response"),
+                                 ("F001", "fresh-eye", "fresh-eye finder response"),
+                                 ("F002", 1, "other claim finder response")):
+        assert cv.append("reply", "finder", claim=cid, batch=batch, stance="rebut", evidence=evidence,
+                         evidence_sha256=ledger.evidence_hash(evidence)) == []
     assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply",
                      evidence="first claim refuter response") == []
-    assert cv.append("reply", "finder", claim="F001", batch=1, stance="rebut",
-                     evidence="first claim second finder response",
-                     evidence_sha256=ledger.evidence_hash("first claim second finder response")) == []
-    fresh = {**checks("new route")[0], "evidence": "fresh-eye refutation"}
-    assert cv.append("attack", R2, claim="F001", batch="fresh-eye", last=True, **fresh) == []
-    assert cv.append("reply", "finder", claim="F001", batch="fresh-eye", stance="rebut",
-                     evidence="fresh-eye finder response",
-                     evidence_sha256=ledger.evidence_hash("fresh-eye finder response")) == []
     assert cv.append("verdict", R2, claim="F001", batch="fresh-eye", verdict="accept-reply") == []
-    other = {**checks(BATCH_1[0])[0], "evidence": "other claim refutation"}
-    assert cv.append("attack", R1, claim="F002", batch=1, **other) == []
-    assert cv.append("no-refutation", R1, claim="F002", batch=1, checks=checks(*BATCH_1[1:])) == []
-    assert cv.append("reply", "finder", claim="F002", batch=1, stance="rebut",
-                     evidence="other claim finder response",
-                     evidence_sha256=ledger.evidence_hash("other claim finder response")) == []
     assert cv.append("verdict", R1, claim="F002", batch=1, verdict="accept-reply") == []
-    assert cv.append("no-refutation", R2, claim="F002", batch="fresh-eye", last=True,
-                     checks=checks("other new route")) == []
-
     package = work(cv, actor="cutter")
     item = next(item for item in package["items"] if item["id"] == "F001")
-    assert [row["evidence"] for row in item["attacks"]] == [
-        "first claim refutation", "fresh-eye refutation"]
-    assert [row["evidence"] for row in item["replies"]] == [
-        "first claim finder response", "first claim second finder response", "fresh-eye finder response"]
+    assert [row["evidence"] for row in item["attacks"]] == ["first claim refutation", "fresh-eye refutation"]
+    assert [row["evidence"] for row in item["replies"]] == ["first claim finder response", "fresh-eye finder response"]
     assert [row["verdict"] for row in item["verdicts"]] == ["reject-reply", "accept-reply"]
-    assert all(row["outcome"] == "refuted" for row in item["attacks"])
     assert all(row["claim"] == "F001" for field in ("attacks", "replies", "verdicts") for row in item[field])
     assert item["status"] == "disputed"
 
@@ -349,7 +337,7 @@ def coordinated(tmp_path: Path) -> Coordinated:
 
 def _offered(package: dict[str, Any], kind: str, lens: str, angle: str) -> dict[str, Any]:
     return next({**row["input"], "assignment_id": package["assignment_id"]}
-                for row in package["work"]["actions"]
+                for row in assignment_actions(package)
                 if row["input"]["action"] == kind and row["input"].get("lens") == lens
                 and row["input"].get("angle") == angle)
 
@@ -364,9 +352,7 @@ def test_stale_context_names_the_field(coordinated: Coordinated) -> None:
     value.update(context={"phase": "attack"}, loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
     before = coordinated.ledger()
     result = coordinated.act(value, code=2)
-    assert _refusal(result) == [
-        (f'context is {{"phase": "attack"}}; assignment_id {package["assignment_id"]} '
-         'expects {"phase": "find"}')]
+    assert "context must match saved action" in _refusal(result)[0]
     assert json.loads(result.stderr)["error"]["next"].endswith("cli coordination poll")
     assert coordinated.ledger() == before
 
@@ -378,11 +364,12 @@ def test_unheld_action_lists_the_held_actions(coordinated: Coordinated, action: 
     value.pop("action")
     if action is not None:
         value["action"] = action
+    else:
+        value["at"] = 99999
     before = coordinated.ledger()
     result = coordinated.act(value, code=2)
-    assert _refusal(result) == [
-        (f'assignment_id {package["assignment_id"]} holds no action {action}; '
-         "it holds: file, find-run, angle-na")]
+    assert any(("action must match saved action" if action else "at must identify an action") in item
+               for item in _refusal(result))
     assert coordinated.ledger() == before
 
 
@@ -392,9 +379,7 @@ def test_stale_field_names_the_closest_suggestion_of_the_kind(coordinated: Coord
     value.update(angle="nope", loc="a.py:1", claim="c", trigger="t", evidence="e", tier="traced")
     before = coordinated.ledger()
     result = coordinated.act(value, code=2)
-    assert _refusal(result) == [
-        f'angle is nope; assignment_id {package["assignment_id"]} expects sample']
+    assert "angle must match saved action" in _refusal(result)[0]
     assert coordinated.ledger() == before
     value.update(lens="third")
-    assert _refusal(coordinated.act(value, code=2))[0].startswith(
-        f'lens is third; assignment_id {package["assignment_id"]} expects ')
+    assert any("lens must match saved action" in item for item in _refusal(coordinated.act(value, code=2)))

@@ -68,7 +68,8 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
 
     cv.check_cli(claim, "cited-but-unread")
     remaining = _offer(cv, R1)
-    assert remaining["work"]["items"][0]["angles"] == list(METHODS)
+    assert remaining["work"]["items"][0]["angles"] == [
+        name for name in fixed["work"]["items"][0]["angles"] if name != "cited-but-unread"]
     before = cv.path().read_bytes()
     fresh_actor = R1 if refuters == 1 else R2
     refusal = cv.check_cli(claim, "new independent check", "--last", agent=fresh_actor,

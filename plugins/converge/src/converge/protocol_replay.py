@@ -81,12 +81,12 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
         state.rebut_hashes["reply"].add(event["evidence_sha256"])
         if "text" in event:
             claim.text = event["text"]
-        if len(replies) >= 2:
-            state.status = worst(state.status, "disputed")
     elif kind == "verdict":
         state.verdicts.setdefault(event["batch"], []).append(event)
         if event["verdict"] == "accept-reply":
             state.status = worst(state.status, "survived")
+        else:
+            state.status = worst(state.status, "disputed")
     elif kind == "cut":
         # A cut without `rate` rates it 0.
         state.cuts[event["when"]].rounds[event["round"]] = {"rate": 0, **event}
@@ -133,10 +133,23 @@ def _is_unverified(slate: Slate, claim: Claim) -> bool:
 
 
 def _track_claim(slate: Slate, claim: Claim) -> None:
+    from .protocol import batch_complete, batch_ids, batch_state
+
     if _is_unverified(slate, claim):
         slate.unverified.add(claim.id)
     else:
         slate.unverified.discard(claim.id)
+    eligible = claim.live and claim.id not in slate.unverified
+    batches = batch_ids(slate)
+    if eligible and any(not batch_complete(slate, claim, batch) for batch in batches):
+        slate.checks_open.add(claim.id)
+    else:
+        slate.checks_open.discard(claim.id)
+    replies = [batch for batch in batches if eligible and batch_state(slate, claim, batch) == "awaiting-reply-1"]
+    if replies:
+        slate.pending_replies[claim.id] = replies
+    else:
+        slate.pending_replies.pop(claim.id, None)
     phase = next((p for p in CLAIM_PHASES if claim_open(slate, claim, p, slate.unverified)), None)
     previous = slate.claim_phases.get(claim.id)
     slate.claim_phases[claim.id] = phase

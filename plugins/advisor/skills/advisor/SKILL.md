@@ -65,7 +65,8 @@ If the plain call fails, start a fresh session with the CLI hook loaded.
 ### Claude Code
 
 Use Bash for Gear commands.
-Run the waiting poll as a background Bash task. A task notification wakes you.
+Follow the printed poll duration, timeout, and foreground or background instruction.
+Collect a backgrounded poll once before another poll starts.
 
 ### Codex
 

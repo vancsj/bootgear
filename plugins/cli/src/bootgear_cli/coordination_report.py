@@ -37,7 +37,8 @@ def _work(store: coordination.Store, ready: list[coordination.Record]) -> dict[s
 def _recovery(seat: str, entry: coordination.Record) -> str:
     identity = entry["occupant"]
     if identity is None:
-        return f"start the participant reserved for seat {seat} with its invitation"
+        command = clikit.gear_command("cli", "coordination")
+        return f"run {command} reserve {seat} {entry['role']}; start the participant with its invitation when capacity permits"
     if identity.get("participant"):
         return f"resume saved native agent {identity['participant']} for seat {seat}"
     return f"resume the advisor for seat {seat}; replace its seat only after resume fails"

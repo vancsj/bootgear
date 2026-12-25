@@ -1,0 +1,535 @@
+"""Exercise compact coordination through the public host commands."""
+
+from __future__ import annotations
+
+import fcntl
+import io
+import json
+import time
+
+import pytest
+
+from .test_coordination import _coordination_event, coordination, include_pi
+
+__all__ = ["coordination"]
+
+
+@include_pi
+def test_reminders_change_once_and_stop_still_blocks_with_the_lock_held(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    call("main-a", "reserve", "finder", "finder")
+    call.plan("finder", "Read the caller")
+    first = _coordination_event(root, host, "PostToolUse", tool_name="Read")
+    assert first
+    assert _coordination_event(root, host, "PostToolUse", tool_name="Read") == {}
+    with (root / "main-a" / ".lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        stopped = _coordination_event(root, host, "Stop", stop_hook_active=False)
+    assert stopped["decision"] == "block"
+    call.plan("finder", "Read the second caller")
+    assert _coordination_event(root, host, "PostToolUse", tool_name="Read")
+
+
+def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypatch):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, participant_evidence
+
+    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", "3100000")
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "8")
+    main = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(main, 1)
+    with api.transaction(main) as store:
+        api.reserve(store, "finder", "finder")
+        store.state["seats"]["finder"]["mechanism"] = "native_subagent"
+        api.activate(store, "review", "example", "plan")["max_workers"] = 8
+    store = api.observe(main)
+    assert store is not None
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(json.dumps({"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
+        "ephemeral_1h_input_tokens": 1, "ephemeral_5m_input_tokens": 0}}}}) + "\n")
+    participant_evidence.record_hook_event(store, "claude", {
+        "session_id": "main", "hook_event_name": "PostToolUse", "tool_name": "Read",
+        "transcript_path": str(transcript)})
+    _, _, step = coordination_cli.render("poll", {"status": "idle"}, main, "gear cli coordination")
+    assert step is not None
+    assert "poll --wait 3000" in step and "foreground" in step
+    assert "timeout 3050000" in step
+    from bootgear_cli import coordination_hook
+
+    monkeypatch.setenv("BOOTGEAR_SESSION_ID", "main")
+    monkeypatch.setenv("BOOTGEAR_HOST", "claude")
+    monkeypatch.setenv("BOOTGEAR_COORDINATION_DIR", str(tmp_path))
+    with monkeypatch.context() as event:
+        event.setattr("sys.stdin", io.StringIO(json.dumps({
+            "session_id": "main", "hook_event_name": "PostToolUse", "tool_name": "Bash",
+            "transcript_path": str(transcript), "tool_input": {"command": "gear cli coordination poll --wait 3000"}})))
+        output = io.StringIO()
+        event.setattr("sys.stdout", output)
+        event.setattr("bootgear_cli.coordination_report.compute", lambda *_args: {"status": "idle"})
+        coordination_hook.main()
+        assert "Required main poll is missing" not in output.getvalue()
+    with monkeypatch.context() as wait:
+        events = iter([{"status": "unknown", "unknown": [{"diagnostic": "participant activity expired"}]},
+                       {"kind": "message", "message": "ready"}])
+        wait.setattr(api, "poll", lambda *_args: next(events))
+        assert coordination_cli.poll(main, None, 1, 1).get("message") == "ready"
+    transcript.write_text(json.dumps({"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
+        "ephemeral_1h_input_tokens": 1, "ephemeral_5m_input_tokens": 1}}}}) + "\n")
+    participant_evidence.record_hook_event(store, "claude", {
+        "session_id": "main", "hook_event_name": "PostToolUse", "tool_name": "Read",
+        "transcript_path": str(transcript)})
+    _, _, step = coordination_cli.render("poll", {"status": "idle"}, main, "gear cli coordination")
+    assert step is not None
+    assert "background" in step
+
+
+@pytest.mark.parametrize("entrypoint,timeout,seconds", [
+    ("cli", "3050000", 3000), ("cli", "650000", 600), ("cli", "649999", None),
+    ("sdk-cli", "3100000", None), ("unknown", "3100000", None), (None, "3100000", None),
+])
+def test_main_uses_only_current_interactive_session(tmp_path, monkeypatch, entrypoint, timeout, seconds):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, participant_evidence
+
+    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", timeout)
+    caller = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(caller, 1)
+    store = api.observe(caller)
+    assert store is not None
+    transcript = tmp_path / "session.jsonl"
+    row: dict[str, object] = {"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
+        "ephemeral_1h_input_tokens": 7, "ephemeral_5m_input_tokens": 0}}}}
+    latest = {**row, "entrypoint": entrypoint}
+    if entrypoint is None:
+        del latest["entrypoint"]
+    transcript.write_text(json.dumps(row) + "\n" + json.dumps(latest) + "\n")
+    participant_evidence.record_hook_event(store, "claude", {
+        "session_id": "main", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "transcript_path": str(transcript), "tool_input": {"command": "gear cli coordination poll"}})
+    _, _, step = coordination_cli.render("poll", {"status": "idle"}, caller, "gear cli coordination")
+    assert step is not None
+    if seconds:
+        assert f"poll --wait {seconds}." in step and "foreground" in step
+        assert f"timeout {seconds * 1000 + 50000}" in step
+    else:
+        assert "background" in step and "foreground" not in step
+
+
+@pytest.mark.parametrize("timeout,duration", [(None, None), ("bad", None), ("649999", None),
+                                             ("650000", 600), ("3049999", 600), ("3050000", 3000)])
+def test_native_wait_timeout_boundaries_and_new_generation(tmp_path, monkeypatch, timeout, duration):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_wait, participant_evidence
+
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "8")
+    if timeout is None:
+        monkeypatch.delenv("BASH_MAX_TIMEOUT_MS", raising=False)
+    else:
+        monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", timeout)
+    main = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(main, 1)
+    with api.transaction(main) as store:
+        active = api.activate(store, "review", "example", "plan")
+        active.update(max_workers=8, roster={"finder": "finder"})
+        invitation = api.reserve(store, "finder", "finder")["invitation"]
+    worker = api.Caller(tmp_path, "main", "claude", "first")
+    api.join(worker, invitation, 1)
+    store = api.observe(worker)
+    assert store is not None
+    identity, generation = participant_evidence._binding(store)
+    participant_evidence._update(store.path, identity, generation, lambda value, now: value.update(cache_duration=3600))
+    assert coordination_wait.seconds(store, "claude", native=True) == duration
+    api.release(main, "finder", 1)
+    replacement = api.replace(main, "finder")
+    second = api.Caller(tmp_path, "main", "claude", "second")
+    api.join(second, replacement["invitation"], 1)
+    assert coordination_wait.seconds(api.observe(second), "claude", native=True) is None
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+def test_finish_releases_only_slate_native_workers(tmp_path, host):
+    from bootgear_cli import coordination as api
+
+    main = api.Caller(tmp_path, "main", host, None)
+    api.initialize(main, 1)
+    with api.transaction(main) as store:
+        invitations = {name: api.reserve(store, name, "finder")["invitation"] for name in ("finder", "unrelated")}
+    worker = api.Caller(tmp_path, "main", host, "one")
+    unrelated = api.Caller(tmp_path, "main", host, "two")
+    api.join(worker, invitations["finder"], 1)
+    api.join(unrelated, invitations["unrelated"], 1)
+    with api.transaction(main) as store:
+        active = api.activate(store, "review", "example", "plan")
+        active["roster"] = {"finder": "finder"}
+        api.finish(store)
+    assert api.observe(worker) is None
+    assert api.observe(unrelated) is not None
+
+
+@include_pi
+def test_compact_delivery_lookup_and_coordinate_actions(coordination):
+    from .test_coordination_act import FILE, RUN, Slate, pick
+
+    review = Slate(coordination)
+    assignment = review.poll("finder")
+    assert "templates" in assignment["work"]
+    assert "at" in pick(assignment, "file")
+    repeated = review.poll("finder")
+    assert not repeated["work"].get("definitions")
+    angle = review.call("main-a", "lookup", "angle", "first", participant="finder")
+    assert "first" in angle["text"]
+    before = review.snapshot()
+    review.call("main-a", "lookup", "claim", "F999", participant="finder", error="not delivered")
+    assert review.snapshot() == before
+    done = review.act("finder", assignment,
+                      {"at": pick(assignment, "file")["at"], **FILE},
+                      {"at": pick(assignment, "find-run")["at"], **RUN, "result": ["actions[0]"]})
+    assert done["assignment"]["status"] == "complete"
+
+
+def test_interactive_main_wakes_on_new_input_only(tmp_path, monkeypatch):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, participant_evidence
+
+    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", "3100000")
+    caller = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(caller, 1)
+    store = api.observe(caller)
+    assert store is not None
+    transcript = tmp_path / "conversation.jsonl"
+    event = {"type": "queue-operation", "operation": "enqueue", "sessionId": "main", "content": "private"}
+    row = {"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
+        "ephemeral_1h_input_tokens": 8, "ephemeral_5m_input_tokens": 0}}}}
+    transcript.write_text(json.dumps(event) + "\n" + json.dumps(row) + "\n")
+    participant_evidence.record_hook_event(store, "claude", {
+        "session_id": "main", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "transcript_path": str(transcript), "tool_input": {"command": "gear cli coordination poll --wait 3000"}})
+    with transcript.open("a") as stream:
+        stream.write(json.dumps({**event, "content": "<task-notification>done</task-notification>"}) + "\n")
+        stream.write(json.dumps({**event, "sessionId": "another"}) + "\n")
+    assert coordination_cli.poll(caller, None, 0.05, 1)["status"] == "idle"
+    with transcript.open("a") as stream:
+        stream.write(json.dumps({**event, "content": '<agent-message from="worker">done</agent-message>'}) + "\n")
+    assert coordination_cli.poll(caller, None, 0.5, 1)["status"] == "agent-message"
+    with transcript.open("a") as stream:
+        stream.write(json.dumps(row) + "\n")
+    participant_evidence.record_hook_event(store, "claude", {
+        "session_id": "main", "hook_event_name": "PreToolUse", "tool_name": "Bash",
+        "transcript_path": str(transcript), "tool_input": {"command": "gear cli coordination poll --wait 3000"}})
+    with transcript.open("a") as stream:
+        stream.write(json.dumps(event) + "\n")
+    result = coordination_cli.poll(caller, None, 0.5, 1)
+    assert result == {"status": "user-input"}
+    assert "private" not in str(coordination_cli.render("poll", result, caller, "gear cli coordination"))
+
+
+def test_native_wait_counts_two_timed_empty_polls_and_resets_on_work(tmp_path, monkeypatch):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, coordination_wait, participant_evidence
+
+    main = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(main, 1)
+    with api.transaction(main) as store:
+        invitation = api.reserve(store, "finder", "finder")["invitation"]
+    worker = api.Caller(tmp_path, "main", "claude", "worker")
+    api.join(worker, invitation, 1)
+    monkeypatch.setattr(coordination_wait, "seconds", lambda *_args, **_kwargs: 0.02)
+    for _ in range(2):
+        assert coordination_cli.poll(worker, None, 0.02, 1)["status"] == "idle"
+    store = api.observe(worker)
+    assert store is not None
+    entry = store.state["seats"]["finder"]
+    _, evidence = participant_evidence._load_status(store.path, entry["occupant"], entry["generation"], 0)
+    assert evidence is not None
+    assert evidence["empty_waits"] == 2
+    with monkeypatch.context() as retry:
+        retry.setattr(api, "poll", lambda *_args: {"status": "retry"})
+        assert coordination_cli.poll(worker, None, 0.02, 1)["status"] == "retry"
+    _, evidence = participant_evidence._load_status(store.path, entry["occupant"], entry["generation"], 0)
+    assert evidence is not None and evidence["empty_waits"] == 2
+    with api.transaction(main) as state:
+        api.send(state, "finder", "Read the new caller")
+    assert coordination_cli.poll(worker, None, 0, 1)["kind"] == "message"
+    _, evidence = participant_evidence._load_status(store.path, entry["occupant"], entry["generation"], 0)
+    assert evidence is not None
+    assert evidence["empty_waits"] == 0
+
+
+@pytest.mark.parametrize("limit", ["1", None, "invalid"])
+def test_wait_capacity_counts_all_roles_and_waiting_owners(tmp_path, monkeypatch, limit):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_wait, participant_evidence
+
+    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", "3100000")
+    if limit is None:
+        monkeypatch.delenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", limit)
+    main = api.Caller(tmp_path, "main", "claude", None)
+    api.initialize(main, 1)
+    with api.transaction(main) as store:
+        active = api.activate(store, "review", "example", "plan")
+        active.update(max_workers=8 if limit == "1" else 1, roster={"finder": "finder", "cutter": "cutter"})
+        one = api.reserve(store, "finder", "finder")["invitation"]
+        two = api.reserve(store, "cutter", "cutter")
+        assert two["status"] == "staged" and "invitation" not in two
+    worker = api.Caller(tmp_path, "main", "claude", "worker")
+    api.join(worker, one, 1)
+    store = api.observe(worker)
+    assert store is not None
+    identity, generation = participant_evidence._binding(store)
+    participant_evidence._update(store.path, identity, generation,
+                                 lambda value, now: value.update(cache_duration=3600))
+    assert coordination_wait.capacity(store, "claude") == (1 if limit == "1" else None)
+    assert coordination_wait.seconds(store, "claude", native=True) is None
+    with api.transaction(main) as state:
+        assert not coordination_wait.available(state, "claude", "cutter")
+
+
+@include_pi
+def test_large_work_pages_remain_bounded_and_recover_every_character(coordination):
+    from .test_coordination_act import Slate
+
+    review = Slate(coordination, angles=tuple(f"angle-{n}" for n in range(140)))
+    first = review.poll("finder")
+    assert len(json.dumps(first, ensure_ascii=False).encode()) <= 16384
+    page = first["work_page"]
+    chunks = [page["text"]]
+    offset = page["next_offset"]
+    response = first
+    while offset is not None:
+        response = review.call("main-a", "lookup", "work", first["assignment_id"],
+                               "--offset", str(offset), "--presentation", str(first["presentation"]), participant="finder")
+        assert len(json.dumps(response, ensure_ascii=False).encode()) <= 16384
+        chunks.append(response["text"])
+        offset = response["next_offset"]
+    full = json.loads("".join(chunks))
+    assert '"at"' in response["next"]
+    assert "items" not in full["work"]
+    assert len(full["work"]["coordinates"]) == 140
+    assert all(set(row["actions"]) == {"file", "find-run", "angle-na"} for row in full["work"]["coordinates"])
+    assert len(full["work"]["definitions"]) == 140
+
+
+@include_pi
+def test_staged_owner_gets_a_launch_after_capacity_returns(coordination, monkeypatch):
+    from .test_coordination_act import FILE, RUN, Slate, pick
+
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "1")
+    review = Slate(coordination, max_workers=1)
+    assert review.seats["r1"]["status"] == "staged"
+    assert "invitation" not in review.seats["r1"]
+    staged = review.call("main-a", "reserve", "r1", "r1")
+    assert staged["status"] == "staged" and "invitation" not in staged
+    assert "poll --wait" in staged["next"]
+    assignment = review.poll("finder")
+    review.act("finder", assignment, {**pick(assignment, "file"), **FILE},
+               {**pick(assignment, "find-run"), **RUN, "result": ["actions[0]"]})
+    _coordination_event(review.root, review.host, "SubagentStop", agent_id="finder")
+    launch = review.main_work()
+    assert launch["kind"] == "launch" and launch["seat"] == "r1"
+    assert launch["invitation"] in launch["join_command"]
+    joined = review.call("main-a", "join", launch["invitation"], participant="r1")
+    assert joined["status"] == "joined"
+
+
+@include_pi
+def test_replacement_stages_atomically_and_later_persists_its_invitation(coordination, monkeypatch):
+    from bootgear_cli import coordination as api
+
+    from .test_coordination_act import Slate
+
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "1")
+    review = Slate(coordination, max_workers=1)
+    staged = review.call("main-a", "replace", "r1")
+    assert staged["status"] == "staged"
+    assert "invitation" not in staged and "join_command" not in staged
+    caller = api.Caller(review.root, "main-a", review.host, None)
+    store = api.observe(caller)
+    assert store is not None
+    entry = store.state["seats"]["r1"]
+    assert entry["staged"] is True and not entry.get("invited")
+    _coordination_event(review.root, review.host, "SubagentStop", agent_id="finder")
+    ready = review.call("main-a", "replace", "r1")
+    assert ready["status"] == "replaced"
+    assert ready["invitation"] in ready["join_command"]
+    store = api.observe(caller)
+    assert store is not None
+    entry = store.state["seats"]["r1"]
+    assert entry["invited"] is True and not entry.get("staged")
+    review.call("main-a", "join", ready["invitation"], participant="replacement")
+
+
+@include_pi
+def test_delivery_lookup_rejects_an_assignment_body(coordination):
+    from .test_coordination_act import Slate
+
+    review = Slate(coordination)
+    assignment = review.poll("finder")
+    before = review.snapshot()
+    review.call("main-a", "lookup", "delivery", assignment["message_id"], participant="finder", error="not delivered")
+    assert review.snapshot() == before
+
+
+@include_pi
+@pytest.mark.parametrize("reader", [None, "finder"])
+def test_delivery_lookup_rejects_unpaged_history(coordination, reader):
+    root, call, _ = coordination
+    call("main-a", "init")
+    invite = call("main-a", "reserve", "finder", "finder")["invitation"]
+    call("main-a", "join", invite, participant="finder")
+    message = call("main-a", "send", "finder", "Read this caller")
+    call("main-a", "poll", participant="finder")
+    call("main-a", "poll", "--ack", message["message_id"], participant="finder")
+    path = root / "main-a" / "store.json"
+    before = path.read_bytes()
+    call("main-a", "lookup", "delivery", message["message_id"], participant=reader, error="not delivered")
+    assert path.read_bytes() == before
+
+
+@include_pi
+def test_overdue_join_reminder_survives_an_unchanged_outer_status(coordination, monkeypatch, capsys):
+    from bootgear_cli import coordination_hook
+
+    root, call, host = coordination
+    monkeypatch.setenv("BOOTGEAR_HOST", host)
+    monkeypatch.setenv("BOOTGEAR_SESSION_ID", "main-a")
+    monkeypatch.setenv("BOOTGEAR_COORDINATION_DIR", str(root))
+    monkeypatch.delenv("BOOTGEAR_PI_MANAGED", raising=False)
+    call("main-a", "init")
+    invite = call("main-a", "reserve", "late", "finder")["invitation"]
+    call("main-a", "launched", invite)
+    call.plan("main", "Read the other caller")
+    now = time.time()
+    payload = {"session_id": "main-a", "hook_event_name": "PostToolUse", "tool_name": "Read"}
+
+    def event(elapsed):
+        monkeypatch.setattr(time, "time", lambda: now + elapsed)
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+        coordination_hook.main()
+        return json.loads(capsys.readouterr().out or "{}")
+
+    assert "main-work" in str(event(1))
+    assert event(2) == {}
+    assert "join overdue" in str(event(302))
+    assert event(303) == {}
+
+
+@include_pi
+def test_replacement_gets_definitions_again_and_old_owner_loses_lookup(coordination):
+    from .test_coordination_act import Slate
+
+    review = Slate(coordination)
+    initial = review.poll("finder")
+    review.call("main-a", "release", "finder")
+    replacement = review.call("main-a", "replace", "finder")
+    review.call("main-a", "join", replacement["invitation"], participant="replacement")
+    work = review.poll("replacement")
+    assert work["assignment_id"] == initial["assignment_id"]
+    assert work["work"]["definitions"] == initial["work"]["definitions"]
+    before = review.snapshot()
+    review.call("main-a", "lookup", "angle", "first", participant="finder", error="participant has no seat")
+    assert review.snapshot() == before
+
+
+@include_pi
+def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="finder")
+    message = "é\t" * 12000
+    call("main-a", "send", "finder", message)
+    result = call("main-a", "poll", participant="finder")
+    assert len(json.dumps(result, ensure_ascii=False).encode()) <= 16384
+    assert result["kind"] == "delivery"
+    page = result
+    text = page["text"]
+    before = (root / "main-a" / "store.json").read_bytes()
+    while page["next_offset"] is not None:
+        page = call("main-a", "lookup", "delivery", result["id"], "--offset", str(page["next_offset"]), participant="finder")
+        text += page["text"]
+    assert json.loads(text)["message"] == message
+    assert (root / "main-a" / "store.json").read_bytes() == before
+
+
+@include_pi
+def test_standalone_pages_require_exposure_by_this_occupant_generation(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    for seat in ("reader", "other"):
+        invite = call("main-a", "reserve", seat, "finder")["invitation"]
+        call("main-a", "join", invite, participant=seat)
+    message = "é\tVisible only to this reader.\n" * 1500
+    identifier = call("main-a", "send", "reader", message)["message_id"]
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+    for seat in ("reader", "other"):
+        call("main-a", "lookup", "delivery", identifier, participant=seat, error="not delivered")
+    assert index.read_bytes() == before
+    first = call("main-a", "poll", participant="reader")
+    assert first["kind"] == "delivery"
+    assert call("main-a", "poll", participant="reader")["text"] == first["text"]
+    call("main-a", "release", "reader")
+    replacement = call("main-a", "replace", "reader")
+    call("main-a", "join", replacement["invitation"], participant="new-reader")
+    before = index.read_bytes()
+    call("main-a", "lookup", "delivery", identifier, participant="reader", error="participant has no seat")
+    for seat in ("new-reader", "other"):
+        call("main-a", "lookup", "delivery", identifier, participant=seat, error="not delivered")
+    assert index.read_bytes() == before
+    first = call("main-a", "poll", participant="new-reader")
+    page = first
+    text = page["text"]
+    before = index.read_bytes()
+    while page["next_offset"] is not None:
+        offset = page["next_offset"]
+        assert len(text.encode()) == offset
+        page = call("main-a", "lookup", "delivery", identifier, "--offset", str(offset), participant="new-reader")
+        assert page["offset"] == offset
+        assert len(json.dumps(page, ensure_ascii=False).encode()) <= 16384
+        text += page["text"]
+    assert json.loads(text)["message"] == message
+    assert index.read_bytes() == before
+
+
+@include_pi
+def test_finish_expires_unjoined_invitations_before_a_smaller_slate(coordination):
+    from .test_coordination_act import CONVERGE, RUN, Slate, pick
+
+    review = Slate(coordination)
+    old = review.seats["r1"]["invitation"]
+    assignment = review.poll("finder")
+    review.act("finder", assignment, {**pick(assignment, "find-run"), **RUN, "result": "none"})
+    review.call("main-a", "cutoff", route=CONVERGE)
+    review.call("main-a", "finish", route=CONVERGE)
+    review.call("main-a", "join", old, participant="late-worker", error="invitation is no longer valid")
+    second = Slate(coordination, max_workers=1)
+    assert second.seats["finder"]["status"] == "reserved"
+    assert second.poll("finder")["kind"] == "assignment"
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+def test_work_arriving_during_discovery_uses_the_same_delivery_boundary(tmp_path, monkeypatch, host):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, coordination_report
+
+    caller = api.Caller(tmp_path, "main", host, None)
+    api.initialize(caller, 1)
+    with api.transaction(caller) as store:
+        api.activate(store, "review", "example", "plan")
+    monkeypatch.setattr(api, "_planner", lambda *_args: None)
+
+    def report(_snapshot, _deadline, **_kwargs):
+        with api.transaction(caller) as store:
+            api._assign_from_plan(store, "main", "main", "Read the caller", slate="review", work={
+                "phase": "find", "items": [{"lens": "example", "angle": "first"}], "definitions": [],
+                "actions": [{"input": {"action": "find-run", "lens": "example", "angle": "first"},
+                             "required": ["tell"], "conditions": []}]})
+        return {"status": "idle"}
+
+    monkeypatch.setattr(coordination_report, "compute", report)
+    result = coordination_cli.poll(caller, None, 0, 1)
+    assert result["work"]["coordinates"] == [{"lens": "example", "angle": "first", "actions": {"find-run": 0}}]
+    assert "actions" not in result["work"]

@@ -13,7 +13,7 @@ Initialize the store and reserve the advisor seat.
 Only the Converge planner creates tracked assignments. Main uses `send` for messages.
 Use the approved launcher and give it the seat invitation.
 
-Start the background heartbeat. Keep exactly one requester `poll --wait 3000` active during coordinated work.
+Start the background heartbeat. Keep exactly one printed requester waiting poll active during coordinated work.
 After each return, start the next poll. Handle messages before assignments.
 Use `poll --ack mN` to acknowledge delivery. Acknowledgement does not complete work.
 Use `complete aN` to close an assignment without Converge work. The owner can repeat an acknowledgement.
@@ -24,7 +24,7 @@ The seat keeps open assignments and unread messages.
 ## Listen
 
 Use `join <invitation>` to take the seat.
-Poll with `poll --wait 3000`. Poll again after an empty result or a `retry` result.
+Follow the printed waiting poll. Poll again after an empty result or a `retry` result.
 Poll returns messages before assignments. Acknowledge delivery with its `mN` ID.
 Resume open work after an interruption. Acknowledgement does not close an assignment.
 Close work with the command that poll prints. Include your reply in that call. It returns your next work.
@@ -46,7 +46,8 @@ Report a missing launcher or host to the requester.
 
 ## Claude Code
 
-Run the waiting poll as a background Bash task. A task notification wakes you.
+Follow the printed poll duration, timeout, and foreground or background instruction.
+Collect a backgrounded poll once before another poll starts.
 
 ## Codex
 

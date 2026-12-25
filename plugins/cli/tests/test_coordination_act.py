@@ -10,7 +10,7 @@ from threading import Event
 
 import pytest
 
-from .gear_test_support import REPO, batch_body, saved
+from .gear_test_support import REPO, assignment_actions, batch_body, saved
 from .test_coordination import coordination, include_pi
 
 __all__ = ["coordination"]
@@ -22,11 +22,11 @@ STEPS = "cut: none, escalate: false, gap_hunt: false"
 
 
 class Slate:
-    def __init__(self, fixture, *, angles=("first",), finders=1, refuters=1, steps=STEPS, join=("finder",)):
+    def __init__(self, fixture, *, angles=("first",), finders=1, refuters=1, steps=STEPS, join=("finder",), max_workers=3):
         self.root, self.call, self.host = fixture
         config = self.root.parent / "act-config.yaml"
         config.write_text(f"steps: {{{steps}}}\n"
-                          f"parallelism: {{finder: {finders}, r1: 1, r2: 1, max_workers: 3}}\n")
+                          f"parallelism: {{finder: {finders}, r1: 1, r2: 1, max_workers: {max_workers}}}\n")
         names = self.root.parent / "act-angles.yaml"
         names.write_text("".join(f"- {{id: {name}, tag: find, tell: {name}, asks: {name}}}\n" for name in angles))
         self.call("main-a", "init")
@@ -77,8 +77,134 @@ class Slate:
 
 
 def pick(assignment, action, angle=None):
-    return next(row["input"] for row in assignment["work"]["actions"]
+    return next(row["input"] for row in assignment_actions(assignment)
                 if row["input"]["action"] == action and (angle is None or row["input"].get("angle") == angle))
+
+
+@include_pi
+def test_fixed_retries_show_counts_then_only_unfinished_angles(coordination):
+    review = Slate(coordination, join=("finder", "r1"))
+    finding = review.poll("finder")
+    file = {**pick(finding, "file"), **FILE}
+    second = {**file, "loc": "example.py:2", "claim": "The second caller loses a value."}
+    run = {**pick(finding, "find-run"), **RUN, "result": ["actions[0]", "actions[1]"]}
+    review.act("finder", finding, file, second, run)
+    first = review.poll("r1")
+    items = first["work"]["items"]
+    names = items[0]["angles"]
+    assert len(names) >= 4
+    coordinates = {row["claim"]: row["actions"] for row in first["work"]["coordinates"]
+                   if "no-refutation" in row["actions"]}
+
+    def checks(claim, angles):
+        return {"at": coordinates[claim]["no-refutation"],
+                "checks": [{**RUN, "evidence": "The source confirms this.", "angle": angle} for angle in angles]}
+
+    skip = next(row["input"] for row in assignment_actions(first)
+                if row["input"]["action"] == "angle-na" and row["input"]["claim"] == "F001")
+    partial = [checks("F001", names[:1]), {"at": skip["at"], "angle": names[1], "reason": "No clock."},
+               checks("F002", names[:1])]
+    review.act("r1", first, *partial, complete=False)
+    before = review.snapshot()
+    refused = review.refuse("r1", batch_body(first, []), "fixed angles left")
+    direct = review.call("main-a", "complete", first["assignment_id"], participant="r1", error="fixed angles left")
+    for error in (refused, direct):
+        assert f"F001: {len(names) - 2} fixed angles left" in error
+        assert f"F002: {len(names) - 1} fixed angles left" in error
+        assert not any(name in error for name in names)
+        assert json.loads(error)["error"]["next"].endswith("cli coordination poll")
+    assert review.snapshot() == before
+    retry = review.poll("r1")
+    for page in (retry, review.poll("r1")):
+        assert "definitions" not in page["work"] and "templates" not in page["work"]
+        assert {row["id"]: row["angles"] for row in page["work"]["items"]} == {
+            "F001": names[2:], "F002": names[1:]}
+        assert names[0] not in json.dumps(page)
+        assert FILE["claim"] not in json.dumps(page)
+    manual = review.call("main-a", "complete", first["assignment_id"], participant="r1", prose=True,
+                         error="fixed angles left")
+    assert manual.rstrip().splitlines()[-1].endswith("cli coordination poll")
+    assert "next: " in manual
+    attempt = batch_body(first, [checks("F001", names[2:])])
+    before = review.snapshot()
+    error = review.refuse("r1", attempt, "fixed angles left")
+    assert f"F001: {len(names) - 2} fixed angles left" in error
+    assert review.snapshot() == before
+    review.act("r1", retry, checks("F001", names[2:]), complete=False)
+    last = review.poll("r1")
+    assert [row["id"] for row in last["work"]["items"]] == ["F002"]
+    assert all(row["claim"] == "F002" for row in last["work"]["coordinates"])
+    assert "evidence_keys" not in last["next"]
+    assert "checks" in last["next"]
+    review.call("main-a", "release", "r1")
+    new = review.call("main-a", "replace", "r1")
+    review.call("main-a", "join", new["invitation"], participant="next-worker")
+    replacement = review.poll("next-worker")
+    assert {row["id"] for row in replacement["work"]["definitions"]} == set(names[1:])
+    assert [row["id"] for row in replacement["work"]["items"]] == ["F002"]
+    review.act("next-worker", replacement, checks("F002", replacement["work"]["items"][0]["angles"]), complete=False)
+    pending = review.poll("next-worker")
+    assert '"actions":[]' in pending["next"]
+    done = review.act("next-worker", pending)
+    assert done["assignment"]["status"] == "complete"
+
+
+@include_pi
+def test_every_role_and_phase_omits_empty_work_containers(coordination):
+    from .test_converge_decisions import CHECK
+
+    review = Slate(coordination, refuters=2, max_workers=4, join=("finder", "r1", "r2", "cutter"),
+                   steps="cut: both, escalate: true, gap_hunt: true")
+    pages = []
+
+    def verify(value, path):
+        if isinstance(value, (dict, list)):
+            assert value, path
+            for name, child in (value.items() if isinstance(value, dict) else enumerate(value)):
+                verify(child, f"{path}.{name}")
+
+    def page(seat):
+        result = review.main_work() if seat == "main" else review.poll(seat)
+        pages.append(result)
+        return result
+
+    def submit(seat, assignment, *actions):
+        result = review.act(None if seat == "main" else seat, assignment, *actions)
+        if result.get("next_work", {}).get("kind") == "assignment":
+            pages.append(result["next_work"])
+
+    finding = page("finder")
+    submit("finder", finding, {**pick(finding, "file"), **FILE},
+           {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
+    submit("r2", page("r2"))
+    escalation = page("finder")
+    submit("finder", escalation, pick(escalation, "escalate"))
+    for when in ("before", "after"):
+        rating = page("cutter")
+        cut = pick(rating, "cut")
+        cut.update(impact="wrong-output", size="one", reach="normal",
+                   evidence=dict.fromkeys(cut["evidence"], "Read the caller."))
+        if when == "after":
+            cut.update(difficulty="cross-cutting", choice="Check the input or change the caller.",
+                       callers="none", migration="none")
+        submit("cutter", rating, cut)
+        answer = page("finder")
+        submit("finder", answer, pick(answer, "accept"))
+        if when == "before":
+            fixed = page("r1")
+            clean = pick(fixed, "no-refutation")
+            submit("r1", fixed, {**clean, "checks": [{**row, **CHECK} for row in clean["checks"]]})
+            fresh = page("r2")
+            submit("r2", fresh, {**pick(fresh, "attack"), **CHECK, "angle": "independent caller", "last": True})
+            reply = page("finder")
+            submit("finder", reply, {**pick(reply, "reply"), "stance": "rebut", "evidence": "Read the second path."})
+            verdict = page("r2")
+            submit("r2", verdict, {**pick(verdict, "verdict"), "verdict": "accept-reply"})
+    cutoff = page("main")
+    submit("main", cutoff, pick(cutoff, "cutoff"))
+    assert review.call("main-a", "gate", route=CONVERGE)["ok"]
+    for result in pages:
+        verify(result, f"{result['executor_seat']}.{result['work']['phase']}")
 
 
 @include_pi
@@ -181,9 +307,8 @@ def test_no_active_slate_names_the_slate_and_not_the_action_context(coordination
     assignment = review.poll("finder")
     review.call("main-a", "abort", "--reason", "Stop", route=CONVERGE)
     valid = {**pick(assignment, "file"), **FILE}
-    detail = review.refuse("finder", batch_body(assignment, [valid, {"action": "not-an-action"}]),
-                           "no active coordination slate")
-    assert "actions[1]" in detail and "actions[0]" not in detail
+    review.refuse("finder", batch_body(assignment, [valid, {"action": "not-an-action"}]),
+                  "participant has no seat")
 
 
 @include_pi
@@ -233,7 +358,7 @@ def test_main_completes_its_assignment_and_reads_the_result_on_the_next_poll(coo
     review = Slate(coordination)
     assignment = review.cutoff_work()
     done = review.call("main-a", "act", "--input", "-", route=CONVERGE,
-                       body=batch_body(assignment, [assignment["work"]["actions"][0]["input"]]))
+                       body=batch_body(assignment, [assignment_actions(assignment)[0]["input"]]))
     assert done["assignment"]["status"] == "complete" and "next_work" not in done
     assert "poll --wait 3000" in done["next"]
     result = review.call("main-a", "poll")
@@ -256,8 +381,9 @@ def test_participant_next_line_is_the_file_form_act_step(coordination):
     assignment = review.poll("finder")
     name = f"action-{review.slate}-{assignment['assignment_id']}.json"
     expected = (f'save {{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}} '
-                "with each work action input and your evidence to ")
+                "to ")
     assert assignment["next"].startswith(expected)
+    assert '"at"' in assignment["next"]
     assert name in assignment["next"]
     assert assignment["next"].endswith(
         f"It completes {assignment['assignment_id']} and returns your next work")
@@ -270,6 +396,7 @@ def test_pi_managed_participant_and_main_get_the_batch_act_step(coordination, mo
     assignment = review.poll("finder")
     step = assignment["next"]
     assert 'bootgear_gear with argv ["converge","converge","act","--input","-"]' in step
+    assert '"at"' in step
     assert f'{{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}}' in step
     assert "It completes" in step and "poll again" not in step
 

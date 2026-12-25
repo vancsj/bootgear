@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from coordination_test_support import assignment_actions
 from test_effort import patch
 
 from conftest import GEAR, REPO_ROOT
@@ -61,7 +62,7 @@ class Run:
 
     @staticmethod
     def inputs(assignment: dict[str, Any], action: str) -> list[dict[str, Any]]:
-        return [row["input"] for row in assignment["work"]["actions"] if row["input"]["action"] == action]
+        return [row["input"] for row in assignment_actions(assignment) if row["input"]["action"] == action]
 
     def act(self, seat: str, assignment: dict[str, Any], actions: list[dict[str, Any]], **fields: Any) -> Any:
         """One batch for the assignment; it completes the assignment unless `fields` say otherwise."""
@@ -153,7 +154,11 @@ class Run:
         """Run the `init` command that the text prints; it opens the patch-only slate."""
         command = re.search(r"converge init (--lenses \S+ --snapshot --pass \d+ --since \S+)", text)
         assert command, text
-        return self.open(*shlex.split(command.group(1)))
+        opened = self.open(*shlex.split(command.group(1)))
+        for row in opened["participants"]:
+            if row.get("invitation"):
+                self.call("join", row["invitation"], participant=row["seat"])
+        return opened
 
 
 @pytest.fixture(params=["claude", "codex"])

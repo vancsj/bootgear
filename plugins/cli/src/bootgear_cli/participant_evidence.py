@@ -87,6 +87,38 @@ def write_heartbeat(store, *, restarting: bool = False) -> None:
     _update(store.path, identity, generation, update)
 
 
+def reminder_state(value):
+    """Keep actionable fields and discard elapsed measurements."""
+    ignored = {"participants", "last_poll_age", "stale", "remaining"}
+    if isinstance(value, dict):
+        state = {key: reminder_state(item) for key, item in value.items() if key not in ignored}
+        if "remaining" in value:
+            state["overdue"] = value["remaining"] == 0
+        return state
+    if isinstance(value, list):
+        return [reminder_state(item) for item in value]
+    return value
+
+
+def reminder_changed(store, report: Record | None, missing_poll: bool, *, reset: bool = False) -> bool:
+    """Compare actionable reminder state without changing the workflow index."""
+    identity, generation = _binding(store)
+
+    fingerprint = {"slate": store.state["active_slate"],
+                   "generations": {seat: entry["generation"] for seat, entry in store.state["seats"].items()},
+                   "missing_poll": missing_poll,
+                   "report": reminder_state(report)}
+    changed = False
+
+    def update(value: Record, _now: float) -> None:
+        nonlocal changed
+        changed = reset or value.get("reminder") != fingerprint
+        value["reminder"] = None if reset else fingerprint
+
+    _update(store.path, identity, generation, update)
+    return changed
+
+
 def start_poll(store, token: str) -> None:
     identity, generation = _binding(store)
 
@@ -204,9 +236,6 @@ def record_hook_event(store, host: str, payload: Record) -> None:
         return
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if payload.get("tool_name") == "Bash" and _gear_verb(command) in {"heartbeat", "poll"}:
-        return
-
     binding = next(((seat, entry) for seat, entry in store.state["seats"].items()
                     if entry.get("occupant") and entry["occupant"].get("host") == host
                     and entry["occupant"].get("shared_host_id") == root_id
@@ -215,6 +244,21 @@ def record_hook_event(store, host: str, payload: Record) -> None:
         return
     _seat, entry = binding
     identity, generation = entry["occupant"], entry["generation"]
+
+    verb = _gear_verb(command) if payload.get("tool_name") == "Bash" else None
+    if verb == "heartbeat":
+        return
+    if host == "claude":
+        from bootgear_cli.coordination_wait import transcript_evidence
+
+        path = payload.get("agent_transcript_path") if event in {"SubagentStart", "SubagentStop"} else payload.get("transcript_path")
+        if path is not None or event in {"PreToolUse", "PostToolUse"}:
+            duration, cursor = transcript_evidence(path)
+            watch = [path, cursor] if participant is None and cursor is not None else None
+            _update(store.path, identity, generation,
+                    lambda value, _now: value.update(cache_duration=duration, input_watch=watch))
+    if verb == "poll":
+        return
 
     def update(value: Record, timestamp: float) -> None:
         request_key = (f":model:{payload.get('request_id', '')}" if event == "PostModelRequest"
@@ -369,7 +413,7 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
                if not evidence_by_seat[seat] or evidence_by_seat[seat].get("native_status") == "running"
                or not isinstance(evidence_by_seat[seat].get("native_check_at"), (int, float))
                or timestamp - evidence_by_seat[seat]["native_check_at"] >= 300]
-        if due and not query:
+        if due and not query and main_identity["host"] != "claude":
             host = main_identity["host"]
             refreshes.append({"host": host, "root_id": main_identity["shared_host_id"],
                               "tool": {"claude": "ListAgents", "codex": "collaboration.list_agents",

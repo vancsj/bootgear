@@ -166,7 +166,10 @@ def test_no_refutation_help_json_example_runs_against_a_ready_slate(cv: Converge
 
 def test_act_help_json_example_runs_against_a_ready_slate(cv: Converge) -> None:
     [claim] = cv.ready()
-    batch = _action_example(cv("act", "--help").stdout)
+    help_text = cv("act", "--help").stdout
+    assert '"at"' in help_text and "coordinates.actions" in help_text and "evidence_keys" in help_text
+    assert _action_example(help_text) == {"assignment_id": "a1", "actions": [{"at": 0}]}
+    batch = _action_example(help_text.split("For a separate slate", 1)[1])
     [value] = batch["actions"]  # type: ignore[misc]
     action = value.get("action")
     assert isinstance(action, str) and action in {"attack", "no-refutation"}

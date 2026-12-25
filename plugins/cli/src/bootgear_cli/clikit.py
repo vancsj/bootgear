@@ -448,12 +448,13 @@ class Refusal(SystemExit):
     before the refusal."""
 
     def __init__(self, message: str, problems: Iterable[tuple[str, str]] = (),
-                 code: int = 1, lines: Iterable[str] = ()) -> None:
+                 code: int = 1, lines: Iterable[str] = (), *, next_step: str | None = None) -> None:
         super().__init__(code)
         self.message = message
         self.problems: list[tuple[str, str]] = list(problems)
         self.code = code
         self.lines: list[str] = list(lines)
+        self.next_step = next_step
 
 
 def refuse(message: str, problems: Iterable[tuple[str, str]] = (), code: int = 1) -> NoReturn:
@@ -492,6 +493,8 @@ def render_refusal(catalog: Catalog, command: str | None, refusal: Refusal,
         }
         if refusal.lines:
             error["lines"] = refusal.lines
+        if refusal.next_step:
+            error["next"] = refusal.next_step
         print(dumps({"error": error}), file=sys.stderr)
         return
     out: list[str] = []
@@ -507,4 +510,6 @@ def render_refusal(catalog: Catalog, command: str | None, refusal: Refusal,
             out.extend(f"    - {item}" for item in items)
         else:
             out.extend(f"  - {item}" for item in items)
+    if refusal.next_step:
+        out.append(NEXT_PREFIX + refusal.next_step)
     print("\n".join(out), file=sys.stderr)

@@ -83,6 +83,20 @@ class Slate:
     def cmd(self, rest: str) -> str:
         return f"{PROGRAM} {rest.format(dir=shlex.quote(str(self.dir)))}"
 
+    def finish_checks(self) -> None:
+        """Complete public check work before testing reply output."""
+        while True:
+            rows = [row for chunk in self.status()["plan"] for row in chunk if row["action"] == "attack"]
+            if not rows:
+                return
+            row = rows[0]
+            if row["batch"] == "fresh-eye":
+                self.check("independent control", "--last", agent=row["agent_role"],
+                           batch="fresh-eye", claim=row["claim"])
+            else:
+                for angle in row["angles"]:
+                    self.check(angle, agent=row["agent_role"], batch=str(row["batch"]), claim=row["claim"])
+
     def plan(self) -> str:
         return self.cmd("status s1 --dir {dir}")
 

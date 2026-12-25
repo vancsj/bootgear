@@ -1,4 +1,5 @@
 """Check native Pi control output and worker evidence (test standard R004 and R006)."""
+import json
 from io import StringIO
 
 import pytest
@@ -22,20 +23,20 @@ def test_pi_provider_controls_reject_malformed_output():
     assert decision('{"decision":"block","reason":"pending"}') == {"kind": "continue", "content": "pending"}
 
 
-def test_pi_stop_lock_refusal_names_the_failed_check(monkeypatch, capsys):
+def test_pi_stop_blocks_and_names_the_failed_check(monkeypatch, capsys):
     from bootgear_cli import clikit, coordination, coordination_hook
     monkeypatch.setenv("BOOTGEAR_HOST", "pi")
     monkeypatch.setenv("PI_SESSION_ID", "stop-check")
     monkeypatch.setattr("sys.stdin", StringIO('{"session_id":"stop-check","hook_event_name":"Stop"}'))
-    monkeypatch.setattr(coordination, "_state_path", lambda _caller: None)
 
     def refused(*_args, **_kwargs):
         raise clikit.Refusal("coordination store is busy; retry the command")
 
-    monkeypatch.setattr(coordination, "transaction", refused)
-    with pytest.raises(SystemExit):
-        coordination_hook.main()
-    assert "coordination store is busy" in capsys.readouterr().err
+    monkeypatch.setattr(coordination, "observe", refused)
+    coordination_hook.main()
+    output = json.loads(capsys.readouterr().out)
+    assert output["decision"] == "block"
+    assert "coordination store is busy" in output["reason"]
 
 
 def test_managed_main_completes_assignments_and_only_acknowledges_messages(tmp_path, monkeypatch):

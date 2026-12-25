@@ -112,9 +112,9 @@ review slate <slate> snapshot=<sha>
 ### Run Converge
 
 Use Converge's seat roster. Ask each role to poll and submit its evidence with `act`.
-Main keeps exactly one `poll --wait 3000` active during coordinated work.
+Main keeps exactly one printed waiting poll active during coordinated work.
 Restart it after each return except `done`. At `done`, check convergence, the gate and the render before finishing.
-Native roles may end after an idle non-waiting poll. Resume the saved owner when inactive with ready work.
+Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
 Read the changed behavior checks that apply. Give the cutter its selected cut dimensions. Skip unused lens rows.
@@ -218,7 +218,8 @@ On Codex, report `cli:setup` for `review` if a sibling is missing. Resume after 
 
 ### Claude Code
 
-Run the waiting poll as a background Bash task. A task notification wakes main.
+Follow Gear's printed duration, timeout, and foreground or background instruction.
+Collect a backgrounded poll once before another poll starts.
 
 ### Codex
 

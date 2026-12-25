@@ -22,10 +22,10 @@ Honor the settled advisor startup and launcher. Pass them to Debate and Converge
 Reuse the recorded seats. The consumer starts a deferred advisor when its first task is ready.
 Use the same seat to resume a stale participant. Replace its participant only when resume fails.
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
-During coordinated work, main keeps exactly one `poll --wait 3000` active.
+During coordinated work, main keeps exactly one printed waiting poll active.
 Restart it after each return except `done`. At `done`, complete the slate checks before the next stage.
 Resume confirmed inactive native owners by saved seat ID, including owners of ready work without an assignment.
-Native participants may end after an idle non-waiting poll. Keep advisor listeners and heartbeats active.
+Native participants follow Gear's printed waiting or idle-exit step. Keep advisor listeners and heartbeats active.
 
 ### Run each iteration
 
@@ -178,7 +178,8 @@ For missing sibling skills, report `cli:setup` for `engine`. Resume after setup 
 
 ### Claude Code
 
-Run the waiting poll as a background Bash task. A task notification wakes main.
+Follow the printed poll duration, timeout, and foreground or background instruction.
+Collect a backgrounded poll once before another poll starts.
 
 ### Codex
 
