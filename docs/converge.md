@@ -153,7 +153,7 @@ The effective config has these sections:
 - `native_profiles`: model profiles for r1, r2, gap-hunter, and cutter. They apply to native-subagent seats only.
   The `r2` profile does not apply to the gap hunter.
   On Claude Code, the built-in layer sets `gap-hunter` to `opus` at effort `high`.
-  Codex and Pi use the session model. A layer can replace the profile, or remove it with `null`.
+  Codex and Pi use the session model. A layer can change its model or effort, or remove the profile with `null`.
 
 Seats are not config. The Engine settlement gives them through `init --settlement`.
 It names a mechanism for each seat: main, finder, r1, r2, gap-hunter, and cutter.

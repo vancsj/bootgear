@@ -49,7 +49,7 @@ DEFAULTS: dict[str, Any] = {
     "parallelism": model.DEFAULT_PARALLELISM.copy(),
 }
 # The Claude base layer also gives the native gap hunter a strong profile; the other hosts
-# use the session model. A higher layer replaces the profile, or removes it with `null`.
+# use the session model. A higher layer merges its keys into the profile; `null` removes it.
 CLAUDE_NATIVE_PROFILES = {model.GAP_HUNTER: {"model": "opus", "effort": "high"}}
 SCHEMA = {
     "cutoff": ("report_rules", "lenses", "rereview", "cheap", "difficulty_basis"),
