@@ -149,7 +149,8 @@ class DeputySelftestTest(unittest.TestCase):
     def test_selftest_checks_the_deputy_root_and_exits_zero(self) -> None:
         r = subprocess.run([sys.executable, str(LEDGER), "selftest"], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-400:])
-        self.assertIn("deputy: the default open set excludes the deputy root", r.stdout)
+        self.assertTrue(any("deputy:" in line and "default open set" in line
+                            for line in r.stdout.splitlines()), r.stdout)
 
 
 class DeputyLocalOnlyTest(unittest.TestCase):

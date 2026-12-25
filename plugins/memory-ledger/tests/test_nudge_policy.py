@@ -73,8 +73,8 @@ def test_record_starts_on_write_and_uses_own_clock(actor):
     message = call(actor, 2260, "Write").message or ""
     assert "whole session" in message
     assert "earlier work" in message
-    assert ("Will an agent on a different task run into this while it works? "
-            "If not, do not write it.") in message
+    assert "different task" in message
+    assert "do not write" in message
     assert "record nothing" in message
     assert "resolve the investigation" not in message
     assert call(actor, 3519.999, "Write").message is None

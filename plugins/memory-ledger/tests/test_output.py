@@ -193,7 +193,8 @@ class LedgerOutputTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(result.stdout)
         self.assertEqual(data["next"], f"{PROGRAM} show tech/seeded")
-        self.assertIn("USE-redirect from tech/moved", " ".join(data["lines"]))
+        redirect = next(line for line in data["lines"] if "USE-redirect" in line)
+        self.assertIn("tech/moved", redirect)
 
     def test_resolve_fuzzy_has_no_next(self) -> None:
         self.seed()

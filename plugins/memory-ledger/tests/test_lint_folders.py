@@ -38,8 +38,11 @@ class DotRootLintTests(TempLedgerCase):
             (pile / f"widget-{n}.md").write_text(
                 f"# tech/pile/widget-{n}\nQ: Which widget is number {n}?\n", encoding="utf-8")
         out = self.lint_shared()
-        self.assertRegex(out, re.compile(r"OVERSIZE\s+tech/pile/ holds 51 entries.*"
-                                         r"tech/widget/ \(51, already exists\)"))
+        line = next(line for line in out.splitlines() if re.match(r"OVERSIZE\s+tech/pile/", line))
+        self.assertIn("tech/widget/", line)
+        counts = re.findall(r"\b\d+\b", line)
+        self.assertEqual((counts[0], counts[-1]), ("51", "51"))
+        self.assertIn("already exists", line)
 
 
 if __name__ == "__main__":

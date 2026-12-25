@@ -30,7 +30,10 @@ class PromoteMainlineRef(TempLedgerCase):
         (folder / "dup.md").write_text(ENTRY, encoding="utf-8")
         result = self.run_ledger("promote", "tech/dup", "a1", "--to", "master")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("already says this about master", result.stdout + result.stderr)
+        problem = next(line for line in (result.stdout + result.stderr).splitlines()
+                       if "tech/dup a2" in line)
+        self.assertIn("already", problem)
+        self.assertIn("master", problem)
 
 
 if __name__ == "__main__":

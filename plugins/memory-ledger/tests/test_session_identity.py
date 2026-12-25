@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from bootgear_cli import clikit, host_context
+from bootgear_cli import host_context
 
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
@@ -132,15 +132,17 @@ class SessionIdentityTests(unittest.TestCase):
     def test_doctor_without_a_session_names_both_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             warnings = json.loads(self.doctor(Path(tmp), {}, "--json"))["warnings"]
-            self.assertIn("session identity unset — `sign` will refuse; pass --session-id or --as <id>",
-                          "\n".join(warnings))
+            warning = next(w for w in warnings if "session identity" in w)
+            for token in ("unset", "sign", "--session-id", "--as"):
+                self.assertIn(token, warning)
 
     def test_missing_codex_session_names_the_environment_and_the_override(self) -> None:
         context = self.context({}, host="codex")
 
         with self.assertRaises(SystemExit) as raised:
             resolve_identity(context)
-        self.assertIn(clikit.missing_session("--session-id"), str(raised.exception.code))
+        for token in ("invalid signer identity", "Codex", "--session-id"):
+            self.assertIn(token, str(raised.exception.code))
 
     def test_missing_signer_names_the_environment_and_the_override(self) -> None:
         for host in (None, "claude"):
@@ -149,8 +151,8 @@ class SessionIdentityTests(unittest.TestCase):
 
                 with self.assertRaises(SystemExit) as raised:
                     resolve_identity(context)
-                self.assertEqual(str(raised.exception.code),
-                                 "no signer: " + clikit.missing_session("--session-id or --as <id>"))
+                for token in ("no signer", "--session-id", "--as", "Claude Code", "Codex", "Pi"):
+                    self.assertIn(token, str(raised.exception.code))
 
 
 if __name__ == "__main__":

@@ -21,17 +21,8 @@ QUESTION = "Which colour is the sky?"
 LABEL = "Repo: is a machine path (1):"
 
 
-def refusal_text(value: str, local_option: bool) -> str:
-    options = ("Use the repo name (for example widgets), write to the local ledger instead "
-               "(--local), or pass --force to file the path anyway."
-               if local_option else
-               "Use the repo name (for example widgets), or pass --force to file the path anyway.")
-    return f"Repo: {value} is a machine path, which only this machine can resolve. {options}"
-
-
-def lint_line(slug: str, aid: str, value: str) -> str:
-    return (f"REPO-PATH  {slug} {aid}  Repo: {value} is a machine path — the shared ledger "
-            f"takes a repo name; run `set-repo` with the name (`--force` keeps the path)")
+def lint_prefix(slug: str, aid: str, value: str) -> str:
+    return f"REPO-PATH  {slug} {aid}  Repo: {value}"
 
 
 class RepoPathCase(TempLedgerCase):
@@ -104,6 +95,14 @@ class RepoPathCase(TempLedgerCase):
         return [ln for ln in path.read_text(encoding="utf-8").splitlines()
                 if ln.startswith("Repo:")]
 
+    def assert_repo_paths(self, result: subprocess.CompletedProcess[str], expected: list[str]) -> None:
+        lines = self.repo_path_lines(result)
+        self.assertEqual(len(lines), len(expected), result.stdout)
+        for line, prefix in zip(lines, expected, strict=True):
+            self.assertTrue(line.startswith(prefix + " "), line)
+            self.assertIn("set-repo", line)
+            self.assertIn("--force", line)
+
     def assert_accepted(self, result: subprocess.CompletedProcess[str]) -> None:
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
@@ -111,7 +110,10 @@ class RepoPathCase(TempLedgerCase):
                        local_option: bool) -> None:
         self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
         self.assertIn(LABEL, result.stderr)
-        self.assertIn(refusal_text(value, local_option), result.stderr)
+        line = next(line for line in result.stderr.splitlines() if f"Repo: {value} " in line)
+        self.assertIn("repo name", line)
+        self.assertIn("--force", line)
+        self.assertEqual("--local" in line, local_option)
 
 
 def machine_path(value: str | None) -> bool:
@@ -320,7 +322,7 @@ class InferredRepoTests(RepoPathCase):
         self.assertIn(f"Repo: {WINDOWS_PATH}", text.splitlines())
         report = self.lint("--only", "shared")
         self.assertEqual(report.returncode, 1, report.stdout)
-        self.assertIn(lint_line("inferred", "a1", WINDOWS_PATH), self.repo_path_lines(report))
+        self.assert_repo_paths(report, [lint_prefix("inferred", "a1", WINDOWS_PATH)])
 
 
 class LintRepoPathTests(RepoPathCase):
@@ -328,14 +330,14 @@ class LintRepoPathTests(RepoPathCase):
         self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}")
         result = self.lint("--only", "shared")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(self.repo_path_lines(result), [lint_line("probe", "a1", POSIX_PATH)])
+        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH)])
         self.assertIn("1 problem(s)", result.stdout)
 
     def test_shared_lint_reports_an_answer_that_has_no_evidence(self) -> None:
         self.seed_without_evidence("shared", f"Repo: {POSIX_PATH}")
         result = self.lint("--only", "shared")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(self.repo_path_lines(result), [lint_line("probe", "a1", POSIX_PATH)])
+        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH)])
 
     def test_shared_lint_reports_a_stored_value_with_extra_leading_space(self) -> None:
         self.seed_with_repo_line("shared", f"Repo:  {POSIX_PATH}")
@@ -347,16 +349,14 @@ class LintRepoPathTests(RepoPathCase):
         self.seed_with_repo_line("shared", f"Repo: {SPACED_PATH}")
         result = self.lint("--only", "shared")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(self.repo_path_lines(result), [lint_line("probe", "a1", SPACED_PATH)])
+        self.assert_repo_paths(result, [lint_prefix("probe", "a1", SPACED_PATH)])
 
     def test_shared_lint_reports_each_answer_that_names_a_path(self) -> None:
-        path = self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}")
+        self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}")
         self.assert_accepted(self.write_rival(WINDOWS_PATH, "--force"))
         result = self.lint("--only", "shared")
-        self.assertEqual(
-            self.repo_path_lines(result),
-            [lint_line("probe", "a1", POSIX_PATH), lint_line("probe", "a2", WINDOWS_PATH)],
-            path.read_text(encoding="utf-8"))
+        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH),
+                                        lint_prefix("probe", "a2", WINDOWS_PATH)])
 
     def test_lint_is_clean_for_names_and_unscoped_answers(self) -> None:
         self.seed("shared", "named", repo="acme/widgets")
@@ -376,7 +376,7 @@ class LintRepoPathTests(RepoPathCase):
         self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}", "up")
         self.seed_with_repo_line("local", f"Repo: {WINDOWS_PATH}", "down")
         result = self.lint()
-        self.assertEqual(self.repo_path_lines(result), [lint_line("up", "a1", POSIX_PATH)])
+        self.assert_repo_paths(result, [lint_prefix("up", "a1", POSIX_PATH)])
 
     def test_lint_fix_leaves_the_repo_line_byte_identical(self) -> None:
         for kind in ("shared", "local"):

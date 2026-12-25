@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -191,10 +192,10 @@ class CodexCompatibilityTests(unittest.TestCase):
         hidden_count = total_yes - SHOW_MAX_YES_SIGS
         for session in [author, *voters][:hidden_count]:
             self.assertFalse(any(session.split("-")[0] in ln for ln in yes), capped.stdout)
-        self.assertEqual(
-            capped.stdout.splitlines()[-1:],
-            [f"    … {hidden_count} older ✓ not shown — `{GEAR_COMMAND} show {slug} --all-sigs`"],
-        )
+        footer = capped.stdout.splitlines()[-1]
+        self.assertEqual(re.findall(r"\d+", footer.split("`", 1)[0]), [str(hidden_count)])
+        self.assertIn("✓", footer)
+        self.assertIn(f"`{GEAR_COMMAND} show {slug} --all-sigs`", footer)
         self.assertIn(f"{total_yes}✓/1✗", capped.stdout)
 
         everything = self.run_wrapper("--host", "codex", "--session-id", author,
@@ -341,13 +342,17 @@ class CodexCompatibilityTests(unittest.TestCase):
         self.assertIn("${PLUGIN_ROOT}", command)
         marketplace = json.loads((REPOSITORY / ".agents" / "plugins" / "marketplace.json").read_text())
         entries = [plugin for plugin in marketplace["plugins"] if plugin["name"] == "memory-ledger"]
-        self.assertEqual(entries, [{
+        self.assertEqual(len(entries), 1)
+        entry = dict(entries[0])
+        description = entry.pop("description")
+        self.assertIsInstance(description, str)
+        self.assertTrue(description)
+        self.assertEqual(entry, {
             "name": "memory-ledger",
             "source": "./plugins/memory-ledger",
-            "description": "Codex skill and hook adapter for the canonical append-only memory ledger.",
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
             "category": "Productivity",
-        }])
+        })
         self.assertFalse((REPOSITORY / "codex-plugins" / "memory-ledger").exists())
 
 

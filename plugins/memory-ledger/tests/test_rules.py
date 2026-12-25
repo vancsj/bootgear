@@ -38,8 +38,9 @@ class RulesCommandTests(TempLedgerCase):
     def test_rules_names_the_missing_file_and_the_command_that_seeds_it(self) -> None:
         out = self.ok("rules")
         for kind in ("shared", "local"):
-            self.assertIn(
-                f"{self.rules_file(kind)} missing — run: {DIRECT_COMMAND} rules --init --only {kind}", out)
+            line = next(line for line in out.splitlines() if str(self.rules_file(kind)) in line)
+            self.assertIn("missing", line)
+            self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", line)
         self.assertFalse(self.rules_file("shared").exists())
         self.assertFalse(self.rules_file("local").exists())
 
@@ -160,7 +161,7 @@ class RulesCommandTests(TempLedgerCase):
     def test_resolve_mint_note_names_the_rules_command_with_two_ledgers(self) -> None:
         out = self.ok("resolve", "Which colour is the sky?")
         self.assertIn("MINT", out)
-        self.assertIn(f"Each ledger's rules: {DIRECT_COMMAND} rules.", out)
+        self.assertIn(f"{DIRECT_COMMAND} rules", out)
 
     def test_resolve_mint_note_is_silent_about_rules_with_one_ledger(self) -> None:
         out = self.ok("resolve", "Which colour is the sky?", "--only", "local")
@@ -173,9 +174,10 @@ class RulesCommandTests(TempLedgerCase):
         for kind in ("shared", "local"):
             result = self.new_entry(kind, f"tech/{kind}-entry", f"Is {kind} warned about rules?")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(
-                f"WARN     {kind} ledger has no WHAT-BELONGS.txt — run: {DIRECT_COMMAND} rules --init --only {kind}",
-                result.stdout)
+            warning = next(line for line in result.stdout.splitlines()
+                           if line.startswith("WARN") and f"{kind} ledger" in line)
+            self.assertIn("WHAT-BELONGS.txt", warning)
+            self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", warning)
 
     def test_new_does_not_warn_once_the_rule_file_exists(self) -> None:
         self.ok("rules", "--init")

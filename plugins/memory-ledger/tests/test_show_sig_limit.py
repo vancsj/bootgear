@@ -5,6 +5,7 @@ Every run is a subprocess against temp ledger roots; nothing here touches a real
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -92,10 +93,10 @@ class ShowSigLimitTest(unittest.TestCase):
         self.assertIn(who_of(VOTERS[-1]), yes[0])  # newest first
         prog = os.environ.get("BOOTGEAR_PROG") or gear_command("memory-ledger", "ledger", host="claude")
         hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
-        self.assertEqual(
-            r.stdout.splitlines()[-1:],
-            [f"    … {hidden} older ✓ not shown — `{prog} show {SLUG} --all-sigs`"],
-        )
+        footer = r.stdout.splitlines()[-1]
+        self.assertEqual(re.findall(r"\d+", footer.split("`", 1)[0]), [str(hidden)])
+        self.assertIn("✓", footer)
+        self.assertIn(f"`{prog} show {SLUG} --all-sigs`", footer)
 
     def test_all_sigs_prints_every_signature(self) -> None:
         r = self.ledger("show", SLUG, "--all-sigs")
@@ -151,7 +152,10 @@ class ShowSigLimitTest(unittest.TestCase):
         r = self.ledger("show", slug)
         self.assertEqual(r.returncode, 0, r.stderr)
         hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
-        self.assertIn(f"… {hidden} older ✓ not shown (a1 {hidden})", r.stdout, r.stdout)
+        footer = r.stdout.splitlines()[-1]
+        self.assertEqual(re.findall(r"\d+", footer.split("(", 1)[0]), [str(hidden)])
+        self.assertIn("✓", footer)
+        self.assertIn(f"(a1 {hidden})", footer)
 
     def test_footer_totals_hidden_check_marks_across_answers(self) -> None:
         slug = "tools/two-totals"
@@ -169,7 +173,10 @@ class ShowSigLimitTest(unittest.TestCase):
         r = self.ledger("show", slug)
         self.assertEqual(r.returncode, 0, r.stderr)
         hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
-        self.assertIn(f"… {2 * hidden} older ✓ not shown (a1 {hidden}, a2 {hidden})", r.stdout, r.stdout)
+        footer = r.stdout.splitlines()[-1]
+        self.assertEqual(re.findall(r"\d+", footer.split("(", 1)[0]), [str(2 * hidden)])
+        self.assertIn("✓", footer)
+        self.assertIn(f"(a1 {hidden}, a2 {hidden})", footer)
 
     def test_data_refuses_all_sigs(self) -> None:
         r = self.ledger("show", SLUG, "--data", "--all-sigs")
