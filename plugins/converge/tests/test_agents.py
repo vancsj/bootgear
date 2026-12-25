@@ -8,8 +8,8 @@ from conftest import BATCH_1, CUTTER, DISABLED, FINDER, GAP, MAIN, R1, R2, Conve
 
 @pytest.mark.parametrize("cap", [pytest.param(5, id="default-budget"), pytest.param(3, id="custom-budget")])
 def test_fifth_agent_allowed_sixth_refused(cv: Converge, cap: int) -> None:
-    cv.ready(cut="after", **({"agents": cap} if cap != 5 else {}))
     if cap == 3:
+        cv.ready(cut="after", agents=cap)
         assert cv.check("F001", BATCH_1[0], agent=R1) == []
         before = cv.path().read_bytes()
         problems = cv.check("F001", BATCH_1[1], agent=R2)
@@ -17,6 +17,7 @@ def test_fifth_agent_allowed_sixth_refused(cv: Converge, cap: int) -> None:
         assert cv.path().read_bytes() == before
         assert cv.check("F001", BATCH_1[1], agent=R1) == []
     else:
+        cv.ready(cut="after")
         cv.batch_1()
         cv.fresh_eye()
         cv.cut("F001", 1, CUTTER)

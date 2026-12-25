@@ -107,7 +107,7 @@ def test_init_without_a_seat_config_seats_native_participants(cv: Converge, with
 def test_init_r2_advisor_alone_gives_the_gap_hunter_the_same_mechanism(
         cv: Converge, chosen: dict[str, str], refuters: int, gap: bool, legacy: bool, expected: set[str]) -> None:
     import yaml
-    value = {"converge_seats": chosen}
+    value: dict[str, Any] = {"converge_seats": chosen}
     if legacy:
         value["advisor_roles"] = {"roles": ["refuter", "gap-hunter"], "brief": STOCK, "startup": "direct"}
     settlement = _settlement(cv, yaml.safe_dump(value))

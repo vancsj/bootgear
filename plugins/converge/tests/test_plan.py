@@ -90,7 +90,7 @@ def test_fresh_eye_row_has_empty_angles_and_used_list(cv: Converge) -> None:
     status = cv.status()
     assert status["by_id"]["F001"]["fixed_remaining"] == []
     assert status["plan"] == _plan(cv)
-    cv.fresh_eye()
+    cv.check_cli("F001", "independent control", "--last", agent=R2, batch="fresh-eye")
     assert _plan(cv) == []
     assert cv.status()["phase"] == "cutoff"
 

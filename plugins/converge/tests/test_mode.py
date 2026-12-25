@@ -242,7 +242,8 @@ def test_both_mode_findings_keep_both_cuts_and_assertions_take_none(cv: Converge
     assert cv.status()["phase"] == "cutoff"
     assert {e["claim"] for e in cv.events() if e["event"] == "cut"} == {"F001", "F003"}
     assert "assertions take no cut" in cv.cut("F002", 1, when="after", code=2).stderr
-    for kind, extra in (("accept", {"round": 1}), ("rebut", {"evidence": "e"})):
+    actions: tuple[tuple[str, dict[str, Any]], ...] = (("accept", {"round": 1}), ("rebut", {"evidence": "e"}))
+    for kind, extra in actions:
         problems = cv.append(kind, FINDER, claim="F002", when="after", **extra)
         assert any("F002 is an assertion; assertions take no cut" in p for p in problems)
     results = {r: row["result"] for r, row in _cutoff_rows(cv).items()}

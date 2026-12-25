@@ -278,8 +278,7 @@ def test_base_slate_passes_when_every_row_is_a_base_claim(cv: Converge) -> None:
     cv.init("s0", "correctness", config={"steps": {"cut": "none", "gap_hunt": False, "escalate": False},
                                             "angles": {"disable": [*BATCH_1, *DISABLED]}})
     cv.file(slate="s0", claim=_claim(kept), tier="reproduced")
-    report = _report(cv, [_row(kept)])
-    assert _gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s0")[0].startswith("GATE ok s1 ")
     report = _report(cv, [_row(kept), _row(added)])
+    assert _gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s1")[0].startswith("GATE ok s1 ")
     problems = _fail(_gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s0", code=1))
     assert len(problems) == 1 and has_problem(problems, added, "base slate s0")

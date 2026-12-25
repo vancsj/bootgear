@@ -56,9 +56,12 @@ def test_table_batches_are_attacked_by_r1(cv: Converge) -> None:
     assert any("table batches are attacked by r1" in item for item in _na(cv, BATCH_1[0], "F002", R2))
 
 
-@pytest.mark.parametrize("cap", [pytest.param(5, id="default-cap"), pytest.param(2, id="custom-cap")])
+@pytest.mark.parametrize("cap", [pytest.param(5, id="default-cap"), pytest.param(20, id="custom-cap")])
 def test_fresh_eye_batch_holds_up_to_fresh_eye_attacks(cv: Converge, cap: int) -> None:
-    cv.ready(**({"fresh_eye": cap} if cap != 5 else {}))
+    if cap == 5:
+        cv.ready(claims=2)
+    else:
+        cv.ready(claims=2, fresh_eye=cap)
     cv.batch_1()
     assert _batch_state(cv, "fresh-eye") == "open"
     assert protocol.slate_phase(_slate(cv)) == "attack"
@@ -99,6 +102,8 @@ def test_fresh_eye_attacker_is_r2(cv: Converge, refuters: int, gap: bool) -> Non
     for claim in cv.status()["claims"]:
         finder = GAP if claim["id"] == cid and gap else FINDER
         cv.ok("escalate", "s1", "--as", finder, "--claim", claim["id"])
+    for claim in cv.status()["claims"]:
+        finder = GAP if claim["id"] == cid and gap else FINDER
         cv.cut(claim["id"], 1, when="before")
         cv.accept(claim["id"], 1, finder, "before")
     for claim in cv.status()["claims"]:
