@@ -54,14 +54,21 @@ def record(call, claim=CLAIM, *args, confirmed=True):
     return call("record", "--question", QUESTION, "--claim", claim, *args, *consent)
 
 
-def test_confirmed_decision_is_saved_once_without_session_or_evidence(deputy):
+@pytest.mark.parametrize("question,claim", [
+    pytest.param(QUESTION, CLAIM, id="advisor"),
+    pytest.param("Which date should legacy records use by default?", "Use 1970-01-01.", id="default-date"),
+    pytest.param("When should scheduled backups stop?", "Stop at 17:00 each weekday.", id="daily-backup"),
+    pytest.param("When should contributors update ticket status?", "Update the current ticket before handing off.", id="ticket-status"),
+    pytest.param("When should Engine stop after repeated check failures?", "Stop the current run after two failed checks.", id="failure-limit"),
+])
+def test_confirmed_decision_is_saved_once_without_session_or_evidence(deputy, question, claim):
     root, call, _ = deputy
-    refusal = record(call, confirmed=False)
+    refusal = call("record", "--question", question, "--claim", claim)
     assert refusal.returncode != 0
     assert "--confirmed-by-user" in refusal.stderr
     assert not list(root.rglob("*.md"))
 
-    result = record(call)
+    result = call("record", "--question", question, "--claim", claim, "--confirmed-by-user")
     assert result.returncode == 0, result.stdout + result.stderr
     entry, = root.rglob("*.md")
     content = entry.read_text()
@@ -69,13 +76,13 @@ def test_confirmed_decision_is_saved_once_without_session_or_evidence(deputy):
     assert "Because: The user confirmed this canonical decision." in content
     assert "Evidence:" not in content
     assert git(root, "rev-list", "--count", "HEAD") == "1"
-    assert record(call).returncode == 0
+    assert call("record", "--question", question, "--claim", claim, "--confirmed-by-user").returncode == 0
     assert git(root, "rev-list", "--count", "HEAD") == "1"
-    assert CLAIM in call("candidates", QUESTION).stdout
+    assert claim in call("candidates", question).stdout
 
     index = call("index")
     assert index.returncode == 0, index.stderr
-    assert QUESTION in index.stdout
+    assert question in index.stdout
 
 
 @pytest.mark.parametrize(("question", "claim"), [
@@ -97,24 +104,6 @@ def test_refuses_run_specific_preferences(deputy, question, claim):
     assert result.returncode == 2, result.stdout + result.stderr
     assert "run-specific scope" in result.stderr
     assert not list(root.rglob("*.md"))
-
-
-@pytest.mark.parametrize(("question", "claim"), [
-    ("Which date should legacy records use by default?", "Use 1970-01-01."),
-    ("When should scheduled backups stop?", "Stop at 17:00 each weekday."),
-    ("When should contributors update ticket status?", "Update the current ticket before handing off."),
-    ("When should Engine stop after repeated check failures?", "Stop the current run after two failed checks."),
-])
-def test_accepts_recurring_preferences(deputy, question, claim):
-    root, call, _ = deputy
-    args = ("record", "--question", question, "--claim", claim, "--confirmed-by-user")
-
-    result = call(*args)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "ASSERTED" in result.stdout
-    assert call(*args).returncode == 0
-    assert git(root, "rev-list", "--count", "HEAD") == "1"
 
 
 def test_changing_a_preference_requires_the_current_assertion_id(deputy):
@@ -221,27 +210,25 @@ def test_clear_refuses_an_evidence_free_assertion_without_changing_it(deputy):
     assert entry.read_bytes() == before
 
 
-def test_json_candidates_return_full_entries_without_nested_envelopes(deputy):
+@pytest.mark.parametrize("state,args,fragment", [
+    pytest.param("empty", ("candidates", QUESTION), "NO-CANDIDATES", id="empty-search"),
+    pytest.param("recorded", ("candidates", QUESTION), CLAIM, id="matched-entry"),
+    pytest.param("recorded", ("index", "--asserted"), QUESTION, id="asserted-index"),
+])
+def test_json_candidates_return_full_entries_without_nested_envelopes(deputy, state, args, fragment):
     root, call, _ = deputy
-    assert record(call).returncode == 0
-    before = git(root, "rev-parse", "HEAD")
-    result = call("candidates", QUESTION, mode="--json")
+    if state == "recorded":
+        assert record(call).returncode == 0
+    before = git(root, "rev-parse", "HEAD") if state == "recorded" else None
+    result = call(*args, mode="--json")
     assert result.returncode == 0, result.stderr
     lines = json.loads(result.stdout)["lines"]
-    assert lines[0].startswith("CANDIDATE decisions/")
-    assert any(CLAIM in line for line in lines)
-    assert lines == call("candidates", QUESTION).stdout.splitlines()
-    assert git(root, "rev-parse", "HEAD") == before
-
-
-def test_json_index_and_empty_search_preserve_deputy_results(deputy):
-    _, call, _ = deputy
-    empty = call("candidates", QUESTION, mode="--json")
-    assert empty.returncode == 0, empty.stderr
-    assert json.loads(empty.stdout) == {"lines": ["NO-CANDIDATES"]}
-    assert record(call).returncode == 0
-    result = call("index", "--asserted", mode="--json")
-    assert result.returncode == 0, result.stderr
-    lines = json.loads(result.stdout)["lines"]
-    assert lines == call("index", "--asserted").stdout.splitlines()
-    assert any(QUESTION in line for line in lines)
+    assert any(fragment in line for line in lines)
+    assert lines == call(*args).stdout.splitlines()
+    if state == "empty":
+        assert lines == ["NO-CANDIDATES"]
+        assert not list(root.rglob("*.md"))
+    else:
+        if args[0] == "candidates":
+            assert lines[0].startswith("CANDIDATE decisions/")
+        assert git(root, "rev-parse", "HEAD") == before

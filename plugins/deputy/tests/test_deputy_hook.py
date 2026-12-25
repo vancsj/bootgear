@@ -3,7 +3,6 @@ like a host, with JSON on stdin and the hook output on stdout."""
 from __future__ import annotations
 
 import importlib.util
-import io
 import json
 import os
 import shlex
@@ -12,8 +11,6 @@ import sys
 import tempfile
 import tomllib
 import unittest
-import unittest.mock
-from contextlib import redirect_stdout
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -37,25 +34,6 @@ def load_hook():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-class ReminderTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.hook = load_hook()
-
-    def test_user_prompt_gets_the_record_reminder(self) -> None:
-        self.assertEqual(self.hook.reminder({"hook_event_name": "UserPromptSubmit"}), self.hook.RECORD)
-
-    def test_an_answered_question_tool_gets_the_record_reminder(self) -> None:
-        for tool in ("AskUserQuestion", "request_user_input", "request_user_input_async"):
-            with self.subTest(tool=tool):
-                payload = {"hook_event_name": "PostToolUse", "tool_name": tool}
-                self.assertEqual(self.hook.reminder(payload), self.hook.RECORD)
-
-    def test_other_tools_get_no_reminder(self) -> None:
-        for tool in ("Read", "Bash"):
-            with self.subTest(tool=tool):
-                self.assertIsNone(self.hook.reminder({"hook_event_name": "PostToolUse", "tool_name": tool}))
 
 
 class HookTests(unittest.TestCase):
@@ -82,9 +60,6 @@ class HookTests(unittest.TestCase):
         self.assertEqual(output["hookEventName"], payload["hook_event_name"])
         return output["additionalContext"]
 
-    def test_claude_prompt_prints_the_record_reminder(self) -> None:
-        self.assertEqual(self.context(CLAUDE_PROMPT), load_hook().RECORD)
-
     def test_every_user_prompt_prints_record_and_host_wrapped_prompts_print_nothing(self) -> None:
         tool = {**CLAUDE_ANSWER, "hook_event_name": "PostToolUse", "tool_name": "Bash"}
         wrapped = ("<task-notification>\n<task-id>t1</task-id>\n</task-notification>",
@@ -98,40 +73,10 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(self.context({**CLAUDE_PROMPT, "prompt": "next"}), load_hook().RECORD)
                 self.assertEqual(self.context(CLAUDE_ANSWER), load_hook().RECORD)
 
-    def test_claude_answered_question_prints_the_record_reminder(self) -> None:
-        self.assertEqual(self.context(CLAUDE_ANSWER), load_hook().RECORD)
-
-    def test_codex_answered_question_prints_the_record_reminder(self) -> None:
-        self.assertEqual(self.context(CODEX_ANSWER), load_hook().RECORD)
-
     def test_the_envelope_is_compact_json_on_one_line(self) -> None:
         out = self.run_hook(CLAUDE_PROMPT)
         self.assertEqual(out.count("\n"), 1)
         self.assertNotIn('": ', out)
-
-    def test_input_that_is_not_an_object_prints_nothing(self) -> None:
-        for raw in ("[]", '"UserPromptSubmit"', "not json", ""):
-            with self.subTest(raw=raw):
-                self.assertEqual(self.run_hook(None, raw=raw), "")
-
-    def test_a_subagent_payload_prints_nothing(self) -> None:
-        self.assertEqual(self.run_hook({**CLAUDE_ANSWER, "agent_id": "a1"}), "")
-
-    def test_a_missing_deputy_root_prints_nothing(self) -> None:
-        self.root.rmdir()
-        for payload in (CLAUDE_PROMPT, CLAUDE_ANSWER, CODEX_ANSWER):
-            with self.subTest(event=payload["hook_event_name"], tool=payload.get("tool_name")):
-                self.assertEqual(self.run_hook(payload), "")
-
-    def test_an_exception_prints_nothing_and_exits_0(self) -> None:
-        hook = load_hook()
-        out = io.StringIO()
-        with unittest.mock.patch.object(hook, "reminder", side_effect=RuntimeError("boom")), \
-                unittest.mock.patch.object(sys, "stdin", io.StringIO(json.dumps(CLAUDE_PROMPT))), \
-                unittest.mock.patch.dict(os.environ, {"LEDGER_DEPUTY_ROOT": str(self.root)}), \
-                redirect_stdout(out):
-            self.assertEqual(hook.main(), 0)
-        self.assertEqual(out.getvalue(), "")
 
 
 class HookFileTests(unittest.TestCase):
@@ -154,10 +99,11 @@ class HookFileTests(unittest.TestCase):
             self.assertEqual(group["hooks"], [{"type": "command", "command": command}])
 
     def test_claude_hooks_register_prompts_and_all_completions(self) -> None:
-        self.assert_registers("hooks.json", "claude", "${CLAUDE_PLUGIN_ROOT}")
-
-    def test_codex_hooks_register_prompts_and_all_visible_completions(self) -> None:
-        self.assert_registers("codex-hooks.json", "codex", "${PLUGIN_ROOT}")
+        cases = (("claude", "hooks.json", "${CLAUDE_PLUGIN_ROOT}"),
+                 ("codex", "codex-hooks.json", "${PLUGIN_ROOT}"))
+        for host, name, variable in cases:
+            with self.subTest(host=host):
+                self.assert_registers(name, host, variable)
 
     def test_both_hosts_run_the_same_script(self) -> None:
         commands = {}

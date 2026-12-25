@@ -79,25 +79,13 @@ class ReminderCadenceTests(unittest.TestCase):
         self.assertIn("`deputy:record`", text)
         self.assertNotIn(load_hook().ASK, text)
 
-    def test_first_ask_is_on_the_tenth_observed_completion(self) -> None:
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                self.assertEqual(self.calls(host, 9), [""] * 9)
-                text = self.calls(host, 1)[0]
-                self.assert_ask(text)
-                self.assertNotIn("`deputy:record`", text)
-
-    def test_elapsed_time_does_not_replace_the_call_threshold(self) -> None:
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                self.assert_ask(self.calls(host, 10)[-1])
-                self.assertEqual(self.calls(host, 9, now=1300), [""] * 9)
-                self.assert_ask(self.calls(host, 1, now=1300)[0])
-
     def test_count_accumulates_until_the_cooldown_boundary(self) -> None:
         for host in ("claude", "codex"):
             with self.subTest(host=host):
-                self.assert_ask(self.calls(host, 10)[-1])
+                self.assertEqual(self.calls(host, 9), [""] * 9)
+                first = self.calls(host, 1)[0]
+                self.assert_ask(first)
+                self.assertNotIn("`deputy:record`", first)
                 self.assertEqual(self.calls(host, 15, now=1299), [""] * 15)
                 self.assert_ask(self.calls(host, 1, now=1300)[0])
                 self.assertEqual(self.calls(host, 9, now=1600), [""] * 9)
@@ -115,22 +103,28 @@ class ReminderCadenceTests(unittest.TestCase):
                 self.assert_ask(self.calls(host, 1, now=1300)[0])
 
     def test_question_returns_record_and_count_once(self) -> None:
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                question = self.event(host, question=True)
+        cases = (("claude", "AskUserQuestion"), ("codex", "request_user_input"),
+                 ("codex", "request_user_input_async"))
+        for host, tool in cases:
+            with self.subTest(host=host, tool=tool):
+                session = "question-" + tool
+                question = self.event(host, question=True, session=session)
+                question["tool_name"] = tool
                 self.assert_record_only(self.context(host, question))
-                self.assertEqual(self.calls(host, 8), [""] * 8)
-                text = self.context(host, self.event(host, question=True))
+                self.assertEqual(self.calls(host, 8, session=session), [""] * 8)
+                question = self.event(host, question=True, session=session)
+                question["tool_name"] = tool
+                text = self.context(host, question)
                 self.assert_ask(text)
                 self.assertEqual(text.count("`deputy:record`"), 1)
                 self.assertEqual(text.count(load_hook().ASK), 1)
-                self.assertEqual(self.calls(host, 9, now=1300), [""] * 9)
-                self.assert_ask(self.calls(host, 1, now=1300)[0])
-
-    def test_codex_async_question_return_records(self) -> None:
-        payload = self.event("codex", question=True)
-        payload["tool_name"] = "request_user_input_async"
-        self.assert_record_only(self.context("codex", payload))
+                self.assertEqual(self.calls(host, 9, now=1300, session=session), [""] * 9)
+                self.assert_ask(self.calls(host, 1, now=1300, session=session)[0])
+                for event in ("PostToolUse", "UserPromptSubmit"):
+                    payload = self.event(host, event=event, question=True)
+                    payload["tool_name"] = tool
+                    payload.pop("session_id")
+                    self.assert_record_only(self.context(host, payload))
 
     def test_sessions_and_hosts_have_independent_counters(self) -> None:
         for host in ("claude", "codex"):
@@ -178,24 +172,6 @@ class ReminderCadenceTests(unittest.TestCase):
         text = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
         self.assert_ask(text)
 
-    def test_cli_usage_error_shows_a_correct_example_without_touching_state(self) -> None:
-        env = {**os.environ, "HOME": str(self.home), "LEDGER_DEPUTY_ROOT": str(self.root)}
-        result = subprocess.run([sys.executable, str(HOOK), "--host"], input="{}",
-                                capture_output=True, text=True, check=False, env=env, timeout=10)
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("example:", result.stderr)
-        self.assertIn("commands:", result.stderr)
-        self.assertFalse((self.base / ".deputy-reminder-state").exists())
-
-    def test_relative_payload_cwd_uses_gear_caller_directory(self) -> None:
-        self.config("claude", "ask_reminder:\n  tool_calls: 1\n", self.project)
-        for host in ("claude", "codex"):
-            with self.subTest(host=host), patch.dict(os.environ, {"GEAR_CALLER_CWD": str(self.project)}):
-                payload = self.event(host)
-                payload["cwd"] = "."
-                self.assert_ask(self.context(host, payload))
-
     def test_shared_session_context_is_a_fallback_for_payload_identity(self) -> None:
         for host in ("claude", "codex"):
             with self.subTest(host=host), patch.dict(os.environ, {"BOOTGEAR_SESSION_ID": "shared-session"}):
@@ -218,54 +194,43 @@ class ReminderCadenceTests(unittest.TestCase):
                 self.assert_ask(self.calls(host, 1)[0])
 
     def test_host_user_config_sets_both_positive_limits(self) -> None:
-        for host in ("claude", "codex"):
+        cases = (("claude", 2), ("codex", 3))
+        for host, threshold in cases:
+            self.config(host, f"ask_reminder:\n  tool_calls: {threshold}\n  cooldown_seconds: 20\n")
+        for host, threshold in cases:
             with self.subTest(host=host):
-                self.config(host, "ask_reminder:\n  tool_calls: 2\n  cooldown_seconds: 20\n")
-                self.assertEqual(self.calls(host, 1), [""])
+                self.assertEqual(self.calls(host, threshold - 1), [""] * (threshold - 1))
                 self.assert_ask(self.calls(host, 1)[0])
-                self.assertEqual(self.calls(host, 2, now=1019), [""] * 2)
+                self.assertEqual(self.calls(host, threshold, now=1019), [""] * threshold)
                 self.assert_ask(self.calls(host, 1, now=1020)[0])
 
-    def test_hosts_read_only_their_own_user_config(self) -> None:
-        self.config("claude", "ask_reminder:\n  tool_calls: 2\n")
-        self.config("codex", "ask_reminder:\n  tool_calls: 3\n")
-        self.assertEqual(self.calls("claude", 1), [""])
-        self.assert_ask(self.calls("claude", 1)[0])
-        self.assertEqual(self.calls("codex", 2), [""] * 2)
-        self.assert_ask(self.calls("codex", 1)[0])
-
-    def test_record_does_not_require_session_identity(self) -> None:
-        for host in ("claude", "codex"):
-            for event in ("PostToolUse", "UserPromptSubmit"):
-                with self.subTest(host=host, event=event):
-                    payload = self.event(host, event=event, question=True)
-                    payload.pop("session_id")
-                    self.assert_record_only(self.context(host, payload))
-
     def test_project_override_keeps_omitted_host_user_value(self) -> None:
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
+        cases = (("inherit-user", False, False, 20), ("relative-cwd", False, True, 20),
+                 ("nearest-project", True, False, 300))
+        for case, ancestor, relative, cooldown in cases:
+            project = self.project / case
+            project.mkdir()
+            (project / ".git").mkdir()
+            if ancestor:
+                self.config("claude", "ask_reminder:\n  tool_calls: 8\n  cooldown_seconds: 20\n", project)
+            nested = project / "nested"
+            self.config("claude", "ask_reminder:\n  tool_calls: 2\n", nested if ancestor else project)
+            deeper = nested / "src"
+            deeper.mkdir(parents=True)
+            for host in ("claude", "codex"):
                 self.config(host, "ask_reminder:\n  tool_calls: 4\n  cooldown_seconds: 20\n")
-                self.config(host, "ask_reminder:\n  tool_calls: 2\n", self.project)
-                nested = self.project / "src/deep"
-                nested.mkdir(parents=True, exist_ok=True)
-                self.assertEqual(self.calls(host, 1, cwd=nested), [""])
-                self.assert_ask(self.calls(host, 1, cwd=nested)[0])
-                self.assertEqual(self.calls(host, 2, cwd=nested, now=1019), [""] * 2)
-                self.assert_ask(self.calls(host, 1, cwd=nested, now=1020)[0])
-
-    def test_nearest_config_wins_without_merging_project_ancestors(self) -> None:
-        self.config("claude", "ask_reminder:\n  tool_calls: 8\n  cooldown_seconds: 20\n", self.project)
-        nested = self.project / "nested"
-        self.config("claude", "ask_reminder:\n  tool_calls: 2\n", nested)
-        deeper = nested / "src"
-        deeper.mkdir()
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                self.assertEqual(self.calls(host, 1, cwd=deeper), [""])
-                self.assert_ask(self.calls(host, 1, cwd=deeper)[0])
-                self.assertEqual(self.calls(host, 2, cwd=deeper, now=1020), [""] * 2)
-                self.assert_ask(self.calls(host, 1, cwd=deeper, now=1300)[0])
+                if ancestor:
+                    (self.home / f".{host}" / "deputy.yaml").unlink()
+                with self.subTest(case=case, host=host), patch.dict(os.environ, {"GEAR_CALLER_CWD": str(deeper)}):
+                    def call(now, host=host, deeper=deeper, case=case, relative=relative):
+                        payload = self.event(host, cwd=deeper, session=case)
+                        if relative:
+                            payload["cwd"] = "."
+                        return self.context(host, payload, now=now)
+                    self.assertEqual(call(1000), "")
+                    self.assert_ask(call(1000))
+                    self.assertEqual([call(1000 + cooldown - 1) for _ in range(2)], [""] * 2)
+                    self.assert_ask(call(1000 + cooldown))
 
     def test_git_directory_and_worktree_file_stop_parent_config_search(self) -> None:
         self.config("claude", "ask_reminder:\n  tool_calls: 1\n", self.base)

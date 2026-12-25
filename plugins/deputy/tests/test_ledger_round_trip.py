@@ -50,18 +50,13 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(code, 0)
         return out.getvalue()
 
-    def test_verbatim_question_lists_its_entry(self) -> None:
-        listed = CANDIDATE.findall(self.candidates(QUESTION))
-        self.assertTrue(listed, "no candidates for the verbatim question")
-
     def test_paraphrase_lists_the_entry(self) -> None:
-        listed = CANDIDATE.findall(self.candidates(PARAPHRASE))
-        self.assertTrue(listed, "no candidates for the paraphrase")
-
-    def test_every_listed_slug_exists_in_the_root(self) -> None:
-        for question in (QUESTION, PARAPHRASE):
-            for slug in CANDIDATE.findall(self.candidates(question)):
-                self.assertTrue((self.root / f"{slug}.md").is_file(), slug)
+        for case, question in (("exact", QUESTION), ("paraphrase", PARAPHRASE)):
+            with self.subTest(case=case):
+                listed = CANDIDATE.findall(self.candidates(question))
+                self.assertTrue(listed, "no candidates for " + case)
+                for slug in listed:
+                    self.assertTrue((self.root / f"{slug}.md").is_file(), slug)
 
 
 if __name__ == "__main__":

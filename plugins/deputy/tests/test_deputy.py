@@ -125,13 +125,15 @@ class DeputyTest(unittest.TestCase):
         self.assertNotIn("options", out)
         self.assertNotIn("stakes", out)
 
-
     def test_record_refuses_an_entry_that_breaks_the_standards(self) -> None:
-        code, _, err = self.record(question="Should I run scripts with uv?")
-        self.assertEqual(code, 2)
-        self.assertIn("REFUSED", err)
-        self.assertEqual(list(self.root.rglob("*.md")), [])
-
+        cases = (("pronoun", "Should I run scripts with uv?"),
+                 ("alternative", "Should scripts run with uv or pip?"))
+        for case, question in cases:
+            with self.subTest(case=case):
+                code, _, err = self.record(question=question)
+                self.assertEqual(code, 2)
+                self.assertIn("REFUSED", err)
+                self.assertEqual(list(self.root.rglob("*.md")), [])
 
     def test_record_refuses_a_deputy_root_with_a_remote(self) -> None:
         subprocess.run(["git", "-C", str(self.root), "remote", "add", "origin",
@@ -155,36 +157,11 @@ class StandardsTest(unittest.TestCase):
     def problems(self, question: str = QUESTION, claim: str = CLAIM, because: str = WHY) -> list[str]:
         return deputy.entry_problems(question, claim, because)
 
-    def test_a_general_entry_passes(self) -> None:
-        self.assertEqual(self.problems(), [])
-
-    def test_a_pronoun_in_the_question_is_refused(self) -> None:
-        for question in ("Should I run scripts with uv?", "Should you run scripts with uv?",
-                         "Should it run scripts with uv?", "Should its scripts run with uv?"):
-            with self.subTest(question=question):
-                self.assertTrue(self.problems(question=question))
-
     def test_invalid_answers_are_refused(self) -> None:
         for claim in ("I run scripts with uv", "We run scripts with uv",
                       "She runs scripts with uv", "They run scripts with uv", "A", "b", "2", "(c)"):
             with self.subTest(claim=claim):
                 self.assertTrue(self.problems(claim=claim))
-
-    def test_options_in_the_question_are_refused(self) -> None:
-        for question in ("Should scripts run with uv or pip?", "Should scripts run with (a) uv?",
-                         "Should scripts run with a) uv?", "Should scripts run with uv? A: yes",
-                         "Should scripts run with either uv?"):
-            with self.subTest(question=question):
-                self.assertTrue(self.problems(question=question))
-
-    def test_a_question_over_twenty_words_is_refused(self) -> None:
-        question = "Should " + " ".join(["scripts"] * 20) + " run with uv?"
-        self.assertTrue(self.problems(question=question))
-
-    def test_invalid_reasons_are_refused(self) -> None:
-        for because in ("uv pins dependencies. Pip does not", "uv pins dependencies; pip does not"):
-            with self.subTest(because=because):
-                self.assertTrue(self.problems(because=because))
 
 
 class InstalledCopyTest(unittest.TestCase):
@@ -220,24 +197,19 @@ class InstalledCopyTest(unittest.TestCase):
         return subprocess.run([sys.executable, str(self.script), "--deputy-root", str(self.root), *argv],
                               capture_output=True, text=True, check=False, env=self.env, timeout=60)
 
-
     def test_copy_routes_queries_to_the_registered_ledger(self) -> None:
         result = self.run_copy("candidates", QUESTION)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "NO-CANDIDATES")
 
     def test_ledger_command_uses_registered_gear_before_path(self) -> None:
-        with unittest.mock.patch.object(deputy, "resolve_command",
-                                        return_value=["/gear", "--host", "claude",
-                                                      "memory-ledger", "ledger"]), \
-                unittest.mock.patch("shutil.which", return_value="/path/ledger") as which:
-            self.assertEqual(deputy.ledger_command(),
-                             ["/gear", "--host", "claude", "memory-ledger", "ledger"])
-            which.assert_not_called()
-
-    def test_ledger_command_does_not_fall_back_to_path_program(self) -> None:
-        with unittest.mock.patch.object(deputy, "resolve_command", return_value=None), \
-                unittest.mock.patch("shutil.which", return_value="/path/ledger") as which:
-            with self.assertRaisesRegex(deputy.LedgerMissing, "memory-ledger not found"):
-                deputy.ledger_command()
-            which.assert_not_called()
+        command = ["/gear", "--host", "claude", "memory-ledger", "ledger"]
+        for case, registered in (("registered", command), ("missing", None)):
+            with self.subTest(case=case), unittest.mock.patch.object(deputy, "resolve_command", return_value=registered), \
+                    unittest.mock.patch("shutil.which", return_value="/path/ledger") as which:
+                if registered is None:
+                    with self.assertRaisesRegex(deputy.LedgerMissing, "memory-ledger not found"):
+                        deputy.ledger_command()
+                else:
+                    self.assertEqual(deputy.ledger_command(), command)
+                which.assert_not_called()

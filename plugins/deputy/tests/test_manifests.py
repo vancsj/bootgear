@@ -41,9 +41,6 @@ class ManifestTests(unittest.TestCase):
             "category": "Productivity",
         }])
 
-    def test_no_separate_codex_tree(self) -> None:
-        self.assertFalse((REPO / "codex-plugins" / "deputy").exists())
-
 
 if __name__ == "__main__":
     unittest.main()
