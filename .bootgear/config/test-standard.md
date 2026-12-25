@@ -47,9 +47,11 @@ Separate measured proxies, observed calls and retries, inferred counts, and unav
 Do not count an unavailable measurement as zero.
 
 ## R009 [must]
-Add a test only for a user-reachable failure that no existing test catches.
-Delete tests of old words, removed formats, or document wording. Delete unreachable cases and duplicate failure coverage.
-Loosen exact text checks to the required fields, exit codes, commands, or unchanged data.
-Merge cases that differ only in input into one parameter table.
-Keep tests of data loss, permissions, concurrency, participant replacement, cross-host behavior, and formats that users or programs depend on.
-Keep wins over delete, loosen, or merge. Keep an uncertain test and list it as undecided.
+Keep a test if a failure can lose data, give a wrong result, block a user, or grant forbidden access.
+Add a test only when no existing test catches that failure.
+Delete unreachable cases and duplicate checks. Remove checks for old words, removed formats, or document wording.
+Check required fields, exit codes, commands, or unchanged data instead of exact wording.
+Merge inputs for the same behavior into one parameter table. Keep representative inputs with clear case names.
+For each high-risk deletion, name the remaining test that catches the same failure.
+Mark uncertain cases as `delete?`. Record the unknown and ask the maintainer to decide.
+Spawn a process only when the test checks the process itself.
