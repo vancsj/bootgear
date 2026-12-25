@@ -23,7 +23,8 @@ Get the absolute Gear path from `cli:gear`. Use these commands under `<gear> --h
    Sign the result in the current session. Use `sign --fail --output` for failure.
    Use `refute` to contest a signature. Write a rival when the claim proves narrower than its checks.
    If evidence or signatures disagree, read [judgement.md](references/judgement.md#judge-confidence-and-conflicts).
-3. Before writing, confirm that a later session can reuse the answer and rerun its checks. Leave task-only facts with the task.
+3. Before writing, ask: Will an agent on a different task run into this while it works? If not, do not write it.
+   Confirm that a later session can rerun its checks. Leave task-only facts with the task.
    Read the open ledgers' rules. Use shared for portable facts, local for machine facts, and deputy for standing decisions.
    If scope or placement is unclear, read [judgement.md](references/judgement.md#choose-a-ledger).
 4. Reuse the entry if the question matches. Otherwise use the suggested slug with `new` and `--alt-terms`.

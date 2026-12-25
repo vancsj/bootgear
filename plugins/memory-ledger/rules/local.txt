@@ -1,35 +1,45 @@
 What belongs in the local ledger
 
-This WHAT-BELONGS.txt is this ledger's rule file. Sessions read it before
-choosing a ledger or filing an entry, so editing it changes what they are told.
-It is .txt because every .md file under the ledger root is read as an entry.
-Where it differs from the plugin's general guidance, this file wins.
+This WHAT-BELONGS.txt is this ledger's rule file. Read it before you choose a
+ledger or file an entry. An edit changes what later sessions read.
+The name ends in .txt because every .md file under the ledger root is an entry.
+This file wins over the general guidance of the plugin.
+
+The test for a new entry
+Will an agent on a different task run into this while it works? If not, do not
+write it.
+Exploration cost alone is not a reason to write.
+Do not write an answer that you found only to check a claim, unless it passes
+the test.
 
 Belongs here
-- A non-obvious finding: one an agent starting from scratch would need real
-  exploration to reach, such as tracing code, cross-checking sources or
-  external research. It belongs even when the code, a ticket, a review or a
-  vendor page also holds the answer.
-- Facts true only of this machine: its paths, configuration and installed tools.
-- How your own tools and personal setup work.
-- Claims about an unmerged branch or an open change.
-- Perishable snapshots worth keeping as a dated record.
-- Entries that link to local-only entries.
+- The cause of an error or a block, and what fixes it.
+- Behavior that a reader does not expect, and that costs time.
+- A rule that you can state only after you read several places.
+- A limit or a required step of a tool in daily use.
+- One of these facts, when it is true only on this machine.
+- One of these facts, when its check needs a home path, personal account, local
+  log or personal script.
+- One of these facts, when it links to a local-only entry.
 
 Moving entries
-- To move an entry, copy it to the same path in the other ledger, remove it
-  from this one, and save both.
-- Move local to shared only after rereading the entry against the shared
-  ledger's rules.
-- Replace any personal path in a check with a repo-relative one by filing a
-  rival answer, never by editing.
+- To move an entry, copy it to the same path in the other ledger. Remove it
+  from this one. Save both.
+- Before you move an entry to the shared ledger, read it against the shared
+  rules.
+- To replace a personal path in a check, file a rival answer with a
+  repo-relative path. Do not edit the check.
 
 Keep out
-- Secrets and credentials, even here.
-- An obvious fact: an agent starting from scratch gets it from one quick
-  lookup, such as reading one file or the ticket linked in the task. If it
-  would take real exploration, it is not obvious.
+- What one lookup answers: one function, one file, one script, one vendor
+  page, one command.
+- What the tool already says in its error message or help.
+- Counts, versions, prices and current states that change.
+- What only the current task needs. Keep it with the task.
+- A claim that is true only on a branch, in an open change, in a draft or in a
+  design. If the fact is also true on mainline, check it there and write that.
 - Duplicates, opinions and trivia.
+- Secrets and credentials, even here.
 
 This team's own rules
 List here the topics that always stay local, and any personal tools whose

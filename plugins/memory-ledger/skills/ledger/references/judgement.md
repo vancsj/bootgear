@@ -9,12 +9,13 @@ Run each bare verb in this doc with this prefix.
 ## Choose a ledger
 
 Read each open ledger's `WHAT-BELONGS.txt` with `ledger rules`. Apply its rules first.
+For each new entry, ask: Will an agent on a different task run into this while it works? If not, do not write it.
 
 - Use shared for durable facts about code, products, business, and third parties that teammates can verify.
-- Use local for machine-specific facts and reusable snapshots of changing data.
+- Use local for facts that are true only on this machine.
 - Prefer mainline, locked dependencies, applied migrations, or closed date ranges. Vendor settings, open PRs, and live counts can change.
 - Treat absent work in active development as temporary unless a documented decision makes it durable.
-- Date the claim. For a reusable count, put the method in shared and the measured value in local.
+- Date the claim. For a count, write only the method. Keep the measured value with the task.
 - Choose the destination. Ask the user if placement is unclear or the entry concerns a person.
 - Follow the CLI's confirmation guidance before publishing an append-only shared entry.
 - For portability, run `audit`. Use `audit --json` to inspect answers with checks.

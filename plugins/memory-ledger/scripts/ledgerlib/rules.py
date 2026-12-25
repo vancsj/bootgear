@@ -37,8 +37,12 @@ def rules_problem(path: Path) -> str | None:
     return None
 
 
+def default_path(kind: str) -> Path:
+    return _DEFAULTS / f"{kind}.txt"
+
+
 def default_text(kind: str) -> str:
-    return (_DEFAULTS / f"{kind}.txt").read_text(encoding="utf-8")
+    return default_path(kind).read_text(encoding="utf-8")
 
 
 def seed_hint(kind: str, prog: str = current_program("memory-ledger", "ledger")) -> str:

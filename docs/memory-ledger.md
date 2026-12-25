@@ -3,7 +3,10 @@
 memory-ledger is an append-only store of settled questions. Each entry is keyed by the
 question it answers, and each answer carries the checks that re-establish it. AI sessions
 re-run those checks and sign the result; confidence is computed from the signatures. It is
-a cache for facts that are expensive to derive, not a note store.
+not a note store.
+
+An entry must pass one test. Will an agent on a different task run into this while it works?
+If not, do not write it.
 
 An evidence check was chosen because it passes. A second run confirms the check, not the claim. A session therefore also tries one check that could disprove the claim.
 
@@ -11,10 +14,11 @@ An evidence check was chosen because it passes. A second run confirms the check,
 
 | Part | Role |
 |---|---|
-| `plugins/memory-ledger/scripts/ledger.py` | CLI. Read: `resolve`, `show`, `list`. Write: `new`, `rival`, `vote`, `add-evidence`, `set-repo`, `promote`. Signatures: `sign`, `refute`, `assert`, `hash`. Upkeep: `lint`, `save`, `audit`, `rules`, `doctor`, `resolve-roots`, `selftest`. Deputy ledger: `deputy-index`, `deputy-preference` |
+| `plugins/memory-ledger/scripts/ledger.py` | CLI. Read: `resolve`, `show`, `list`. Write: `new`, `rival`, `vote`, `add-evidence`, `set-repo`, `promote`. Signatures: `sign`, `refute`, `assert`, `hash`. Upkeep: `lint`, `save`, `audit`, `rules`, `cleanup`, `doctor`, `resolve-roots`, `selftest`. Deputy ledger: `deputy-index`, `deputy-preference` |
 | `plugins/memory-ledger/gear.toml` | Registers the ledger command and native hook handlers. |
-| `scripts/ledgerlib/` | `config` (roots), `constants` (tunables), `context`/`identity` (host, signer), `model` (hash, confidence, refs), `store` (parsing, identity cache), `scoring` (resolver), `read`, `write`, `signatures` (sign, refute, assert), `gates` (write-time checks), `lint`, `gitops` (save), `audit`, `doctor`, `rules` (per-ledger WHAT-BELONGS.txt), `preference` (deputy commands), `selftest`, `nudge` |
+| `scripts/ledgerlib/` | `config` (roots), `constants` (tunables), `context`/`identity` (host, signer), `model` (hash, confidence, refs), `store` (parsing, identity cache), `scoring` (resolver), `read`, `write`, `signatures` (sign, refute, assert), `gates` (write-time checks), `lint`, `gitops` (save), `audit`, `doctor`, `rules` (per-ledger WHAT-BELONGS.txt), `cleanup` (scope, removal, marker), `preference` (deputy commands), `selftest`, `nudge` |
 | `skills/ledger/` | Usage skill; `references/mechanics.md` (commands, formats), `references/judgement.md` (choosing, verifying, contesting) |
+| `skills/cleanup/` | Cleanup that only a person starts: two judges, consent and report |
 | `skills/setup/` | Checks dependencies, creates both ledgers, wires the config; asks before any write outside the ledgers |
 | `hooks/` | `nudge.py` (Claude) and `codex_nudge.py` (Codex), thin adapters over `ledgerlib.nudge` |
 
@@ -147,6 +151,16 @@ committed. With a remote it pushes; on rejection it runs `pull --rebase` and ret
 otherwise the commit stays local. No branches, no force-push. It warns when the shared
 ledger has no remote or carries unportable evidence paths.
 
+## Cleanup
+
+Only a person starts a cleanup. The skill owns judgment and consent; `cleanup` owns the mechanical steps.
+The scope is the entries added or changed since the last finished cleanup, or all entries.
+Two independent judges apply the ledger's rule file, and only two `remove` verdicts permit removal.
+Removal happens only in the local ledger, one local commit per group, with no push.
+Asserted, linked and cited entries stay, as do entries that changed after the start.
+A `USE:` redirect counts as a link.
+The marker is a git tag in each ledger. `cleanup finish` moves it; there is no state file.
+
 ## Nudge hook
 
 Observed `PreToolUse` callbacks drive two independent clocks for each actor.
@@ -157,7 +171,7 @@ Visible `resolve` or `show` attempts renew only query time, silently, even befor
 Ledger help and bookkeeping emit no reminder. CLI results never update hook clocks.
 
 The first observed attempt starts recording time. After 1,260 seconds, the next non-ledger attempt emits recording.
-Recording reviews the actor's whole available session for verified facts useful for at least a couple days.
+Recording reviews the actor's whole available session for verified facts that pass the write test.
 Both due messages share one context envelope. Tools and permission handling remain unchanged.
 Context reaches the next model request; the selected tool still runs.
 

@@ -14,6 +14,7 @@ confidence — and this file is only the front door onto them.
     lint        drift, voided signatures, folder shape, cross-ledger collisions
     gitops      `save`: one commit per ledger
     rules       `rules`: each ledger's WHAT-BELONGS.txt, and the shipped defaults
+    cleanup     `cleanup`: scope, two-verdict removal and the marker tags
     read        resolve, show, list, resolve-roots
     write       new, rival, sign, refute, promote, assert
     selftest    pins the constants the skill body states in prose
@@ -27,11 +28,13 @@ import sys
 from bootgear_cli.clikit import (
     Catalog,
     add_mode_flags,
+    caller_path,
     current_program,
     parser_class,
     run,
 )
 from ledgerlib.audit import cmd_audit
+from ledgerlib.cleanup import cmd_cleanup_finish, cmd_cleanup_remove, cmd_cleanup_start
 from ledgerlib.config import locate, open_ledgers
 from ledgerlib.constants import (
     CLAIM_MAX_WORDS,
@@ -82,6 +85,9 @@ EXAMPLES = {
     "set-repo": "set-repo <slug> a1 <repo>",
     "save": "save",
     "rules": "rules",
+    "cleanup start": "cleanup start",
+    "cleanup remove": "cleanup remove --plan <file>",
+    "cleanup finish": "cleanup finish",
     "resolve-roots": "resolve-roots",
     "audit": "audit",
     "doctor": "doctor --json",
@@ -319,6 +325,24 @@ def build_parser() -> argparse.ArgumentParser:
                          "overwrites an existing file")
     only_arg(ru)
 
+    cl = sub.add_parser("cleanup", help="remove stale or weak entries, when a person asks: "
+                                        "start, remove, finish")
+    steps = cl.add_subparsers(dest="step", required=True)
+    start = steps.add_parser("start", help="tag each ledger and write the entries in scope to a "
+                                           "review file")
+    start.add_argument("--all", action="store_true",
+                       help="take every entry, not only those added or changed since the last "
+                            "finished cleanup")
+    remove = steps.add_parser("remove", help="remove local entries with two `remove` verdicts, one "
+                                             "commit per group; needs an open `cleanup start`")
+    remove.add_argument("--plan", required=True, type=caller_path, metavar="FILE",
+                        help="one line per entry: group<TAB>slug<TAB>verdict<TAB>verdict; group "
+                             "is [a-z0-9-]; both verdicts must be `remove`")
+    steps.add_parser("finish", help="move each ledger's marker to the commit `cleanup start` "
+                                    "tagged")
+    for name, step in steps.choices.items():
+        step.set_defaults(cmd=f"cleanup {name}")
+
     rs = sub.add_parser("resolve-roots", help="print where each ledger is and whether it exists")
     rs.add_argument("--json", action="store_true", help="machine-readable, for setup")
 
@@ -355,14 +379,16 @@ def _dispatch(args) -> int:
     args.ledgers = open_ledgers(args.root, args.local_root,
                                 only=getattr(args, "only", None), context=args.context,
                                 deputy_override=args.deputy_root,
-                                with_deputy=getattr(args, "deputy", False))
+                                with_deputy=getattr(args, "deputy", False)
+                                or args.cmd.startswith("cleanup "))
     fn = {"deputy-index": cmd_deputy_index, "deputy-preference": cmd_deputy_preference,
           "resolve": cmd_resolve, "new": cmd_new, "rival": cmd_rival, "hash": cmd_hash,
           "show": cmd_show, "list": cmd_list,
           "sign": cmd_sign, "refute": cmd_refute, "promote": cmd_promote, "lint": cmd_lint,
           "save": cmd_save, "audit": cmd_audit, "set-repo": cmd_set_repo,
           "add-evidence": cmd_add_evidence, "vote": cmd_vote, "assert": cmd_assert,
-          "rules": cmd_rules}[args.cmd]
+          "rules": cmd_rules, "cleanup start": cmd_cleanup_start,
+          "cleanup remove": cmd_cleanup_remove, "cleanup finish": cmd_cleanup_finish}[args.cmd]
     # A slug names exactly one entry, so the ledger that holds it is a lookup and
     # never a flag. Only `new` — where the entry does not exist yet — has to be
     # told, which is why that is the one command carrying --shared/--local.

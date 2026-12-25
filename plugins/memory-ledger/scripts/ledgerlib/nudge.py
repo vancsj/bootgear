@@ -24,7 +24,8 @@ SESSION_COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,244}\Z")
 QUERY_MESSAGE = "Use memory-ledger:ledger to resolve the investigation question before further searching or reading."
 RECORD_MESSAGE = (
     "Review what you learned across your whole session's available context, including earlier work, not just recent activity. "
-    "Use memory-ledger:ledger to save verified facts useful for at least a couple days, including useful dated facts. "
+    "For each verified fact, ask: Will an agent on a different task run into this while it works? If not, do not write it. "
+    "Use memory-ledger:ledger to save the facts that pass. "
     "Skip facts already recorded. Keep session progress, agent wait state, and lookup bookkeeping with the task. "
     "If nothing qualifies, record nothing."
 )

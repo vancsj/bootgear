@@ -94,13 +94,14 @@ Group one iteration's questions. Verify any hit before using it. On no match or 
 Retain status `configured`, `unconfigured`, `broken`, `cooldown`, or `missing`. A missing or untrusted adapter is `missing`.
 Memory ledger status never gates `goal`.
 
-After resolve, debate, spec, or review settles a fact, decide if it is durable, even when the skill is missing.
+After resolve, debate, spec, or review settles a fact, apply this test, even when the skill is missing.
+Will an agent on a different task run into this while it works? If not, do not write it.
 Use these markers in `session record-decision`, outside pitches.
 
 | Status | Action |
 |---|---|
 | Entry exists | Cite `ledger:<slug>` instead of repeating rationale. |
-| New durable fact | Ask the skill to place and write it. Cite `ledger:<new-slug>`. |
+| New fact that passes the test | Ask the skill to place and write it. Cite `ledger:<new-slug>`. |
 | Worth keeping inline for now | Record `ledger-worthy-unrecorded:<why not yet>` and the reason. |
 | Skill absent | Record `no-ledger:not-installed` and the reason inline. |
 

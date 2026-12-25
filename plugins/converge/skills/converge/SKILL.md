@@ -155,7 +155,7 @@ Keep survived, disputed, killed, and unverified status separate from cutoff. Kee
 Upheld, refuted, and disputed assertions are not findings or follow-ups. Report a refuted or disputed assertion with its refuting attack.
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.
 After a failed fix check, the caller reverts within its permissions.
-Finish the slate after the gate and handback. Record durable facts with `memory-ledger:ledger`. Keep run decisions and todos with the task.
+Finish the slate after the gate and handback. Record a fact with `memory-ledger:ledger` only if an agent on a different task will run into it while it works. Keep run decisions and todos with the task.
 
 ### Abort or correct a recorded mistake
 

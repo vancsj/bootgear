@@ -58,6 +58,7 @@ A shared field vocabulary does not make unrelated operations interchangeable.
 | `converge` | Slate processing: find, attack and cut; claim statuses `survived`, `disputed`, `unverified`, `killed`. | `converged`, `unconverged`, or `blocked`. |
 | `advisor` | `asking` (`direct`/persistent × `rewrite`/`ask`/`review`/`delegate`) or `listening`. | Asking: one reconciled handback. Listening: each assignment completed or `blocked`. |
 | `memory-ledger:ledger` | Capability, resolve/show, verify, append, sign, rival, hook envelope. | Settled answer used, verdict (`pass`, `fail`, `not-run`), no settled answer, contested answer, capability status, or hook envelope. |
+| `memory-ledger:cleanup` | Person-started cleanup; `all`, `yes`. | Cleaned, declined, or stopped. |
 | `memory-ledger:setup` | Dependency check, roots, config wiring, optional remote, audit. | Complete, stopped, or partial. |
 | `deputy:ask` | Answer one judgment question from saved decisions. | `answered`, `escalate`, or `not-applicable`. |
 | `deputy:record` | Save one confirmed standing decision. | `run-only`, `ASSERTED`, `REFUSED`, or deferral. |

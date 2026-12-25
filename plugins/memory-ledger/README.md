@@ -45,15 +45,39 @@ The plugin needs only `cli`. You can use it without the rest of bootgear.
 
 Your agent uses the ledger as it works, and hooks remind it to look up and record facts. You can also call `/memory-ledger:ledger` (Codex: `$memory-ledger:ledger`) to find, record or check an answer.
 
+The agent writes an entry only if it passes one test. Will an agent on a different task run into this while it works? If not, do not write it.
+
 | Ledger | Put here | Remote |
 |---|---|---|
 | Shared | Facts that help the team and stay true | Optional |
-| Local | Facts about this machine, or facts that change | None |
+| Local | Facts about this machine | None |
 | Deputy | Your standing decisions. See [deputy](../deputy). | None |
 
 > **`save` commits and pushes.** When a ledger has a remote, `save` pushes to it. Use `--no-push` to only commit. Git history keeps every entry, so never record a secret or a private fact in the shared ledger.
 
 For the commands, run `<gear> --host <host> memory-ledger ledger -h`. The `cli:gear` skill gives the Gear path.
+
+## Clean up
+
+To remove stale or weak entries, run `/memory-ledger:cleanup` (Codex: `$memory-ledger:cleanup`). Only you can start it. No hook or schedule starts it.
+
+- It takes the entries added or changed since the last finished cleanup. Add `all` to take all entries.
+- Two judges read each entry. An entry goes only when both say remove.
+- It asks before the first removal. Add `yes` to skip the question.
+- It removes only from the local ledger. For the other ledgers, it only proposes.
+- It never pushes. Each group of removals is one commit, and the report gives the restore command.
+- It keeps asserted entries, linked entries and cited entries. A `USE:` redirect counts as a link.
+
+## Rule files
+
+Each ledger has a `WHAT-BELONGS.txt` file that says what the ledger holds. An update of the plugin does not change this file.
+
+To get the new default text, do these steps:
+
+1. Remove or rename `WHAT-BELONGS.txt` in the ledger.
+2. Run `<gear> --host <host> memory-ledger ledger rules --init`.
+3. Copy your own rules into the new file.
+4. Run `<gear> --host <host> memory-ledger ledger save`. It pushes to a remote. Add `--no-push` to only commit.
 
 ## Configure
 

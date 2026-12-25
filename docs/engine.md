@@ -170,10 +170,10 @@ Only skills listed in `debate_admission` may call `debate` directly.
   text of `requirements.md` is locked, and a change needs the user's decision.
   `impl` leaves for its validation node only when no observation is open and the lock
   matches. It leaves for `spec-review` only after the fifth observation of the run.
-- `memory-ledger:ledger` is asked before investigating an unknown fact and
-  after settling a durable one; the decision carries `ledger:<slug>`,
-  `ledger-worthy-unrecorded:<why>` or `no-ledger:not-installed`. Its absence
-  never blocks `goal`.
+- `memory-ledger:ledger` is asked before investigating an unknown fact. It is
+  asked again after settling a fact that passes the write test. The decision
+  carries `ledger:<slug>`, `ledger-worthy-unrecorded:<why>` or
+  `no-ledger:not-installed`. Its absence never blocks `goal`.
 
 ## Hooks
 
