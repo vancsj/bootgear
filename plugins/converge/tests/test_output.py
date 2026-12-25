@@ -29,7 +29,8 @@ from conftest import (
 )
 
 sys.path.insert(0, str(PLUGIN_DIR / "src"))
-from converge import cli_common
+from bootgear_cli import clikit
+from converge import cli, cli_common
 
 # An invalid mode value is ignored, so the shared default is prose.
 PIPE = {"BOOTGEAR_OUTPUT": ""}
@@ -344,6 +345,14 @@ def test_coverage_command(cv: Converge) -> None:
 
 # ---------------------------------------------------------------------------
 # catalog
+
+
+def test_examples_cover_every_leaf_and_parse() -> None:
+    parser = cli._parser()
+    assert set(cli_common.EXAMPLES) == set(clikit.leaf_commands(parser))
+    for leaf, example in cli_common.EXAMPLES.items():
+        args = parser.parse_args(shlex.split(example))
+        assert args.command == leaf, example
 
 
 def test_cutoff_and_gate_keep_all_open_ids_visible_in_short_tails(cv: Converge) -> None:

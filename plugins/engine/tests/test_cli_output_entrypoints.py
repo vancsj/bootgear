@@ -1,9 +1,21 @@
 import json
+import shlex
 
+from bootgear_cli import clikit
 from cli_output_test_support import (
     SETTLEMENT,
     CliOutputTestCase,
 )
+
+
+def test_examples_parse_and_cover_every_leaf():
+    from engine import cli
+
+    parser = cli.build_parser()
+    assert set(cli.EXAMPLES) == set(clikit.leaf_commands(parser))
+    for leaf, example in cli.EXAMPLES.items():
+        args = parser.parse_args(shlex.split(example))
+        assert f"{args.group} {args.cmd}" == leaf, example
 
 
 class CliOutputTest(CliOutputTestCase):
@@ -42,7 +54,7 @@ class CliOutputTest(CliOutputTestCase):
         ):
             with self.subTest(case=case):
                 result = self._task('session', 'read', self.run_id, '--dir', str(self.session_dir),
-                                    '--section', 'state', *flags, **exported)
+                                    '--section', 'state', *flags, cwd=self.tmp, **exported)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue(result.stdout.startswith('current: clarify\n'), result.stdout)
 

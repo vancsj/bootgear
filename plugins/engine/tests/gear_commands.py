@@ -5,6 +5,7 @@ import os
 import shlex
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 GEAR = REPOSITORY_ROOT / "plugins" / "cli" / "bin" / "gear"
@@ -33,6 +34,11 @@ def run_task(*args: str, env: dict[str, str], cwd: Path) -> subprocess.Completed
     caller = {**env, "BOOTGEAR_HOST": HOST, "BOOTGEAR_PROG": program, "GEAR_CALLER_CWD": str(cwd)}
     if os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
         return subprocess.run([*TASK, *args], env=env, cwd=cwd, capture_output=True, text=True, check=False)
-    from engine import cli
+    from engine import cli, session, session_ledger
 
-    return run_cli(cli.main, [program, *args], env=caller, cwd=cwd)
+    # Engine captures the session directory at import time. Each caller has its own home.
+    directory = Path(caller["HOME"]) / ".bootgear" / "session"
+    with (patch.object(session_ledger, "DEFAULT_DIR", directory),
+          patch.object(session, "DEFAULT_DIR", directory),
+          patch.object(cli, "DEFAULT_DIR", directory)):
+        return run_cli(cli.main, [program, *args], env=caller, cwd=cwd)
