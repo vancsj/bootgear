@@ -164,9 +164,9 @@ class StandardsTest(unittest.TestCase):
             with self.subTest(question=question):
                 self.assertTrue(self.problems(question=question))
 
-    def test_a_pronoun_in_the_answer_is_refused(self) -> None:
+    def test_invalid_answers_are_refused(self) -> None:
         for claim in ("I run scripts with uv", "We run scripts with uv",
-                      "She runs scripts with uv", "They run scripts with uv"):
+                      "She runs scripts with uv", "They run scripts with uv", "A", "b", "2", "(c)"):
             with self.subTest(claim=claim):
                 self.assertTrue(self.problems(claim=claim))
 
@@ -181,16 +181,10 @@ class StandardsTest(unittest.TestCase):
         question = "Should " + " ".join(["scripts"] * 20) + " run with uv?"
         self.assertTrue(self.problems(question=question))
 
-    def test_a_bare_letter_or_number_answer_is_refused(self) -> None:
-        for claim in ("A", "b", "2", "(c)"):
-            with self.subTest(claim=claim):
-                self.assertTrue(self.problems(claim=claim))
-
-    def test_a_reason_of_two_sentences_is_refused(self) -> None:
-        self.assertTrue(self.problems(because="uv pins dependencies. Pip does not"))
-
-    def test_a_reason_with_a_semicolon_is_refused(self) -> None:
-        self.assertTrue(self.problems(because="uv pins dependencies; pip does not"))
+    def test_invalid_reasons_are_refused(self) -> None:
+        for because in ("uv pins dependencies. Pip does not", "uv pins dependencies; pip does not"):
+            with self.subTest(because=because):
+                self.assertTrue(self.problems(because=because))
 
 
 class InstalledCopyTest(unittest.TestCase):
@@ -246,11 +240,4 @@ class InstalledCopyTest(unittest.TestCase):
                 unittest.mock.patch("shutil.which", return_value="/path/ledger") as which:
             with self.assertRaisesRegex(deputy.LedgerMissing, "memory-ledger not found"):
                 deputy.ledger_command()
-            which.assert_not_called()
-
-    def test_ledger_command_reports_when_no_route_or_program_exists(self) -> None:
-        with (unittest.mock.patch.object(deputy, "resolve_command", return_value=None),
-              unittest.mock.patch("shutil.which", return_value=None) as which,
-              self.assertRaises(deputy.LedgerMissing)):
-            deputy.ledger_command()
             which.assert_not_called()

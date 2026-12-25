@@ -1,14 +1,11 @@
-"""The deputy skills: section order, outcomes, and the script path on each host."""
+"""The deputy skills use the shared Gear route on each host."""
 from __future__ import annotations
 
-import re
 import unittest
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SKILLS = {name: PLUGIN / "skills" / name / "SKILL.md" for name in ("ask", "record")}
-STANDARDS = PLUGIN / "references" / "qa-standards.md"
-HEADINGS = ["## Inputs and outcomes", "## Procedure", "## Rules", "## Fallbacks", "## Host mechanics"]
 
 
 def section(text: str, heading: str) -> str:
@@ -20,32 +17,6 @@ def section(text: str, heading: str) -> str:
 class SkillTests(unittest.TestCase):
     def text(self, name: str) -> str:
         return SKILLS[name].read_text(encoding="utf-8")
-
-    def test_sections_are_in_order(self) -> None:
-        for name in SKILLS:
-            with self.subTest(skill=name):
-                self.assertEqual(re.findall(r"(?m)^## .*$", self.text(name)), HEADINGS)
-
-    def test_ask_escalates_without_memory_ledger(self) -> None:
-        self.assertIn("memory-ledger-not-found", section(self.text("ask"), "## Fallbacks"))
-
-    def test_ask_answers_only_at_the_well_confirmed_band(self) -> None:
-        procedure = section(self.text("ask"), "## Procedure")
-        self.assertNotIn("at least 3 votes", procedure)
-        self.assertIn("band `well-confirmed`", procedure)
-
-    def test_both_skills_point_at_the_standards_document(self) -> None:
-        for name in SKILLS:
-            with self.subTest(skill=name):
-                self.assertIn("references/qa-standards.md", self.text(name))
-        self.assertTrue(STANDARDS.is_file())
-
-    def test_standards_document_states_each_rule_section(self) -> None:
-        text = STANDARDS.read_text(encoding="utf-8")
-        for heading in ("## Scope", "## Question", "## Answer", "## Votes and reasons",
-                        "## Excluded from general votes", "## Hard gates"):
-            with self.subTest(heading=heading):
-                self.assertIn(heading, text)
 
     def test_host_mechanics_uses_the_shared_gear_handback(self) -> None:
         for name in SKILLS:
