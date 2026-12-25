@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from converge import ledger
 
 from conftest import BATCH_1, CHOICE, FINDER, R1, Converge
@@ -39,8 +40,21 @@ def _full_slate(cv: Converge) -> None:
             choice="idempotency key or single-shot write")
 
 
-def test_render_after_cutoff(cv: Converge) -> None:
+@pytest.mark.parametrize("withdrawn_only", [pytest.param(False, id="mixed-results"), pytest.param(True, id="withdrawn-only")])
+def test_render_after_cutoff(cv: Converge, withdrawn_only: bool) -> None:
+    if withdrawn_only:
+        cv.ready(cut="none")
+        cv.batch_1(refuted=(BATCH_1[0],))
+        _reply(cv, "withdraw", cid="F001")
+        cv.ok("cutoff", "s1")
+        sections = _sections(cv.ok("render", "s1").stdout)
+        assert (sections["Findings"], sections["Choices"], sections["Follow-up"]) == ("None.", "None.", "None.")
+        assert sections["Killed"].startswith("- **F001** killed by r1 ")
+        return
     _full_slate(cv)
+    before = cv.ok("render", "s1").stdout
+    assert "findings=2 follow-up=1 killed=1 converged=no" in before
+    assert "phase: cutoff" in before
     cv.ok("cutoff", "s1")
     out = cv.ok("render", "s1").stdout
     lines = out.splitlines()
@@ -71,24 +85,6 @@ def test_render_after_cutoff(cv: Converge) -> None:
     assert sections["Killed"] == (
         f"- **F003** killed by r1 ({BATCH_1[0]}, batch 1) — claim 3 — evidence: read a.py:10")
     assert sections["Coverage"].startswith("- **correctness** — ran: none · n/a: ")
-
-
-def test_render_before_cutoff_shows_the_current_rows(cv: Converge) -> None:
-    _full_slate(cv)
-    out = cv.ok("render", "s1").stdout
-    assert "findings=2 follow-up=1 killed=1 converged=no" in out
-    assert "phase: cutoff · cutoff: none" in out
-
-
-def test_render_empty_sections(cv: Converge) -> None:
-    cv.ready(cut="none")
-    cv.batch_1(refuted=(BATCH_1[0],))
-    _reply(cv, "withdraw", cid="F001")
-    cv.ok("cutoff", "s1")
-    sections = _sections(cv.ok("render", "s1").stdout)
-    assert (sections["Findings"], sections["Choices"], sections["Follow-up"]) == (
-        "None.", "None.", "None.")
-    assert sections["Killed"].startswith("- **F001** killed by r1 ")
 
 
 def test_render_disputed_finding_is_not_converged(cv: Converge) -> None:
@@ -140,8 +136,5 @@ def test_choices_list_findings_only_and_follow_ups_keep_their_choice(cv: Converg
     assert "| unverified | drop or keep | unverified |" in rows["F002"]
     assert "| survived | lock or queue | no rule matched |" in rows["F003"]
 
-
-def test_render_json_choices_hold_findings_only(cv: Converge) -> None:
-    _choice_slate(cv)
     data = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert data["choices"] == [{"claim": "F001", "result": "finding", "choice": "split or patch"}]

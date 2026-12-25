@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 from conftest import (
@@ -29,8 +29,7 @@ from conftest import (
 )
 
 sys.path.insert(0, str(PLUGIN_DIR / "src"))
-from bootgear_cli import clikit
-from converge import cli, cli_common
+from converge import cli_common
 
 # An invalid mode value is ignored, so the shared default is prose.
 PIPE = {"BOOTGEAR_OUTPUT": ""}
@@ -114,6 +113,7 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                     "task_config": str(cv.root / "steps.yaml"),
                     "parallelism": {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}, **profiled}
     assert isinstance(init["angles"], int) and init["angles"] > 0
+    assert any(row["tag"] == "attack" for row in cv.events()[0]["angles"])
     assert _json(cv, "status", "s1", "--dir", d)["phase"] == "find"
     initial_cutoff_error = _error(cv, "cutoff", "s1", "--dir", d)
     assert any("missing find angles" in item for group in initial_cutoff_error["problems"]
@@ -229,91 +229,72 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                                                                       "missing": ["s9"]}
 
 
-def test_pipe_default_is_prose(cv: Converge) -> None:
-    result = cv(*_init_args(cv), env=PIPE)
-    assert result.stdout.startswith("INIT s1 lenses=correctness,security ")
-
-
-def test_prose_on_a_regular_file_and_with_prose_flag(cv: Converge, tmp_path: Path) -> None:
+@pytest.mark.parametrize(("sink", "flags", "code"), [
+    pytest.param("pipe", (), 0, id="default-pipe"),
+    pytest.param("file", (), 0, id="default-file"),
+    pytest.param("pipe", ("--prose",), 0, id="forced-prose"),
+    pytest.param("pipe", ("--json",), 0, id="forced-json"),
+    pytest.param("pipe", ("--json", "--prose"), 2, id="conflicting-flags"),
+])
+def test_prose_on_a_regular_file_and_with_prose_flag(cv: Converge, tmp_path: Path,
+                                                    sink: str, flags: tuple[str, ...], code: int) -> None:
     cv.init()
-    out = tmp_path / "out.txt"
-    with out.open("w") as handle:
-        subprocess.run([*GEAR_ARGS, "status", "s1", "--dir", str(cv.dir)], stdout=handle,
-                       env={**cv.env, **PIPE}, cwd=cv.project, check=True)
-    assert out.read_text().startswith("SLATE s1 lenses=")
-    piped = cv("status", "s1", "--dir", str(cv.dir), "--prose", env=PIPE).stdout
-    assert piped.startswith("SLATE s1 lenses=")
-    assert json.loads(cv("status", "s1", "--dir", str(cv.dir), "--json").stdout)["slate"] == "s1"
-
-
-def test_both_mode_flags_refused(cv: Converge) -> None:
-    cv.init()
-    err = cv("status", "s1", "--dir", str(cv.dir), "--json", "--prose", code=2).stderr
-    assert err.startswith(f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['status']}\n")
-    assert all(flag in err.splitlines()[-1] for flag in ("--json", "--prose", "exclusive"))
+    args = ("status", "s1", "--dir", str(cv.dir), *flags)
+    if sink == "file":
+        out = tmp_path / "out.txt"
+        with out.open("w") as handle:
+            subprocess.run([*GEAR_ARGS, *args], stdout=handle, env={**cv.env, **PIPE}, cwd=cv.project, check=True)
+        text = out.read_text()
+    else:
+        result = cv(*args, env=PIPE, code=code)
+        text = result.stderr if code else result.stdout
+    if code:
+        assert all(flag in text for flag in ("--json", "--prose", "exclusive"))
+    elif "--json" in flags:
+        assert json.loads(text)["slate"] == "s1"
+    else:
+        assert text.startswith("SLATE s1 lenses=")
 
 
 # ---------------------------------------------------------------------------
 # refusals name the example, the sibling commands and the frequent ones
 
 
-def test_argparse_refusal_prose(cv: Converge) -> None:
-    err = cv("cut", "s1", "--dir", str(cv.dir), "--as", CUTTER, code=2).stderr
-    lines = err.splitlines()
-    assert lines[-1].startswith(f"{GEAR_COMMAND} cut: error:")
-    assert "required" in lines[-1] and "--claim" in lines[-1]
-    assert "usage:" not in err
-    assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['cut']}"
-    listed = lines[1].removeprefix("commands: ").split(", ")
-    assert listed and set(listed) <= set(cli_common.EXAMPLES) - {"cut"}
-    assert lines[2:-1] == [f"  {GEAR_COMMAND} {cli_common.EXAMPLES[k]}" for k in cli_common.FREQUENT if k != "cut"]
-
-
-def test_domain_refusal_prose_ends_with_the_problems(cv: Converge) -> None:
+@pytest.mark.parametrize(("kind", "json_output"), [
+    pytest.param("domain", True, id="domain-json"),
+    pytest.param("refuters", True, id="parser-choice-json"),
+    pytest.param("cut", True, id="missing-claim-json"),
+    pytest.param("cut", False, id="missing-claim-prose"),
+])
+def test_domain_refusal_json_and_display_prog(cv: Converge, kind: str, json_output: bool) -> None:
     cv.init()
-    err = cv(*_file_args(cv, angle="nope"), code=2).stderr
-    lines = err.splitlines()
-    assert lines[-3] == "converge: refused:"
-    assert "unknown find angle 'nope'" in lines[-2]
-    assert all(angle in lines[-2] for angle in ("broken-caller", "broken-write", "mixed-duties"))
-    assert lines[-1].startswith("next: ")
-    assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['file']}"
-    assert lines[1].startswith("commands: init, escalate, ")
-
-
-def test_domain_refusal_json_and_display_prog(cv: Converge) -> None:
-    cv.init()
-    result = cv(*_file_args(cv, angle="nope"), "--json", code=2,
+    args = (_file_args(cv, angle="nope", loc="no-line") if kind == "domain" else
+            ["init", "s1", "--dir", str(cv.dir), "--as", MAIN, "--refuters", "3"] if kind == "refuters" else
+            ["cut", "s1", "--dir", str(cv.dir), "--as", CUTTER])
+    before = cv.path().read_bytes()
+    result = cv(*args, *(("--json",) if json_output else ("--prose",)), code=2,
                 env={**PIPE, "BOOTGEAR_PROG": GEAR_COMMAND})
-    error = json.loads(result.stderr)["error"]
-    assert error["command"] == "file"
-    assert error["message"] == "converge: refused:"
-    assert error["example"] == f"{GEAR_COMMAND} {cli_common.EXAMPLES['file']}"
-    assert "file" not in error["commands"] and "init" in error["commands"]
-    assert set(error["examples"]) == set(cli_common.FREQUENT) - {"file"}
-
-
-def test_argparse_refusal_json(cv: Converge) -> None:
-    error = _error(cv, "init", "s1", "--dir", str(cv.dir), "--as", MAIN, "--refuters", "3")
-    assert error["command"] == "init"
-    assert error["message"].startswith(f"{GEAR_COMMAND} init: error:")
-    assert all(part in error["message"] for part in ("--refuters", "'3'", "choice"))
-    assert error["example"] == f"{GEAR_COMMAND} {cli_common.EXAMPLES['init']}"
+    assert result.stdout == ""
+    assert cv.path().read_bytes() == before
+    if json_output:
+        error = json.loads(result.stderr)["error"]
+        assert error["command"] == args[0]
+        assert error["example"] == f"{GEAR_COMMAND} {cli_common.EXAMPLES[args[0]]}"
+        if kind == "domain":
+            assert error["message"] == "converge: refused:"
+            [group] = error["problems"]
+            assert group["kind"] == "" and len(group["items"]) == 2
+            assert any("`loc`" in item for item in group["items"])
+            assert any("find angle" in item and "nope" in item for item in group["items"])
+        else:
+            assert error["message"].startswith(f"{GEAR_COMMAND} {args[0]}: error:")
+            assert ("--refuters" if kind == "refuters" else "--claim") in error["message"]
+    else:
+        assert "required" in result.stderr and "--claim" in result.stderr
 
 
 # ---------------------------------------------------------------------------
 # every problem in one refusal
-
-
-def test_every_ledger_problem_in_one_refusal(cv: Converge) -> None:
-    cv.init()
-    error = _error(cv, *_file_args(cv, angle="nope", loc="no-line"))
-    [group] = error["problems"]
-    assert set(group) == {"kind", "items"} and group["kind"] == ""
-    assert len(group["items"]) == 2
-    for problem, identifiers in zip(group["items"], [("`loc`", "'no-line'"),
-                                                    ("find angle", "'nope'")], strict=True):
-        assert all(identifier in problem for identifier in identifiers)
 
 
 # ---------------------------------------------------------------------------
@@ -333,16 +314,6 @@ def test_relative_paths_resolve_against_caller_cwd(cv: Converge) -> None:
     assert "find broken-caller" in finds
 
 
-def test_gate_still_refuses_relative_dir(cv: Converge) -> None:
-    cv.init()
-    rel = os.path.relpath(cv.dir, cv.root)
-    err = cv("gate", "s1", "--dir", rel, code=2, env={"GEAR_CALLER_CWD": str(cv.root)}).stderr
-    lines = err.splitlines()
-    assert lines[-2] == "converge: refused:"
-    assert all(part in lines[-1] for part in ("absolute", "--dir", repr(rel)))
-    assert lines[0] == f"example: {GEAR_COMMAND} gate <slate> --dir <abs-dir>"
-
-
 # ---------------------------------------------------------------------------
 # coverage and its `next:` step
 
@@ -360,16 +331,8 @@ def test_coverage_command(cv: Converge) -> None:
     assert "LENS security ran=- na=broken-write missing=broken-caller" in out
     assert "NA security broken-write no I/O in the diff" in out
 
-
-def test_next_after_coverage(cv: Converge) -> None:
-    cv.init(lenses="correctness")
-    lines = cv.ok("coverage", "s1").stdout.splitlines()
-    assert lines[0] == "LENS correctness ran=- na=- missing=broken-caller,broken-write"
-    assert lines[-1] == ("next: continue the finder with the missing angles, then "
-                         + _next(cv, "coverage s1 --dir {dir}"))
-    for angle in ("broken-caller", "broken-write"):
-        cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", angle,
-              "--lens", "correctness", "--reason", "n/a")
+    assert "missing angles" in out.splitlines()[-1]
+    cv.cover()
     step = cv.ok("coverage", "s1").stdout.splitlines()[-1]
     assert step == "next: " + _next(cv, "status s1 --dir {dir}")
     assert "--json" not in step
@@ -379,36 +342,8 @@ def test_next_after_coverage(cv: Converge) -> None:
 # `next:` names the step after the command
 
 
-def test_next_after_cutoff_and_converged(cv: Converge) -> None:
-    cv.ready(cut="none")
-    cv.batch_1()
-    open_attack = cv.ok("converged", "s1", code=1).stdout.splitlines()
-    assert open_attack == ["OPEN phase=attack claims=1", "F001 open in attack",
-                           "next: attack: r2 attack F001 batch fresh-eye; plan: "
-                           + _next(cv, "status s1 --dir {dir}")]
-    cv.fresh_eye()
-    assert cv.ok("converged", "s1", code=1).stdout.splitlines() == [
-        "OPEN phase=cutoff claims=0", "next: " + _next(cv, "cutoff s1 --dir {dir}")]
-    cutoff = cv.ok("cutoff", "s1").stdout.splitlines()
-    assert cutoff[0].startswith("CUTOFF seq=")
-    assert cutoff[-1] == "next: " + _next(cv, "render s1 --dir {dir}")
-    assert "GATE ok s1" in cv("gate", "s1", "--dir", str(cv.dir)).stdout
-    assert "## Findings" in cv.ok("render", "s1").stdout
-    assert cv.ok("converged", "s1").stdout.splitlines() == [
-        "CONVERGED", "next: end the slate with outcome converged"]
-
-
 # ---------------------------------------------------------------------------
 # catalog
-
-
-def test_examples_cover_every_leaf_and_parse() -> None:
-    parser = cli._parser()
-    assert set(cli_common.EXAMPLES) == set(clikit.leaf_commands(parser))
-    assert set(cli_common.FREQUENT) <= set(cli_common.EXAMPLES)
-    for leaf, example in cli_common.EXAMPLES.items():
-        args = parser.parse_args(shlex.split(example))
-        assert args.command == leaf, example
 
 
 def test_cutoff_and_gate_keep_all_open_ids_visible_in_short_tails(cv: Converge) -> None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from converge import ledger
 from converge import work as work_model
 
@@ -65,31 +66,19 @@ def _resolved(cv: Converge) -> dict:
     return json.loads(result.stdout)["effective"]
 
 
-def test_only_claude_has_a_default_gap_hunter_profile(cv: Converge) -> None:
-    claude = HOST == "claude"
-    assert _resolved(cv).get("native_profiles") == ({"gap-hunter": DEFAULT_GAP_HUNTER} if claude else None)
-    cv.init()
+@pytest.mark.parametrize("profile", [pytest.param("default", id="host-default"), pytest.param("custom", id="custom-gap"), pytest.param("clear", id="cleared-gap"), pytest.param("r2", id="separate-refuter")])
+def test_only_claude_has_a_default_gap_hunter_profile(cv: Converge, profile: str) -> None:
+    default = DEFAULT_GAP_HUNTER if HOST == "claude" else None
+    assert _resolved(cv).get("native_profiles") == ({"gap-hunter": default} if default else None)
+    if profile in ("custom", "clear"):
+        layer = cv.project / ".bootgear" / "config" / "converge.yaml"
+        layer.parent.mkdir(parents=True)
+        layer.write_text(json.dumps({"native_profiles": {"gap-hunter": _profile()}}))
+        assert _resolved(cv)["native_profiles"] == {"gap-hunter": _profile()}
+        if profile == "clear":
+            layer.write_text('{"native_profiles": {"gap-hunter": null}}')
+    cv.init(config={"native_profiles": {"r2": _profile()}} if profile == "r2" else None)
     cv.cover()
-    expected = {"host": HOST, **DEFAULT_GAP_HUNTER} if claude else None
-    assert _work(cv, "gap-hunter", role="gap-hunter").get("profile") == expected
-    assert _work(cv, "r2", role="r2").get("profile") is None
-
-
-def test_a_config_replaces_or_removes_the_default_gap_hunter_profile(cv: Converge) -> None:
-    project = cv.project / ".bootgear" / "config"
-    project.mkdir(parents=True)
-    layer = project / "converge.yaml"
-    layer.write_text(json.dumps({"native_profiles": {"gap-hunter": _profile()}}))
-    assert _resolved(cv)["native_profiles"] == {"gap-hunter": _profile()}
-    layer.write_text('{"native_profiles": {"gap-hunter": null}}')
-    cv.init()
-    cv.cover()
-    assert _work(cv, "gap-hunter", role="gap-hunter").get("profile") is None
-
-
-def test_the_r2_profile_does_not_apply_to_the_gap_hunter(cv: Converge) -> None:
-    cv.init(config={"native_profiles": {"r2": _profile()}})
-    cv.cover()
-    default = {"host": HOST, **DEFAULT_GAP_HUNTER} if HOST == "claude" else None
-    assert _work(cv, "gap-hunter", role="gap-hunter").get("profile") == default
-    assert _work(cv, "r2", role="r2")["profile"] == {"host": HOST, **_profile()}
+    expected = _profile() if profile == "custom" else None if profile == "clear" else default
+    assert _work(cv, "gap-hunter", role="gap-hunter").get("profile") == ({"host": HOST, **expected} if expected else None)
+    assert _work(cv, "r2", role="r2").get("profile") == ({"host": HOST, **_profile()} if profile == "r2" else None)

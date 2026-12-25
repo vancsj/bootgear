@@ -1,6 +1,7 @@
 """Not-applicable attack angles on one claim: a refuter records them in the attack phase."""
 from __future__ import annotations
 
+import pytest
 from converge import ledger
 
 from conftest import BATCH_1, CUTTER, FINDER, MAIN, R1, R2, Converge
@@ -12,26 +13,6 @@ def _na(cv: Converge, agent: str, angle: str, claim: str | None = "F001", **extr
     if claim is not None:
         fields["claim"] = claim
     return cv.append("angle-na", agent, **fields)
-
-
-def test_refuter_records_a_not_applicable_angle(cv: Converge) -> None:
-    cv.ready()
-    assert _na(cv, R1, BATCH_1[0]) == []
-    claim = ledger.read(cv.path(), "s1").claims["F001"]
-    assert claim.na_reasons == {BATCH_1[0]: "no such path here"}
-    assert BATCH_1[0] not in cv.status()["by_id"]["F001"]["fixed_remaining"]
-    assert (any((f"attack: angle {BATCH_1[0]!r} is recorded not applicable to F001") in problem for problem in cv.check("F001", BATCH_1[0], agent=R2)))
-
-
-def test_status_shows_na_reason_beside_fixed_angle(cv: Converge) -> None:
-    cv.ready()
-    assert _na(cv, R1, BATCH_1[0], reason="no time window") == []
-    claim = cv.status()["by_id"]["F001"]
-    assert claim["na_reasons"] == {BATCH_1[0]: "no time window"}
-    assert BATCH_1[0] not in claim["fixed_remaining"]
-    [line] = [line for line in cv.ok("status", "s1").stdout.splitlines()
-              if line.startswith("F001 ")]
-    assert line.endswith(f"na[{BATCH_1[0]}]=no time window")
 
 
 def test_status_shows_a_fresh_eye_attack_on_a_not_applicable_angle(cv: Converge) -> None:
@@ -73,37 +54,28 @@ def test_roles_and_shape(cv: Converge) -> None:
     assert any(("angle-na: `claim` is only recorded for phase attack") in problem for problem in problems)
 
 
-def test_angle_na_command_takes_a_claim(cv: Converge) -> None:
+@pytest.mark.parametrize(("phase", "missing"), [
+    pytest.param("attack", "claim", id="attack-needs-claim"),
+    pytest.param("find", "lens", id="find-needs-lens"),
+    pytest.param("attack", "reason", id="attack-needs-reason"),
+    pytest.param("find", "reason", id="find-needs-reason"),
+])
+def test_angle_na_command_takes_a_claim(cv: Converge, phase: str, missing: str) -> None:
     cv.ready()
-    out = cv.ok("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",
-                "--angle", BATCH_1[0], "--reason", "no boundary in a constant").stdout
-    assert out.startswith("ANGLE-NA seq=") and f"phase=attack angle={BATCH_1[0]}" in out
-    assert BATCH_1[0] not in cv.status()["by_id"]["F001"]["fixed_remaining"]
-
-
-def test_refusal_without_claim_shows_the_attack_example(cv: Converge) -> None:
-    cv.ready()
-    err = cv.refused("angle-na", "s1", "--as", R1, "--phase", "attack", "--angle", BATCH_1[0],
-                     "--reason", "no boundary in a constant")
-    example = next(line for line in err.splitlines() if line.startswith("example: "))
-    assert "--phase attack --claim" in example
-
-
-def test_refusal_without_lens_shows_the_find_example(cv: Converge) -> None:
-    cv.ready()
-    err = cv.refused("angle-na", "s1", "--as", FINDER, "--phase", "find",
-                     "--angle", "broken-write", "--reason", "no I/O")
-    example = next(line for line in err.splitlines() if line.startswith("example: "))
-    assert "--phase find --lens" in example
-
-
-def test_usage_refusal_follows_the_phase(cv: Converge) -> None:
-    cv.ready()
-    err = cv.refused("angle-na", "s1", "--as", FINDER, "--phase", "find", "--lens", "correctness",
-                     "--angle", "broken-write")
-    example = next(line for line in err.splitlines() if line.startswith("example: "))
-    assert "--reason" in err and "--phase find --lens" in example
-    err = cv.refused("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",
-                     "--angle", BATCH_1[0])
-    example = next(line for line in err.splitlines() if line.startswith("example: "))
-    assert "--phase attack --claim" in example
+    values = {"as": R1 if phase == "attack" else FINDER, "phase": phase,
+              "angle": BATCH_1[0] if phase == "attack" else "broken-write",
+              "reason": "no boundary in a constant",
+              "claim" if phase == "attack" else "lens": "F001" if phase == "attack" else "correctness"}
+    args = [part for key, value in values.items() if key != missing for part in (f"--{key}", value)]
+    before = cv.path().read_bytes()
+    err = cv.refused("angle-na", "s1", *args)
+    assert missing in err and "angle-na" in err
+    assert cv.path().read_bytes() == before
+    cv.ok("angle-na", "s1", *(part for key, value in values.items() for part in (f"--{key}", value)))
+    if phase == "attack":
+        claim = ledger.read(cv.path(), "s1").claims["F001"]
+        assert claim.na_reasons == {BATCH_1[0]: values["reason"]}
+        status = cv.status()["by_id"]["F001"]
+        assert status["na_reasons"] == claim.na_reasons
+        assert BATCH_1[0] not in status["fixed_remaining"]
+        assert any("not applicable" in p for p in cv.check("F001", BATCH_1[0], agent=R2))

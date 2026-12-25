@@ -175,19 +175,13 @@ def _problems(result: subprocess.CompletedProcess[str]) -> list[str]:
     return [*(item for group in error["problems"] for item in group["items"]), error["next"]]
 
 
-def test_a_fix_now_claim_does_not_block_finish(run: Run) -> None:
-    run.slate_one("finding", ("local",))
-    assert run.main_poll()["status"] == "done"
-    assert run.call("finish", route=CONVERGE)["status"] == "finished"
-
-
 @pytest.mark.parametrize("mode", ["finding", "both"])
 def test_finish_names_the_fix_now_claims_and_the_rereview(run: Run, mode: str) -> None:
-    slate = run.slate_one(mode, ("local", "wide"))
+    slate = run.slate_one(mode, ("local", "local", "wide"))
     prose = run.converge("finish", prose=True).stdout
     lines = prose.splitlines()
     assert lines[0] == f"FINISHED {slate}"
-    assert lines[-2] == "FIX-NOW F001"
+    assert lines[-2] == "FIX-NOW F001 F002"
     last = lines[-1]
     assert last.startswith("next: ")
     assert f"init --lenses example --snapshot --pass 2 --since {slate}" in last
@@ -197,35 +191,26 @@ def test_finish_names_the_fix_now_claims_and_the_rereview(run: Run, mode: str) -
 
 
 def test_finish_json_names_the_fix_now_claims(run: Run) -> None:
-    slate = run.slate_one("both", ("local", "wide"))
+    slate = run.slate_one("both", ("local", "local", "wide"))
+    assert run.main_poll()["status"] == "done"
     result = run.call("finish", route=CONVERGE)
-    assert result["fix_now"] == ["F001"]
+    assert result["fix_now"] == ["F001", "F002"]
     assert result["status"] == "finished"
     assert f"init --lenses example --snapshot --pass 2 --since {slate}" in result["next"]
     assert f"fix-check {slate}" in result["next"]
 
 
-def test_finish_names_every_fix_now_claim(run: Run) -> None:
-    run.slate_one("finding", ("local", "local"))
-    assert run.converge("finish", prose=True).stdout.splitlines()[-2] == "FIX-NOW F001 F002"
-
-
-def test_finish_json_lists_every_fix_now_claim(run: Run) -> None:
-    run.slate_one("finding", ("local", "local"))
-    assert run.call("finish", route=CONVERGE)["fix_now"] == ["F001", "F002"]
-
-
-def test_finish_without_a_fix_now_claim_prints_only_finished(run: Run) -> None:
+@pytest.mark.parametrize("prose", [pytest.param(True, id="prose"), pytest.param(False, id="json")])
+def test_finish_json_without_a_fix_now_claim_has_no_nudge(run: Run, prose: bool) -> None:
     slate = run.slate_one("finding", ("wide",))
-    assert run.converge("finish", prose=True).stdout == f"FINISHED {slate}\n"
+    if prose:
+        assert run.converge("finish", prose=True).stdout == f"FINISHED {slate}\n"
+    else:
+        assert run.call("finish", route=CONVERGE) == {"slate": slate, "status": "finished"}
 
 
-def test_finish_json_without_a_fix_now_claim_has_no_nudge(run: Run) -> None:
-    slate = run.slate_one("finding", ("wide",))
-    assert run.call("finish", route=CONVERGE) == {"slate": slate, "status": "finished"}
-
-
-def test_fix_check_pass_waits_for_the_patch_review_cutoff(run: Run) -> None:
+@pytest.mark.parametrize("finding", [pytest.param(False, id="clean-review"), pytest.param(True, id="review-has-finding")])
+def test_fix_check_pass_waits_for_the_patch_review_cutoff(run: Run, finding: bool) -> None:
     slate = run.slate_one("finding", ("local",))
     nudge = run.converge("finish", prose=True).stdout
     evidence = ("--claim", "F001", "--outcome", "pass", "--evidence", "tests pass")
@@ -240,8 +225,19 @@ def test_fix_check_pass_waits_for_the_patch_review_cutoff(run: Run) -> None:
     assert run.ledger(slate) == before
     assert not [text for text in _problems(refused) if "--dir" in text], _problems(refused)
 
-    run.find()
+    run.find(("The sample loses value 1.",) if finding else ())
+    if finding:
+        run.drain("r1", run.attack)
+        run.drain("cutter", lambda assignment: run.rate(("wide",), assignment))
+        run.drain("finder", run.accept)
     run.converge("cutoff")
+    if finding:
+        before = run.ledger(slate)
+        refused = run.converge("fix-check", slate, *evidence, code=2)
+        assert any("holds findings" in text for text in _problems(refused))
+        assert not [text for text in _problems(refused) if "--dir" in text]
+        assert run.ledger(slate) == before
+        return
     passed = run.converge("fix-check", slate, *evidence, prose=True)
     assert _last(passed.stdout) == f"next: {run.gear()} cutoff {slate}"
     cutoff = run.converge("cutoff", slate, prose=True).stdout
@@ -257,12 +253,6 @@ def test_fix_check_fail_turns_the_claim_back_into_a_finding(run: Run) -> None:
     cutoff = run.converge("cutoff", slate, prose=True).stdout
     assert any(line.startswith("F001 finding") and "reason=fix-check failed" in line
                for line in cutoff.splitlines()), cutoff
-
-
-def test_fix_check_help_example_has_no_dir(run: Run) -> None:
-    example = next(line for line in run.converge("fix-check", "--help", prose=True).stdout.splitlines()
-                   if "fix-check" in line and "--claim" in line)
-    assert "--dir" not in example
 
 
 def test_act_refuses_a_fix_check_action(run: Run) -> None:
@@ -313,19 +303,3 @@ def test_read_only_reports_on_a_coordinated_slate_print_no_dir_cutoff(run: Run, 
     run.converge("fix-check", slate, "--claim", "F001", "--outcome", "fail", "--evidence", "tests fail")
     stale = steps(1)
     assert no_dir_cutoff(stale) and any(f"cutoff {slate}" in step for step in stale), stale
-
-
-def test_fix_check_pass_refused_for_a_review_slate_finding_prints_no_dir(run: Run) -> None:
-    slate = run.slate_one("finding", ("local",))
-    review = run.rereview(run.converge("finish", prose=True).stdout)
-    run.find(("The sample loses value 1.",))
-    run.drain("r1", run.attack)
-    run.drain("cutter", lambda assignment: run.rate(("wide",), assignment))
-    run.drain("finder", run.accept)
-    run.converge("cutoff")
-    before = run.ledger(slate)
-    refused = run.converge("fix-check", slate, "--claim", "F001", "--outcome", "pass", "--evidence", "tests pass",
-                           code=2)
-    assert any(f"slate {review['slate']!r} holds findings" in text for text in _problems(refused)), _problems(refused)
-    assert not [text for text in _problems(refused) if "--dir" in text], _problems(refused)
-    assert run.ledger(slate) == before

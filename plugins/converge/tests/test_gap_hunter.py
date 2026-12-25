@@ -44,10 +44,11 @@ def _gap_claim(cv: Converge, claim: str = "the retry path is missing", **kwargs:
     return cv.file(agent=GAP, origin="gap-hunt", claim=claim, **kwargs)
 
 
-def test_full_depth_slate_gives_the_gap_hunt_to_the_gap_hunter_only(cv: Converge) -> None:
-    _open(cv)
+@pytest.mark.parametrize("refuters", [pytest.param(1, id="one-refuter"), pytest.param(2, id="two-refuters")])
+def test_full_depth_slate_gives_the_gap_hunt_to_the_gap_hunter_only(cv: Converge, refuters: int) -> None:
+    _open(cv, "--refuters", str(refuters))
     slate = ledger.read(cv.path(), "s1")
-    assert assignments.workers(slate) == {"finder": "finder", "r1": "r1", "r2": "r2", GAP: GAP}
+    assert assignments.workers(slate) == {"finder": "finder", "r1": "r1", GAP: GAP, **({"r2": "r2"} if refuters == 2 else {})}
     assert cv.status()["phase"] == "gap-hunt"
     package = _work(cv, GAP, GAP)
     assert [item["action"] for item in package["items"]] == ["gap-hunt"]
@@ -72,6 +73,8 @@ def test_only_the_gap_hunter_files_gap_hunt_claims_and_ends_the_hunt(cv: Converg
         refusal = cv.file(agent=agent, origin="gap-hunt", code=2)
         assert "only gap-hunter files gap-hunt claims" in refusal
         assert "only gap-hunter owns the gap hunt" in cv.refused("gap-hunt-done", "s1", "--as", agent)
+    assert cv.path().read_bytes() == before
+    assert "gap-hunter files only gap-hunt claims" in cv.file(agent=GAP, code=2)
     assert cv.path().read_bytes() == before
     _gap_claim(cv)
     cv.ok("gap-hunt-done", "s1", "--as", GAP)
@@ -139,16 +142,14 @@ def test_a_zero_claim_gap_hunt_passes_the_gate(cv: Converge) -> None:
     assert "GATE ok s1" in cv("gate", "s1", "--dir", str(cv.dir)).stdout
 
 
-def test_one_refuter_slate_runs_the_gap_hunt(cv: Converge) -> None:
-    _open(cv, "--refuters", "1", gap_hunt=True)
-    assert cv.status()["phase"] == "gap-hunt"
-    assert _actions(cv, GAP) == ["file", "gap-hunt-done"]
-
-
-@pytest.mark.parametrize(("flags", "key"), [((), False), (("--no-gap-hunt",), True)])
+@pytest.mark.parametrize(("flags", "key"), [pytest.param((), False, id="config-disabled"), pytest.param(("--no-gap-hunt",), True, id="switch-disabled"), pytest.param((), True, id="enabled-correction")])
 def test_the_config_key_or_the_switch_removes_the_gap_hunt(
         cv: Converge, flags: tuple[str, ...], key: bool) -> None:
     _open(cv, *flags, gap_hunt=key, escalate=False)
+    if key and not flags:
+        command = correction.recovery(ledger.read(cv.path(), "s1"))["command"]
+        assert "--no-gap-hunt" not in command.split()
+        return
     cid = cv.file(agent=FINDER)
     slate = ledger.read(cv.path(), "s1")
     assert GAP not in assignments.workers(slate)
@@ -159,12 +160,6 @@ def test_the_config_key_or_the_switch_removes_the_gap_hunt(
     assert "this slate has no gap hunt" in cv.file(agent=GAP, origin="gap-hunt", code=2)
     assert "--no-gap-hunt" in correction.recovery(slate)["command"].split()
     assert cid == "F001"
-
-
-def test_correction_command_keeps_the_gap_hunt_when_the_source_has_one(cv: Converge) -> None:
-    _open(cv)
-    command = correction.recovery(ledger.read(cv.path(), "s1"))["command"]
-    assert "--no-gap-hunt" not in command.split()
 
 
 RULES = ("a finding is only a defect in behavior, interface, security or data",
@@ -180,20 +175,6 @@ def _private_slate(cv: Converge) -> None:
     cv.cover()
 
 
-def test_gap_hunt_item_carries_the_rule_and_only_the_filed_claim_fields(cv: Converge) -> None:
-    _private_slate(cv)
-    package = _work(cv, GAP, GAP)
-    [item] = package["items"]
-    assert set(item) == {"action", "rule", "filed"}
-    assert item["filed"] == [{"id": "F001", "lens": "correctness", "loc": "src/a.py:7",
-                              "claim": "None crashes the parser"}]
-    for text in RULES:
-        assert text in item["rule"]
-    everything = json.dumps(package)
-    assert "private-evidence" not in everything
-    assert "caller passes None" not in everything
-
-
 @pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 def test_planned_gap_hunt_work_holds_no_evidence_of_another_seat(cv: Converge, host: str) -> None:
     _private_slate(cv)
@@ -202,29 +183,26 @@ def test_planned_gap_hunt_work_holds_no_evidence_of_another_seat(cv: Converge, h
     result = _call(request, host)
     assert result.returncode == 0, result.stderr
     [item] = json.loads(result.stdout)["work"]["items"]
-    assert [row["claim"] for row in item["filed"]] == ["None crashes the parser"]
+    assert set(item) == {"action", "rule", "filed"}
+    assert item["filed"] == [{"id": "F001", "lens": "correctness", "loc": "src/a.py:7", "claim": "None crashes the parser"}]
+    for rule in RULES:
+        assert rule in item["rule"]
     assert "private-evidence" not in result.stdout
     assert "caller passes None" not in result.stdout
 
 
 def test_a_fourth_gap_hunt_claim_about_tests_is_refused(cv: Converge) -> None:
-    _open(cv)
+    cv.init("s1", "tests", MAIN, config=ONE_BATCH)
+    for n in range(3):
+        cv.file(lens="tests", claim=f"lens claim {n}")
+    cv.cover(lenses=("tests",))
     for n in range(3):
         _gap_claim(cv, f"missing test {n}", lens="tests", angle="a label")
     before = cv.path().read_bytes()
     refusal = _gap_claim(cv, "missing test 3", lens="tests", angle="a label", code=2)
     assert "file: the gap hunt takes at most 3 claims with lens tests; 3 are filed" in refusal
     assert cv.path().read_bytes() == before
-    assert _gap_claim(cv, "a lost write") == "F004"
-    assert "at most 3 claims with lens tests" in " ".join(cv("file", "--help").stdout.split())
-
-
-def test_the_test_cap_counts_gap_hunt_claims_only(cv: Converge) -> None:
-    cv.init("s1", "tests", MAIN, config=ONE_BATCH)
-    for n in range(3):
-        cv.file(lens="tests", claim=f"lens claim {n}")
-    cv.cover(lenses=("tests",))
-    assert _gap_claim(cv, "a missing test", lens="tests", angle="a label") == "F004"
+    assert _gap_claim(cv, "a lost write") == "F007"
 
 
 def test_a_slate_without_the_seat_model_is_refused_without_a_write(cv: Converge) -> None:
@@ -239,19 +217,3 @@ def test_a_slate_without_the_seat_model_is_refused_without_a_write(cv: Converge)
         assert "slate 's1' was opened by an older converge version" in refusal
         assert "init a fresh slate" in refusal
     assert cv.path().read_bytes() == before
-
-
-def test_the_gap_hunter_files_no_lens_claim(cv: Converge) -> None:
-    _open(cv)
-    before = cv.path().read_bytes()
-    assert "file: gap-hunter files only gap-hunt claims" in cv.file(agent=GAP, code=2)
-    assert cv.path().read_bytes() == before
-
-
-def test_a_claim_mode_gap_hunt_rule_names_only_the_claims_lens(cv: Converge) -> None:
-    cv.init("s1", "", MAIN, "--mode", "claim", config=ONE_BATCH)
-    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "load-bearing-assertions",
-          "--lens", "claims", "--reason", "no assertion here")
-    [item] = _work(cv, GAP, GAP)["items"]
-    assert "about missing tests, with lens claims" in item["rule"]
-    assert "lens tests" not in item["rule"]

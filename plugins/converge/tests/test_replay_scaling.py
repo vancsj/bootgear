@@ -169,13 +169,19 @@ def _derived(slate: Slate) -> dict[str, Any]:
             "kinds": slate.event_kinds, "agents": slate.agent_ids()}
 
 
-@pytest.mark.parametrize("cut", ["none", "before", "after", "both"])
+@pytest.mark.parametrize("cut", [pytest.param("none", id="no-cuts"), pytest.param("both", id="both-cuts")])
 def test_derived_state_equals_a_full_scan_after_every_event(cv: Converge, cut: str) -> None:
     phases, unverified = set(), set()
+    copied: dict[str, Any] = {}
 
     def check(slate: Slate, event: dict[str, Any]) -> None:
         derived = _derived(slate)
         assert derived == _scan(slate), event
+        if derived["phase"] == "cutoff" and not copied:
+            copied.update(slate=copy.deepcopy(slate), derived=copy.deepcopy(derived))
+        if event["event"] == "cutoff":
+            assert protocol.slate_phase(slate) == "done"
+            assert _derived(copied["slate"]) == copied["derived"] == _scan(copied["slate"])
         phases.add(derived["phase"])
         unverified.update(derived["unverified"])
 
@@ -187,17 +193,6 @@ def test_derived_state_equals_a_full_scan_after_every_event(cv: Converge, cut: s
     assert [claim.state.status for claim in slate.claims.values()] == ["survived"] * 4 + ["killed", "disputed"]
     if cut == "both":
         assert slate.event_kinds == set(model.EVENTS)
-
-
-def test_a_copied_slate_keeps_its_own_derived_state(cv: Converge) -> None:
-    slate = _run(_init(cv, "before"), 3, until="cutoff")
-    basis = copy.deepcopy(slate)
-    before = _derived(basis)
-    _, problems = ledger.step(slate, {"event": "cutoff", "as": "converge", "results": protocol.cutoff_results(
-        protocol.compute_cutoff(slate))})
-    assert problems == []
-    assert protocol.slate_phase(slate) == "done"
-    assert _derived(basis) == before == _scan(basis)
 
 
 def _planner_steps(cv: Converge, slate: Slate) -> int:

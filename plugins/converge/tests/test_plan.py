@@ -43,21 +43,14 @@ def test_escalate_rows_name_each_claims_finder(cv: Converge) -> None:
     assert _plan(cv) == [[_row("F001", "escalate", "finder"), _row("F002", "escalate", GAP)]]
 
 
-def test_rows_are_chunked_by_batch_items(cv: Converge) -> None:
-    cv.ready(cut="before", claims=3, escalate=False, batch_items=2)
-    assert _plan(cv) == [[_row("F001", "cut-before", "cutter"),
-                          _row("F002", "cut-before", "cutter")],
-                         [_row("F003", "cut-before", "cutter")]]
-
-
 def test_cut_rows_follow_rank_order_and_the_finder_answers(cv: Converge) -> None:
-    cv.ready(cut="before", claims=3)
+    cv.ready(cut="before", claims=3, batch_items=2)
     assert cv.append("cut", CUTTER, claim="F002", round=1, when="before",
                      impact="security") == []
     assert cv.append("cut", CUTTER, claim="F003", round=1, when="before",
                      impact="wrong-output") == []
-    assert _plan(cv) == [[_row("F002", "accept", "finder"), _row("F003", "accept", "finder"),
-                          _row("F001", "cut-before", "cutter")]]
+    assert _plan(cv) == [[_row("F002", "accept", "finder"), _row("F003", "accept", "finder")],
+                         [_row("F001", "cut-before", "cutter")]]
 
 
 def test_attack_rows(cv: Converge) -> None:
@@ -77,11 +70,15 @@ def test_attack_rows(cv: Converge) -> None:
                      evidence_sha256=ledger.evidence_hash("e")) == []
     assert _plan(cv)[0][0] == _row("F001", "verdict", "r1", 1)
 
+    slate = _slate(cv)
+    assert protocol.claim_phase(slate, slate.claims["F001"]) == "attack"
+    assert ("F001", "attack") in [(c.id, phase) for c, phase in slate.open_claims()]
+
 
 def test_fresh_eye_row_has_empty_angles_and_used_list(cv: Converge) -> None:
     cv.ready()
     cv.batch_1()
-    assert cv.check("F001", "retry timing", agent=R2, batch="fresh-eye") == []
+    cv.check_cli("F001", "retry timing", agent=R2, batch="fresh-eye")
     [[row]] = _plan(cv)
     assert row["angles"] == []
     assert row["used"] == [*BATCH_1, "retry timing"]
@@ -90,12 +87,12 @@ def test_fresh_eye_row_has_empty_angles_and_used_list(cv: Converge) -> None:
     assert ("Do not expose another refuter's reasoning for diversity, including source selections, "
             "observations, conclusions, or arguments.") in row["rule"]
 
-
-def test_status_fixed_remaining_empty_is_not_nothing_to_attack(cv: Converge) -> None:
-    cv.ready()
-    cv.batch_1()
-    assert cv.status()["by_id"]["F001"]["fixed_remaining"] == []
-    assert _strip_rule(_plan(cv)) == [[_fresh_row("F001", R2, BATCH_1)]]
+    status = cv.status()
+    assert status["by_id"]["F001"]["fixed_remaining"] == []
+    assert status["plan"] == _plan(cv)
+    cv.fresh_eye()
+    assert _plan(cv) == []
+    assert cv.status()["phase"] == "cutoff"
 
 
 def test_cut_after_rows_and_an_empty_plan_at_cutoff(cv: Converge) -> None:
@@ -104,19 +101,3 @@ def test_cut_after_rows_and_an_empty_plan_at_cutoff(cv: Converge) -> None:
     assert _plan(cv) == [[_row("F001", "cut-after", "cutter")]]
     cv.rate("F001")
     assert _plan(cv) == []
-
-
-def test_each_claims_open_phase(cv: Converge) -> None:
-    cv.ready(cut="before", claims=2)
-    cv.rate("F001", "before", impact="wrong-output")
-    slate = _slate(cv)
-    assert protocol.claim_phase(slate, slate.claims["F001"]) == "attack"
-    assert [(c.id, phase) for c, phase in slate.open_claims()] == [("F001", "attack"),
-                                                                  ("F002", "cut-before")]
-
-
-def test_status_json_prints_the_plan(cv: Converge) -> None:
-    cv.ready(claims=2)
-    data = cv.status()
-    assert data["plan"] == _plan(cv)
-    assert data["plan"][0][0] == _row("F001", "attack", "r1", 1, BATCH_1)

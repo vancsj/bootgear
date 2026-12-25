@@ -31,19 +31,15 @@ def test_parallelism_uses_the_effective_ceiling(cv: Converge) -> None:
     assert "parallelism.r2" in error and "max_workers 4" in error
     assert not cv.path().exists()
 
-    cv.init(config={"parallelism": {"max_workers": 5}})
-    assert cv.status()["parallelism"] == {"finder": 1, "r1": 1, "r2": 5, "max_workers": 5}
-    assert cv.status()["agent_cap"] == 10
-
-
-def test_parallelism_reports_every_invalid_count_without_writing(cv: Converge) -> None:
     task = cv.root / "invalid.yaml"
     task.write_text("parallelism: {finder: 0, r1: true, r2: -2, max_workers: 0}\n")
-    error = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
-                       "--config", str(task))
+    error = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness", "--config", str(task))
     for key, value in (("finder", "0"), ("r1", "True"), ("r2", "-2"), ("max_workers", "0")):
         assert any(f"parallelism.{key}" in line and value in line for line in error.splitlines())
     assert not cv.path().exists()
+    cv.init(config={"parallelism": {"max_workers": 5}})
+    assert cv.status()["parallelism"] == {"finder": 1, "r1": 1, "r2": 5, "max_workers": 5}
+    assert cv.status()["agent_cap"] == 10
 
 
 def _work(cv: Converge, actor: str, host: str = HOST,

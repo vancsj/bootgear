@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from converge import ledger, protocol
 
-from conftest import BATCH_1, CUTTER, FINDER, MAIN, R1, R2, Converge
+from conftest import BATCH_1, CUTTER, FINDER, R1, R2, Converge
 
 
 def checks(*angles: str) -> list[dict[str, str]]:
@@ -25,7 +25,13 @@ def test_group_replays_each_check_with_its_evidence(cv: Converge) -> None:
     # Test standard R004: this event must work before role work can generate it.
     cv.ready()
     before = len(cv.events())
-    assert no_refutation(cv, *BATCH_1) == []
+    value = {"slate": "s1", "source_seq": before, "role": R1, "action": "no-refutation",
+             "claim": "F001", "batch": 1, "checks": checks(*BATCH_1)}
+    path = cv.root / "group.json"
+    path.write_text(json.dumps({"actions": [value]}))
+    response = json.loads(cv.ok("no-refutation", "s1", "--as", R1, "--input", str(path), "--json").stdout)
+    assert response["events"][0]["event"] == "no-refutation"
+    assert response["events"][0]["checks"] == checks(*BATCH_1)
     events = cv.events()
     assert len(events) == before + 1
     assert events[-1]["event"] == "no-refutation"
@@ -39,6 +45,10 @@ def test_group_replays_each_check_with_its_evidence(cv: Converge) -> None:
         assert row["seq"] == events[-1]["seq"]
     assert protocol.next_batch(ledger.read(cv.path(), "s1"), claim) == "fresh-eye"
 
+    report = cv.ok("render", "s1").stdout
+    for row in checks(*BATCH_1):
+        assert row["angle"] in report and row["evidence"] in report
+
 
 @pytest.mark.parametrize("command", ["no-refutation", "act"])
 def test_invalid_checks_report_all_problems_and_append_nothing(cv: Converge, command: str) -> None:
@@ -46,25 +56,16 @@ def test_invalid_checks_report_all_problems_and_append_nothing(cv: Converge, com
     rows = checks(BATCH_1[0], BATCH_1[0], BATCH_1[1])
     rows[0]["evidence"] = ""
     rows[2]["searches"] = ""
-    value = {"slate": "s1", "source_seq": len(cv.events()), "role": R1,
+    value = {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER,
              "action": "no-refutation", "claim": "F001", "batch": 1, "checks": rows}
     path = cv.root / "invalid-group.json"
     path.write_text(json.dumps({"actions": [value]}))
     before = cv.path().read_bytes()
-    result = cv.ok(command, "s1", "--as", R1, "--input", str(path), code=2)
+    result = cv.ok(command, "s1", "--as", FINDER, "--input", str(path), code=2)
     assert "checks[0]" in result.stderr and "evidence" in result.stderr
     assert "duplicate" in result.stderr and BATCH_1[0] in result.stderr
     assert "checks[2]" in result.stderr and "searches" in result.stderr
-    assert cv.path().read_bytes() == before
-
-
-@pytest.mark.parametrize("agent", [FINDER, MAIN, R2])
-def test_no_refutation_keeps_role_checks(cv: Converge, agent: str) -> None:
-    cv.ready()
-    assert no_refutation(cv, BATCH_1[0]) == []
-    before = cv.path().read_bytes()
-    problems = no_refutation(cv, BATCH_1[1], agent=agent)
-    assert any("no-refutation:" in problem for problem in problems)
+    assert "may not attack" in result.stderr
     assert cv.path().read_bytes() == before
 
 
@@ -112,12 +113,3 @@ def test_fresh_eye_group_cap_and_old_angle_are_atomic_refusals(cv: Converge) -> 
     assert any("already used" in problem for problem in problems)
     assert any("cap" in problem for problem in problems)
     assert cv.path().read_bytes() == before
-
-
-def test_render_keeps_each_grouped_angles_evidence_visible(cv: Converge) -> None:
-    cv.ready()
-    assert no_refutation(cv, *BATCH_1) == []
-    report = cv.ok("render", "s1").stdout
-    for row in checks(*BATCH_1):
-        assert row["angle"] in report
-        assert row["evidence"] in report

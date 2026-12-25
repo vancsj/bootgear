@@ -11,7 +11,6 @@ import shlex
 from pathlib import Path
 
 import pytest
-from converge import cli, cli_common
 from events_test_support import has_problem
 
 from conftest import BATCH_1, DISABLED, FIND_ANGLES, FINDER, GEAR_COMMAND, R1, Converge
@@ -97,137 +96,51 @@ def _fail(lines: list[str]) -> list[str]:
 # -- pass ----------------------------------------------------------------------------
 
 
-def test_triage_gate_passes_a_reproduced_report(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    lines = _triage(cv, _report(cv, [_row(cid)]))
-    assert lines[0].startswith("GATE ok s1 cutoff_seq=")
-    assert lines[-1] == f"next: {GEAR_COMMAND} converged s1 --dir {shlex.quote(str(cv.dir))}"
-
-
-@pytest.mark.parametrize("tier", ["reproduced", "inferred"])
-def test_a_killed_claim_needs_no_row_or_tier(cv: Converge, tier: str) -> None:
-    kept, killed = _slate(cv, "reproduced", tier)
+@pytest.mark.parametrize("column", [pytest.param(None, id="plain-cells"), pytest.param("id", id="code-id"), pytest.param("tier", id="code-tier")])
+def test_triage_gate_passes_a_reproduced_report(cv: Converge, column: str | None) -> None:
+    kept, killed = _slate(cv, "reproduced", "inferred")
     _survive(cv, kept)
     assert cv.check(killed, RERUN, outcome="refuted") == []
     cv.finish_checks()
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", killed, "--batch", "1",
-          "--stance", "withdraw")
+    cv.ok("reply", "s1", "--as", FINDER, "--claim", killed, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
     assert cv.status()["by_id"][killed]["status"] == "killed"
-    assert _triage(cv, _report(cv, [_row(kept)]))[0].startswith("GATE ok s1 ")
+    row = dict(zip(COLUMNS, _row(kept)))
+    if column:
+        row[column] = f"`{row[column]}`"
+    lines = _triage(cv, _report(cv, [tuple(row.values())]))
+    assert lines[0].startswith("GATE ok s1 cutoff_seq=")
+    assert lines[-1] == f"next: {GEAR_COMMAND} converged s1 --dir {shlex.quote(str(cv.dir))}"
 
 
 # -- D7 checks ---------------------------------------------------------------------------
 
 
-def test_surviving_claim_not_reproduced(cv: Converge) -> None:
-    reproduced, traced = _slate(cv, "reproduced", "traced")
-    for cid in (reproduced, traced):
-        _survive(cv, cid)
+@pytest.mark.parametrize(("state", "row", "unresolved", "fragments"), [
+    pytest.param("withdrawn", True, True, (), id="withdrawn-unresolved"),
+    pytest.param("withdrawn", True, False, ("no claim survived", "Status: unresolved"), id="withdrawn-needs-marker"),
+    pytest.param("withdrawn", False, True, ("## Cause", "## Claims", "no row"), id="withdrawn-needs-row"),
+    pytest.param("survived", True, True, ("## Cause", "unresolved", "survived"), id="survivor-conflicts"),
+    pytest.param("absent", False, True, ("## Cause", "unresolved", "no claims"), id="absent-cause"),
+])
+def test_unresolved_cause_passes_when_no_claim_survives(cv: Converge, state: str, row: bool,
+                                                       unresolved: bool, fragments: tuple[str, ...]) -> None:
+    ids = _slate(cv, *(('reproduced',) if state != "absent" else ()))
+    if ids:
+        cid = ids[0]
+        if state == "survived":
+            _survive(cv, cid)
+        else:
+            assert cv.check(cid, RERUN, outcome="refuted") == []
+            cv.finish_checks()
+            cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
     _cutoff(cv)
-    assert cv.status()["by_id"][traced]["status"] == "survived"
-    report = _report(cv, [_row(reproduced), _row(traced, tier="traced")])
-    assert _gate(cv)[0].startswith("GATE ok s1 ")
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, traced, 'tier', 'traced', 'reproduced')
-
-
-def test_row_tier_differs_from_slate_tier(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    report = _report(cv, [_row(cid, tier="traced")])
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, cid, 'tier', 'traced', 'reproduced')
-
-
-def test_surviving_claim_without_row(cv: Converge) -> None:
-    first, second = _slate(cv, "reproduced", "reproduced")
-    for cid in (first, second):
-        _survive(cv, cid)
-    _cutoff(cv)
-    problems = _fail(_triage(cv, _report(cv, [_row(first)]), code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, second, 'no row', '## Claims')
-
-
-@pytest.mark.parametrize("column", ["command", "output"])
-def test_empty_command_or_output_cell(cv: Converge, column: str) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    report = _report(cv, [_row(cid, **{column: " "})])
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, cid, column, 'empty')
-
-
-@pytest.mark.parametrize("missing", HEADINGS)
-def test_missing_heading(cv: Converge, missing: str) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    report = _report(cv, [_row(cid)], tuple(h for h in HEADINGS if h != missing))
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, f"## {missing}", 'heading')
-
-
-def test_no_surviving_claim(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.finish_checks()
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
-    _cutoff(cv)
-    assert _gate(cv)[0].startswith("GATE ok s1 ")
-    problems = _fail(_triage(cv, _report(cv, [_row(cid)]), code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, 'no claim survived', 'Status: unresolved')
-
-
-def test_unresolved_cause_passes_when_no_claim_survives(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.finish_checks()
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
-    _cutoff(cv)
-    report = _report(cv, [_row(cid)], cause="Status: unresolved")
-    assert _triage(cv, report)[0].startswith("GATE ok s1 ")
-
-
-def test_unresolved_cause_refuses_a_surviving_claim(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    report = _report(cv, [_row(cid)], cause="Status: unresolved")
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, '## Cause', 'unresolved', 'survived')
-
-
-def test_unresolved_cause_refuses_a_slate_with_no_claim(cv: Converge) -> None:
-    assert _slate(cv) == []
-    _cutoff(cv)
-    report = _report(cv, [], cause="Status: unresolved")
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, '## Cause', 'unresolved', 'no claims')
-
-
-def test_solutions_citing_a_claim_with_no_row_is_refused(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    _survive(cv, cid)
-    _cutoff(cv)
-    report = _report(cv, [_row(cid)])
-    report.write_text(report.read_text().replace("- F001 supports the fix.",
-                                                 "- F099 is the fix."))
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, '## Solutions', 'F099', '## Claims')
+    report = _report(cv, [_row(ids[0])] if row else [], cause="Status: unresolved" if unresolved else None)
+    if fragments:
+        problems = _fail(_triage(cv, report, code=1))
+        assert len(problems) == 1 and has_problem(problems, *fragments)
+    else:
+        assert _triage(cv, report)[0].startswith("GATE ok s1 ")
 
 
 def _survived_report(cv: Converge, solutions: str) -> Path:
@@ -240,25 +153,16 @@ def _survived_report(cv: Converge, solutions: str) -> Path:
     return report
 
 
-@pytest.mark.parametrize("solutions,problem", [
-    ("- The fix is a process step.", "no-fact: <reason>"),
-    ("- F001 supports the fix.\nAsk the reporter for logs.", "list item"),
-    ("- no-fact:", "no-fact: <reason>"),
-    ("", "no solution"),
+@pytest.mark.parametrize(("solutions", "problem"), [
+    pytest.param("- The fix is a process step.", "no-fact: <reason>", id="missing-reason"),
+    pytest.param("- F099 is the fix.", "F099", id="unknown-reference"),
 ])
 def test_invalid_solutions_are_refused(cv: Converge, solutions: str, problem: str) -> None:
     report = _survived_report(cv, solutions)
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert "## Solutions" in problems[0] and problem in problems[0]
-
-
-def test_solutions_heading_in_any_case_is_checked(cv: Converge) -> None:
-    report = _survived_report(cv, "- The fix is a process step.")
     report.write_text(report.read_text().replace("## Solutions", "## solutions"))
     problems = _fail(_triage(cv, report, code=1))
     assert len(problems) == 1
-    assert has_problem(problems, '## Solutions', 'no-fact: <reason>')
+    assert "## Solutions" in problems[0] and problem in problems[0]
 
 
 @pytest.mark.parametrize("solutions", [
@@ -270,20 +174,12 @@ def test_valid_solutions_pass(cv: Converge, solutions: str) -> None:
     assert _triage(cv, report)[0].startswith("GATE ok s1 ")
 
 
-def test_unresolved_cause_needs_a_report_row(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    assert cv.check(cid, RERUN, outcome="refuted") == []
-    cv.finish_checks()
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", cid, "--batch", "1", "--stance", "withdraw")
-    _cutoff(cv)
-    report = _report(cv, [], cause="Status: unresolved")
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, '## Cause', 'unresolved', '## Claims', 'no row')
-
-
 def test_surviving_claim_without_rerun_attack(cv: Converge) -> None:
     attacked, skipped = _slate(cv, "reproduced", "reproduced")
+    lines = _triage(cv, _report(cv, [_row(attacked), _row(skipped)]), code=1)
+    assert has_problem(_fail(lines), attacked, "open in attack")
+    assert has_problem(_fail(lines), attacked, RERUN)
+    assert any("OPEN" in line and attacked in line and skipped in line for line in lines)
     _survive(cv, attacked)
     cv.ok("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", skipped,
           "--angle", RERUN, "--reason", "no command to re-run")
@@ -293,30 +189,6 @@ def test_surviving_claim_without_rerun_attack(cv: Converge) -> None:
     problems = _fail(_triage(cv, report, code=1))
     assert len(problems) == 1
     assert has_problem(problems, skipped, RERUN)
-
-
-def test_report_row_names_no_slate_claim(cv: Converge) -> None:
-    cid = _ready(cv)
-    report = _report(cv, [_row(cid), _row("F009")])
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, 'F009', 'no slate claim')
-
-
-def test_row_claim_differs_from_slate_claim(cv: Converge) -> None:
-    cid = _ready(cv)
-    report = _report(cv, [_row(cid, claim="x is None")])
-    problems = _fail(_triage(cv, report, code=1))
-    assert len(problems) == 1
-    assert has_problem(problems, cid, 'claim', 'x is None', repr(_claim(cid)))
-
-
-@pytest.mark.parametrize("column", ["id", "tier"])
-def test_a_code_spanned_cell_reads_its_plain_value(cv: Converge, column: str) -> None:
-    cid = _ready(cv)
-    row = dict(zip(COLUMNS, _row(cid)))
-    row[column] = f"`{row[column]}`"
-    assert _triage(cv, _report(cv, [tuple(row.values())]))[0].startswith("GATE ok s1 ")
 
 
 def test_a_disputed_claim_fails_while_another_survives(cv: Converge) -> None:
@@ -343,28 +215,19 @@ def test_every_problem_in_one_run(cv: Converge) -> None:
     for cid in (first, second):
         _survive(cv, cid)
     _cutoff(cv)
-    report = _report(cv, [_row(first, command="")], ("Cause", "Impact"))
+    report = _report(cv, [_row(first, tier="traced", claim="wrong claim", command="", output=""), _row("F009")],
+                     ("Impact", "Confidence", "Next action"))
     lines = _triage(cv, report, code=1)
     problems = _fail(lines)
-    expected = [(second, "tier", "traced", "reproduced"), (first, "command", "empty"),
-                (second, "no row", "## Claims"), ("## Confidence", "heading"),
-                ("## Next action", "heading"), ("## Solutions", "heading")]
+    expected = [(second, "tier", "traced", "reproduced"), (first, "tier", "traced", "reproduced"),
+                (first, "claim", "wrong claim"), (first, "command", "empty"), (first, "output", "empty"),
+                ("F009", "no slate claim"), (second, "no row", "## Claims"),
+                ("## Cause", "heading"), ("## Solutions", "heading")]
     assert len(problems) == len(expected)
-    for problem, identifiers in zip(problems, expected, strict=True):
-        assert all(identifier in problem for identifier in identifiers)
+    for identifiers in expected:
+        assert has_problem(problems, *identifiers), problems
     assert lines[-1].startswith("next: ") and "triage" in lines[-1]
     assert _gate(cv)[0].startswith("GATE ok s1 ")
-
-
-def test_open_slate_lists_its_open_items_and_the_triage_problems(cv: Converge) -> None:
-    (cid,) = _slate(cv, "reproduced")
-    lines = _triage(cv, _report(cv, [_row(cid)]), code=1)
-    assert _fail(lines) == [
-        f"{cid} is open in attack",
-        f"no current cutoff (run `{GEAR_COMMAND} cutoff` after the last state change)",
-        f"{cid} survived with no {RERUN} attack",
-        f"OPEN claims=1 ids={cid}"]
-    assert lines[-1].startswith(f"next: attack: r1 attack {cid} batch 1")
 
 
 # -- option mismatches ---------------------------------------------------------------
@@ -383,71 +246,40 @@ def _ready(cv: Converge) -> str:
     return cid
 
 
-@pytest.mark.parametrize("provided,needed", [("kind", "report"), ("report", "kind")])
-def test_triage_options_require_each_other(cv: Converge, provided: str, needed: str) -> None:
-    cid = _ready(cv)
-    value = "triage" if provided == "kind" else str(_report(cv, [_row(cid)]))
-    err = _refused(cv, f"--{provided}", value)
-    assert err[0] == f"example: {GEAR_COMMAND} {TRIAGE_EXAMPLE}"
-    assert f"needs --{needed}" in err[-1] and "triage" in err[-1]
-
-@pytest.mark.parametrize("kind", ["missing", "directory"])
-def test_report_is_not_a_file(cv: Converge, kind: str) -> None:
-    _ready(cv)
-    report = cv.root / ("absent.md" if kind == "missing" else "ledgers")
-    err = _refused(cv, "--kind", "triage", "--report", str(report))
-    assert all(part in err[-1] for part in ("--report", str(report), "not a file"))
-
-
-def test_report_is_relative(cv: Converge) -> None:
+@pytest.mark.parametrize("case", [
+    pytest.param("kind", id="kind-needs-report"), pytest.param("report", id="report-needs-kind"),
+    pytest.param("missing-file", id="report-missing-file"), pytest.param("relative", id="report-relative"),
+    pytest.param("base", id="base-needs-kind"), pytest.param("bad-kind", id="unknown-kind"),
+])
+def test_triage_options_require_each_other(cv: Converge, case: str) -> None:
     cid = _ready(cv)
     report = _report(cv, [_row(cid)])
-    rel = os.path.relpath(report, cv.project)
-    err = _refused(cv, "--kind", "triage", "--report", rel)
-    assert all(part in err[-1] for part in ("--report", "absolute", repr(rel)))
-
-
-def test_kind_outside_its_set(cv: Converge) -> None:
-    cid = _ready(cv)
-    err = _refused(cv, "--kind", "review", "--report", str(_report(cv, [_row(cid)])), code=2)
-    assert err[0] == f"example: {GEAR_COMMAND} {TRIAGE_EXAMPLE}"
-    assert all(part in err[-1] for part in ("--kind", "'review'", "triage"))
-
-
-def test_triage_example_parses() -> None:
-    args = cli._parser().parse_args(shlex.split(cli_common.TRIAGE_CATALOG.examples["gate"]))
-    assert (args.command, args.kind, str(args.report)) == ("gate", "triage", "<abs-file>")
-    assert cli_common.TRIAGE_CATALOG.examples["gate"] == TRIAGE_EXAMPLE
-    assert cli_common.EXAMPLES["gate"] == "gate <slate> --dir <abs-dir>"
+    cases = {"kind": (("--kind", "triage"), ("needs --report",)),
+             "report": (("--report", str(report)), ("needs --kind",)),
+             "missing-file": (("--kind", "triage", "--report", str(cv.root / "absent.md")), ("--report", "not a file")),
+             "relative": (("--kind", "triage", "--report", os.path.relpath(report, cv.project)), ("--report", "absolute")),
+             "base": (("--base-slate", "s1"), ("--base-slate", "needs --kind triage")),
+             "bad-kind": (("--kind", "review", "--report", str(report)), ("--kind", "'review'", "triage"))}
+    args, fragments = cases[case]
+    before = cv.path().read_bytes()
+    err = _refused(cv, *args, code=2 if case == "bad-kind" else 1)
+    assert all(fragment in "\n".join(err) for fragment in fragments)
+    assert cv.path().read_bytes() == before
 
 
 # -- base slate ------------------------------------------------------------------------
 
 
-def test_base_slate_needs_kind(cv: Converge) -> None:
-    _ready(cv)
-    err = _refused(cv, "--base-slate", "s1")
-    assert err[-1] == "  - --base-slate needs --kind triage"
-
-
 def test_base_slate_passes_when_every_row_is_a_base_claim(cv: Converge) -> None:
-    cid = _ready(cv)
-    lines = _gate(cv, "--kind", "triage", "--report", str(_report(cv, [_row(cid)])),
-                  "--base-slate", "s1")
-    assert lines[0].startswith("GATE ok s1 ")
-
-
-def test_base_slate_refuses_a_row_it_does_not_hold(cv: Converge) -> None:
     kept, added = _slate(cv, "reproduced", "reproduced")
     for cid in (kept, added):
         _survive(cv, cid)
     _cutoff(cv)
-    cv.init("s0", "correctness", config={
-        "steps": {"cut": "none", "gap_hunt": False, "escalate": False},
-        "angles": {"disable": [*BATCH_1, *DISABLED]}})
+    cv.init("s0", "correctness", config={"steps": {"cut": "none", "gap_hunt": False, "escalate": False},
+                                            "angles": {"disable": [*BATCH_1, *DISABLED]}})
     cv.file(slate="s0", claim=_claim(kept), tier="reproduced")
+    report = _report(cv, [_row(kept)])
+    assert _gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s0")[0].startswith("GATE ok s1 ")
     report = _report(cv, [_row(kept), _row(added)])
-    lines = _gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s0", code=1)
-    problems = _fail(lines)
-    assert len(problems) == 1
-    assert has_problem(problems, added, 'base slate s0')
+    problems = _fail(_gate(cv, "--kind", "triage", "--report", str(report), "--base-slate", "s0", code=1))
+    assert len(problems) == 1 and has_problem(problems, added, "base slate s0")

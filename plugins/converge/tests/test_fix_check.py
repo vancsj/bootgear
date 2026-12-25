@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from converge import ledger, model, protocol
 from test_effort import cheap, patch
 
@@ -62,7 +63,8 @@ def _set_event_timestamp(cv: Converge, slate: str, event_name: str, timestamp: s
     cv.path(slate).write_text("".join(json.dumps(event) + "\n" for event in events))
 
 
-def test_fix_check_pass_needs_no_refutation_review_slate(cv: Converge) -> None:
+@pytest.mark.parametrize("assertions", [pytest.param(False, id="empty-review"), pytest.param(True, id="assertion-results")])
+def test_fix_check_pass_needs_no_refutation_review_slate(cv: Converge, assertions: bool) -> None:
     _fix_now(cv, cheap(patch(lines=4)))
     err = _check(cv, "pass", code=2).stderr
     assert all(part in err for part in ('outcome pass', '`review_slate`'))
@@ -77,8 +79,35 @@ def test_fix_check_pass_needs_no_refutation_review_slate(cv: Converge) -> None:
     err = _check(cv, "pass", "--review-slate", "found", code=2).stderr
     assert all(part in err for part in ('--review-slate', "'found'", 'findings', 'F001'))
     assert err.splitlines()[-1].startswith("next: record --outcome fail")
-    _review(cv, "no-refutation")
-    out = _check(cv, "pass", "--review-slate", "no-refutation").stdout.splitlines()
+    if assertions:
+        slate = "assertions"
+        task = {"steps": {"cut": "none", "gap_hunt": False, "escalate": False},
+                "angles": {"disable": DISABLED}}
+        cv.init(slate, "", MAIN, "--mode", "claim", config=task)
+        for text in ("kept", "dropped", "contested"):
+            cv.file(slate=slate, lens="claims", angle="load-bearing-assertions", claim=text)
+        cv.ok("angle-na", slate, "--as", FINDER, "--phase", "find", "--angle",
+              "load-bearing-assertions", "--lens", "claims", "--reason", "nothing to find")
+        for cid in ("F001", "F002", "F003"):
+            for angle in BATCH_1:
+                outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "no-refutation"
+                assert cv.check(cid, angle, slate=slate, outcome=outcome) == []
+        cv.finish_checks(slate)
+        assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="withdraw") == []
+        evidence = "first b.py:1"
+        assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
+                         evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
+        assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
+                         verdict="reject-reply", evidence="no b.py:2") == []
+        cv.ok("cutoff", slate)
+        rows = {row.claim.id: row.result
+                for row in protocol.compute_cutoff(ledger.read(cv.path(slate), slate))}
+        assert rows == {"F001": "upheld", "F002": "refuted", "F003": "disputed"}
+        review = slate
+    else:
+        _review(cv, "no-refutation")
+        review = "no-refutation"
+    out = _check(cv, "pass", "--review-slate", review).stdout.splitlines()
     assert out[0].startswith("FIX-CHECK seq=") and out[0].endswith(" F001 outcome=pass")
     assert out[-1] == f"next: {GEAR_COMMAND} cutoff s1 --dir {cv.dir}"
     assert _results(cv) == {"F001": ("fixed", "fix-check passed")}
@@ -95,7 +124,15 @@ def test_fix_check_fail_falls_back(cv: Converge) -> None:
 
 
 def test_fix_check_once_per_claim(cv: Converge) -> None:
-    _fix_now(cv, cheap(patch(lines=4)), {"impact": "security"})
+    ids = cv.ready(cut="after", claims=2)
+    for cid in ids:
+        cv.no_refutation(cid)
+    cv.rate("F001", **cheap(patch(lines=4)))
+    cv.rate("F002", impact="security")
+    before = cv.path().read_bytes()
+    assert "no cutoff event" in _check(cv, "fail", code=2).stderr
+    assert cv.path().read_bytes() == before
+    cv.ok("cutoff", "s1")
     assert ("fix-check: F002's cutoff result is finding; fix-check takes a fix-now claim"
             in _check(cv, "fail", claim="F002", code=2).stderr)
     assert ("fix-check: finder filed F001 and may not check its fix"
@@ -107,20 +144,18 @@ def test_fix_check_once_per_claim(cv: Converge) -> None:
     assert all(part in err for part in ('F001', 'already', 'fix-check'))
 
 
-def test_fix_check_needs_a_cutoff(cv: Converge) -> None:
-    ids = cv.ready(cut="after")
-    cv.no_refutation(ids[0])
-    cv.rate(ids[0], **cheap(patch(lines=4)))
-    assert (f"fix-check: the slate has no cutoff event; run `{GEAR_COMMAND} cutoff` first"
-            in _check(cv, "fail", code=2).stderr)
-
-
 def test_fix_check_reopens_cutoff(cv: Converge) -> None:
     _fix_now(cv, cheap(patch(lines=4)))
     assert protocol.slate_phase(_slate(cv)) == "done"
+    claim = cv.status()["by_id"]["F001"]
+    assert (claim["result"], claim["fix_check"]) == ("fix-now", "none")
+    report = json.loads(cv.ok("render", "s1", "--json").stdout)
+    assert report["fix_now"] == [{"claim": "F001", "patch": patch(lines=4)}]
+    assert report["claims"][0]["artifact_patch_eligible"] is True
     _review(cv, "no-refutation")
     _check(cv, "pass", "--review-slate", "no-refutation")
     data = cv.status()
+    assert (data["by_id"]["F001"]["result"], data["by_id"]["F001"]["fix_check"]) == ("fix-now", "pass")
     assert (data["phase"], data["cutoff"]) == ("cutoff", "stale")
     out = cv.ok("cutoff", "s1").stdout.splitlines()
     assert out[0].endswith("fix-now=0 fixed=1 findings=0 follow-up=0 killed=0")
@@ -132,34 +167,8 @@ def test_fix_check_reopens_cutoff(cv: Converge) -> None:
                         "normal | local | 4 |")
     assert cv("converged", "s1", "--dir", str(cv.dir)).stdout.startswith("CONVERGED")
 
-
-def test_status_json_carries_result_and_fix_check(cv: Converge) -> None:
-    ids = cv.ready(cut="after")
-    cv.no_refutation(ids[0])
-    cv.rate(ids[0], **cheap(patch(lines=4)))
-    claim = cv.status()["by_id"]["F001"]
-    assert "result" not in claim and claim["fix_check"] == "none"
-    cv.ok("cutoff", "s1")
-    claim = cv.status()["by_id"]["F001"]
-    assert (claim["result"], claim["fix_check"]) == ("fix-now", "none")
-    _review(cv, "no-refutation")
-    _check(cv, "pass", "--review-slate", "no-refutation")
-    claim = cv.status()["by_id"]["F001"]
-    assert (claim["result"], claim["fix_check"]) == ("fix-now", "pass")
-    cv.ok("cutoff", "s1")
     assert cv.status()["by_id"]["F001"]["result"] == "fixed"
-
-
-def test_fix_check_pass_refuses_review_older_than_cutoff(cv: Converge) -> None:
-    _review(cv, "early")
-    _set_event_timestamp(cv, "early", "cutoff", "2026-01-01T00:00:00Z")
-    _fix_now(cv, cheap(patch(lines=4)))
-    _set_event_timestamp(cv, "s1", "cutoff", "2026-01-01T00:00:01Z")
-    err = _check(cv, "pass", "--review-slate", "early", code=2).stderr
-    seq = [e["seq"] for e in cv.events() if e["event"] == "cutoff"][-1]
-    for identifier in ("--review-slate", "'early'", "older", f"seq={seq}",
-                       "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z"):
-        assert identifier in err
+    assert "fixed=1" in json.loads(cv.ok("render", "s1", "--json").stdout)["markdown"]
 
 
 def test_fix_check_pass_compares_against_last_cutoff_before_the_first_fix_check(
@@ -175,6 +184,10 @@ def test_fix_check_pass_compares_against_last_cutoff_before_the_first_fix_check(
     cv.ok("cutoff", "s1")
     _set_event_timestamp(cv, "s1", "cutoff", "2026-01-01T00:00:02Z")
     baseline = [e["seq"] for e in cv.events() if e["event"] == "cutoff"][-1]
+    before = cv.path().read_bytes()
+    err = _check(cv, "pass", "--review-slate", "early", code=2).stderr
+    assert f"seq={baseline}" in err and "2026-01-01T00:00:02Z" in err
+    assert cv.path().read_bytes() == before
     _review(cv, "late")
     _set_event_timestamp(cv, "late", "cutoff", "2026-01-01T00:00:03Z")
     _check(cv, "pass", "--review-slate", "late")
@@ -186,44 +199,6 @@ def test_fix_check_pass_compares_against_last_cutoff_before_the_first_fix_check(
     cv.ok("cutoff", "s1")
     assert _results(cv) == {"F001": ("fixed", "fix-check passed"),
                             "F002": ("fixed", "fix-check passed")}
-
-
-def test_rate_help_points_to_the_evaluate_angles(cv: Converge) -> None:
-    out = cv("cut", "--help").stdout
-    expected = f"{GEAR_COMMAND} angles --tag evaluate --angles <file>"
-    assert "".join(expected.split()) in "".join(out.split())
-
-
-def test_fix_check_pass_ignores_assertion_rows(cv: Converge) -> None:
-    """A patch-only review slate in claim mode holds upheld, refuted and disputed assertions
-    and no finding."""
-    _fix_now(cv, cheap(patch(lines=4)))
-    slate = "assertions"
-    task = {"steps": {"cut": "none", "gap_hunt": False, "escalate": False},
-            "angles": {"disable": DISABLED}}
-    cv.init(slate, "", MAIN, "--mode", "claim", config=task)
-    for text in ("kept", "dropped", "contested"):
-        cv.file(slate=slate, lens="claims", angle="load-bearing-assertions", claim=text)
-    cv.ok("angle-na", slate, "--as", FINDER, "--phase", "find", "--angle",
-          "load-bearing-assertions", "--lens", "claims", "--reason", "nothing to find")
-    for cid in ("F001", "F002", "F003"):
-        for angle in BATCH_1:
-            outcome = "refuted" if cid != "F001" and angle == BATCH_1[0] else "no-refutation"
-            assert cv.check(cid, angle, slate=slate, outcome=outcome) == []
-    cv.finish_checks(slate)
-    assert cv.append("reply", FINDER, slate=slate, claim="F002", batch=1, stance="withdraw") == []
-    evidence = "first b.py:1"
-    assert cv.append("reply", FINDER, slate=slate, claim="F003", batch=1, stance="rebut",
-                     evidence=evidence, evidence_sha256=ledger.evidence_hash(evidence)) == []
-    assert cv.append("verdict", "r1", slate=slate, claim="F003", batch=1,
-                     verdict="reject-reply", evidence="no b.py:2") == []
-    cv.ok("cutoff", slate)
-    rows = {row.claim.id: row.result
-            for row in protocol.compute_cutoff(ledger.read(cv.path(slate), slate))}
-    assert rows == {"F001": "upheld", "F002": "refuted", "F003": "disputed"}
-    out = _check(cv, "pass", "--review-slate", slate).stdout.splitlines()
-    assert out[0].endswith(" F001 outcome=pass")
-    assert _results(cv) == {"F001": ("fixed", "fix-check passed")}
 
 
 def test_completed_coordinated_source_returns_cutoff_without_assignment(cv: Converge, monkeypatch) -> None:

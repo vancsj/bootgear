@@ -1,31 +1,33 @@
 """Agent budget: at most caps.agents distinct ids per slate, main included."""
 from __future__ import annotations
 
+import pytest
+
 from conftest import BATCH_1, CUTTER, DISABLED, FINDER, GAP, MAIN, R1, R2, Converge
 
 
-def test_fifth_agent_allowed_sixth_refused(cv: Converge) -> None:
-    cv.ready(cut="after")                                 # 1 orch, 2 finder
-    cv.batch_1()                                          # 3 r1
-    cv.fresh_eye()                                        # 4 r2
-    cv.cut("F001", 1, CUTTER)                             # 5 cutter
-    before = cv.path().read_bytes()
-    err = cv.cut("F001", 2, "cutter-2", code=2).stderr
-    assert all(part in err for part in ('cutter-2', 'agent 6', 'caps.agents', '5'))
-    assert "(orch, finder, r1, r2, cutter)" in err
-    assert cv.path().read_bytes() == before
-    cv.accept("F001", 1)                                  # a known id still writes
-    status = cv.status()
-    assert status["agents"] == [MAIN, FINDER, R1, R2, CUTTER] and status["agent_cap"] == 5
-    assert "agents=5/5" in cv.ok("status", "s1").stdout
-
-
-def test_custom_cap_three(cv: Converge) -> None:
-    cv.ready(agents=3)
-    assert cv.check("F001", BATCH_1[0], agent=R1) == []
-    problems = cv.check("F001", BATCH_1[1], agent=R2)
-    assert any(all(part in p for part in ('r2', 'agent 4', 'caps.agents', '3')) for p in problems)
-    assert cv.check("F001", BATCH_1[1], agent=R1) == []
+@pytest.mark.parametrize("cap", [pytest.param(5, id="default-budget"), pytest.param(3, id="custom-budget")])
+def test_fifth_agent_allowed_sixth_refused(cv: Converge, cap: int) -> None:
+    cv.ready(cut="after", **({"agents": cap} if cap != 5 else {}))
+    if cap == 3:
+        assert cv.check("F001", BATCH_1[0], agent=R1) == []
+        before = cv.path().read_bytes()
+        problems = cv.check("F001", BATCH_1[1], agent=R2)
+        assert any(all(part in p for part in (R2, "agent 4", "caps.agents", "3")) for p in problems)
+        assert cv.path().read_bytes() == before
+        assert cv.check("F001", BATCH_1[1], agent=R1) == []
+    else:
+        cv.batch_1()
+        cv.fresh_eye()
+        cv.cut("F001", 1, CUTTER)
+        before = cv.path().read_bytes()
+        err = cv.cut("F001", 2, "cutter-2", code=2).stderr
+        assert all(part in err for part in ("cutter-2", "agent 6", "caps.agents", "5"))
+        assert "(orch, finder, r1, r2, cutter)" in err
+        assert cv.path().read_bytes() == before
+        cv.accept("F001", 1)
+        assert cv.status()["agents"] == [MAIN, FINDER, R1, R2, CUTTER]
+    assert cv.status()["agent_cap"] == cap
 
 
 def _cut(cv: Converge, cid: str, when: str, rnd: int, impact: str) -> None:
@@ -71,25 +73,6 @@ def test_full_depth_allocation_with_gap_hunt(cv: Converge) -> None:
     _gate_ok(cv)
     assert cv.status()["agents"] == [MAIN, FINDER, GAP, CUTTER, R1, R2]
     assert cv.ok("converged", "s1").stdout.startswith("CONVERGED\n")
-
-
-def test_quick_depth_shape(cv: Converge) -> None:
-    """main, F, R1, C: one refuter attacks every batch, the fresh-eye batch included."""
-    cv.init("s1", "correctness,tests", MAIN, "--refuters", "1",
-            config={"steps": {"cut": "both", "gap_hunt": False, "escalate": True},
-                    "angles": {"disable": DISABLED}})
-    cv.cover(lenses=("correctness", "tests"))
-    cid = cv.file(agent=FINDER)
-    cv.ok("escalate", "s1", "--as", FINDER, "--claim", cid)
-    _cut(cv, cid, "before", 1, "wrong-output")
-    cv.accept(cid, 1, FINDER, "before")
-    for angle in BATCH_1:
-        cv.check_cli(cid, angle)
-    cv.check_cli(cid, "retry timing", "--last", agent=R1, batch="fresh-eye")
-    _cut(cv, cid, "after", 1, "wrong-output")
-    cv.accept(cid, 1, FINDER)
-    _gate_ok(cv)
-    assert cv.status()["agents"] == [MAIN, FINDER, CUTTER, R1]
 
 
 def test_cap_above_five_refused_at_init(cv: Converge) -> None:

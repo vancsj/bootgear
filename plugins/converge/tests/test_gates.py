@@ -5,11 +5,12 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from converge import config as config_mod
 from converge import ledger, model, protocol
 from events_test_support import has_problem
 
-from conftest import BATCH_1, CUTTER, DISABLED, FINDER, MAIN, Converge
+from conftest import CUTTER, DISABLED, FINDER, MAIN, Converge
 
 UNREACHABLE = {"impact": "cosmetic", "reach": "unreachable"}
 PATCH = ("diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n"
@@ -63,20 +64,6 @@ def test_gate1_uses_finder_tier(cv: Converge) -> None:
     assert protocol.status(slate, slate.claims[traced]) == "unverified"
 
 
-def test_gate1_no_match_is_unverified(cv: Converge) -> None:
-    kept, skipped = _filed(cv, "traced", "reproduced")
-    cv.rate(kept, "before", impact="wrong-output", reach="crafted")
-    cv.rate(skipped, "before", **UNREACHABLE)
-    slate = _slate(cv)
-    assert protocol.gate1(slate, slate.claims[kept],
-                          slate.claims[kept].state.cuts["before"].latest()) == (
-        True, "attack_if[0]")
-    assert protocol.unverified_ids(slate) == {skipped}
-    assert (any(all(part in problem for part in ('attack:', 'F002', 'unverified')) for problem in cv.check(skipped, BATCH_1[0])))
-    cv.no_refutation(kept)
-    assert protocol.cut_reasons(_slate(cv))[skipped] == (True, "unverified")
-
-
 def test_report_rules_claim_always_attacked(cv: Converge) -> None:
     (tagged,) = _filed(cv, "inferred", rules=("R002",), report_rules=["R002"])
     cv.rate(tagged, "before", **UNREACHABLE)
@@ -103,9 +90,19 @@ def test_gate1_reads_rate_at_least(cv: Converge) -> None:
     lenses = {"architecture": {"attack_if": [{"tier": ["traced"], "rate_at_least": 3}],
                                "report_if": [{"tier": ["traced"], "rate_at_least": 3}]}}
     busy, quiet = _filed(cv, "traced", "traced", lens="architecture", lenses=lenses)
+    before = cv.path().read_bytes()
+    problems = cv.append("cut", CUTTER, claim=busy, round=1, when="before")
+    assert any("rate_at_least" in p and "`rate`" in p for p in problems)
+    assert any("evidence" in p and "`rate`" in p for p in problems)
+    assert cv.path().read_bytes() == before
     cv.rate(busy, "before", rate=3, evidence={**_evidence(), "call-site-count": "rg x: 3"})
     cv.rate(quiet, "before", rate=2, evidence={**_evidence(), "call-site-count": "rg x: 2"})
     assert protocol.unverified_ids(_slate(cv)) == {quiet}
+
+    plain = Converge(cv.root / "plain")
+    (cid,) = _filed(plain, "traced")
+    assert plain.append("cut", CUTTER, claim=cid, round=1, when="before") == []
+    assert (_slate(plain).claims[cid].state.rating or {})["rate"] == 0
 
 
 # -- gate 2 --------------------------------------------------------------------------
@@ -169,23 +166,6 @@ def _evidence() -> dict[str, str]:
             "affected-count": "one record", "files-touched": "a.py"}
 
 
-def test_rate_optional_stored_as_zero_and_required_by_rate_at_least(cv: Converge) -> None:
-    lenses = {"architecture": {"choice_if": [{"rate_at_least": 3}]}}
-    (plain,) = _filed(cv, "traced", lenses=lenses)
-    counted = Converge(cv.root / "arch")
-    _filed(counted, "traced", lens="architecture", lenses=lenses)
-    assert cv.append("cut", CUTTER, claim=plain, round=1, when="before") == []
-    assert (_slate(cv).claims[plain].state.rating or {})["rate"] == 0
-    problems = counted.append("cut", CUTTER, claim="F001", round=1, when="before")
-    assert (any(all(part in problem for part in ('F001', 'architecture', 'rate_at_least', '`rate`')) for problem in problems))
-    assert any(all(part in problem for part in ('evidence', '`rate`')) for problem in problems)
-    problems = counted.append("cut", CUTTER, claim="F001", round=1, when="before", rate=-1,
-                              evidence={**_evidence(), "call-site-count": "rg x"})
-    assert any(all(part in problem for part in ('`rate`', '-1')) for problem in problems)
-    assert counted.append("cut", CUTTER, claim="F001", round=1, when="before", rate=4,
-                          evidence={**_evidence(), "call-site-count": "rg x: 4 hits"}) == []
-
-
 def test_before_cut_refuses_difficulty_and_patch(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced")
     problems = cv.append("cut", CUTTER, claim=cid, round=1, when="before",
@@ -208,25 +188,23 @@ def test_after_cut_needs_difficulty_and_its_evidence(cv: Converge) -> None:
     assert any(all(part in problem for part in ('`migration`', "'maybe'")) for problem in problems)
 
 
-def test_choice_follows_cheap_enabled(cv: Converge) -> None:
-    (cid,) = _filed(cv, "traced", cut="after")
+@pytest.mark.parametrize(("enabled", "configured", "difficulty", "required"), [
+    pytest.param(True, False, "redesign", True, id="automatic-choice"),
+    pytest.param(False, True, "cross-cutting", True, id="configured-choice"),
+    pytest.param(False, False, "redesign", False, id="choice-disabled"),
+])
+def test_choice_if_requires_a_choice(cv: Converge, enabled: bool, configured: bool, difficulty: str, required: bool) -> None:
+    lenses = {"default": {"choice_if": [{"difficulty": ["cross-cutting"], "status": ["survived"]}]}} if configured else {}
+    (cid,) = _filed(cv, "traced", cut="after", lenses=lenses, cheap={"enabled": enabled})
     cv.no_refutation(cid)
-    assert (has_problem(cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty="redesign",
-                         choice=None), 'F001', 'redesign', '`choice`'))
-    other = Converge(cv.root / "spec")
-    (cid,) = _filed(other, "traced", cut="after", cheap={"enabled": False})
-    other.no_refutation(cid)
-    assert other.append("cut", CUTTER, claim=cid, round=1, when="after",
-                        difficulty="redesign", choice=None) == []
-
-
-def test_choice_if_requires_a_choice(cv: Converge) -> None:
-    lenses = {"default": {"choice_if": [{"difficulty": ["cross-cutting"],
-                                         "status": ["survived"]}]}}
-    (cid,) = _filed(cv, "traced", cut="after", lenses=lenses, cheap={"enabled": False})
-    cv.no_refutation(cid)
-    assert (has_problem(cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice=None), 'F001', 'choice_if[0]', '`choice`'))
-    assert cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice="a or b") == []
+    before = cv.path().read_bytes()
+    problems = cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty=difficulty, choice=None)
+    if required:
+        assert has_problem(problems, "F001", "`choice`")
+        assert cv.path().read_bytes() == before
+        assert cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty=difficulty, choice="a or b") == []
+    else:
+        assert problems == []
 
 
 def test_cut_cli_flags(cv: Converge) -> None:

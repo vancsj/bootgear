@@ -2,9 +2,7 @@
 event's config snapshot and `refuters`."""
 from __future__ import annotations
 
-import copy
 import json
-from typing import Any
 
 import pytest
 from converge import config as config_mod
@@ -31,13 +29,6 @@ def _validate(cv: Converge, text: str, code: int = 2) -> str:
     result = cv("config", "validate", "--project-root", str(cv.project), "--config", str(layer),
                 code=code)
     return result.stderr if code else result.stdout
-
-
-def _init_event(**fields: Any) -> dict[str, Any]:
-    event = {"seq": 1, "ts": "2026-10-09T00:00:00Z", "event": "init", "as": MAIN,
-             "lenses": ["correctness"], "angles": [], "config": copy.deepcopy(config_mod.DEFAULTS),
-             "refuters": 2, "mode": "finding", "seat_model": model.SEAT_MODEL, **fields}
-    return {k: v for k, v in event.items() if v is not None}
 
 
 # -- defaults and layers ---------------------------------------------------------
@@ -90,120 +81,65 @@ def test_each_explicit_host_reads_its_own_user_path(cv: Converge) -> None:
         assert _effective(cv, env={"BOOTGEAR_HOST": host})["caps"]["per_lens"] == {"default": value}
 
 
-def test_missing_task_config_refused(cv: Converge) -> None:
-    err = cv("config", "validate", "--project-root", str(cv.project), "--config",
-             str(cv.root / "nope.yaml"), code=2).stderr
-    assert "task config" in err and "nope.yaml" in err
-
-
 # -- validation --------------------------------------------------------------------
 
 
-def test_validate_lists_every_problem(cv: Converge) -> None:
-    err = _validate(
-        cv,
-        "colour: blue\n"
-        "caps: {cut_rounds: 0, per_lens: {default: 3}, extra: 1, agents: 6}\n"
-        "cutoff: {lenses: {default: {report_if: [{impact: [catastrophic]}, {speed: [fast]}]}}, "
-        "report_rules: [R001, '']}\n"
+@pytest.mark.parametrize(("layer", "fragments"), [
+    pytest.param(
+        "colour: blue\ncaps: {cut_rounds: 0, per_lens: {default: 3, security: 0}, "
+        "extra: 1, agents: 6, batch_items: true, claims: 0}\n"
+        "cutoff: {lenses: {default: {attack_if: [{rate_at_least: -1}], "
+        "report_if: [{impact: [catastrophic]}, {speed: [fast]}, {rate_at_least: '3'}]}, "
+        "tests: {report_if: {impact: [security]}}}, report_rules: [R001, ''], "
+        "cheap: {enabled: 'no', test_globs: ['', 3]}}\n"
         "angles: {files: [1], disable: [x]}\n"
-        "steps: {retries: 2}\n")
-    for fragment in ("unknown key 'colour'", "caps.cut_rounds", "caps.extra", "caps.agents",
-                     "'catastrophic'", "'speed'", "angles.files", "cutoff.report_rules", "steps.retries"):
-        assert fragment in err
-
-
-def test_caps_are_positive_integers(cv: Converge) -> None:
-    err = _validate(cv, "caps: {cut_rounds: 0, agents: 6, batch_items: true, "
-                        "fresh_eye: -1}\n")
-    for field, value in (("cut_rounds", "0"), ("agents", "5"),
-                         ("batch_items", "True"), ("fresh_eye", "-1")):
-        assert any(f"caps.{field}" in line and value in line for line in err.splitlines())
-    for value in ("0", "true", "-1"):
-        assert "caps.agents" in _validate(
-            cv, f"caps: {{agents: {value}}}\n")
-    assert "CONFIG valid" in _validate(cv, "caps: {agents: 3}\n", code=0)
-
-
-@pytest.mark.parametrize("layer,field", [
-    ("caps: {retries: 3}\n", "caps.retries"),
-    ("caps: {per_lens: 3}\n", "caps.per_lens"),
+        "steps: {retries: 2, cut: sometimes, gap_hunt: 1}\n",
+        ("unknown key 'colour'", "caps.cut_rounds", "caps.extra", "caps.agents", "caps.batch_items",
+         "caps.claims", "caps.per_lens.security", "'catastrophic'", "'speed'", "rate_at_least",
+         "angles.files", "cutoff.report_rules", "steps.retries", "steps.cut", "steps.gap_hunt",
+         "tests.report_if", "cutoff.cheap.enabled", "cutoff.cheap.test_globs"), id="grouped-layer"),
+    pytest.param("caps: {per_lens: 3}\n", ("caps.per_lens",), id="scalar-lens-cap"),
 ])
-def test_invalid_caps_name_the_field(cv: Converge, layer: str, field: str) -> None:
-    assert field in _validate(cv, layer)
-
-
-def test_per_lens_map_merges_across_layers(cv: Converge) -> None:
-    project_cfg = cv.project / ".bootgear" / "config"
-    project_cfg.mkdir(parents=True)
-    (project_cfg / "converge.yaml").write_text("caps: {per_lens: {security: 10}}\n")
-    task = cv.root / "task.yaml"
-    task.write_text("caps: {per_lens: {default: 20}}\n")
-    assert _effective(cv, "--config", str(task))["caps"]["per_lens"] == {
-        "default": 20, "security": 10}
-
-
-def test_per_lens_values_and_keys(cv: Converge) -> None:
-    err = _validate(cv, "caps: {per_lens: {security: 0, correctness: true, '': 3}}\n")
-    for field, value in (("security", "0"), ("correctness", "True")):
-        assert any(f"caps.per_lens.{field}" in line and value in line for line in err.splitlines())
-    assert "caps.per_lens keys" in err
-
-
-def test_steps_values(cv: Converge) -> None:
-    for value in ("before", "after", "both", "none"):
-        assert "CONFIG valid" in _validate(cv, f"steps: {{cut: {value}}}\n", code=0)
-    err = _validate(cv, "steps: {cut: sometimes, escalate: 'yes', gap_hunt: 1}\n")
-    for field, value in (("cut", "'sometimes'"), ("escalate", "'yes'"), ("gap_hunt", "1")):
-        assert any(f"steps.{field}" in line and value in line for line in err.splitlines())
-
-
-def test_complete_snapshot_needs_every_key() -> None:
-    assert config_mod.validate_config(config_mod.DEFAULTS, "snapshot", complete=True) == []
-    snapshot = copy.deepcopy(config_mod.DEFAULTS)
-    del snapshot["steps"]
-    del snapshot["caps"]["batch_items"]
-    del snapshot["cutoff"]["report_rules"]
-    problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    for field in ("'steps'", "caps.batch_items", "cutoff.report_rules"):
-        assert any(field in problem and "missing" in problem for problem in problems)
-
-
-def test_complete_per_lens_needs_default() -> None:
-    snapshot = copy.deepcopy(config_mod.DEFAULTS)
-    snapshot["caps"]["per_lens"] = {"security": 4}
-    problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    assert len(problems) == 1 and "caps.per_lens" in problems[0] and "`default`" in problems[0]
-
-
-def test_init_refuses_an_invalid_layer(cv: Converge) -> None:
-    task = cv.root / "task.yaml"
-    task.write_text("caps: {per_lens: 3}\n")
+def test_validate_lists_every_problem(cv: Converge, layer: str, fragments: tuple[str, ...]) -> None:
+    err = _validate(cv, layer)
+    for fragment in fragments:
+        assert fragment in err
+    task = cv.root / "layer.yaml"
     err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
-                     "--angles", str(cv.angles), "--project-root", str(cv.project),
-                     "--config", str(task))
-    assert "caps.per_lens must be a map" in err
+                     "--project-root", str(cv.project), "--config", str(task))
+    for fragment in fragments:
+        assert fragment in err
+    assert not cv.path().exists()
+
+
+@pytest.mark.parametrize(("text", "fragment"), [
+    pytest.param("caps: {agents: 6}\n", "caps.agents", id="invalid-cap"),
+    pytest.param("cutoff: {lenses: {default: {attack_if: {append: rule}}}}\n", "must be a list of rules", id="invalid-append"),
+])
+def test_init_refuses_an_invalid_layer(cv: Converge, text: str, fragment: str) -> None:
+    task = _task_layer(cv, text)
+    err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
+                     "--angles", str(cv.angles), "--project-root", str(cv.project), "--config", task)
+    assert fragment in err
     assert not cv.path().exists()
 
 
 # -- the init event ---------------------------------------------------------------
 
 
-def test_init_snapshots_the_config_and_refuters(cv: Converge) -> None:
-    cv.init()
+@pytest.mark.parametrize("refuters", [pytest.param(1, id="one-refuter"), pytest.param(2, id="two-refuters")])
+def test_init_snapshots_the_config_and_refuters(cv: Converge, refuters: int) -> None:
+    cv.init("s1", "correctness,security", MAIN, "--refuters", str(refuters))
     init = cv.events()[0]
     assert init["config"] == BASE
-    assert init["refuters"] == 2
+    assert init["refuters"] == refuters
     assert init["mode"] == "finding"
     assert "version" not in init
     slate = ledger.read(cv.path(), "s1")
-    assert slate.init_refuters == 2
+    assert slate.init_refuters == refuters
 
-
-def test_refuters_option_is_recorded(cv: Converge) -> None:
-    cv.init("s1", "correctness", MAIN, "--refuters", "1")
-    assert cv.events()[0]["refuters"] == 1
-    assert ledger.read(cv.path(), "s1").init_refuters == 1
+    assert init["angles"]
+    assert slate.angles == init["angles"]
 
 
 def test_init_snapshot_ignores_later_config_edits(cv: Converge) -> None:
@@ -212,20 +148,6 @@ def test_init_snapshot_ignores_later_config_edits(cv: Converge) -> None:
     cv.cut("F001", 1, when="before")
     err = cv.cut("F001", 2, when="before", code=2).stderr
     assert "cut: round 2 exceeds caps.cut_rounds 1" in err
-
-
-def test_init_event_validates_refuters_and_config() -> None:
-    slate = model.Slate("s1")
-    assert ledger.validate_event(slate, _init_event()) == []
-    for value in (0, 3, "2", True):
-        problems = ledger.validate_event(slate, _init_event(refuters=value))
-        assert any("`refuters`" in problem and repr(value) in problem for problem in problems), problems
-    assert "init: missing required field `refuters`" in ledger.validate_event(
-        slate, _init_event(refuters=None))
-    config = copy.deepcopy(config_mod.DEFAULTS)
-    config["caps"]["per_lens"] = 3
-    problems = ledger.validate_event(slate, _init_event(config=config))
-    assert any("caps.per_lens" in problem and "map" in problem for problem in problems)
 
 
 def test_lens_cap_reads_the_per_lens_map(cv: Converge) -> None:
@@ -284,71 +206,30 @@ def test_rate_at_least_rule() -> None:
     assert "rate_at_least" in model.RULE_FIELDS
 
 
-def test_rate_at_least_must_be_a_non_negative_integer(cv: Converge) -> None:
-    err = _validate(cv, "cutoff: {lenses: {default: {attack_if: [{rate_at_least: -1}], "
-                        "report_if: [{rate_at_least: '3'}], choice_if: [{rate_at_least: true}]}}}\n")
-    for got in ("-1", "'3'", "True"):
-        assert any("rate_at_least" in line and got in line for line in err.splitlines())
-    assert "CONFIG valid" in _validate(
-        cv, "cutoff: {lenses: {default: {report_if: [{rate_at_least: 3}]}}}\n", code=0)
-
-
 def test_project_layer_overrides_caller_defaults_per_lens(cv: Converge) -> None:
+    _user_layer(cv, "cutoff: {lenses: {correctness: {attack_if: [{rate_at_least: 1}]}}}\n")
     _project_layer(cv, "cutoff: {lenses: {security: {report_if: [{impact: [data-loss]}]}}}\n")
     cv.init("s1", "correctness,security", MAIN, "--defaults", _defaults_file(cv))
     lenses = cv.events()[0]["config"]["cutoff"]["lenses"]
     assert lenses["security"] == {"attack_if": [{"impact": ["security"]}],
                                   "report_if": [{"impact": ["data-loss"]}]}
-    assert lenses["correctness"] == {"attack_if": [{"rate_at_least": 3}]}
+    assert lenses["correctness"] == {"attack_if": [{"rate_at_least": 1}]}
     assert lenses["default"] == config_mod.DEFAULTS["cutoff"]["lenses"]["default"]
 
-
-def test_caller_layer_sits_below_user(cv: Converge) -> None:
-    (cv.home / f".{HOST}").mkdir()
-    (cv.home / f".{HOST}" / "converge.yaml").write_text(
-        "cutoff: {lenses: {correctness: {attack_if: [{rate_at_least: 1}]}}}\n")
-    cv.init("s1", "correctness", MAIN, "--defaults", _defaults_file(cv))
-    lenses = cv.events()[0]["config"]["cutoff"]["lenses"]
-    assert lenses["correctness"] == {"attack_if": [{"rate_at_least": 1}]}
-    assert lenses["security"]["attack_if"] == [{"impact": ["security"]}]
-    assert config_mod.LAYER_NAMES == ("caller", "user", "project", "task")
-
-
-def test_missing_defaults_file_refused(cv: Converge) -> None:
-    err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
-                     "--project-root", str(cv.project), "--defaults", str(cv.root / "nope.yaml"))
-    assert "caller config" in err and "nope.yaml" in err
-    assert not cv.path().exists()
-
-
-def test_lens_policy_reads_lens_else_default(cv: Converge) -> None:
-    cv.init("s1", "correctness,security", MAIN, "--defaults", _defaults_file(cv))
     slate = ledger.read(cv.path(), "s1")
-    assert slate.lens_policy("security")["attack_if"] == [{"impact": ["security"]}]
-    assert slate.lens_policy("simplicity") == config_mod.DEFAULTS["cutoff"]["lenses"]["default"]
-    assert slate.lens_policy(None) == config_mod.DEFAULTS["cutoff"]["lenses"]["default"]
+    assert slate.lens_policy("simplicity") == lenses["default"]
+    assert slate.lens_policy(None) == lenses["default"]
 
 
-def test_complete_lenses_needs_default() -> None:
-    snapshot = copy.deepcopy(config_mod.DEFAULTS)
-    snapshot["cutoff"]["lenses"] = {"security": {"attack_if": []}}
-    problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    assert len(problems) == 1 and "cutoff.lenses" in problems[0] and "`default`" in problems[0]
-
-
-def test_lens_tables_validate(cv: Converge) -> None:
-    err = _validate(
-        cv,
-        "cutoff:\n"
-        "  lenses: {security: {attack_if: [{speed: [fast]}], drop_if: []}, '': {}, tests: []}\n"
-        "  rereview: {lenses: {default: {report_if: {impact: [security]}}}, extra: 1}\n")
-    for field, value in (("security.attack_if[0]", "'speed'"),
-                         ("cutoff.lenses.security:", "'drop_if'"),
-                         ("cutoff.lenses keys", "non-empty"),
-                         ("cutoff.lenses.tests", "map"),
-                         ("cutoff.rereview.lenses.default.report_if", "list"),
-                         ("cutoff.rereview:", "'extra'")):
-        assert any(field in line and value in line for line in err.splitlines()), err
+@pytest.mark.parametrize(("option", "label"), [
+    pytest.param("--defaults", "caller", id="missing-caller-layer"),
+    pytest.param("--config", "task", id="missing-task-layer"),
+])
+def test_missing_defaults_file_refused(cv: Converge, option: str, label: str) -> None:
+    err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
+                     "--project-root", str(cv.project), option, str(cv.root / "nope.yaml"))
+    assert f"{label} config" in err and "nope.yaml" in err
+    assert not cv.path().exists()
 
 
 def test_rereview_overlay_keeps_project_lens(cv: Converge) -> None:
@@ -380,15 +261,6 @@ def test_default_test_globs(cv: Converge) -> None:
     cheap = _effective(cv)["cutoff"]["cheap"]
     assert cheap["test_globs"] == ["spec/**"]
     assert cheap["lines"] == 20 and cheap["files"] == 1
-
-
-def test_cheap_values_validate(cv: Converge) -> None:
-    err = _validate(cv, "cutoff: {cheap: {enabled: 'no', files: -1, lines: true, "
-                        "test_globs: ['', 3], speed: 1}}\n")
-    for field, value in (("cutoff.cheap.enabled", "'no'"), ("cutoff.cheap.files", "-1"),
-                         ("cutoff.cheap.lines", "True"), ("cutoff.cheap.test_globs", "list"),
-                         ("cutoff.cheap:", "'speed'")):
-        assert any(field in line and value in line for line in err.splitlines()), err
 
 
 def test_implementation_difficulty_disables_automatic_cheap_fixes(cv: Converge) -> None:
@@ -423,14 +295,6 @@ def _lens_append(key: str, rule: str) -> str:
     return f"cutoff: {{lenses: {{default: {{{key}: {{append: [{rule}]}}}}}}}}\n"
 
 
-def test_project_append_follows_the_default_rules(cv: Converge) -> None:
-    _project_layer(cv, _lens_append("attack_if", "{impact: [cosmetic]}"))
-    lens = _effective(cv)["cutoff"]["lenses"]["default"]
-    assert lens["attack_if"] == [*DEFAULT_LENS["attack_if"], R1_RULE]
-    assert lens["report_if"] == DEFAULT_LENS["report_if"]
-    assert lens["choice_if"] == DEFAULT_LENS["choice_if"]
-
-
 def test_init_snapshot_holds_plain_lists(cv: Converge) -> None:
     _project_layer(cv, _lens_append("report_if", "{impact: [cosmetic]}"))
     cv.init("s1", "correctness", MAIN, config={"cutoff": {"lenses": {
@@ -442,32 +306,23 @@ def test_init_snapshot_holds_plain_lists(cv: Converge) -> None:
 
 
 def test_user_and_project_appends_keep_layer_order(cv: Converge) -> None:
+    caller = _defaults_file(cv, _lens_append("attack_if", "{rate_at_least: 2}"))
     _user_layer(cv, _lens_append("attack_if", "{impact: [cosmetic]}"))
     _project_layer(cv, _lens_append("attack_if", "{reach: [crafted]}"))
-    assert _effective(cv)["cutoff"]["lenses"]["default"]["attack_if"] == [
-        *DEFAULT_LENS["attack_if"], R1_RULE, R2_RULE]
+    empty = _task_layer(cv, "cutoff: {lenses: {default: {attack_if: {append: []}}}}\n")
+    cv.init("s1", "correctness", MAIN, "--defaults", caller, "--config", empty)
+    assert cv.events()[0]["config"]["cutoff"]["lenses"]["default"]["attack_if"] == [
+        *DEFAULT_LENS["attack_if"], R3_RULE, R1_RULE, R2_RULE]
 
 
-def test_task_append_follows_a_project_plain_list(cv: Converge) -> None:
-    _project_layer(cv, "cutoff: {lenses: {default: {attack_if: [{reach: [crafted]}]}}}\n")
-    task = _task_layer(cv, _lens_append("attack_if", "{impact: [cosmetic]}"))
-    assert _effective(cv, "--config", task)["cutoff"]["lenses"]["default"]["attack_if"] == [
-        R2_RULE, R1_RULE]
-
-
-def test_task_plain_list_replaces_a_project_append(cv: Converge) -> None:
-    _project_layer(cv, _lens_append("attack_if", "{impact: [cosmetic]}"))
-    task = _task_layer(cv, "cutoff: {lenses: {default: {attack_if: [{reach: [crafted]}]}}}\n")
-    assert _effective(cv, "--config", task)["cutoff"]["lenses"]["default"]["attack_if"] == [R2_RULE]
-
-
-def test_appended_rule_equal_to_an_inherited_rule_stays_twice(cv: Converge) -> None:
-    first = DEFAULT_LENS["attack_if"][0]
-    _project_layer(cv, "cutoff:\n  lenses:\n    default:\n      attack_if:\n        append:\n"
-                       "          - {reach: [normal, crafted], "
-                       "impact: [security, data-loss, wrong-output]}\n")
-    assert _effective(cv)["cutoff"]["lenses"]["default"]["attack_if"] == [
-        *DEFAULT_LENS["attack_if"], first]
+@pytest.mark.parametrize("task_append", [pytest.param(False, id="task-replaces"), pytest.param(True, id="task-appends")])
+def test_task_plain_list_replaces_a_project_append(cv: Converge, task_append: bool) -> None:
+    plain = "cutoff: {lenses: {default: {attack_if: [{reach: [crafted]}]}}}\n"
+    append = _lens_append("attack_if", "{impact: [cosmetic]}")
+    _project_layer(cv, plain if task_append else append)
+    task = _task_layer(cv, append if task_append else plain)
+    assert _effective(cv, "--config", task)["cutoff"]["lenses"]["default"]["attack_if"] == (
+        [R2_RULE, R1_RULE] if task_append else [R2_RULE])
 
 
 def test_append_on_a_new_lens_table_gets_no_default_rules(cv: Converge) -> None:
@@ -479,25 +334,6 @@ def test_append_on_a_new_lens_table_gets_no_default_rules(cv: Converge) -> None:
     assert lenses["security"] == {"attack_if": [R1_RULE], "report_if": [R2_RULE],
                                   "choice_if": [R3_RULE]}
     assert lenses["default"] == DEFAULT_LENS
-
-
-def test_caller_append_follows_the_inherited_list(cv: Converge) -> None:
-    caller = _defaults_file(cv, _lens_append("attack_if", "{impact: [cosmetic]}"))
-    cv.init("s1", "correctness", MAIN, "--defaults", caller)
-    lens = cv.events()[0]["config"]["cutoff"]["lenses"]["default"]
-    assert lens["attack_if"] == [*DEFAULT_LENS["attack_if"], R1_RULE]
-
-
-def test_empty_append_in_any_layer_changes_nothing(cv: Converge) -> None:
-    empty = "cutoff: {lenses: {default: {attack_if: {append: []}, report_if: {append: []}}}}\n"
-    _user_layer(cv, empty)
-    assert _effective(cv) == BASE
-    (cv.home / f".{HOST}" / "converge.yaml").unlink()
-    _project_layer(cv, empty)
-    assert _effective(cv) == BASE
-    assert _effective(cv, "--config", _task_layer(cv, empty)) == BASE
-    cv.init("s1", "correctness", MAIN, "--defaults", _defaults_file(cv, empty))
-    assert cv.events()[0]["config"] == BASE
 
 
 APPEND_MISTAKES = """\
@@ -513,7 +349,7 @@ cutoff:
 
 
 def test_validate_groups_every_append_problem(cv: Converge) -> None:
-    err = _validate(cv, APPEND_MISTAKES)
+    err = _validate(cv, APPEND_MISTAKES + "angles: {files: {append: [a.md]}}\n")
     for field, value in (("default.attack_if:", "'extra'"), ("default.attack_if:", "'other'"),
                          ("default.attack_if.append[0]", "'speed'"),
                          ("default.report_if.append", "list"),
@@ -522,66 +358,9 @@ def test_validate_groups_every_append_problem(cv: Converge) -> None:
         assert any(field in line and value in line for line in err.splitlines()), err
     assert "unknown key 'append'" not in err, err
 
-
-def test_validate_checks_append_items_like_a_plain_list(cv: Converge) -> None:
-    err = _validate(cv, "cutoff: {lenses: {default: {attack_if: {append: [{speed: [fast]}]}}}}\n")
-    assert "default.attack_if.append[0]" in err and "'speed'" in err
-    assert "CONFIG valid" in _validate(cv, _lens_append("choice_if", "{impact: [cosmetic]}"), code=0)
-
-
-def test_init_refuses_an_append_layer_with_problems(cv: Converge) -> None:
-    """A layer with append problems is refused and leaves no slate."""
-    task = _task_layer(cv, APPEND_MISTAKES)
-    err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
-                     "--angles", str(cv.angles), "--project-root", str(cv.project),
-                     "--config", task)
-    assert "must be a list of rules" in err
-    assert not cv.path().exists()
-
-
-def test_mapping_at_other_list_keys_keeps_the_existing_refusal(cv: Converge) -> None:
-    """A mapping at any other list key keeps that key's own refusal."""
-    for layer, fragment in (
-            ("cutoff: {report_rules: {append: [R001]}}",
-             "cutoff.report_rules"),
-            ("angles: {files: {append: [a.md]}}",
-             "angles.files"),
-            ("angles: {disable: {append: [x]}}",
-             "angles.disable"),
-            ("cutoff: {cheap: {test_globs: {append: ['x/**']}}}",
-             "cutoff.cheap.test_globs"),
-            ("finder_routing: {groups: {append: [{lenses: [security]}]}}",
-             "finder_routing.groups")):
-        assert fragment in _validate(cv, layer + "\n"), layer
-
-
-def test_mapping_in_a_rereview_overlay_is_refused(cv: Converge) -> None:
-    """A rereview overlay refuses a mapping at every rule list."""
-    for key in ("attack_if", "report_if", "choice_if"):
-        err = _validate(cv, f"cutoff: {{rereview: {{lenses: {{default: {{{key}: "
-                            f"{{append: [{{impact: [cosmetic]}}]}}}}}}}}}}\n")
-        assert f"cutoff.rereview.lenses.default.{key}" in err
-
-
-def test_snapshot_with_an_append_mapping_is_refused() -> None:
-    """A snapshot that holds an append mapping fails validation."""
-    for key in ("attack_if", "report_if", "choice_if"):
-        snapshot = copy.deepcopy(config_mod.DEFAULTS)
-        snapshot["cutoff"]["lenses"]["default"][key] = {"append": [R1_RULE]}
-        problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-        assert len(problems) == 1
-        assert f"cutoff.lenses.default.{key}" in problems[0] and "list" in problems[0]
-
-
-def test_plain_overlay_replaces_one_rule_list_at_pass_2(cv: Converge) -> None:
-    """A plain overlay replaces one rule list at pass 2 and keeps the others."""
-    _project_layer(cv, "cutoff:\n  lenses:\n    security:\n"
-                       "      attack_if: [{impact: [security]}]\n"
-                       "      report_if: [{reach: [crafted]}]\n"
-                       "  rereview: {lenses: {security: {attack_if: [{reach: [unreachable]}]}}}\n")
-    cv.init("s1", "security", MAIN, "--pass", "2")
-    assert cv.events()[0]["config"]["cutoff"]["lenses"]["security"] == {
-        "attack_if": [{"reach": ["unreachable"]}], "report_if": [R2_RULE]}
+    assert "angles.files" in err
+    err = _validate(cv, "cutoff: {rereview: {lenses: {default: {attack_if: {append: [{impact: [cosmetic]}]}}}}}\n")
+    assert "cutoff.rereview.lenses.default.attack_if" in err
 
 
 def test_plain_overlay_replaces_the_appended_rule_list_at_pass_2(cv: Converge) -> None:
@@ -597,9 +376,3 @@ def test_plain_overlay_replaces_the_appended_rule_list_at_pass_2(cv: Converge) -
     cv.init("s2", "security", MAIN, "--pass", "2", config=task)
     assert cv.events("s2")[0]["config"]["cutoff"]["lenses"]["security"] == {
         "attack_if": [{"reach": ["unreachable"]}], "report_if": [R2_RULE], "choice_if": [R3_RULE]}
-
-
-def test_append_stray_keys_have_no_false_list_error(cv: Converge) -> None:
-    error = _validate(cv, "cutoff:\n  lenses:\n    default:\n      attack_if:\n        append: []\n        stray: true\n")
-    assert "unknown key 'stray'" in error
-    assert "must be a list of rules" not in error

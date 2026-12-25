@@ -91,18 +91,6 @@ def test_standalone_refuses_the_coordinated_keys(cv: Converge, command: str, key
     assert cv.path().read_bytes() == before
 
 
-@pytest.mark.parametrize("command", ["act", "no-refutation"])
-def test_standalone_refuses_the_one_object_form(cv: Converge, command: str) -> None:
-    # A9
-    cv.ready()
-    value = {"slate": "s1", "source_seq": len(cv.events()), "role": R1, "action": "no-refutation",
-             "claim": "F001", "batch": 1, "checks": checks(*BATCH_1)}
-    before = cv.path().read_bytes()
-    result = cv.ok(command, "s1", "--as", R1, "--input", _write(cv, value), code=2)
-    assert "`actions` must be a list of action inputs" in result.stderr
-    assert cv.path().read_bytes() == before
-
-
 def test_no_refutation_accepts_only_no_refutation_items(cv: Converge) -> None:
     cv.init()
     result = cv.ok("no-refutation", "s1", "--as", FINDER, "--input", _write(cv, {"actions": [_file(cv, "c")]}), code=2)

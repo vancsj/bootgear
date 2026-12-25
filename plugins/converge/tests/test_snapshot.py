@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 
+import pytest
 from converge import config as config_mod
 
 from conftest import GEAR_COMMAND, Converge
@@ -98,33 +100,29 @@ def test_pin_failure_refuses_before_any_event(cv: Converge) -> None:
     assert not cv.path("bad..id").exists()
 
 
-def test_append_failure_removes_the_ref(cv: Converge) -> None:
+@pytest.mark.parametrize("cleanup_fails", [pytest.param(False, id="cleanup-success"), pytest.param(True, id="cleanup-failure")])
+def test_append_failure_removes_the_ref(cv: Converge, cleanup_fails: bool) -> None:
     repo(cv)
+    if cleanup_fails:
+        real = shutil.which("git")
+        assert real is not None
+        wrap = cv.root / "bin"
+        wrap.mkdir()
+        (wrap / "git").write_text(f'#!/bin/sh\ncase " $* " in *" update-ref -d "*) exit 1;; esac\nexec "{real}" "$@"\n')
+        (wrap / "git").chmod(0o755)
+        cv.env["PATH"] = f"{wrap}:{cv.env['PATH']}"
     args = init_args(cv, "s1", "--snapshot", "--pass", "1")
     args[args.index("correctness")] = "Not_A_Lens"
     err = cv(*args, code=2).stderr
     assert "`lenses` must be a list of ids" in err
-    assert "removed refs/converge/s1" in err
-    assert ref(cv, "s1") is None
     assert not cv.path("s1").exists()
-
-
-def test_append_failure_reports_a_ref_it_could_not_remove(cv: Converge, tmp_path) -> None:
-    repo(cv)
-    real = subprocess.run(["which", "git"], capture_output=True, text=True, check=True).stdout.strip()
-    wrap = tmp_path / "bin"
-    wrap.mkdir()
-    (wrap / "git").write_text(
-        f'#!/bin/sh\ncase " $* " in *" update-ref -d "*) exit 1;; esac\nexec "{real}" "$@"\n')
-    (wrap / "git").chmod(0o755)
-    cv.env["PATH"] = f"{wrap}:{cv.env['PATH']}"
-    args = init_args(cv, "s1", "--snapshot", "--pass", "1")
-    args[args.index("correctness")] = "Not_A_Lens"
-    err = cv(*args, code=2).stderr
-    assert "removed refs/converge/s1" not in err
-    assert "remove refs/converge/s1 failed (exit 1)" in err
-    assert f"{GEAR_COMMAND} prune s1 --project-root {cv.project}" in err
-    assert ref(cv, "s1") is not None
+    if cleanup_fails:
+        assert "remove refs/converge/s1 failed (exit 1)" in err
+        assert f"{GEAR_COMMAND} prune s1 --project-root {cv.project}" in err
+        assert ref(cv, "s1") is not None
+    else:
+        assert "removed refs/converge/s1" in err
+        assert ref(cv, "s1") is None
 
 
 def test_retry_overwrites_an_orphan_ref(cv: Converge) -> None:
@@ -143,6 +141,9 @@ def test_snapshot_refuses_without_git_or_pass(cv: Converge) -> None:
     assert "--since requires --snapshot" in err
     assert not cv.path("s1").exists()
 
+    assert "--pass must be >= 1; got 0" in cv(*init_args(cv, "s1", "--pass", "0"), code=2).stderr
+    assert not cv.path().exists()
+
 
 def test_snapshot_refuses_an_initialised_slate_and_keeps_its_ref(cv: Converge) -> None:
     repo(cv)
@@ -155,10 +156,12 @@ def test_snapshot_refuses_an_initialised_slate_and_keeps_its_ref(cv: Converge) -
 
 def test_since_prints_the_delta_and_uses_the_rereview_cutoff(cv: Converge) -> None:
     repo(cv)
-    cv(*init_args(cv, "s1", "--snapshot", "--pass", "1"))
+    cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--config", rereview_layer(cv, ", report_rules: [R002]")))
+    first = init_event(cv, "s1")
+    assert first["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]
     (cv.project / "a.py").write_text("x = 4\n")
     out = cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1",
-                        "--config", rereview_layer(cv))).stdout
+                        "--config", rereview_layer(cv, ", report_rules: [R002]"))).stdout
     prev, this = pinned(cv, "s1"), pinned(cv, "s2")
     assert f"DIFF since s1: git diff {prev} {this}" in out
     event = init_event(cv, "s2")
@@ -169,25 +172,7 @@ def test_since_prints_the_delta_and_uses_the_rereview_cutoff(cv: Converge) -> No
     assert f"delta since `s1`: `git diff {prev} {this}`" in render
     assert "a.py" in git(cv, "diff", "--stat", prev, this)
 
-
-def test_pass_must_be_positive(cv: Converge) -> None:
-    err = cv(*init_args(cv, "s1", "--pass", "0"), code=2).stderr
-    assert "--pass must be >= 1; got 0" in err
-    assert not cv.path("s1").exists()
-
-
-def test_first_pass_keeps_the_default_cutoff(cv: Converge) -> None:
-    cv(*init_args(cv, "s1", "--pass", "1", "--config", rereview_layer(cv)))
-    event = init_event(cv, "s1")
-    assert event["pass"] == 1
-    assert event["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]
-
-
-def test_rereview_pass_keeps_report_rules(cv: Converge) -> None:
-    cv(*init_args(cv, "s1", "--pass", "2", "--config", rereview_layer(cv, ", report_rules: [R002]")))
-    cutoff = init_event(cv, "s1")["config"]["cutoff"]
-    assert cutoff["report_rules"] == ["R002"]
-    assert cutoff["lenses"]["default"]["report_if"] == STRICT
+    assert event["config"]["cutoff"]["report_rules"] == ["R002"]
 
 
 def test_since_refusals_name_the_failed_check(cv: Converge) -> None:
@@ -229,13 +214,9 @@ def test_prune_removes_exactly_the_named_refs(cv: Converge) -> None:
 
 
 def test_prune_refuses_bad_ids_before_deleting(cv: Converge) -> None:
+    assert "is not a git work tree" in cv("prune", "s1", "--project-root", str(cv.project), code=2).stderr
     repo(cv)
     git(cv, "update-ref", "refs/converge/s1", git(cv, "rev-parse", "HEAD"))
     err = cv("prune", "s1", "Bad/Id", "--project-root", str(cv.project), code=2).stderr
     assert "slate id must match" in err and "'Bad/Id'" in err
     assert ref(cv, "s1") is not None
-
-
-def test_prune_refuses_outside_git(cv: Converge) -> None:
-    err = cv("prune", "s1", "--project-root", str(cv.project), code=2).stderr
-    assert "is not a git work tree" in err

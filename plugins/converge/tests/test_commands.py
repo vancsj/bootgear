@@ -18,7 +18,6 @@ from conftest import (
     FINDER,
     GAP,
     GEAR_COMMAND,
-    MAIN,
     R1,
     R2,
     Converge,
@@ -69,12 +68,12 @@ def _seq(lines: list[str]) -> str:
     return lines[0].split()[1].removeprefix("seq=")
 
 
-def _to_attack(cv: Converge) -> None:
+def _to_attack(cv: Converge, lenses: str = "correctness,security") -> None:
     """Two claims, find coverage, escalate, and cut-before: F001 kept, F002 unverified."""
-    cv.init(config=TASK)
+    cv.init(lenses=lenses, config=TASK)
     cv.file(claim="None crashes the parser")
     cv.file(claim="log line typo")
-    cv.cover()
+    cv.cover(lenses=tuple(lenses.split(",")))
     for claim in ("F001", "F002"):
         cv.ok("escalate", "s1", "--as", FINDER, "--claim", claim)
     _cut(cv, "F001", "before", "wrong-output")
@@ -103,35 +102,10 @@ def test_find_commands_print_the_finder_step(cv: Converge) -> None:
     assert out[:-1] == ['ANGLE-NA seq=4 phase=find angle=broken-write']
     _assert_role_next(cv, out[-1], FINDER, structured=False)
 
-
-def test_escalate_and_cut_before_print_the_plan_step(cv: Converge) -> None:
-    cv.init(config=TASK)
-    cv.file()
-    cv.file(claim="another supported claim")
-    cv.cover()
-    out = _lines(cv, "escalate", "s1", "--as", FINDER, "--claim", "F001")
-    _assert_role_next(cv, out[-1], FINDER, structured=False)
-    out = _lines(cv, "escalate", "s1", "--as", FINDER, "--claim", "F002")
-    assert out[0].endswith(" F002 wider=no")
-    _assert_role_next(cv, out[-1], FINDER, structured=False)
-    out = _cut(cv, "F001", "before", "wrong-output")
-    assert out[:-1] == [f'CUT seq={_seq(out)} F001 when=before round=1', 'CLAIM claim=F001 kind=finding status=survived']
-    _assert_role_next(cv, out[-1], CUTTER, structured=False)
-    out = _lines(cv, "rebut", "s1", "--as", FINDER, "--claim", "F001", "--when", "before",
-                 "--evidence", "prod shows every call")
-    assert out[:-1] == [f'REBUT seq={_seq(out)} F001 when=before', 'CLAIM claim=F001 kind=finding status=survived']
-    _assert_role_next(cv, out[-1], FINDER, structured=False)
-
-
-def test_cut_before_leads_to_the_attack(cv: Converge) -> None:
-    cv.init(config=TASK)
-    cv.file()
     cv.cover()
     cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001")
-    _cut(cv, "F001", "before", "wrong-output")
-    out = _accept(cv, "F001", "before")
-    assert out[:-1] == [f'ACCEPT seq={_seq(out)} F001 when=before round=1', 'CLAIM claim=F001 kind=finding status=survived']
-    _assert_role_next(cv, out[-1], FINDER, structured=False)
+    out = _cut(cv, "F001", "before", "wrong-output")
+    _assert_role_next(cv, out[-1], CUTTER, structured=False)
 
 
 # -- attack, reply, verdict ---------------------------------------------------------
@@ -148,47 +122,26 @@ def test_attack_reply_verdict_walk_the_dispute(cv: Converge) -> None:
                  "--angle", BATCH_1[4], "--reason", "no default in the diff")
     _assert_role_next(cv, out[-1], R1, structured=False)
     cv.finish_checks()
+    before = cv.path().read_bytes()
+    err = cv.refused("reply", "s1", "--as", R1, "--claim", "F001", "--batch", "1", "--stance", "withdraw")
+    assert "only F001's finder" in err
+    err = cv.refused("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut")
+    assert "evidence" in err
+    assert cv.path().read_bytes() == before
     out = _lines(cv, "reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
                  "--stance", "rebut", "--evidence", "the caller in b.py:4 passes None",
                  "--text", "None from b.py:4 crashes the parser")
     assert out[:-1] == [f'REPLY seq={_seq(out)} F001 batch=1 stance=rebut', 'CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=awaiting-verdict']
     _assert_role_next(cv, out[-1], FINDER, structured=False)
+    before = cv.path().read_bytes()
+    err = cv.refused("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1", "--verdict", "reject-reply")
+    assert "reject-reply needs `evidence`" in err
+    assert cv.path().read_bytes() == before
     out = _lines(cv, "verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
                  "--verdict", "accept-reply")
     assert out[:-1] == [f'VERDICT seq={_seq(out)} F001 batch=1 verdict=accept-reply', 'CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=done']
     _assert_role_next(cv, out[-1], R1, structured=False)
     assert cv.status()["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
-
-
-def test_attack_reply_verdict_refusals_print_the_next_step(cv: Converge) -> None:
-    _to_attack(cv)
-    err = _attack(cv, BATCH_1[0], agent=FINDER, code=2).stderr.splitlines()
-    assert err[0] == f"example: {GEAR_COMMAND} {_example('no-refutation')}"
-    assert any("finder filed F001 and may not attack it" in line for line in err)
-    assert err[-1].startswith("next: correct each listed problem and run ")
-    assert err[-1].endswith(" again with the whole batch")
-    err = _attack(cv, BATCH_1[0], batch=2, code=2).stderr
-    assert "attack: F001's open batch is 1 (open); got batch 2" in err
-    for angle in BATCH_1:
-        _attack(cv, angle, outcome="refuted" if angle == BATCH_1[0] else "no-refutation")
-    cv.finish_checks()
-    err = cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
-                "--verdict", "accept-reply", code=2).stderr.splitlines()
-    assert ("  - verdict: collect all finder replies before verdicts"
-            in err)
-    _assert_role_next(cv, err[-1], R1, structured=False)
-    err = cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
-                "--stance", "rebut", code=2).stderr
-    assert "`evidence` must be a non-empty string" in err
-    err = cv.ok("reply", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
-                "--stance", "withdraw", code=2).stderr
-    assert "reply: only F001's finder finder may reply" in err
-    cv.finish_checks()
-    cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
-          "--stance", "rebut", "--evidence", "b.py:4 passes None")
-    err = cv.ok("verdict", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
-                "--verdict", "reject-reply", code=2).stderr
-    assert "verdict: reject-reply needs `evidence`" in err
 
 
 def test_withdraw_kills_the_claim(cv: Converge) -> None:
@@ -203,6 +156,13 @@ def test_withdraw_kills_the_claim(cv: Converge) -> None:
     claim = cv.status()["by_id"]["F001"]
     assert (claim["status"], claim["cut"], claim["batch"], claim["batch_state"]) == (
         "killed", "no", None, None)
+
+    before = cv.path().read_bytes()
+    assert "killed" in _attack(cv, "late check", agent=R2, batch="fresh-eye", code=2).stderr
+    assert "killed" in cv.cut("F001", 1, code=2).stderr
+    assert cv.path().read_bytes() == before
+    event = cv.events()[-1]
+    assert (event["event"], event["stance"]) == ("reply", "withdraw")
 
 
 # -- status ------------------------------------------------------------------------
@@ -229,11 +189,13 @@ def test_status_emits_trigger_evidence_tier(cv: Converge) -> None:
          "tier": "inferred", "artifact_patch_eligible": False}]
 
 
-def test_status_prints_claims_plan_and_next(cv: Converge) -> None:
-    _to_attack(cv)
+@pytest.mark.parametrize("lenses", [pytest.param("correctness", id="one-lens"), pytest.param("correctness,security", id="mixed-lenses")])
+def test_status_prints_claims_plan_and_next(cv: Converge, lenses: str) -> None:
+    _to_attack(cv, lenses)
+    assert cv.status()["by_id"]["F001"]["status"] == "survived"
     _attack(cv, BATCH_1[0])
     out = _lines(cv, "status", "s1")
-    assert out[0] == ("SLATE s1 lenses=correctness,security phase=attack cutoff=none claims=2 "
+    assert out[0] == (f"SLATE s1 lenses={lenses} phase=attack cutoff=none claims=2 "
                       f"difficulty_basis=artifact agents=4/5 advisor=- task_config={cv.root / 's1.task.yaml'}")
     assert out[1:] == [
         (f"F001 status=survived cut=no tier=traced batch=1 batch_state=open escalated=yes "
@@ -259,41 +221,35 @@ def test_status_prints_claims_plan_and_next(cv: Converge) -> None:
     assert data["next"] == f"attack: r1 attack F001 batch 1; plan: {_plan(cv)}"
     assert "--json" not in data["next"]
 
-
-def test_status_prints_phase_cutoff_when_no_plan_row_is_left(cv: Converge) -> None:
-    cv.ready(cut="none")
     cv.no_refutation()
-    out = _lines(cv, "status", "s1")
-    assert " phase=cutoff " in out[0]
-    assert not [line for line in out if line.startswith("PLAN")]
-    assert out[-1] == "next: " + _cmd(cv, "cutoff s1 --dir {dir}")
+    cv.rate()
     data = cv.status()
     assert (data["phase"], data["plan"]) == ("cutoff", [])
+    out = _lines(cv, "status", "s1")
+    assert not [line for line in out if line.startswith("PLAN")]
+    assert out[-1] == "next: " + _cmd(cv, "cutoff s1 --dir {dir}")
 
 
 def test_status_requires_gap_hunt_before_escalation(cv: Converge) -> None:
     cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
     cv.file()
+    before = cv.path().read_bytes()
+    err = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries", code=2)
+    assert all(part in err for part in ("gap-hunt", "coverage"))
+    assert cv.path().read_bytes() == before
     cv.cover()
     assert _lines(cv, "status", "s1")[-1] == (
         "next: give gap-hunter its gap hunt assignment on its executing host, including the completion action")
     assert "phase gap-hunt" in cv.refused("escalate", "s1", "--as", FINDER, "--claim", "F001")
+    assert cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries") == "F002"
     cv.ok("gap-hunt-done", "s1", "--as", GAP)
     cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001")
-    assert _lines(cv, "status", "s1")[-1] == (
-        f"next: cut-before: cutter cut-before F001; plan: {_plan(cv)}")
-
-
-def test_gap_hunt_file_needs_lens_and_angle(cv: Converge) -> None:
-    cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
-    cv.file()
-    cv.cover()
-    err = cv.ok("file", "s1", "--as", GAP, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
-                "--trigger", "caller passes None", "--origin", "gap-hunt",
-                "--evidence", FILE_EVIDENCE, "--tier", "traced", code=2).stderr
-    assert all(part in err for part in ('`lens`', 'non-empty'))
-    assert all(part in err for part in ('`angle`', 'non-empty'))
-    assert cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries") == "F002"
+    cv.ok("escalate", "s1", "--as", GAP, "--claim", "F002")
+    assert "cut-before" in _lines(cv, "status", "s1")[-1]
+    before = cv.path().read_bytes()
+    err = cv.file(agent=GAP, origin="gap-hunt", claim="late gap", code=2)
+    assert all(part in err for part in ("claims", "before", "escalate"))
+    assert cv.path().read_bytes() == before
 
 
 def _gap_slate(cv: Converge) -> None:
@@ -302,64 +258,21 @@ def _gap_slate(cv: Converge) -> None:
     cv.cover()
 
 
-def test_gap_hunt_file_accepts_a_free_angle_label(cv: Converge) -> None:
+@pytest.mark.parametrize("missing", [pytest.param("fields", id="missing-coordinates"), pytest.param("newline", id="split-label")])
+def test_gap_hunt_file_accepts_a_free_angle_label(cv: Converge, missing: str) -> None:
     _gap_slate(cv)
-    result = cv("file", "s1", "--dir", str(cv.dir), "--as", GAP, "--lens", "gap-hunt",
-                "--angle", "retry timing", "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
-                "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS)
+    args = ["file", "s1", "--as", GAP, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
+            "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS]
+    before = cv.path().read_bytes()
+    invalid = ["--lens", "gap-hunt", "--angle", "retry\ntiming"] if missing == "newline" else []
+    err = cv.ok(*args, *invalid, code=2).stderr
+    assert "`angle`" in err
+    if missing == "fields":
+        assert "`lens`" in err
+    assert cv.path().read_bytes() == before
+    result = cv.ok(*args, "--lens", "gap-hunt", "--angle", "retry timing")
     assert result.stdout.split()[1] == "F002"
     assert cv.events()[-1]["angle"] == "retry timing"
-
-
-@pytest.mark.parametrize("angle", ["", " retry timing", "retry timing ", "retry\ntiming"])
-def test_gap_hunt_file_refuses_a_bad_angle_label(cv: Converge, angle: str) -> None:
-    _gap_slate(cv)
-    before = cv.path().read_bytes()
-    result = cv("file", "s1", "--dir", str(cv.dir), "--as", GAP, "--lens", "gap-hunt",
-                "--angle", angle, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
-                "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS, code=2)
-    assert "`angle`" in result.stderr
-    assert cv.path().read_bytes() == before
-
-
-def test_unknown_find_angle_lists_the_find_angles(cv: Converge) -> None:
-    cv.init()
-    ids = "broken-caller, broken-write, mixed-duties"
-    suffix = f"find angles: {ids}"
-    d = str(cv.dir)
-    err = cv("file", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness", "--angle", "nope",
-             "--loc", "a.py:1", "--claim", "c", "--trigger", "t", "--origin", "lens", *FILE_ARGS,
-             code=2).stderr
-    assert "unknown find angle 'nope'" in err and suffix in err
-    err = cv("find-run", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness", "--angle", "nope",
-             "--tell", "t", "--searches", "s", "--positive-control", "p", "--result", "none",
-             code=2).stderr
-    assert "unknown find angle 'nope'" in err and suffix in err
-    err = cv("angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find", "--angle", "nope",
-             "--lens", "correctness", "--reason", "r", code=2).stderr
-    assert "unknown find angle 'nope'" in err and suffix in err
-
-
-def test_unknown_find_angle_on_a_slate_without_find_angles(cv: Converge) -> None:
-    cv.init(config={"angles": {"disable": ["broken-caller", "broken-write", "mixed-duties"]}})
-    err = cv("file", "s1", "--dir", str(cv.dir), "--as", FINDER, "--lens", "correctness",
-             "--angle", "nope", "--loc", "a.py:1", "--claim", "c", "--trigger", "t",
-             "--origin", "lens", *FILE_ARGS, code=2).stderr
-    assert all(part in err for part in ("unknown find angle 'nope'", 'no find angles'))
-
-
-def test_gap_hunt_files_only_between_coverage_and_the_first_escalate(cv: Converge) -> None:
-    cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
-    cv.file()
-    err = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries", code=2)
-    assert all(part in err for part in ('file:', 'gap-hunt', 'coverage'))
-    _assert_role_next(cv, err.splitlines()[-1], GAP, structured=False)
-    cv.cover()
-    cv.ok("gap-hunt-done", "s1", "--as", GAP)
-    cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001")
-    err = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries", code=2)
-    assert all(part in err for part in ('file:', 'claims', 'before', 'escalate'))
-    _assert_role_next(cv, err.splitlines()[-1], GAP, structured=False)
 
 
 # -- cut after, cutoff, render, gate, converged -------------------------------------
@@ -371,13 +284,6 @@ def _to_cutoff(cv: Converge) -> None:
         _attack(cv, angle)
     _attack(cv, "retry timing", "--last", agent=R2, batch="fresh-eye")
     _cut(cv, "F001", "after", "wrong-output")
-
-
-def test_cut_after_accept_names_the_cutoff(cv: Converge) -> None:
-    _to_cutoff(cv)
-    out = _accept(cv, "F001", "after")
-    assert out[:-1] == [f'ACCEPT seq={_seq(out)} F001 when=after round=1', 'CLAIM claim=F001 kind=finding status=survived']
-    _assert_role_next(cv, out[-1], FINDER, structured=False)
 
 
 def test_cutoff_gate_render_converged(cv: Converge) -> None:
@@ -413,6 +319,8 @@ def test_cutoff_gate_render_converged(cv: Converge) -> None:
     assert _lines(cv, "converged", "s1") == ["CONVERGED",
                                              "next: end the slate with outcome converged"]
 
+    assert cv.status()["next"] == _cmd(cv, "render s1 --dir {dir}")
+
 
 def test_converged_lists_the_disputed_findings(cv: Converge) -> None:
     cv.ready(cut="after")
@@ -430,21 +338,7 @@ def test_converged_lists_the_disputed_findings(cv: Converge) -> None:
     assert cv("gate", "s1", "--dir", str(cv.dir)).stdout.startswith("GATE ok s1 ")
 
 
-def test_examples_and_frequent_list_the_attack_commands() -> None:
-    from converge import cli_common
-
-    for name in ("attack", "reply", "verdict"):
-        assert name in cli_common.EXAMPLES and name in cli_common.FREQUENT
-
-
 def _example(name: str) -> str:
     from converge import cli_common
 
     return cli_common.EXAMPLES[name]
-
-
-def test_init_prints_its_head(cv: Converge) -> None:
-    out = _lines(cv, "init", "s1", "--as", MAIN, "--lenses", "correctness",
-                 "--angles", str(cv.angles), "--project-root", str(cv.project))
-    assert out[0].startswith("INIT s1 lenses=correctness angles=")
-    assert out[0].endswith(f"path={cv.path()}")

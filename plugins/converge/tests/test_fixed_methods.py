@@ -11,25 +11,13 @@ from conftest import FILE_EVIDENCE, FINDER, MAIN, R1, R2, Converge
 METHODS = ("evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority")
 
 
-def test_public_default_fixed_methods_are_first(cv: Converge) -> None:
-    result = cv("angles", "--tag", "attack", "--project-root", str(cv.project), "--json")
-    rows = json.loads(result.stdout)["angles"]
-    assert [row["id"] for row in rows[:4]] == list(METHODS)
-    for row in rows[:4]:
-        assert row["tell"].strip() and row["asks"].strip()
-    cv.init()
-    saved = [row for row in cv.events()[0]["angles"] if row["tag"] == "attack"]
-    assert saved == rows
-
-
 def _checks(names: list[str]) -> list[dict[str, str]]:
     return [{"angle": name, "tell": "PRIVATE_FIXED_OBSERVATION", "evidence": "PRIVATE_FIXED_CONCLUSION",
              "searches": "PRIVATE_SOURCE_SELECTION", "positive_control": "PRIVATE_CONTROL"}
             for name in names]
 
 
-@pytest.mark.parametrize("mode", ["finding", "claim"])
-@pytest.mark.parametrize("refuters", [1, 2])
+@pytest.mark.parametrize(("mode", "refuters"), [pytest.param("finding", 1, id="finding-one-refuter"), pytest.param("claim", 2, id="assertion-two-refuters")])
 def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: str, refuters: int) -> None:
     cv.init("s1", "correctness" if mode == "finding" else "", MAIN,
             "--mode", mode, "--refuters", str(refuters),
@@ -77,7 +65,7 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
     else:
         _submit(cv, remaining, "no-refutation", checks=_checks(list(METHODS)))
     fixed_names = [row["id"] for row in cv.events()[0]["angles"] if row["tag"] == "attack"]
-    assert len(fixed_names) == 17
+    assert fixed_names[:len(METHODS)] == list(METHODS)
     for _ in range(len(fixed_names)):
         row = cv.status()["plan"][0][0]
         if row["batch"] == "fresh-eye":

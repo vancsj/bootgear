@@ -143,24 +143,12 @@ def test_local_over_limit_refused(cv: Converge) -> None:
     assert _cut(cv, **cheap(patch(lines=8) + patch("tests/test_a.py", lines=2))) == []
 
 
-def test_cut_patch_checks_the_file_of_a_range_claim(cv: Converge) -> None:
-    for cid in cv.ready(cut="after", loc="src/a.py:10-20"):
-        cv.no_refutation(cid)
-    assert _cut(cv, **cheap(patch(lines=5))) == []
-    assert has_problem(_cut(cv, **cheap(patch("src/b.py", lines=5))), 'F001', 'src/b.py', 'loc files', 'src/a.py')
-
-
-@pytest.mark.parametrize("path", ["src/a.py", "src/b.py"])
-def test_cut_patch_accepts_any_file_of_a_multi_file_loc(cv: Converge, path: str) -> None:
-    for cid in cv.ready(cut="after", loc="src/a.py:10-20,30;src/b.py:5"):
-        cv.no_refutation(cid)
-    assert _cut(cv, **cheap(patch(path, lines=5))) == []
-
-
 def test_cut_patch_refuses_a_file_outside_a_multi_file_loc(cv: Converge) -> None:
     for cid in cv.ready(cut="after", loc="src/a.py:10-20,30;src/b.py:5;src/a.py:40"):
         cv.no_refutation(cid)
     assert has_problem(_cut(cv, **cheap(patch("src/c.py", lines=5))), 'F001', 'src/c.py', 'loc files', 'src/a.py', 'src/b.py')
+
+    assert _cut(cv, **cheap(patch("src/b.py", lines=5))) == []
 
 
 def test_difficulty_class_precedence(cv: Converge) -> None:
@@ -242,52 +230,37 @@ def test_report_rules_claim_is_never_fix_now(cv: Converge) -> None:
     assert _results(cv) == {"F001": ("finding", "report_rules[R002]")}
 
 
-def test_implementation_basis_separates_remedy_from_artifact(cv: Converge) -> None:
-    _attacked(cv, cutoff={"difficulty_basis": "implementation", "cheap": {"enabled": False}})
-    assert _cut(cv, difficulty="local", callers="none", migration="none") == []
-    cv.append("accept", FINDER, claim="F001", round=1, when="after")
-    data = cv.status()
-    assert data["difficulty_basis"] == "implementation"
-    assert data["by_id"]["F001"]["artifact_patch_eligible"] is False
-    assert _results(cv)["F001"][0] == "finding"
-    assert "difficulty_basis: implementation" in cv.ok("render", "s1").stdout
-
-
-def test_implementation_patch_eligibility(cv: Converge) -> None:
-    _attacked(cv, claims=3, cutoff={"difficulty_basis": "implementation", "cheap": {"enabled": False}})
-    for cid, text in (("F001", patch(lines=2)), ("F002", patch(lines=40)),
-                      ("F003", patch("src/b.py", lines=2))):
-        cv.rate(cid, difficulty="trivial", patch=text, callers="none", migration="none")
-    status = cv.status()["by_id"]
-    assert [status[c]["artifact_patch_eligible"] for c in status] == [True, False, False]
-    rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
-    assert [c["artifact_patch_eligible"] for c in rendered["claims"]] == [True, False, False]
-    assert all(row[0] != "fix-now" for row in _results(cv).values())
-
-
-def test_implementation_patch_eligibility_follows_every_loc_file(cv: Converge) -> None:
+@pytest.mark.parametrize(("path", "lines", "eligible"), [
+    pytest.param(None, 0, False, id="no-artifact-patch"),
+    pytest.param("src/a.py", 2, True, id="small-first-file"),
+    pytest.param("src/b.py", 2, True, id="small-second-file"),
+    pytest.param("src/a.py", 40, False, id="oversized-patch"),
+    pytest.param("src/c.py", 2, False, id="unrelated-file"),
+])
+def test_implementation_patch_eligibility(cv: Converge, path: str | None, lines: int, eligible: bool) -> None:
     config = {"cutoff": {"difficulty_basis": "implementation", "cheap": {"enabled": False}}}
-    for cid in cv.ready(cut="after", claims=2, config=config, loc="src/a.py:1-3;src/b.py:9"):
+    for cid in cv.ready(cut="after", config=config, loc="src/a.py:1-3,9;src/b.py:5"):
         cv.no_refutation(cid)
-    for cid, text in (("F001", patch("src/b.py", lines=2)), ("F002", patch("src/c.py", lines=2))):
-        cv.rate(cid, difficulty="trivial", patch=text, callers="none", migration="none")
-    status = cv.status()["by_id"]
-    assert [status[c]["artifact_patch_eligible"] for c in status] == [True, False]
-
-
-def test_implementation_basis_needs_remedy_callers_and_migration(cv: Converge) -> None:
-    _attacked(cv, cutoff={"difficulty_basis": "implementation", "cheap": {"enabled": False}})
-    problems = _cut(cv, difficulty="redesign", callers=None, migration=None)
-    assert any(all(part in p for part in ('implementation', '`callers`')) for p in problems)
-    assert any(all(part in p for part in ('implementation', '`migration`')) for p in problems)
-    evidence = {k: v for k, v in {"entry-points": "route", "blast-radius": "one",
-                                "affected-count": "one"}.items()}
-    problems = _cut(cv, difficulty="local", callers="none", migration="none", evidence=evidence)
-    assert any("no evidence for `difficulty`" in p for p in problems)
+    fields = {"patch": patch(path, lines=lines)} if path else {}
+    cv.rate(difficulty="trivial", callers="none", migration="none", **fields)
+    status = cv.status()
+    assert status["difficulty_basis"] == "implementation"
+    assert status["by_id"]["F001"]["artifact_patch_eligible"] is eligible
+    rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
+    assert rendered["claims"][0]["artifact_patch_eligible"] is eligible
+    assert _results(cv)["F001"][0] == "finding"
 
 
 def test_implementation_local_remedy_cannot_change_callers(cv: Converge) -> None:
     _attacked(cv, cutoff={"difficulty_basis": "implementation", "cheap": {"enabled": False}})
+    before = cv.path().read_bytes()
+    problems = _cut(cv, difficulty="redesign", callers=None, migration=None)
+    assert any("implementation" in p and "`callers`" in p for p in problems)
+    assert any("implementation" in p and "`migration`" in p for p in problems)
+    evidence = {"entry-points": "route", "blast-radius": "one", "affected-count": "one"}
+    problems = _cut(cv, difficulty="local", callers="none", migration="none", evidence=evidence)
+    assert any("no evidence for `difficulty`" in p for p in problems)
+    assert cv.path().read_bytes() == before
     problems = _cut(cv, difficulty="local", callers="changed", migration="needed")
     assert any("needs `callers` none" in p for p in problems)
     assert any("needs `migration` none" in p for p in problems)

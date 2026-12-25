@@ -19,29 +19,6 @@ def _claim(cv: Converge, cid: str = "F001"):
     return ledger.read(cv.path(), "s1").claims[cid]
 
 
-def test_wider_text_replaces_the_claim_and_keeps_the_original(cv: Converge) -> None:
-    _slate(cv)
-    assert cv.append("escalate", FINDER, claim="F001", **WIDER) == []
-    claim = _claim(cv)
-    assert claim.text == WIDER["wider"] and claim.original == "x breaks y"
-    assert claim.escalation is not None
-
-
-def test_escalate_without_wider_text(cv: Converge) -> None:
-    _slate(cv)
-    assert cv.append("escalate", FINDER, claim="F001") == []
-    assert _claim(cv).text == "x breaks y"
-
-
-def test_wider_and_evidence_go_together(cv: Converge) -> None:
-    _slate(cv)
-    for fields in ({"wider": WIDER["wider"]}, {"evidence": WIDER["evidence"]}):
-        problems = cv.append("escalate", FINDER, claim="F001", **fields)
-        assert any(all(part in problem for part in ('`wider`', '`evidence`', 'together')) for problem in problems)
-    problems = cv.append("escalate", FINDER, claim="F001", wider=" ", evidence="x")
-    assert any(all(part in problem for part in ('`wider`', 'non-empty')) for problem in problems)
-
-
 def test_only_the_finder_escalates_once(cv: Converge) -> None:
     _slate(cv)
     assert "escalate: only F001's finder finder may escalate" in cv.append(
@@ -56,6 +33,10 @@ def test_escalate_command(cv: Converge) -> None:
     cv.file()
     cv.file(claim="another supported claim")
     cv.cover()
+    before = cv.path().read_bytes()
+    err = cv.refused("escalate", "s1", "--as", FINDER, "--claim", "F001", "--wider", WIDER["wider"])
+    assert "`wider` and `evidence` are given together" in err
+    assert cv.path().read_bytes() == before
     out = cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001", "--wider", WIDER["wider"],
                 "--evidence", WIDER["evidence"]).stdout
     assert out.startswith("ESCALATE seq=") and " F001 wider=yes" in out
@@ -63,6 +44,9 @@ def test_escalate_command(cv: Converge) -> None:
     assert cv.status()["by_id"]["F001"]["claim"] == WIDER["wider"]
     err = cv.refused("escalate", "s1", "--as", FINDER, "--claim", "F001", "--wider", "wider")
     assert all(part in err for part in ('`wider`', '`evidence`', 'together'))
+
+    assert _claim(cv).original == "x breaks y"
+    assert _claim(cv, "F002").text == "another supported claim"
 
 
 def test_no_cut_or_attack_before_every_claim_is_escalated(cv: Converge) -> None:

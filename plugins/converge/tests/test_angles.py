@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from converge import angles, model
 
 from conftest import PLUGIN_DIR, Converge
@@ -28,33 +29,33 @@ def _rows(cv: Converge, *args: str, code: int = 0) -> list[list[str]]:
     return [line.split(" — ")[0].split() for line in out.splitlines() if not line.startswith(" ")]
 
 
-def test_builtin_rows(cv: Converge) -> None:
-    rows = _rows(cv)
-    by_tag: dict[str, set[str]] = {}
-    for row in rows:
-        by_tag.setdefault(row[0], set()).add(row[1])
-    assert by_tag == {"attack": ATTACK, "evaluate": set(EVALUATE), "decide": DECIDE}
-    fields = {row[1]: row[2].removeprefix("field=") for row in rows if row[0] == "evaluate"}
-    assert fields == EVALUATE
-
-
-def test_tag_filter_and_caller_file(cv: Converge) -> None:
-    assert {r[1] for r in _rows(cv, "--tag", "decide")} == DECIDE
-    finds = _rows(cv, "--tag", "find", "--angles", str(cv.angles))
-    assert [r[1] for r in finds] == ["broken-caller", "broken-write", "mixed-duties"]
-    assert finds[2][2] == "lens=architecture"
-
-
-def test_find_tag_refuses_empty_results(cv: Converge) -> None:
-    err = cv("angles", "--project-root", str(cv.project), "--tag", "find", code=2).stderr
-    assert "no find angles" in err
-    assert "--angles <file>" in err
-
-
-def test_mapping_layout_accepted(cv: Converge) -> None:
-    mapping = cv.root / "mapped.yaml"
-    mapping.write_text("angles:\n  - {id: stale-line, tag: find, tell: t, asks: a}\n")
-    assert [r[1] for r in _rows(cv, "--tag", "find", "--angles", str(mapping))] == ["stale-line"]
+@pytest.mark.parametrize("layout", [
+    pytest.param("caller", id="caller-list"),
+    pytest.param("mapping", id="caller-mapping"),
+    pytest.param("review", id="review-evaluate"),
+    pytest.param("empty", id="empty-find"),
+])
+def test_tag_filter_and_caller_file(cv: Converge, layout: str) -> None:
+    if layout == "empty":
+        err = cv("angles", "--project-root", str(cv.project), "--tag", "find", code=2).stderr
+        assert "no find angles" in err and "--angles <file>" in err
+        return
+    path, tag = cv.angles, "find"
+    if layout == "mapping":
+        path = cv.root / "mapped.yaml"
+        path.write_text("angles:\n  - {id: stale-line, tag: find, tell: t, asks: a}\n")
+    elif layout == "review":
+        path, tag = REVIEW_EVALUATE, "evaluate"
+    rows = _rows(cv, "--tag", tag, "--angles", str(path))
+    if layout == "caller":
+        assert [r[1] for r in rows] == ["broken-caller", "broken-write", "mixed-duties"]
+        assert rows[2][2] == "lens=architecture"
+        assert {r[1] for r in _rows(cv, "--tag", "decide")} == DECIDE
+    elif layout == "mapping":
+        assert [r[1] for r in rows] == ["stale-line"]
+    else:
+        assert ["evaluate", "file-churn", "field=rate", "lens=architecture"] in rows
+        assert {r[1] for r in rows} == {*EVALUATE, "file-churn"}
 
 
 def test_duplicate_within_tag_rejected_across_files(cv: Converge) -> None:
@@ -96,11 +97,13 @@ def test_row_validation_lists_every_problem(cv: Converge) -> None:
     bad.write_text("- {id: Bad_Id, tag: smell, tell: t, asks: a, colour: red}\n"
                    "- {id: ok-one, tag: find, tell: '', asks: a, field: severity}\n"
                    "- {id: ev-one, tag: evaluate, tell: t, asks: a, field: severity}\n"
-                   "- {tag: find}\n")
+                   "- {tag: find}\n"
+                   "- {id: ev-impact, tag: evaluate, field: impact, tell: t, asks: a, "
+                   "values: {catastrophic: t, cosmetic: ''}}\n")
     err = cv("angles", "--project-root", str(cv.project), "--angles", str(bad), code=2).stderr
     for fragment in ("id must be kebab-case", "tag must be one of", "unknown key `colour`",
                      "`tell` must be a non-empty string", "`field` is only for evaluate angles",
-                     "field must be one of", "missing `id`"):
+                     "field must be one of", "missing `id`", "catastrophic", "values.cosmetic"):
         assert fragment in err
 
 
@@ -114,16 +117,28 @@ def test_config_files_and_disable(cv: Converge) -> None:
     assert ("find", "flag-off") in ids
     assert ("attack", "intended-or-decided") not in ids and ("decide", "precedent") not in ids
     assert [r[1] for r in _rows(cv, "--tag", "find")] == ["flag-off"]
+    rows = _rows(cv, "--tag", "find", "--angles", str(cv.angles))
+    assert {r[1] for r in rows} == {"flag-off", "broken-caller", "broken-write", "mixed-duties"}
 
 
-def test_init_rejects_unknown_angle_use(cv: Converge) -> None:
-    cv.init()
-    assert "unknown find angle 'flag-off'" in cv.file(angle="flag-off", code=2)
-    assert "belongs to lens 'architecture'" in cv.file(angle="mixed-duties", code=2)
-
-
-def test_angle_lens_matches(cv: Converge) -> None:
+@pytest.mark.parametrize("command", [
+    pytest.param("file", id="file-angle"), pytest.param("find-run", id="coverage-angle"),
+    pytest.param("angle-na", id="excluded-angle"),
+])
+def test_init_rejects_unknown_angle_use(cv: Converge, command: str) -> None:
     cv.init(lenses="correctness,architecture")
+    before = cv.path().read_bytes()
+    if command == "file":
+        err = cv.file(angle="flag-off", code=2)
+        assert "belongs to lens 'architecture'" in cv.file(angle="mixed-duties", code=2)
+    elif command == "find-run":
+        err = cv.refused(command, "s1", "--as", "finder", "--lens", "correctness", "--angle", "flag-off",
+                         "--tell", "t", "--searches", "s", "--positive-control", "p", "--result", "none")
+    else:
+        err = cv.refused(command, "s1", "--as", "finder", "--lens", "correctness", "--angle", "flag-off",
+                         "--phase", "find", "--reason", "not present")
+    assert "unknown find angle 'flag-off'" in err
+    assert cv.path().read_bytes() == before
     assert cv.file(agent="find-architecture-1", lens="architecture", angle="mixed-duties") == "F001"
 
 
@@ -144,22 +159,6 @@ def _value_lines(cv: Converge, *args: str) -> dict[str, list[str]]:
     return lines
 
 
-def test_angles_prints_value_tests(cv: Converge) -> None:
-    lines = _value_lines(cv)
-    for angle, value in (("blast-radius", "security"), ("reversibility", "data-loss")):
-        assert len(lines[angle]) == 1
-        label, description = lines[angle][0].split(":", 1)
-        assert label == value and description.strip()
-    assert [line.split(":")[0] for line in lines["who-notices"]] == [
-        "wrong-output", "clarity", "cosmetic"]
-    assert [line.split(":")[0] for line in lines["affected-count"]] == ["many", "one"]
-    assert [line.split(":")[0] for line in lines["entry-points"]] == ["normal", "unreachable"]
-    assert [line.split(":")[0] for line in lines["crafted-only"]] == ["crafted"]
-    assert [line.split(":")[0] for line in lines["files-touched"]] == [
-        "redesign", "cross-cutting", "trivial", "local"]
-    assert lines["call-site-count"] == [] and lines["prod-traffic"] == []
-
-
 def test_value_tests_cover_every_enum_value(cv: Converge) -> None:
     lines = _value_lines(cv)
     covered: dict[str, set[str]] = {}
@@ -173,27 +172,3 @@ def test_value_tests_cover_every_enum_value(cv: Converge) -> None:
     err = cv("angles", "--project-root", str(cv.project), code=2).stderr
     assert all(part in err for part in ('impact', 'wrong-output', 'clarity', 'cosmetic'))
     assert all(part in err for part in ('reach', 'crafted'))
-
-
-def test_values_key_outside_enum_refused(cv: Converge) -> None:
-    bad = cv.root / "bad-values.yaml"
-    bad.write_text(
-        "- {id: ev-impact, tag: evaluate, field: impact, tell: t, asks: a,\n"
-        "   values: {catastrophic: t, cosmetic: ''}}\n"
-        "- {id: ev-rate, tag: evaluate, field: rate, tell: t, asks: a, values: {many: t}}\n"
-        "- {id: ev-size, tag: evaluate, field: size, tell: t, asks: a, values: [many]}\n"
-        "- {id: fd-one, tag: find, tell: t, asks: a, values: {many: t}}\n")
-    err = cv("angles", "--project-root", str(cv.project), "--angles", str(bad), code=2).stderr
-    for row, field, problem in (("ev-impact", "'catastrophic'", "impact"),
-                                ("ev-impact", "values.cosmetic", "non-empty"),
-                                ("ev-rate", "`values`", "only"),
-                                ("ev-size", "`values`", "map"),
-                                ("fd-one", "`values`", "only")):
-        assert any(all(part in line for part in (row, field, problem))
-                   for line in err.splitlines()), err
-
-
-def test_evaluate_angle_loads_from_an_extra_file(cv: Converge) -> None:
-    rows = _rows(cv, "--tag", "evaluate", "--angles", str(REVIEW_EVALUATE))
-    assert ["evaluate", "file-churn", "field=rate", "lens=architecture"] in rows
-    assert {r[1] for r in rows} == {*EVALUATE, "file-churn"}

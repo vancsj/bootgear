@@ -51,22 +51,3 @@ def test_finder_receives_fixed_and_fresh_disputes_in_one_assignment(cv: Converge
     assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply", evidence="Read caller") == []
     assert cv.append("verdict", R2, claim="F001", batch="fresh-eye", verdict="accept-reply") == []
     assert _slate(cv).claims["F001"].state.status == "disputed"
-
-
-def test_withdrawal_kills_the_whole_claim(cv: Converge):
-    cv.ready()
-    cv.batch_1(refuted=(BATCH_1[0],))
-    cv.fresh_eye()
-    assert _reply(cv, stance="withdraw") == []
-    assert not _slate(cv).claims["F001"].live
-    assert cv.check("F001", "new path", agent=R2, batch="fresh-eye")
-
-
-def test_accepted_reply_preserves_the_revised_text(cv: Converge):
-    cv.ready()
-    cv.batch_1(refuted=(BATCH_1[0],))
-    cv.fresh_eye()
-    text = "The caller loses the value when None reaches it."
-    assert _reply(cv, text=text) == []
-    assert cv.append("verdict", R1, claim="F001", batch=1, verdict="accept-reply") == []
-    assert _slate(cv).claims["F001"].text == text

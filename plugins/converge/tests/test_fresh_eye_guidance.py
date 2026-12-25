@@ -29,7 +29,7 @@ def _submit(cv: Converge, offer: dict, kind: str, **fields) -> None:
 
 
 def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -> None:
-    cv.ready()
+    cv.ready(fresh_eye=7)
     cv.ok("attack", "s1", "--as", R1, "--claim", "F001", "--batch", "1",
           "--angle", BATCH_1[0], "--tell", "PRIVATE_OBSERVATION",
           "--evidence", "PRIVATE_CONCLUSION", "--searches", "PRIVATE_SOURCE_SELECTION",
@@ -50,6 +50,11 @@ def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -
         "Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments.",
     ):
         assert prompt in item["rule"]
+
+    action = next(row["input"] for row in offer["work"]["actions"] if row["input"]["action"] == "no-refutation")
+    assert action["checks"][0]["angle"] == ""
+    assert offer["work"]["caps"]["fresh_eye"] == 7
+    assert "last=true" in json.dumps(offer["work"]["actions"])
 
 
 @pytest.mark.parametrize("refuters", [1, 2])

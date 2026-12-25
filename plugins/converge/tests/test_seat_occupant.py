@@ -112,17 +112,17 @@ def test_status_names_the_occupant_of_each_ready_seat(seats):
     assert _occupant(_lines(prose, "READY")["gap-hunter"]) == f"occupant={other_host}/other-a/none"
 
 
-def test_init_names_an_unjoined_seat_none(seats):
-    call, init, _, _ = seats
-    call("main-a", "init")
-    prose = init(prose=True)
-    assert _seat_occupants(prose) == {seat: "occupant=none" for seat in ("finder", "r1", "r2", "gap-hunter", "cutter")}
-
-
 @pytest.mark.parametrize("prose", [False, True])
-def test_init_names_the_occupant_of_a_joined_seat(seats, prose):
+@pytest.mark.parametrize("joined", [pytest.param(False, id="unjoined"), pytest.param(True, id="joined")])
+def test_init_names_the_occupant_of_a_joined_seat(seats, prose, joined):
     call, init, _main_host, other_host = seats
     call("main-a", "init")
+    if not joined:
+        if prose:
+            assert _seat_occupants(init(prose=True)) == {seat: "occupant=none" for seat in ("finder", "r1", "r2", "gap-hunter", "cutter")}
+        else:
+            assert all(row["occupant"] is None for row in init()["participants"])
+        return
     _join_and_finish_first_slate(call, init())
     advisor = f"{other_host}/other-a/none"
     if prose:

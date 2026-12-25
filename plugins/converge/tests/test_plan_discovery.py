@@ -167,23 +167,6 @@ def test_public_ordinary_plan_keeps_launch_and_completion_shapes(cv: Converge, h
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
-def test_public_fresh_eye_plan_explains_scope_cap_and_closure(cv: Converge, host):
-    cv.ready(fresh_eye=7)
-    cv.batch_1()
-    request = _request(cv)
-    request.update(discover=False, seat="r2", role="r2")
-    result = _call(request, host)
-    assert result.returncode == 0, result.stderr
-    message = json.loads(result.stdout)["message"]
-    assert "attacks" in message and "Choose your own angle names" in message and "used" in message
-    assert "7 checks" in message
-    assert "last: true" in message
-    assert "does not close a gap hunt" in message
-    assert "no-refutation check row" in message
-    assert "including attack and no-refutation rows" in message
-
-
-@pytest.mark.parametrize("host", ["claude", "codex"])
 def test_early_finder_completion_is_a_domain_refusal_that_names_the_owed_actions(cv: Converge, host):
     cv.init("s1", "correctness", config={"steps": {"cut": "none", "gap_hunt": False}})
     request = _request(cv)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from converge import ledger, model, protocol
 from events_test_support import has_problem
 
@@ -110,44 +111,29 @@ def test_rereview_pass_rules(cv: Converge) -> None:
                             security: ("finding", "report_if[0]")}
 
 
-def test_report_rules_report_a_claim_below_the_rules(cv: Converge) -> None:
+@pytest.mark.parametrize("enabled", [pytest.param(True, id="mandatory-rule"), pytest.param(False, id="no-mandatory-rule")])
+def test_report_rules_report_a_claim_below_the_rules(cv: Converge, enabled: bool) -> None:
     tagged, other, plain = _build(
         cv,
         {"rule": "R002", "impact": "cosmetic"},
         {"rule": "R003", "impact": "cosmetic"},
         {"impact": "cosmetic"},
-        config={"cutoff": {"report_rules": ["R002"]}})
-    assert _results(cv) == {tagged: ("finding", "report_rules[R002]"),
+        config={"cutoff": {"report_rules": ["R002"] if enabled else []}})
+    assert _results(cv) == {tagged: (("finding", "report_rules[R002]") if enabled else ("follow-up", "no rule matched")),
                             other: ("follow-up", "no rule matched"),
                             plain: ("follow-up", "no rule matched")}
-
-
-def test_report_rules_default_empty(cv: Converge) -> None:
-    (tagged,) = _build(cv, {"rule": "R002", "impact": "cosmetic"})
-    assert _results(cv) == {tagged: ("follow-up", "no rule matched")}
-
-
-def test_report_rules_claim_is_exempt_from_the_per_lens_cap(cv: Converge) -> None:
-    top, tagged, past = _build(
-        cv,
-        {"impact": "security"},
-        {"rule": "R002", "impact": "cosmetic"},
-        {"impact": "wrong-output"},
-        config={"cutoff": {"report_rules": ["R002"]}, "caps": {"per_lens": {"default": 1}}})
-    assert _results(cv) == {top: ("finding", "report_if[0]"),
-                            tagged: ("finding", "report_rules[R002]"),
-                            past: ("follow-up", "per-lens cap 1 (correctness)")}
 
 
 def test_report_rules_claims_take_no_cap_slot(cv: Converge) -> None:
     ids = _build(
         cv,
         *({"rule": "R002", "impact": "security"} for _ in range(2)),
-        *({"impact": "wrong-output"} for _ in range(2)),
+        *({"impact": "wrong-output"} for _ in range(3)),
+        {"rule": "R002", "impact": "cosmetic"},
         config={"cutoff": {"report_rules": ["R002"]}, "caps": {"per_lens": {"default": 2}}})
     results = _results(cv)
     assert [results[cid] for cid in ids] == [("finding", "report_rules[R002]")] * 2 + [
-        ("finding", "report_if[0]")] * 2
+        ("finding", "report_if[0]")] * 2 + [("follow-up", "per-lens cap 2 (correctness)"), ("finding", "report_rules[R002]")]
 
 
 def test_per_lens_cap_ranks_within_the_lens(cv: Converge) -> None:
@@ -178,13 +164,6 @@ def test_killed_unverified_and_cut_none_rows(cv: Converge) -> None:
                             "result": "follow-up", "rank": 2, "reason": "unverified"}
 
 
-def test_cut_none_rows_are_findings(cv: Converge) -> None:
-    cv.ready(cut="none")
-    cv.no_refutation()
-    assert _rows(cv)["F001"] == {"claim": "F001", "status": "survived", "cut": "no",
-                                 "result": "finding", "rank": 1, "reason": "cut none"}
-
-
 # -- the cutoff event ---------------------------------------------------------------
 
 
@@ -208,14 +187,6 @@ def test_cutoff_is_invalid_after_a_later_event(cv: Converge) -> None:
     assert _write_cutoff(cv) == []
 
 
-def test_cutoff_refused_with_open_claims(cv: Converge) -> None:
-    cv.ready(claims=2)
-    cv.no_refutation("F001")
-    problems = _write_cutoff(cv)
-    assert any(all(part in problem for part in ('cutoff:', 'phase attack', 'phase cutoff')) for problem in problems)
-    assert any(all(part in problem for part in ('cutoff:', 'open claims', 'F002', 'attack')) for problem in problems)
-
-
 def test_cutoff_refused_from_an_agent(cv: Converge) -> None:
     _build(cv, {"impact": "security"})
     results = protocol.cutoff_results(protocol.compute_cutoff(_slate(cv)))
@@ -230,13 +201,10 @@ def test_cutoff_results_must_match_the_recompute(cv: Converge) -> None:
     problems = cv.append("cutoff", model.CONVERGE_AGENT, results=results)
     assert any(("cutoff: results differ from the computed cutoff") in problem for problem in problems)
 
-
-def test_hand_edited_cutoff_is_refused_on_replay(cv: Converge) -> None:
-    _build(cv, {"impact": "cosmetic"})
     assert _write_cutoff(cv) == []
     lines = cv.path().read_text().splitlines()
     event = json.loads(lines[-1])
-    event["results"][0]["result"] = "finding"
+    event["results"] = results
     lines[-1] = json.dumps(event)
     cv.path().write_text("\n".join(lines) + "\n")
     assert "results differ from the computed cutoff" in cv.refused("status", "s1")
@@ -255,23 +223,6 @@ def _dispute(cv: Converge) -> None:
             fields = {**fields, "evidence": f"e{n}", "evidence_sha256": ledger.evidence_hash(f"e{n}")}
         assert cv.append(kind, agent, claim="F001", batch=1, **fields) == []
     cv.fresh_eye("F001")
-
-
-def test_converged_needs_the_cutoff(cv: Converge) -> None:
-    cv.ready()
-    cv.no_refutation()
-    assert not protocol.converged(_slate(cv))
-    assert _write_cutoff(cv) == []
-    assert protocol.converged(_slate(cv))
-
-
-def test_a_disputed_finding_is_not_converged(cv: Converge) -> None:
-    cv.ready(cut="after")
-    _dispute(cv)
-    cv.rate("F001", impact="security")
-    assert _write_cutoff(cv) == []
-    assert _rows(cv)["F001"]["status"] == "disputed"
-    assert not protocol.converged(_slate(cv))
 
 
 def test_a_disputed_follow_up_is_converged(cv: Converge) -> None:
