@@ -108,13 +108,18 @@ def _review_lines(kind: str, entry: Entry):
     yield ""
 
 
+def _is_empty(root: Path) -> bool:
+    """No commit, rule file or entry: `start` skips the ledger and there is nothing to mark."""
+    return not (_has_commit(root) or rules_path(root).is_file() or any(root.rglob("*.md")))
+
+
 def cmd_cleanup_start(args, root):
     review: list[str] = []
     in_scope = 0
     started: list[str] = []
     saves: list[str] = []
     for lg in args.ledgers:
-        if not (_has_commit(lg.root) or rules_path(lg.root).is_file() or any(lg.root.rglob("*.md"))):
+        if _is_empty(lg.root):
             print(f"SKIP     {lg.kind}  empty, nothing to clean")
             continue
         if not _has_commit(lg.root):
@@ -308,7 +313,9 @@ def cmd_cleanup_remove(args, root):
 
 def cmd_cleanup_finish(args, root):
     open_starts = [(lg, tag) for lg in args.ledgers if (tag := _open_start(lg.root))]
-    if not open_starts:
+    if not open_starts and all(_is_empty(lg.root) for lg in args.ledgers):
+        print("DONE     every ledger is empty, nothing to mark")
+    elif not open_starts:
         refuse("cleanup finish refused: no open cleanup",
                [("no open cleanup", f"run {_command(args, 'cleanup start')} first")])
     for lg, tag in open_starts:

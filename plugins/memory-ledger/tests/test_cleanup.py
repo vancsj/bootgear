@@ -422,6 +422,7 @@ class SetupTests(CleanupCase):
         out = self.start()
         self.assertNotIn("save --only", out)
         self.assertEqual(out.splitlines()[-1], "next: nothing to clean")
+        self.ok("cleanup", "finish")
 
     def test_ledger_with_no_commit_is_skipped_with_its_save_command(self) -> None:
         self.seed(self.shared, "tech/team")
