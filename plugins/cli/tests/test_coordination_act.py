@@ -409,6 +409,7 @@ def test_planner_refusal_in_the_next_work_step_keeps_the_batch_and_completion(co
     assert review.state()["assignments"][assignment["assignment_id"]]["status"] == "complete"
 
 
+@pytest.mark.real_gear
 def test_slow_planner_in_the_next_work_step_does_not_block_heartbeat_or_delivery(coordination, monkeypatch, capsys):
     root, call, main_host = coordination
     sys.path.insert(0, str(REPO / "plugins" / "converge" / "src"))

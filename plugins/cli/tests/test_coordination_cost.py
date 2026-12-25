@@ -15,6 +15,7 @@ __all__ = ["coordination"]
 
 
 @include_pi
+@pytest.mark.real_gear
 def test_reminders_change_once_and_stop_still_blocks_with_the_lock_held(coordination):
     root, call, host = coordination
     call("main-a", "init")

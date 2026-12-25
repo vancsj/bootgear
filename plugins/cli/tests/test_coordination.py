@@ -6,6 +6,7 @@ import os
 import shlex
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
@@ -13,6 +14,8 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+
+from quality.cli_test_support import run_cli
 
 from .gear_test_support import assignment_actions
 
@@ -34,7 +37,10 @@ include_pi = pytest.mark.parametrize("coordination", [*HOST_PAIRS, ("pi", "claud
 
 @pytest.fixture(params=HOST_PAIRS)
 def coordination(request, tmp_path):
+    from bootgear_cli import clikit, coordination_cli
+
     main_host, advisor_host = request.param
+    real = request.node.get_closest_marker("real_gear") is not None or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1"
     root = tmp_path / "coordination"
 
     def call(session, *argv, participant=None, error=None, route=("cli", "coordination"), body="", bound=True,
@@ -51,9 +57,15 @@ def coordination(request, tmp_path):
             env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
         if bound:
             env["BOOTGEAR_COORDINATION_PARTICIPANT"] = participant or ":host"
-        result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host,
-                                 *route, *argv, "--prose" if prose else "--json"],
-                                env=env, input=body, text=True, capture_output=True, timeout=15, check=False)
+        mode = "--prose" if prose else "--json"
+        if (route == ("cli", "coordination") and not real and not error and bound
+                and "--wait" not in argv and threading.current_thread() is threading.main_thread()):
+            program = clikit.gear_command(*route, host=host)
+            env.update(BOOTGEAR_HOST=host, BOOTGEAR_PROG=program, GEAR_ROOT=str(REPO), GEAR_CALLER_CWD=str(REPO))
+            result = run_cli(coordination_cli.main, [program, *argv, mode], env=env, cwd=REPO, stdin=body)
+        else:
+            result = subprocess.run([str(GEAR), "--root", str(REPO), "--host", host, *route, *argv, mode],
+                                    env=env, input=body, text=True, capture_output=True, timeout=15, check=False)
         if error:
             assert result.returncode != 0, result.stdout
             detail = result.stderr or result.stdout
@@ -106,6 +118,7 @@ def _finish_native_refresh(root, host, statuses, diagnostic=""):
     participant_evidence.finish_status_refresh(store, tool_use_id, statuses, diagnostic)
 
 
+@pytest.mark.real_gear
 def test_requester_first_delivers_through_default_store(coordination):
     root, call, _ = coordination
     call("advisor-a", "poll", error="no coordination store")
@@ -411,6 +424,7 @@ def test_planner_failure_does_not_ack_or_write(coordination):
 
 
 @pytest.mark.parametrize("operation", ["poll", "complete"])
+@pytest.mark.real_gear
 def test_slow_planner_does_not_block_heartbeat_or_delivery(coordination, monkeypatch, operation):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import coordination_cli
@@ -459,6 +473,7 @@ def test_slow_planner_does_not_block_heartbeat_or_delivery(coordination, monkeyp
     assert result["message_id"] == sent["message_id"]
 
 
+@pytest.mark.real_gear
 def test_poll_retries_if_slate_changes_while_planner_runs(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
 
@@ -589,6 +604,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
 
 
 @include_pi
+@pytest.mark.real_gear
 def test_parallel_finders_can_use_their_poll_action_files(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -631,6 +647,7 @@ def test_parallel_finders_can_use_their_poll_action_files(coordination):
         assert path.name == f"action-{slate['slate']}-{assignment['assignment_id']}.json"
 
 
+@pytest.mark.real_gear
 def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import participant_evidence
@@ -767,6 +784,7 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
 
 
 @pytest.mark.parametrize("event", ["Stop", "SessionStart"])
+@pytest.mark.real_gear
 def test_paired_hook_preserves_guard_and_store(coordination, event):
     root, call, main_host = coordination
     other_host = "claude" if main_host == "codex" else "codex"
@@ -826,6 +844,7 @@ def test_activity_does_not_hide_a_missing_background_heartbeat(coordination, mon
     assert _advisor_event(root, other_host, "advisor-a", "PostToolUse") == {}
 
 
+@pytest.mark.real_gear
 def test_requester_release_keeps_work_for_replacement(coordination):
     root, call, _ = coordination
     call("main-a", "init")
@@ -1145,6 +1164,7 @@ def test_send_cannot_be_completed_and_complete_can_carry_a_reply(coordination):
     assert call("main-a", "poll", "--ack", "m3")["status"] == "idle"
 
 
+@pytest.mark.real_gear
 def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import participant_evidence
@@ -1167,6 +1187,7 @@ def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination):
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before
 
 
+@pytest.mark.real_gear
 def test_reused_advisor_gets_scope_from_each_slate(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -1337,6 +1358,7 @@ def test_init_with_a_slate_id_refuses_flags_that_need_a_coordination_store(coord
         assert not slates.exists()
 
 
+@pytest.mark.real_gear
 def test_poll_heartbeat_continues_during_provider_work(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import coordination_cli, participant_evidence
@@ -1384,6 +1406,7 @@ def test_poll_heartbeat_continues_during_provider_work(coordination, monkeypatch
     assert max(later - earlier for earlier, later in pairwise(samples)) < 1.5
 
 
+@pytest.mark.real_gear
 def test_root_heartbeat_runs_without_poll_and_reports_restart(coordination):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import participant_evidence
@@ -1511,6 +1534,7 @@ def _coordination_event(root, host, event, **fields):
     return json.loads(result.stdout or "{}")
 
 
+@pytest.mark.real_gear
 def test_main_stop_reports_missing_poll_and_blocked_owner_without_store_lock(coordination):
     root, call, host = coordination
     call("main-a", "init")

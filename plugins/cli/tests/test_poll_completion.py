@@ -60,6 +60,7 @@ def test_disputed_done_wakes_main_and_reopening_restores_work(coordination):
 
 @include_pi
 @pytest.mark.parametrize("participant", [None, "finder"])
+@pytest.mark.real_gear
 def test_stop_reentry_collects_evidence_without_waiting_for_store_lock(coordination, participant):
     root, call, host = coordination
     call("main-a", "init")

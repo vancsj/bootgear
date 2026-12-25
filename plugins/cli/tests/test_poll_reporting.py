@@ -177,12 +177,12 @@ def test_discovery_cache_reuses_and_invalidates_claim_and_workflow_inputs(coordi
         calls.append(request)
         return planner(request, timeout)
 
-    monkeypatch.setattr(store_api, "_planner", discover)
-
     def read():
         store = store_api.observe(caller)
         assert store is not None and store.seat == "main"
-        return coordination_discovery.read(store, time.monotonic() + 5)
+        with monkeypatch.context() as probe:
+            probe.setattr(store_api, "_planner", discover)
+            return coordination_discovery.read(store, time.monotonic() + 5)
 
     assert {row["seat"] for row in read()["ready"]} == {"finder"}
     assert not calls
@@ -211,6 +211,7 @@ def test_discovery_cache_reuses_and_invalidates_claim_and_workflow_inputs(coordi
 
 
 @pytest.mark.parametrize("published", [False, True])
+@pytest.mark.real_gear
 def test_hook_reports_active_slate_with_store_lock_held(coordination, published):
     root, call, host = coordination
     opened = _open(call, root)
