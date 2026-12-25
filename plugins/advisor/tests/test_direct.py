@@ -62,6 +62,8 @@ def test_direct_failure_preserves_status_and_diagnostic(target: str, tmp_path: P
     if target == "codex":
         diagnostic = Path(result.stderr.strip().split("Read diagnostic log: ", 1)[1])
         try:
+            assert "private prompt echo" not in result.stderr
+            assert "private reasoning" not in result.stderr
             assert "target diagnostic" in diagnostic.read_text()
             assert "target failure result" in diagnostic.read_text()
             assert diagnostic.stat().st_mode & 0o777 == 0o600
@@ -71,15 +73,6 @@ def test_direct_failure_preserves_status_and_diagnostic(target: str, tmp_path: P
         assert "target diagnostic" in result.stderr
         assert "target failure result" in result.stderr
     assert not Path(recorded["scratch"]).exists()
-
-
-def test_failed_codex_does_not_publish_prompt_or_reasoning(tmp_path: Path) -> None:
-    result, _ = run_example("codex", tmp_path, failure=True)
-    assert result.returncode == 7
-    assert "private prompt echo" not in result.stderr
-    assert "private reasoning" not in result.stderr
-    diagnostic = Path(result.stderr.strip().split("Read diagnostic log: ", 1)[1])
-    diagnostic.unlink()
 
 
 def run_example(target: str, tmp_path: Path, *, overrides: tuple[str, ...] = (),
