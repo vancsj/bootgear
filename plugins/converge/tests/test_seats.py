@@ -134,9 +134,10 @@ def test_init_two_explicit_advisor_seats_record_their_own_launchers(cv: Converge
         f"advisor_roles:\n  roles: {roles}\n  brief: Act as this seat.\n  startup: deferred\n"
         "  launcher: start-shared\n  launchers: {gap-hunter: start-strong}\n")
     cv(*_init_args(cv, "--settlement", str(settlement)))
+    brief = STOCK if stock else "Act as this seat."
     assert cv.events()[0]["advisor"] == {
-        "r2": {**_record("refuter", "Act as this seat.", "deferred"), "launcher": "start-shared"},
-        "gap-hunter": {**_record("gap-hunter", "Act as this seat.", "deferred"), "launcher": "start-strong"}}
+        "r2": {**_record("refuter", brief, "deferred"), "launcher": "start-shared"},
+        "gap-hunter": {**_record("gap-hunter", brief, "deferred"), "launcher": "start-strong"}}
 
 
 def test_status_reprints_seat_mechanisms(cv: Converge) -> None:
