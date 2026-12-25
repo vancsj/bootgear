@@ -153,7 +153,7 @@ def test_fixed_retries_show_counts_then_only_unfinished_angles(coordination):
 def test_every_role_and_phase_omits_empty_work_containers(coordination):
     from .test_converge_decisions import CHECK
 
-    review = Slate(coordination, refuters=2, max_workers=4, join=("finder", "r1", "r2", "cutter"),
+    review = Slate(coordination, refuters=2, max_workers=5, join=("finder", "r1", "r2", "gap-hunter", "cutter"),
                    steps="cut: both, escalate: true, gap_hunt: true")
     pages = []
 
@@ -176,7 +176,7 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
     finding = page("finder")
     submit("finder", finding, {**pick(finding, "file"), **FILE},
            {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
-    submit("r2", page("r2"))
+    submit("gap-hunter", page("gap-hunter"))
     escalation = page("finder")
     submit("finder", escalation, pick(escalation, "escalate"))
     for when in ("before", "after"):
@@ -321,7 +321,8 @@ def test_no_active_slate_names_the_slate_and_not_the_action_context(coordination
 
 @include_pi
 def test_completing_batch_returns_the_next_work_or_idle(coordination):
-    review = Slate(coordination, refuters=2, steps="cut: none, escalate: false", join=("finder", "gap-hunter"))
+    review = Slate(coordination, refuters=2, max_workers=4, steps="cut: none, escalate: false",
+                   join=("finder", "gap-hunter"))
     assignment = review.poll("finder")
     batch = [{**pick(assignment, "find-run"), **RUN, "result": "none"}]
     done = review.act("finder", assignment, *batch)

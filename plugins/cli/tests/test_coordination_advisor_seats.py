@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from .gear_test_support import batch_body
+from .gear_test_support import assignment_actions, batch_body
 from .test_coordination import coordination, include_pi
 
 __all__ = ["coordination"]
@@ -52,7 +52,7 @@ class Review:
                          body=batch_body(assignment, actions))
 
     def action(self, assignment, kind):
-        return next(row["input"] for row in assignment["work"]["actions"] if row["input"]["action"] == kind)
+        return next(row["input"] for row in assignment_actions(assignment) if row["input"]["action"] == kind)
 
     def find(self, claim: bool):
         assignment = self.call("main-a", "poll", participant="finder")
