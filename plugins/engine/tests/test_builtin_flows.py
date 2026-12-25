@@ -9,8 +9,8 @@ from gear_commands import run_task
 from settlement_fixture import valid_settlement
 
 HERE = Path(__file__).parent
-EXPECTED = HERE.parent / "state-machines"
-SOURCES = HERE / "fixtures/flows"
+SOURCES = HERE.parent / "state-machines"
+EXPECTED = HERE / "fixtures/flows"
 REQUIRED = {
     "ticket-to-pr": {"review_skill", "spec_skill", "task_folder", "test_skill"},
     "change-review": {"review_skill", "spec_skill", "task_folder"},
@@ -46,8 +46,9 @@ def views(folder, machine):
 @pytest.mark.parametrize("name", REQUIRED)
 def test_builtin_contract(tmp_path, name):
     expected = (EXPECTED / f"{name}.yaml").read_text()
-    source = yaml.safe_load((SOURCES / f"{name}.yaml").read_text())
+    candidate = (SOURCES / f"{name}.yaml").read_text()
+    source = yaml.safe_load(candidate)
     actual = expand(source)
     assert actual == yaml.safe_load(expected)
     assert fields(source) == REQUIRED[name]
-    assert list(views(tmp_path, yaml.safe_dump(actual, sort_keys=False))) == list(views(tmp_path, expected))
+    assert list(views(tmp_path, candidate)) == list(views(tmp_path, expected))

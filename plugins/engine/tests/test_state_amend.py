@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+from engine.operations import expand
 from gear_commands import TASK as TASK_COMMAND
 from settlement_fixture import valid_settlement
 
@@ -327,7 +328,7 @@ class PrReviewWalkTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="engine-state-change-review-walk-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        machine = yaml.safe_load((PLUGIN_DIR / "state-machines" / "change-review.yaml").read_text())
+        machine = expand(yaml.safe_load((PLUGIN_DIR / "state-machines" / "change-review.yaml").read_text()))
         for node in machine["nodes"].values():
             reminder = node.get("reminder") or {}
             reminder.pop("leave", None)

@@ -34,12 +34,15 @@ from __future__ import annotations
 
 import argparse
 import sys
+import textwrap
 from datetime import datetime
 from pathlib import Path
 
+import yaml
 from bootgear_cli.clikit import caller_cwd, caller_path, emit, refuse
 
 from engine import session_paths
+from engine.flow import bindings  # noqa: F401
 from engine.session_decisions import (
     _open_question_ids,
     cmd_next_question_id,
@@ -68,7 +71,6 @@ from engine.session_ledger import (
     _write_atomic,
 )
 from engine.session_settlement import (  # noqa: F401
-    TASK_TYPES,
     _artefact_review_problems,
     _bind_task_folder,
     _stored_owned_artifacts,
@@ -122,10 +124,14 @@ def _init(args: argparse.Namespace) -> None:
         if args.settlement_file else sys.stdin.read().rstrip("\n")
     _check_no_embedded_heading(settlement, "the settlement")
     settlement = _bind_session_dir(settlement, resolved_dir)
-    problems, summary = _validate_settlement(settlement, args.run_id, path.parent, caller_cwd())
+    problems, summary, machine = _validate_settlement(settlement, args.run_id, path.parent, caller_cwd())
     problems += _verb_owned_problems(summary)
     if problems:
         refuse(f"session init refused for {path}: {len(problems)} problem(s)", problems)
+    if machine and "operations" in machine:
+        from .state_views import STATE_MACHINE_FIELD_RE
+        block = textwrap.indent(yaml.safe_dump(machine, sort_keys=False, allow_unicode=True), "  ")
+        settlement = STATE_MACHINE_FIELD_RE.sub(lambda _: "state_machine: |\n" + block, settlement, count=1)
     settlement, task_folder = _bind_task_folder(settlement)
     try:
         if task_folder is not None:
@@ -174,7 +180,7 @@ def cmd_validate(args: argparse.Namespace) -> None:
             expected_dir = path.parent
     except (OSError, UnicodeError) as exc:
         sys.exit(f"cannot validate {source}: {exc}")
-    problems, summary = _validate_settlement(body, args.run_id, expected_dir, caller_cwd())
+    problems, summary, _ = _validate_settlement(body, args.run_id, expected_dir, caller_cwd())
     if args.settlement_file:
         problems += _verb_owned_problems(summary)
     if problems:

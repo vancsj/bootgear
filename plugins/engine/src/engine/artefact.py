@@ -135,8 +135,9 @@ def cmd_prepare(args):
     raw = ledger.read_text()
     session._check_open(raw,ledger)
     settlement = yaml.safe_load(session._section_body(raw,'settlement'))
-    problems = session._artefact_review_problems(settlement,settlement.get('task_type'))
-    if settlement.get('task_type') != 'artefact-review':
+    needs = session.bindings(settlement)
+    problems = session._artefact_review_problems(settlement,needs)
+    if 'artefact_review' not in needs:
         problems.append(('task_type','prepare needs an artefact-review run'))
     fail([f'{k}: {v}' for k,v in problems])
     folder = Path(settlement['task_folder']).expanduser().resolve()

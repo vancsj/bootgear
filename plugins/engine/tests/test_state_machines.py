@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+from engine.operations import expand
 from gear_commands import TASK as TASK_COMMAND
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
@@ -55,7 +56,7 @@ class SharedStateMachineTest(unittest.TestCase):
             for kind, resume in (("ticket-to-pr", "impl"), ("change-review", "fix")):
                 path = directory / f"{prefix}{kind}.yaml"
                 with self.subTest(path=str(path)):
-                    nodes = yaml.safe_load(path.read_text())["nodes"]
+                    nodes = expand(yaml.safe_load(path.read_text()))["nodes"]
                     for name in ("spec", "spec-review", "spec-debate"):
                         self.assertIn(name, nodes)
                     self.assertEqual(nodes["spec-debate"]["next"], ["spec"])
@@ -95,7 +96,7 @@ class SharedStateMachineTest(unittest.TestCase):
     def test_spec_review_is_the_only_gate_before_the_exit(self):
         for machine_path, (review_name, draft, debate, exit_node) in self._spec_review_machines():
             with self.subTest(machine=str(machine_path)):
-                nodes = yaml.safe_load(machine_path.read_text())['nodes']
+                nodes = expand(yaml.safe_load(machine_path.read_text()))['nodes']
                 review = nodes[review_name]
                 self.assertEqual(nodes[draft]['next'], [review_name, exit_node])
                 capped = machine_path.stem.endswith('ticket-to-pr')
@@ -115,13 +116,13 @@ class SharedStateMachineTest(unittest.TestCase):
             ('project', REPO_ROOT / '.bootgear/config', 'state-machine-', 'disposition'),
         ):
             with self.subTest(source=source, kind='triage'):
-                nodes = yaml.safe_load((directory / f'{prefix}triage.yaml').read_text())['nodes']
+                nodes = expand(yaml.safe_load((directory / f'{prefix}triage.yaml').read_text()))['nodes']
                 self.assertEqual(nodes['triage-review']['next'], ['triage', 'triage-debate', exit_node])
                 self.assertIn(exit_node, nodes['triage-review']['reminder']['exit_checks'])
                 if source == 'project':
                     self.assertEqual(nodes['disposition']['next'], ['succeeded'])
         for machine_path in self._ticket_writing_machines():
-            nodes = yaml.safe_load(machine_path.read_text())['nodes']
+            nodes = expand(yaml.safe_load(machine_path.read_text()))['nodes']
             for name in ('spec', 'spec-review', 'spec-debate'):
                 self.assertNotIn(name, nodes, machine_path)
 
@@ -155,7 +156,7 @@ class SharedStateMachineTest(unittest.TestCase):
 
     def test_pr_review_with_fix_removed_still_validates(self):
         for path in self._pr_review_machines():
-            machine = yaml.safe_load(path.read_text())
+            machine = expand(yaml.safe_load(path.read_text()))
             nodes = machine["nodes"]
             removed = {"fix", "spec", "spec-review", "spec-debate"}
             for name in removed:
@@ -186,7 +187,7 @@ class SharedStateMachineTest(unittest.TestCase):
         ]
         self.assertEqual(len(paths), 10)
         for path in paths:
-            machine = yaml.safe_load(path.read_text())
+            machine = expand(yaml.safe_load(path.read_text()))
             for name, node in machine["nodes"].items():
                 if (node or {}).get("terminal"):
                     continue

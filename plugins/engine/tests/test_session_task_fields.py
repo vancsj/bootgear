@@ -10,17 +10,12 @@ from session_task_fields_test_support import (
 
 
 class TaskTypeTest(SettlementCase):
-    def test_validator_accepts_the_six_task_types(self):
+    def test_validator_accepts_fixed_and_custom_labels(self):
         extras = {'triage': 'triage_cutoff: product\n', 'design-doc': 'work_dir: ~/notes\n'}
         for task_type in (*TASK_TYPES, *UNKNOWN_TASK_TYPES):
             with self.subTest(task_type=task_type):
                 result = self._validate(task_type, extras.get(task_type, ''))
-                self.assertEqual(result.returncode, int(task_type not in TASK_TYPES), result.stderr)
-                if task_type not in TASK_TYPES:
-                    self.assertIn('task_type', result.stderr)
-                    choices = next(line.rsplit(':', 1)[-1] for line in result.stderr.splitlines()
-                                   if TASK_TYPES[0] in line)
-                    self.assertEqual({value.strip() for value in choices.split(',')}, set(TASK_TYPES))
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class StateMachineScalarTest(SettlementCase):

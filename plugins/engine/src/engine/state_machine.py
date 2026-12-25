@@ -7,6 +7,8 @@ from pathlib import Path
 
 import yaml
 
+from .flow import bind
+
 START_NODE = "clarify"
 TERMINAL_NODES = {"succeeded", "failed"}
 RESERVED_NODE_NAMES = TERMINAL_NODES
@@ -62,7 +64,10 @@ def _load(path: Path) -> tuple[dict | None, list[str]]:
     nodes = data.get("nodes")
     if not isinstance(nodes, dict) or not nodes:
         return None, [f"{path} has no non-empty top-level `nodes` mapping"]
-    return data, []
+    try:
+        return bind(data), []
+    except ValueError as exc:
+        return None, [str(exc)]
 
 
 def _validate_leave_check(node_name: str, leave_check: object, leave: object) -> list[str]:
@@ -87,6 +92,10 @@ def _validate_leave_check(node_name: str, leave_check: object, leave: object) ->
     return problems
 
 
+def check_list(value: object) -> list:
+    return value if isinstance(value, list) and value else [value]
+
+
 def _validate_exit_checks(node_name: str, exit_checks: object, leave: object,
                           next_list: list) -> list[str]:
     problems: list[str] = []
@@ -96,34 +105,35 @@ def _validate_exit_checks(node_name: str, exit_checks: object, leave: object,
         problems.append(f"node '{node_name}': `reminder.exit_checks` must be a non-empty "
                         f"mapping from a `next` node to a check")
         return problems
-    for exit_dest, check in exit_checks.items():
+    for exit_dest, group in exit_checks.items():
         if exit_dest not in next_list:
             problems.append(f"node '{node_name}': `reminder.exit_checks` names '{exit_dest}', "
                             f"which is not in `next`")
-        if not isinstance(check, dict):
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.argv` must "
-                            f"be a non-empty list of strings")
-            continue
-        fallback = check.get("on_refuse")
-        if fallback is not None and fallback not in next_list:
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
-                            f"names '{fallback}', which is not in `next`")
-        if isinstance(fallback, str) and fallback in exit_checks and fallback != exit_dest:
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
-                            f"names '{fallback}', which has its own exit check")
-        if fallback is not None and fallback == exit_dest:
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
-                            f"must name a node other than the checked exit")
-        extra = set(check) - {"argv", "on_refuse"}
-        if extra:
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}` has unknown "
-                            f"key(s): {', '.join(sorted(extra))}")
-        if not isinstance(check.get("argv"), list) or not check["argv"]:
-            problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.argv` must "
-                            f"be a non-empty list of strings")
-            continue
-        problems.extend(_validate_leave_check(f"{node_name}.exit_checks.{exit_dest}",
-                                              check["argv"], "" if leave is None else leave))
+        for check in check_list(group):
+            if not isinstance(check, dict):
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.argv` must "
+                                f"be a non-empty list of strings")
+                continue
+            fallback = check.get("on_refuse")
+            if fallback is not None and fallback not in next_list:
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
+                                f"names '{fallback}', which is not in `next`")
+            if isinstance(fallback, str) and fallback in exit_checks and fallback != exit_dest:
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
+                                f"names '{fallback}', which has its own exit check")
+            if fallback is not None and fallback == exit_dest:
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.on_refuse` "
+                                f"must name a node other than the checked exit")
+            extra = set(check) - {"argv", "on_refuse"}
+            if extra:
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}` has unknown "
+                                f"key(s): {', '.join(sorted(extra))}")
+            if not isinstance(check.get("argv"), list) or not check["argv"]:
+                problems.append(f"node '{node_name}': `reminder.exit_checks.{exit_dest}.argv` must "
+                                f"be a non-empty list of strings")
+                continue
+            problems.extend(_validate_leave_check(f"{node_name}.exit_checks.{exit_dest}",
+                                                  check["argv"], "" if leave is None else leave))
     return problems
 
 

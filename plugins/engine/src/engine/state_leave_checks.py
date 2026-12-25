@@ -82,12 +82,9 @@ class LeaveRefused(Exception):
         self.message = message
 
 
-def _run_leave_check(current: str, template: list[str], raw_args: list[str],
-                     task_folder: str | None = None,
-                     session_dir: str | None = None) -> list[str]:
-    """Substitute --leave-arg values into `template`, run it without a
-    shell, and return the executed argv. Exits with every argument problem
-    listed; a non-zero check raises LeaveRefused."""
+def prepare_checks(current: str, templates: list[list[str]], raw_args: list[str],
+                   task_folder: str | None, session_dir: str) -> list[list[str]]:
+    """Check the union of placeholders before starting any program."""
     leave_args, problems = _parse_leave_args(raw_args)
     for reserved in RESERVED_PLACEHOLDERS:
         if reserved in leave_args:
@@ -97,7 +94,7 @@ def _run_leave_check(current: str, template: list[str], raw_args: list[str],
     if session_dir is not None:
         leave_args["session_dir"] = session_dir
     placeholders: list[str] = []
-    for part in template:
+    for part in (part for template in templates for part in template):
         for m in LEAVE_CHECK_PLACEHOLDER_RE.finditer(part):
             if m.group("name") not in placeholders:
                 placeholders.append(m.group("name"))
@@ -114,8 +111,11 @@ def _run_leave_check(current: str, template: list[str], raw_args: list[str],
                  f"{len(problems)} problem(s) found:\n"
                  + "\n".join(f"  - {p}" for p in problems))
 
-    argv = [LEAVE_CHECK_PLACEHOLDER_RE.sub(lambda m: leave_args[m.group("name")], part)
-            for part in template]
+    return [[LEAVE_CHECK_PLACEHOLDER_RE.sub(lambda m: leave_args[m.group("name")], part)
+             for part in template] for template in templates]
+
+
+def _run_leave_check(current: str, argv: list[str]) -> list[str]:
     resolved = _resolve_program(argv[0])
     if resolved is None:
         sys.exit(f"leave_check program '{argv[0]}' not found — install the "

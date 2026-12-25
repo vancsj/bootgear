@@ -23,6 +23,7 @@ import yaml
 from bootgear_cli.clikit import caller_path, emit, refuse
 
 from engine import state_machine, state_rounds
+from engine.flow import bindings
 from engine.session_ledger import (
     MACHINES_SECTION,
     RUN_ID_HELP,
@@ -40,7 +41,12 @@ from engine.session_ledger import (
     _write_atomic,
 )
 from engine.session_settlement import _task_folder_problems
-from engine.state_leave_checks import LeaveRefused, _parse_leave_args, _run_leave_check
+from engine.state_leave_checks import (
+    LeaveRefused,
+    _parse_leave_args,
+    _run_leave_check,
+    prepare_checks,
+)
 from engine.state_machine import (
     _file_problems,
     render_diagram,
@@ -90,7 +96,7 @@ def cmd_transition(args: argparse.Namespace) -> None:
     settlement = yaml.safe_load(_section_body(text, "settlement"))
     if not isinstance(settlement, dict):
         sys.exit("settlement must be a mapping")
-    folder_problems = _task_folder_problems(settlement, settlement.get("task_type"))
+    folder_problems = _task_folder_problems(settlement, bindings(settlement))
     if folder_problems:
         sys.exit("task_folder refused: " + "; ".join(message for _, message in folder_problems))
     task_folder = settlement.get("task_folder")
@@ -152,33 +158,29 @@ def cmd_transition(args: argparse.Namespace) -> None:
         elif exit_check is not None:
             bypassed.append("exit-check")
         log_line += f" [force requested={dest}; bypassed={','.join(bypassed) or 'none'}]"
-    elif leave_check and dest != "failed":
-        try:
-            argv = _run_leave_check(current, leave_check, args.leave_arg or [],
-                                    task_folder, str(path.parent))
-        except LeaveRefused as refused:
-            sys.exit(refused.message)
-        log_line += f" [leave_check exit 0: {' '.join(argv)}]"
-    elif exit_check is not None:
-        try:
-            argv = _run_leave_check(current, exit_check["argv"], args.leave_arg or [],
-                                    task_folder, str(path.parent))
-        except LeaveRefused as refused:
-            fallback = exit_check.get("on_refuse")
-            if fallback is None:
-                sys.exit(refused.message)
-            fallback_visits = (_visit_count(text, fallback)
-                               if isinstance(nodes[fallback].get("max_visits"), int) else 0)
-            limit = nodes[fallback].get("max_visits")
-            if isinstance(limit, int) and fallback_visits >= limit:
-                sys.exit(f"exit check for '{dest}' refused and its fallback '{fallback}' "
-                         f"has max_visits: {limit}, already entered {fallback_visits} "
-                         f"time(s); refusing to enter it again\n{refused.message}")
-            first = refused.message.split("\n")[0]
-            log_line = f"- {_now()} {current} -> {fallback} ({reason}; {first})"
-            refusal = refused.message
-            dest = fallback
-        else:
+    elif dest != "failed" and (leave_check or exit_check):
+        checks = [{"argv": leave_check}] if leave_check else state_machine.check_list(exit_check)
+        programs = prepare_checks(current, [check["argv"] for check in checks],
+                                  args.leave_arg or [], task_folder, str(path.parent))
+        for check, program in zip(checks, programs):
+            try:
+                argv = _run_leave_check(current, program)
+            except LeaveRefused as refused:
+                fallback = check.get("on_refuse")
+                if fallback is None:
+                    sys.exit(refused.message)
+                fallback_visits = (_visit_count(text, fallback)
+                                   if isinstance(nodes[fallback].get("max_visits"), int) else 0)
+                limit = nodes[fallback].get("max_visits")
+                if isinstance(limit, int) and fallback_visits >= limit:
+                    sys.exit(f"exit check for '{dest}' refused and its fallback '{fallback}' "
+                             f"has max_visits: {limit}, already entered {fallback_visits} "
+                             f"time(s); refusing to enter it again\n{refused.message}")
+                first = refused.message.split("\n")[0]
+                log_line = f"- {_now()} {current} -> {fallback} ({reason}; {first})"
+                refusal = refused.message
+                dest = fallback
+                break
             log_line += f" [leave_check exit 0: {' '.join(argv)}]"
     body = _section_body(text, "state")
     new_body = CURRENT_STATE_RE.sub(f"current: {dest}", body, count=1)
@@ -377,6 +379,7 @@ def cmd_show(args: argparse.Namespace) -> None:
     path = _ledger_path(args.run_id, args.dir)
     text = _read_text(path)
     version, machine = _run_machine(text, path)
+    machine.pop("operations", None)
     source = "settlement" if version == 1 else f"## {MACHINES_SECTION} v{version}"
     current = _current_node(text, path)
     emit(args.output_mode,

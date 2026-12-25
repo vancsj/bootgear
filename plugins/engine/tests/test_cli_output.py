@@ -12,7 +12,7 @@ class CliOutputTest(CliOutputTestCase):
         for case, stored, content, status, problems in (
             ('stored', True, SETTLEMENT, 0, ()),
             ('settlement-file', False, SETTLEMENT, 0, ()),
-            ('grouped-problems', False, 'task_type: custom\nsession_dir: /wrong\n', 1,
+            ('grouped-problems', False, 'task_type: []\nsession_dir: /wrong\n', 1,
              ('task_type', 'approach')),
         ):
             with self.subTest(case=case):

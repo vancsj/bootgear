@@ -11,10 +11,10 @@ from pathlib import Path
 import yaml
 
 from engine import seats
+from engine.flow import bind, bindings
 
 from .session_ledger import _section_body
 
-TASK_TYPES = {"ticket-writing", "ticket-to-pr", "triage", "change-review", "design-doc", "artefact-review"}
 TRIAGE_CUTOFFS = ("product", "one-user")
 # The one-user profile is a project override, read under the caller's project root.
 ONE_USER_CUTOFF = Path(".bootgear") / "config" / "cutoff-one-user.yaml"
@@ -26,12 +26,6 @@ TICKET_HEADINGS = ("Problem", "Outcome", "Acceptance criteria", "Scope", "Verifi
 HEADING_LINE_RE = re.compile(r"^#{1,6}[ \t]+(?P<text>.*?)[ \t]*$")
 ENGINE_SKILLS = {"clarify", "execute", "resolve", "debate", "recall"}
 SKILL_FIELDS = ("spec_skill", "test_skill", "review_skill")
-# The state-machine nodes that call each skill field.
-SKILL_FIELD_NODES = {
-    "spec_skill": ("spec",),
-    "test_skill": ("test-code", "e2e-test", "triage"),
-    "review_skill": ("review",),
-}
 OPTIONAL_SKILL_FIELDS = ("spec_review_skill", "spec_review_override")
 # Both hosts dispatch a debate party as a sub-agent or through the advisor
 # skill.
@@ -40,38 +34,23 @@ PARTY_MECHANISMS = seats.MECHANISMS
 PARTY_CONFIG_FIELDS = frozenset({"label", "prompt", "mechanism", "enabled"})
 
 
-def _required_skill_fields(machine_text) -> set[str]:
-    # Without a readable machine, no node can show which skills are unused, so all are required.
-    nodes = set()
-    if isinstance(machine_text, str):
-        try:
-            machine = yaml.safe_load(machine_text)
-        except yaml.YAMLError:
-            machine = None
-        if isinstance(machine, dict) and isinstance(machine.get("nodes"), dict):
-            nodes = set(machine["nodes"])
-    if not nodes:
-        return set(SKILL_FIELDS)
-    return {field for field, field_nodes in SKILL_FIELD_NODES.items() if nodes & set(field_nodes)}
-
-
-def _triage_cutoff_problems(data: dict, task_type: object,
+def _triage_cutoff_problems(data: dict, needs: set[str],
                             project_root: Path) -> list[tuple[str, str]]:
     """A triage run needs `triage_cutoff`; any other type refuses it. `one-user`
     needs the project's own cutoff file."""
     if "triage_cutoff" not in data:
-        if task_type == "triage":
+        if "triage_cutoff" in needs:
             return [("triage_cutoff",
                      f"is required for a triage run: {' or '.join(TRIAGE_CUTOFFS)}")]
         return []
     value = data["triage_cutoff"]
     problems: list[tuple[str, str]] = []
-    if task_type != "triage":
-        problems.append(("triage_cutoff", f"only a triage run has one, not {task_type!r}"))
+    if "triage_cutoff" not in needs:
+        problems.append(("triage_cutoff", f"only a triage run has one, not {data.get('task_type')!r}"))
     if value not in TRIAGE_CUTOFFS:
         problems.append(("triage_cutoff",
                          f"must be one of: {', '.join(TRIAGE_CUTOFFS)}, got {value!r}"))
-    elif value == "one-user" and task_type == "triage":
+    elif value == "one-user" and "triage_cutoff" in needs:
         cutoff_file = project_root / ONE_USER_CUTOFF
         if not cutoff_file.is_file():
             problems.append(("triage_cutoff", f"'one-user' needs {cutoff_file}, which is absent"))
@@ -82,10 +61,10 @@ def _has_line_break(value: str) -> bool:
     return "\n" in value or "\r" in value
 
 
-def _work_dir_problems(data: dict, task_type: object) -> list[tuple[str, str]]:
+def _work_dir_problems(data: dict, needs: set[str]) -> list[tuple[str, str]]:
     """A design-doc run needs `work_dir`; any `work_dir` is an absolute or `~` path."""
     if "work_dir" not in data:
-        if task_type == "design-doc":
+        if "work_dir" in needs:
             return [("work_dir", ("is required for a design-doc run: an absolute path "
                                   "or a path that starts with '~'"))]
         return []
@@ -96,11 +75,11 @@ def _work_dir_problems(data: dict, task_type: object) -> list[tuple[str, str]]:
     return [("work_dir", "must be an absolute path or start with '~'")]
 
 
-def _task_folder_problems(data: dict, task_type: object) -> list[tuple[str, str]]:
+def _task_folder_problems(data: dict, needs: set[str]) -> list[tuple[str, str]]:
     """Validate the authoring folder before creating any task storage."""
     if "task_folder" not in data:
-        if task_type in {"ticket-to-pr", "change-review", "artefact-review"}:
-            return [("task_folder", f"is required for a {task_type} run")]
+        if "task_folder" in needs:
+            return [("task_folder", f"is required for a {data.get('task_type', 'custom')} run")]
         return []
     value = data["task_folder"]
     if (not isinstance(value, str) or not value.strip() or _has_line_break(value)
@@ -120,10 +99,10 @@ def _task_folder_problems(data: dict, task_type: object) -> list[tuple[str, str]
     return []
 
 
-def _artefact_review_problems(data: dict, task_type: object) -> list[tuple[str, str]]:
+def _artefact_review_problems(data: dict, needs: set[str]) -> list[tuple[str, str]]:
     """Validate review inputs before the run creates any storage."""
     value = data.get("artefact_review")
-    if task_type != "artefact-review":
+    if "artefact_review" not in needs:
         return [("artefact_review", "is only valid for artefact-review")] if "artefact_review" in data else []
     if not isinstance(value, dict):
         return [("artefact_review", "requires request and inputs mapping")]
@@ -177,11 +156,11 @@ def _ticket_path(run_id: str, session_dir: Path) -> Path:
     return session_dir / f"{run_id}.artifacts" / TICKET_FILE
 
 
-def _ticket_path_problems(value: object, task_type: object, run_id: str,
+def _ticket_path_problems(value: object, data: dict, needs: set[str], run_id: str,
                           session_dir: Path) -> list[tuple[str, str]]:
     problems: list[tuple[str, str]] = []
-    if task_type != "ticket-writing":
-        problems.append(("ticket_path", f"only a ticket-writing run has one, not {task_type!r}"))
+    if "ticket_path" not in needs:
+        problems.append(("ticket_path", f"only a ticket-writing run has one, not {data.get('task_type')!r}"))
     if not isinstance(value, str):
         return [*problems, ("ticket_path", "must be a path string")]
     if not value.strip():
@@ -227,13 +206,13 @@ def _verb_owned_problems(summary: dict) -> list[tuple[str, str]]:
 
 
 def _validate_settlement(body: str, run_id: str, session_dir: Path,
-                         project_root: Path) -> tuple[list[tuple[str, str]], dict]:
+                         project_root: Path) -> tuple[list[tuple[str, str]], dict, dict | None]:
     try:
         data = yaml.safe_load(body)
     except yaml.YAMLError as exc:
-        return [("settlement", f"invalid YAML: {exc}")], {}
+        return [("settlement", f"invalid YAML: {exc}")], {}, None
     if not isinstance(data, dict):
-        return [("settlement", "must be a YAML mapping")], {}
+        return [("settlement", "must be a YAML mapping")], {}, None
 
     problems: list[tuple[str, str]] = []
     required = {
@@ -243,7 +222,27 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
         "debate_roster", "review_fix_mode", "autonomy", "goal", "state_machine",
         "session_dir",
     }
-    required |= _required_skill_fields(data.get("state_machine"))
+    machine = None
+    needs: set[str] = set()
+    value = data.get("state_machine")
+    if "state_machine" in data:
+        from engine.state_machine import validate
+        from engine.state_views import STATE_MACHINE_FIELD_RE
+        if not isinstance(value, str) or not value.strip():
+            problems.append(("state_machine", "must be a non-empty YAML block"))
+        else:
+            if not STATE_MACHINE_FIELD_RE.search(body):
+                problems.append(("state_machine", "must use a literal YAML block: state_machine: |"))
+            try:
+                source = yaml.safe_load(value)
+                if not isinstance(source, dict):
+                    raise TypeError("must contain a YAML mapping")
+                machine = bind(source)
+                problems.extend(("state_machine", problem) for problem in validate(machine))
+                needs = bindings(data, machine)
+            except (ValueError, TypeError, yaml.YAMLError) as exc:
+                problems.append(("state_machine", str(exc)))
+    required.update(needs.intersection(SKILL_FIELDS))
     for field in sorted(required - data.keys()):
         problems.append((field, "is required"))
 
@@ -254,15 +253,13 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
         if not isinstance(value, str) or not value.strip():
             problems.append((field, "must be a non-empty string"))
 
-    task_type = data.get("task_type")
-    if task_type is not None and task_type not in TASK_TYPES:
-        problems.append(("task_type", f"must be one of: {', '.join(sorted(TASK_TYPES))}"))
-    problems.extend(_triage_cutoff_problems(data, task_type, project_root))
-    problems.extend(_work_dir_problems(data, task_type))
-    problems.extend(_task_folder_problems(data, task_type))
-    problems.extend(_artefact_review_problems(data, task_type))
+    text_field("task_type")
+    problems.extend(_triage_cutoff_problems(data, needs, project_root))
+    problems.extend(_work_dir_problems(data, needs))
+    problems.extend(_task_folder_problems(data, needs))
+    problems.extend(_artefact_review_problems(data, needs))
     if "ticket_path" in data:
-        problems.extend(_ticket_path_problems(data["ticket_path"], task_type, run_id, session_dir))
+        problems.extend(_ticket_path_problems(data["ticket_path"], data, needs, run_id, session_dir))
     problems.extend(_owned_artifacts_problems(data))
     for field in ("request_assessment", "approach", "principles", "debate_threshold"):
         text_field(field)
@@ -427,31 +424,10 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
     if session_value is not None and (not isinstance(session_value, str) or session_value != expected_dir):
         problems.append(("session_dir", f"must exactly equal {expected_dir}"))
 
-    machine_value = data.get("state_machine")
-    machine = None
-    if machine_value is not None:
-        if not isinstance(machine_value, str) or not machine_value.strip():
-            problems.append(("state_machine", "must be a non-empty YAML block"))
-        else:
-            from engine.state_machine import validate
-            from engine.state_views import STATE_MACHINE_FIELD_RE
-
-            if not STATE_MACHINE_FIELD_RE.search(body):
-                problems.append(("state_machine", "must use a literal YAML block: state_machine: |"))
-            try:
-                machine = yaml.safe_load(machine_value)
-            except yaml.YAMLError as exc:
-                problems.append(("state_machine", f"invalid YAML: {exc}"))
-            else:
-                if not isinstance(machine, dict):
-                    problems.append(("state_machine", "must contain a YAML mapping"))
-                else:
-                    problems.extend(("state_machine", problem) for problem in validate(machine))
-
     machine_name = machine.get("name") if isinstance(machine, dict) else None
     return problems, {
         "task_type": data.get("task_type"),
         "session_dir": data.get("session_dir"),
         "state_machine": machine_name,
         "fields": sorted(data),
-    }
+    }, machine

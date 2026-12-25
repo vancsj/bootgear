@@ -16,6 +16,7 @@ from engine.session_ledger import (
 )
 from engine.state_machine import (
     START_NODE,
+    check_list,
 )
 
 # Matches the `state_machine:` block scalar header at column 0 in the settlement
@@ -162,11 +163,12 @@ def _node_reminder_text(node: dict) -> str | None:
         lines.append(f"leave_check: {' '.join(str(a) for a in leave_check)}")
     exit_checks = reminder.get("exit_checks")
     if isinstance(exit_checks, dict):
-        for exit_dest, check in exit_checks.items():
-            fallback = check.get("on_refuse") if isinstance(check, dict) else None
-            suffix = f" (on refuse: {fallback})" if fallback else ""
-            argv = check.get("argv", []) if isinstance(check, dict) else []
-            lines.append(f"exit_check {exit_dest}: {' '.join(str(a) for a in argv)}{suffix}")
+        for exit_dest, group in exit_checks.items():
+            for check in check_list(group):
+                fallback = check.get("on_refuse") if isinstance(check, dict) else None
+                suffix = f" (on refuse: {fallback})" if fallback else ""
+                argv = check.get("argv", []) if isinstance(check, dict) else []
+                lines.append(f"exit_check {exit_dest}: {' '.join(str(a) for a in argv)}{suffix}")
     return "\n".join(lines) if lines else None
 
 
