@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shlex
 import sys
 from contextlib import nullcontext
 from pathlib import Path
@@ -147,9 +146,8 @@ def cmd_status(args: argparse.Namespace) -> None:
                 if member["mechanism"] == "advisor" and record["invitation"]:
                     invitation = f"{store.path.name}/{record['invitation']}"
                     member["invitation"] = invitation
-                    if launch := active.get("advisor_launches", {}).get(seat):
-                        values = {"{seat}": seat, "{invitation}": invitation}
-                        member["launch"] = shlex.join([values.get(word, word) for word in launch])
+                    if launch := coordination.advisor_launch(store, seat):
+                        member["launch"] = launch["launch"]
                 ready.append(member)
     if args.json:
         data: dict[str, Any] = {

@@ -997,6 +997,8 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     waiting = call("main-a", "poll", "--wait", "0.01")
     assert waiting["status"] == "joining"
     assert "launch" not in waiting and "start-advisor" not in waiting["next"]
+    listed = next(row for row in call("main-a", "status", route=converge)["ready"] if row["seat"] == "gap-hunter")
+    assert "launch" not in listed
     hook = _coordination_event(root, main_host, "Stop", stop_hook_active=False)
     assert "joining" in str(hook) and "start the participant reserved for seat gap-hunter" not in str(hook)
     if required:
