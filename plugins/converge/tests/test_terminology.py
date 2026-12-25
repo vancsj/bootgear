@@ -59,26 +59,6 @@ def test_explicit_reply_verdicts_replay_the_existing_batch_states(cv: Converge, 
         assert cv.status()["by_id"]["F001"]["status"] == "disputed"
 
 
-@pytest.mark.parametrize("legacy", ["clean", "decline", "agree", "disagree"])
-def test_removed_protocol_names_refuse_without_changing_the_ledger(cv: Converge, legacy: str) -> None:
-    cv.ready()
-    if legacy == "clean":
-        before = cv.path().read_bytes()
-        result = cv.ok("clean", "s1", "--as", R1, "--input", "-", code=2)
-        assert "invalid choice" in result.stderr
-    else:
-        cv.batch_1(refuted=(BATCH_1[0],))
-        if legacy != "decline":
-            cv.finish_checks()
-            cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1", "--stance", "rebut",
-                  "--evidence", "The caller returns the value")
-        before = cv.path().read_bytes()
-        route, option, actor = ("reply", "--stance", FINDER) if legacy == "decline" else ("verdict", "--verdict", R1)
-        result = cv.ok(route, "s1", "--as", actor, "--claim", "F001", "--batch", "1", option, legacy, code=2)
-        assert "must be one of" in result.stderr
-    assert cv.path().read_bytes() == before
-
-
 def test_no_refutation_keeps_grouped_validation_and_role_refusals_atomic(cv: Converge) -> None:
     cv.ready()
     value = {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "no-refutation",

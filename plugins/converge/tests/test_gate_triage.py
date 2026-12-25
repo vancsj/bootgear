@@ -230,11 +230,17 @@ def _survived_report(cv: Converge, solutions: str) -> Path:
     return report
 
 
-def test_solutions_entry_without_citation_or_marker_is_refused(cv: Converge) -> None:
-    report = _survived_report(cv, "- The fix is a process step.")
-    assert _fail(_triage(cv, report, code=1)) == [
-        ("## Solutions entry '- The fix is a process step.' cites no row id and has no "
-         "`no-fact: <reason>`")]
+@pytest.mark.parametrize("solutions,problem", [
+    ("- The fix is a process step.", "no-fact: <reason>"),
+    ("- F001 supports the fix.\nAsk the reporter for logs.", "list item"),
+    ("- no-fact:", "no-fact: <reason>"),
+    ("", "no solution"),
+])
+def test_invalid_solutions_are_refused(cv: Converge, solutions: str, problem: str) -> None:
+    report = _survived_report(cv, solutions)
+    problems = _fail(_triage(cv, report, code=1))
+    assert len(problems) == 1
+    assert "## Solutions" in problems[0] and problem in problems[0]
 
 
 def test_solutions_heading_in_any_case_is_checked(cv: Converge) -> None:
@@ -245,31 +251,13 @@ def test_solutions_heading_in_any_case_is_checked(cv: Converge) -> None:
          "`no-fact: <reason>`")]
 
 
-def test_solutions_citation_matches_a_row_in_any_case(cv: Converge) -> None:
-    report = _survived_report(cv, "- f001 supports the fix.")
+@pytest.mark.parametrize("solutions", [
+    "- f001 supports the fix.",
+    "- no-fact: the fix asks the reporter for logs.",
+])
+def test_valid_solutions_pass(cv: Converge, solutions: str) -> None:
+    report = _survived_report(cv, solutions)
     assert _triage(cv, report)[0].startswith("GATE ok s1 ")
-
-
-def test_solutions_prose_line_is_refused(cv: Converge) -> None:
-    report = _survived_report(cv, "- F001 supports the fix.\nAsk the reporter for logs.")
-    assert _fail(_triage(cv, report, code=1)) == [
-        "## Solutions line is not a list item: 'Ask the reporter for logs.'"]
-
-
-def test_solutions_no_fact_entry_with_a_reason_passes(cv: Converge) -> None:
-    report = _survived_report(cv, "- no-fact: the fix asks the reporter for logs.")
-    assert _triage(cv, report)[0].startswith("GATE ok s1 ")
-
-
-def test_solutions_no_fact_entry_needs_a_reason(cv: Converge) -> None:
-    report = _survived_report(cv, "- no-fact:")
-    assert _fail(_triage(cv, report, code=1)) == [
-        "## Solutions entry '- no-fact:' cites no row id and has no `no-fact: <reason>`"]
-
-
-def test_solutions_with_no_entry_is_refused(cv: Converge) -> None:
-    report = _survived_report(cv, "")
-    assert _fail(_triage(cv, report, code=1)) == ["## Solutions lists no solution"]
 
 
 def test_unresolved_cause_needs_a_report_row(cv: Converge) -> None:

@@ -10,7 +10,7 @@ import pytest
 from converge import config as config_mod
 from converge import effort, ledger, model, protocol
 
-from conftest import BATCH_1, CUTTER, FINDER, R1, Converge
+from conftest import BATCH_1, CUT_EVIDENCE, CUTTER, FINDER, R1, Converge
 
 GLOBS = config_mod.DEFAULTS["cutoff"]["cheap"]["test_globs"]
 
@@ -111,13 +111,19 @@ def test_patch_path_normalization(tmp_path: Path) -> None:
 
 def test_trivial_without_patch_refused(cv: Converge) -> None:
     _attacked(cv)
-    problems = _cut(cv, difficulty="trivial", patch=None, callers=None, migration=None)
-    assert any(("cut: F001 difficulty trivial needs `patch`") in problem for problem in problems)
-    assert any(("cut: F001 difficulty trivial needs `callers` none; got None") in problem for problem in problems)
-    assert any(("cut: F001 difficulty trivial needs `migration` none; got None") in problem for problem in problems)
-    problems = _cut(cv, **cheap(difficulty="trivial", callers="changed", migration="needed"))
-    assert any(("cut: F001 difficulty trivial needs `callers` none; got 'changed'") in problem for problem in problems)
-    assert any(("cut: F001 difficulty trivial needs `migration` none; got 'needed'") in problem for problem in problems)
+    before = cv.path().read_bytes()
+    command = ("cut", "s1", "--as", CUTTER, "--claim", "F001", "--round", "1",
+               "--when", "after", "--impact", "wrong-output", "--size", "one",
+               "--reach", "normal", "--difficulty", "trivial", *CUT_EVIDENCE)
+    problems = cv.ok(*command, code=2).stderr
+    for field in ("patch", "callers", "migration"):
+        assert f"`{field}`" in problems
+    assert cv.path().read_bytes() == before
+    problems = cv.ok(*command, "--patch", patch(), "--callers", "changed",
+                     "--migration", "needed", code=2).stderr
+    for field in ("callers", "migration"):
+        assert f"`{field}` none" in problems
+    assert cv.path().read_bytes() == before
 
 
 def test_local_over_limit_refused(cv: Converge) -> None:

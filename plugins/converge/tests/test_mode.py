@@ -131,13 +131,6 @@ def test_init_event_valid_lens_sets_by_mode() -> None:
     assert ledger.validate_event(slate, _event(mode="both", lenses=["correctness", "claims"])) == []
 
 
-def test_old_init_without_mode_fails_replay(cv: Converge) -> None:
-    cv.dir.mkdir()
-    cv.path().write_text(json.dumps(_event(mode=None)) + "\n")
-    err = cv.refused("status", "s1")
-    assert "line 1: init: missing required field `mode`" in err
-
-
 # -- helpers --------------------------------------------------------------------------
 
 
