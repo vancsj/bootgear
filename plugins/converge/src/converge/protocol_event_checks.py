@@ -214,6 +214,8 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     if origin == "gap-hunt":
         _gap_owner(slate, event, problems)
         _gap_test_cap(slate, event, problems)
+    elif event.get("as") == model.GAP_HUNTER:
+        problems.append("file: gap-hunter files only gap-hunt claims")
     loc = event.get("loc")
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):
         problems.append(f"`loc` is {loc!r}. {LOC_FORMAT}")

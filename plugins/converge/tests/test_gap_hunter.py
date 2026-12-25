@@ -239,3 +239,19 @@ def test_a_slate_without_the_seat_model_is_refused_without_a_write(cv: Converge)
         assert "slate 's1' was opened by an older converge version" in refusal
         assert "init a fresh slate" in refusal
     assert cv.path().read_bytes() == before
+
+
+def test_the_gap_hunter_files_no_lens_claim(cv: Converge) -> None:
+    _open(cv)
+    before = cv.path().read_bytes()
+    assert "file: gap-hunter files only gap-hunt claims" in cv.file(agent=GAP, code=2)
+    assert cv.path().read_bytes() == before
+
+
+def test_a_claim_mode_gap_hunt_rule_names_only_the_claims_lens(cv: Converge) -> None:
+    cv.init("s1", "", MAIN, "--mode", "claim", config=ONE_BATCH)
+    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "load-bearing-assertions",
+          "--lens", "claims", "--reason", "no assertion here")
+    [item] = _work(cv, GAP, GAP)["items"]
+    assert "about missing tests, with lens claims" in item["rule"]
+    assert "lens tests" not in item["rule"]

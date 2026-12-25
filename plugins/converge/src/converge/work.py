@@ -21,7 +21,7 @@ ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
 GAP_RULE = ("find what the lenses missed; a finding is only a defect in behavior, interface, security "
             f"or data; file at most {model.GAP_TEST_CLAIMS} claims about missing tests, with lens "
-            f"{model.TEST_LENS}; file nothing about style, wording or preference; "
+            "{test_lens}; file nothing about style, wording or preference; "
             "do not repeat a claim in `filed`; report when done")
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
@@ -215,7 +215,7 @@ def package(slate: Slate, actor: str, role_host: str,
                     ["reason"], ["use only when the angle's tell does not apply"])
 
     if actor == model.GAP_HUNTER and phase == "gap-hunt":
-        rule = GAP_RULE
+        rule = GAP_RULE.format(test_lens=model.CLAIM_LENS if slate.mode == "claim" else model.TEST_LENS)
         if slate.mode != "finding":
             rule += (f"; this slate's mode is {slate.mode}; lens {model.CLAIM_LENS} is for the "
                      "artifact's own assertions"
