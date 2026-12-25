@@ -43,8 +43,8 @@ def test_routed_finders_use_the_saved_host_policy(cv: Converge) -> None:
         expected = specialist if index == 0 else policy["finder_routing"]["default"]
         assert item["profile"] == {"host": HOST, "model": expected["model"], "effort": expected["effort"]}
     assert {lens for lens, _ in workers["finder"]["assignment"]["find"]} == set(specialist["lenses"])
-    assert workers["finder-2"]["assignment"]["find"] == [["correctness", "changed-contract"]]
-    assert workers["finder-3"]["assignment"]["find"] == [["correctness", "failure-path"]]
+    assert workers["finder-2"]["assignment"]["find"] == [["correctness", "broken-caller"]]
+    assert workers["finder-3"]["assignment"]["find"] == [["correctness", "broken-write"]]
 
 
 def test_report_rules_extend_the_task_configuration(cv: Converge) -> None:

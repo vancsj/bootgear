@@ -1,66 +1,248 @@
-# Use the Converge angle schema. Use a unique kebab-case ID across all angle files.
+# Built-in find angles. Each angle belongs to one lens. Architecture angles state a cost.
 
-- id: changed-contract
+# correctness
+- id: request-vs-diff
   tag: find
-  tell: "A signature, return value, error, or behavior changes."
-  asks: Which callers assume the old contract?
-- id: removed-behavior
+  lens: correctness
+  tell: A request, ticket or change description states the intended behavior.
+  asks: >-
+    What does the request ask for that the diff omits? What does the diff add beyond the request?
+    Reverse each claim of the change description. Does the diff still fit?
+    Does each acceptance point hold for every variant it names?
+
+- id: input-and-boundary
   tag: find
-  tell: Lines or branches were deleted.
-  asks: What relied on the removed behavior?
-- id: new-input-path
+  lens: correctness
+  tell: Code accepts a new value, compares a threshold or count, computes a figure, or turns outside data into a type. Or code or a template reads a first, optional, raw or enum-like value.
+  asks: >-
+    What happens with bad, empty, null, 0, 1, many, and exactly the limit?
+    What handles an empty list, or an unknown enum, type or variant?
+    Does the code tell "no" apart from "never answered"?
+    Can two kinds of ID or quantity be swapped? Does anything reject a value outside the known set?
+    Can the type hold a forbidden combination, or does deserialization skip its checks?
+    Does the code compute a figure that is already stored? Does a sum include every item, also the group's own items?
+
+- id: failure-and-retry
   tag: find
-  tell: A new parameter, endpoint or field accepts input.
-  asks: Is it reachable with bad, empty or hostile input?
-- id: failure-path
+  lens: correctness
+  tell: Code adds or changes I/O, a retry, a multi-step write, a background job, a migration, an error path, or a check that skips work.
+  asks: >-
+    What state remains after a timeout, a crash between steps, or a rollback? Can the work resume safely?
+    Can a rollback of the release lose data?
+    Is each repeated side effect safe? Does a permanent failure stop the retry?
+    What bounds the wait and the backlog? What happens when the service is down?
+    Can the caller tell a failure or fallback from real data? Does a broad catch swallow a cancellation?
+    Can a skip condition ever be true on real data, and does the skip log a warning?
+    How does the person who runs the software find and recover failed work: an error message, exit status, log, metric, alert or failed-item queue?
+
+- id: state-and-order
   tag: find
-  tell: I/O, a retry or a multi-step write was added or changed.
-  asks: What happens on a timeout or a partial write?
-- id: shared-state
+  lens: correctness
+  tell: Code uses mutable, cached or shared state, lets code outside the owner change it, or has steps that depend on an order.
+  asks: >-
+    Can a race, a stale read, or a write from another request, test or run occur?
+    What enforces the order of the steps and the legal state changes?
+    Who else can change the state, and which rule can they break?
+    What resets, keys, locks or expires the state?
+    Is context that is bound to a thread, task or user restored on each exit path?
+
+- id: screen-and-form
   tag: find
-  tell: Mutable state, caching or ordering is involved.
-  asks: Can a race or a stale read occur?
-- id: boundary-input
+  lens: correctness
+  tell: The change touches a user interface, form, client model, or the data that a client sends or shows.
+  asks: >-
+    Follow each changed user flow from the first input to the saved or returned data.
+    After the user clears, reselects or edits a field, which other values change? Does a typed value survive?
+    Does the sent payload hold what the screen shows?
+    After a failed save or delete, does the screen still show the true state?
+    Does each client guard check the same relation as the server, before any side effect?
+
+- id: config-and-gates
   tag: find
-  tell: A threshold, count or range is compared or computed.
-  asks: What happens at 0, 1, empty, null and exactly the limit?
-- id: absent-vs-default-field
+  lens: correctness
+  tell: Behavior depends on a flag, setting, profile or environment variable, or code embeds a URL, ID or path.
+  asks: >-
+    What happens with the flag off, and with the setting absent or invalid?
+    Which code reads the setting? Does the value differ between environments?
+    Does the value reach the intended setting, and is a conditional part set up before its first use?
+
+- id: old-code-and-bypass
   tag: find
-  tell: A field is optional or defaulted.
-  asks: Does the code tell "no" apart from "never answered"?
-- id: gated-path
+  lens: correctness
+  tell: The diff keeps, edits or skips an old guard, pin, permission, package, rule, constant, setting or reference. Or it loosens or bypasses a check or safety hook.
+  asks: >-
+    Is the old item unsafe, dead, stale or against a written rule on its own? Does anything still need it?
+    Does the history show why it exists, and does that reason still hold?
+    Does a bypass have a reason and a recorded follow-up, in a ticket or issue where the project tracks them, or did it only make a check pass?
+    Which failure remains after the bypass?
+
+- id: platform-claim
   tag: find
-  tell: Behavior depends on a flag, environment variable or config value.
-  asks: How does the change behave with the flag off?
-- id: test-cant-fail
+  lens: correctness
+  tell: The change relies on assumed behavior of a framework, API, library or CLI. Or it calls an API with pages, quotas or limits.
+  asks: >-
+    Which official doc, installed source or real output for the installed version confirms the behavior?
+    Name the source, or show the output that contradicts the assumption.
+    Does the call read every page and stay inside the documented limit at the expected volume?
+
+# contract
+- id: contract-and-callers
   tag: find
-  tell: "The change adds or edits a test."
-  asks: "Would the test fail with wrong code?"
-- id: ticket-diff
+  lens: contract
+  tell: A signature, return value, error, field, stored shape or behavior changes, lines are deleted, or a caller parses prose or relies on field order.
+  asks: >-
+    List every caller, reader, external client and implementer of the old contract. Which one breaks?
+    What relied on the removed behavior?
+    Who catches a new exception or error value, and does that roll back a transaction or other work?
+    Does a new error form or a generic wrapper hide the real result from a caller?
+    While old and new versions read each other's data, which old reader, writer or queued message fails?
+    If writes move to another store or field, what orders the migration, the backfill and the dual write?
+    Does each query or field selection match the type that receives it? Does the producer state the shape that a caller parses?
+    Must other copies of the same rule change too? Do sibling entry points write the same fields in the same way?
+
+# security
+- id: access-control
   tag: find
-  tell: A ticket is linked to the change.
-  asks: "What work from the ticket does the diff omit? What work does the diff add beyond the ticket?"
-- id: odd-old-code
+  lens: security
+  tell: Code reads or changes an object by an ID from the caller, acts on a list, binds request fields, adds a role or data-access method, or runs work after the request ends. Or it opens a route or command, also a diagnostic or admin one, or changes a security or origin setting.
+  asks: >-
+    Does the path check that this caller, user or tenant can act on this object, on every item of a list, and on each linked object it changes? Sign-in alone is not enough.
+    Can a caller set a field it must not control?
+    Which identity runs the work after the request ends, is the actor recorded, and what cancels the work?
+    Does the stated reason for a disabled protection cover every client of the route or command?
+    Which origins, with which credentials, can reach the route?
+    Who can reach a diagnostic or admin route or command, and what does it reveal?
+    Does every path that grants a new authority apply the same gate, and does a test prove a refusal?
+    Does a revocation reach each token, cache and task copy?
+
+- id: untrusted-input-to-sink
   tag: find
-  tell: "The diff keeps, edits or skips an old guard, pin, permission, installed package, rule, constant, setting or reference. The old item is itself unsafe, dead, redundant, stale or against a written rule, not just misused by new code."
-  asks: "Is the old item unsafe or wrong on its own? Name what gets through or breaks. Does anything in the repo still use or need it? Does git log -S or blame show why the old line exists, and does that reason still hold?"
-- id: inverse-pr-text
+  lens: security
+  tell: A new parameter, field, argument or endpoint accepts input. Or input, stored data or an external response reaches a query, command, template, HTML or CSS, file path, redirect, or a URL that the code calls. Or code asserts, unwraps, casts or indexes a value from outside the process.
+  asks: >-
+    Follow the value from its source to the sink. Can it change the structure or leave the allowed target?
+    Is there a parameterized form, an escape for this exact context, a root check, or an allowed host list?
+    Does a call to a URL from a response or input send credentials before the host check?
+    Does the code turn off the escaping or sanitizing of a framework or library?
+    Does the code accept a hostile value, such as a negative quantity or a huge size or count?
+    Can crafted input skip the checks of a type, or crash the request or process?
+
+- id: secret-or-private-data-out
   tag: find
-  tell: The description claims a behavior.
-  asks: "Reverse the claim. Does the diff still fit?"
-- id: external-limits
+  lens: security
+  tell: A log, error, event, cache, file, task payload, tool or command output, or response carries a field. Or code holds or compares a secret, or a prompt or tool description changes.
+  asks: >-
+    Who can read the sink, and do they need the value?
+    Does it hold personal data, secrets, internal IDs, internal names, or stack traces?
+    Does the value stay after revocation or deletion? Does a retry or replay reuse a stale copy?
+    Is a real secret committed? Does a secret comparison use a constant-time function?
+    Does a refusal by a tool or command reach the user with its real reason?
+
+# architecture
+- id: two-sources-of-truth
   tag: find
-  tell: "Changed code calls an external API with paged results, a rate limit, a quota or a payload cap."
-  asks: "Does the call read every page, or stay inside the documented limit at the expected volume? Cite the vendor limit."
-- id: timing-env-dependent-test
+  lens: architecture
+  tell: Two places store, cache, compute or name the same fact. Or the diff copies a block, or writes its own version of an existing helper or library function.
+  asks: >-
+    Which copy wins when they disagree, and what updates the other copy?
+    What updates a stored total or status when an input changes?
+    Which part silently depends on a shared table, key, file or name?
+    Which helper in the repo or in a dependency already does this job? Would a fix in one copy miss the other?
+  cost: The copies diverge without detection.
+
+- id: growth-and-limits
   tag: find
-  tell: A test sets a timeout, sleeps, or reads environment variables or machine state.
-  asks: "Does it pass on slower machines or with different environment values? What sets the timeout?"
-- id: new-throw-on-shared-path
+  lens: architecture
+  tell: Code loops over I/O, loads a set of records or items, keeps state in memory, or holds a connection, lock or file during slow work. Or long work runs on a shared pool or event loop.
+  asks: >-
+    How does the cost grow with input size, stored data or time? What bounds each read, cache and collection, and what removes entries?
+    What holds the connection, lock or shared thread during the wait, and which other work does it block? What external effect remains after a rollback?
+    Does a migration scan a full table or all stored data, and is that acceptable at real data volume?
+  cost: Performance degrades, a pool runs out, or data is cut off as the data grows.
+
+- id: wrong-owner
   tag: find
-  tell: "An existing method, interceptor, or aspect starts throwing a refusal, validation error, or exception."
-  asks: "Which callers catch broadly or run in a transaction? What happens to each caller and transaction?"
-- id: convention-doc-violation
+  lens: architecture
+  tell: Logic sits outside the place that owns its data, or a caller needs internal details of a unit. Or a unit uses a type from a higher layer or a vendor SDK, an entry point or UI reaches storage directly, or an import closes a cycle.
+  asks: >-
+    Which unit owns the rule? Name the import or call that crosses the boundary.
+    Can a caller misuse the unit and still compile?
+    Does a callee branch on data that belongs to its caller?
+    Did an ownership move leave the old logic active?
+    Name the concrete change or failure that the placement causes.
+  cost: The next caller repeats the rule or breaks it.
+
+# tests
+- id: test-can-fail
   tag: find
-  tell: The change touches code that a written project convention covers.
-  asks: "Read the convention docs that the project names for the touched area. Does the change break a stated rule? Cite the rule and the code, each as file:line. Skip a rule that the docs only suggest."
+  lens: tests
+  tell: The change adds, edits, loosens, skips or enables a test, mock, fixture or expected value.
+  asks: >-
+    Name a wrong implementation. Does the test fail with it?
+    Does the test check the value and not only the status or the call?
+    Does the mock accept any argument? Does the fixture match the data that the code gets in real use?
+    Is the expected value independent of the code, and not just a default?
+    If the change edits an expected value, is the new value correct, or is it the output of the bug?
+    Does a rename of a private helper break the test?
+    Does a skipped or loosened test state a reason that still holds? Does a bypassed check have a recorded follow-up, in a ticket or issue where the project tracks them?
+    Does an enabled test run now, check the right behavior, and fail on the code before the fix?
+
+- id: untested-path
+  tag: find
+  lens: tests
+  tell: The change adds or edits a branch, guard, fallback, threshold, response, retry, entry point or public function or method. Or a request or ticket names an acceptance point.
+  asks: >-
+    Which existing test fails with wrong behavior on this path, directly or through a caller?
+    If there is none, name an input that fails unnoticed.
+    Check these cases: side effects after an early return, the fallback result, and the last retry.
+    Check the limit itself and both neighbors, invalid input, each role or state, and each sibling entry point.
+    Does a test cover each acceptance point, for every variant it names?
+
+- id: flaky-or-leaking-test
+  tag: find
+  lens: tests
+  tell: A test sleeps, sets a timeout, checks an absence after async work, or reads the clock, timezone, environment or machine state. Or it opens a stream, connection or thread, or shares static or global state, or a fixed path.
+  asks: >-
+    Which signal proves that the work finished? Does a wait that times out fail the test?
+    Does the test pass on a slow machine, in another timezone, and with other environment values?
+    Does the test setup force a value that users do not share?
+    Can two tests or runs see each other's writes?
+    Does each exit close or join the resource? Does a worker hold a connection that it does not use?
+
+# simplicity
+- id: duplicate-or-dead-code
+  tag: find
+  lens: simplicity
+  tell: The change adds a helper, copies a block, or leaves code, a setting or a parameter that nothing uses.
+  asks: >-
+    Search by behavior and by name. Does a helper in the repo or a library already do this job?
+    Would a fix in one copy miss the other copy?
+    Does a caller, framework or registration use the code?
+
+# consistency
+- id: peer-and-written-convention
+  tag: find
+  lens: consistency
+  tell: The change adds a file, function, test or name beside others of the same kind, or touches code that a written convention covers. Or it adds a setting, a decision path or a consumer, or changes wording that comes from a request, ticket or source document.
+  asks: >-
+    Read the convention docs for the area, if any. Read the known traps that the project's principles or standards files name, if any.
+    Which stated rule does the change break? Cite the rule and the code.
+    Compare two peers for names, parameters, imports, style, errors, timeouts, helpers, assertions, logs, alerts, docs, registration, configuration, tests and placement.
+    Is a difference without a reason? Cite each peer.
+    Does a new decision path or consumer report what the person who runs it needs, such as errors, logs, metrics or alerts?
+    Which code reads a new setting, who needs it, and what removes a temporary one?
+    Does each name of a file, module, class or package describe its content?
+    Does the wording match its source text? Does each defined term read the same everywhere?
+
+- id: comment-truth
+  tag: find
+  lens: consistency
+  tell: A comment, doc comment or instruction text changed, the code under one changed, or new code looks wrong on purpose.
+  asks: >-
+    Does each stated name, default, return, error and guarantee match the code?
+    Does code that looks wrong on purpose have a one-line reason?
+    Does a warning reach the person who makes the wrong edit or call?
+    Does a comment only repeat the code, the framework or another comment? Is it longer than its risk needs?
+    Does a TODO name its risk, and its ticket or issue where the project tracks them? Does a suppression still have its cause?
+    Does a temporary task label remain in the code? Does a long rationale belong in a reference document?
+    File all comment defects of one file as one claim.

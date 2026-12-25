@@ -153,7 +153,7 @@ def _open(cv: Converge, mode: str = "claim", lenses: str = "", cut: str = "none"
 def _cover(cv: Converge, *lenses: str) -> None:
     """Close find coverage: each find angle of each lens is recorded not applicable."""
     for lens in lenses:
-        angles = (CLAIM_ANGLE,) if lens == model.CLAIM_LENS else ("changed-contract", "failure-path")
+        angles = (CLAIM_ANGLE,) if lens == model.CLAIM_LENS else ("broken-caller", "broken-write")
         for angle in angles:
             cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", angle,
                   "--lens", lens, "--reason", "nothing to find")
@@ -170,7 +170,7 @@ def test_claims_lens_has_only_its_own_find_angle_in_coverage(cv: Converge) -> No
     _open(cv, "both", "correctness")
     out = cv.ok("coverage", "s1").stdout
     assert f"LENS claims ran=- na=- missing={CLAIM_ANGLE}" in out
-    assert "LENS correctness ran=- na=- missing=changed-contract,failure-path" in out
+    assert "LENS correctness ran=- na=- missing=broken-caller,broken-write" in out
     assert CLAIM_ANGLE not in next(line for line in out.splitlines()
                                    if line.startswith("LENS correctness"))
 
@@ -183,10 +183,10 @@ def test_other_lenses_never_get_the_claims_angle(cv: Converge) -> None:
 
 def test_claims_lens_takes_no_lens_less_find_angle(cv: Converge) -> None:
     _open(cv, "claim")
-    err = cv.file(lens="claims", angle="changed-contract", code=2)
-    assert "angle 'changed-contract' has no lens; lens claims uses only angles of lens claims" in err
+    err = cv.file(lens="claims", angle="broken-caller", code=2)
+    assert "angle 'broken-caller' has no lens; lens claims uses only angles of lens claims" in err
     for command in ("find-run", "angle-na"):
-        args = ("--as", FINDER, "--lens", "claims", "--angle", "changed-contract")
+        args = ("--as", FINDER, "--lens", "claims", "--angle", "broken-caller")
         extra = (("--tell", "t", "--searches", "s", "--positive-control", "p", "--result", "none")
                  if command == "find-run" else ("--phase", "find", "--reason", "r"))
         assert "lens claims uses only angles of lens claims" in cv.refused(command, "s1", *args, *extra)
@@ -205,7 +205,7 @@ def test_file_with_the_claims_lens_is_refused_in_finding_mode(cv: Converge) -> N
 
 def test_file_with_another_lens_is_refused_in_claim_mode(cv: Converge) -> None:
     _open(cv, "claim")
-    err = cv.file(lens="correctness", angle="changed-contract", code=2)
+    err = cv.file(lens="correctness", angle="broken-caller", code=2)
     assert "file: mode claim takes only lens claims; got 'correctness'" in err
     assert len(cv.events()) == 1
 

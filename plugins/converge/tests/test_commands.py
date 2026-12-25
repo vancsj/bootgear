@@ -86,16 +86,16 @@ def _to_attack(cv: Converge) -> None:
 def test_find_commands_print_the_finder_step(cv: Converge) -> None:
     cv.init(config=TASK)
     out = _lines(cv, "file", "s1", "--as", FINDER, "--lens", "correctness",
-                 "--angle", "changed-contract", "--origin", "lens", "--loc", "a.py:1",
+                 "--angle", "broken-caller", "--origin", "lens", "--loc", "a.py:1",
                  "--claim", "c", "--trigger", "t", *FILE_ARGS)
     assert out == ["FILED F001", _role_next(cv, FINDER, structured=False)]
     out = _lines(cv, "find-run", "s1", "--as", FINDER, "--lens", "correctness",
-                 "--angle", "changed-contract", "--tell", "t", "--searches", "s",
+                 "--angle", "broken-caller", "--tell", "t", "--searches", "s",
                  "--positive-control", "p", "--result", "F001")
-    assert out == ["FIND-RUN seq=3 lens=correctness angle=changed-contract", _role_next(cv, FINDER, structured=False)]
+    assert out == ["FIND-RUN seq=3 lens=correctness angle=broken-caller", _role_next(cv, FINDER, structured=False)]
     out = _lines(cv, "angle-na", "s1", "--as", FINDER, "--phase", "find",
-                 "--angle", "failure-path", "--lens", "correctness", "--reason", "no I/O")
-    assert out == ["ANGLE-NA seq=4 phase=find angle=failure-path", _role_next(cv, FINDER, structured=False)]
+                 "--angle", "broken-write", "--lens", "correctness", "--reason", "no I/O")
+    assert out == ["ANGLE-NA seq=4 phase=find angle=broken-write", _role_next(cv, FINDER, structured=False)]
 
 
 def test_escalate_and_cut_before_print_the_plan_step(cv: Converge) -> None:
@@ -325,7 +325,7 @@ def test_gap_hunt_file_refuses_a_bad_angle_label(cv: Converge, angle: str) -> No
 
 def test_unknown_find_angle_lists_the_find_angles(cv: Converge) -> None:
     cv.init()
-    ids = "changed-contract, failure-path, god-object"
+    ids = "broken-caller, broken-write, mixed-duties"
     suffix = f"(not in this slate's init snapshot); find angles: {ids}"
     d = str(cv.dir)
     err = cv("file", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness", "--angle", "nope",
@@ -342,7 +342,7 @@ def test_unknown_find_angle_lists_the_find_angles(cv: Converge) -> None:
 
 
 def test_unknown_find_angle_on_a_slate_without_find_angles(cv: Converge) -> None:
-    cv.init(config={"angles": {"disable": ["changed-contract", "failure-path", "god-object"]}})
+    cv.init(config={"angles": {"disable": ["broken-caller", "broken-write", "mixed-duties"]}})
     err = cv("file", "s1", "--dir", str(cv.dir), "--as", FINDER, "--lens", "correctness",
              "--angle", "nope", "--loc", "a.py:1", "--claim", "c", "--trigger", "t",
              "--origin", "lens", *FILE_ARGS, code=2).stderr

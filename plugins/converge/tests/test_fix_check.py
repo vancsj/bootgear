@@ -170,7 +170,7 @@ def test_fix_check_pass_compares_against_last_cutoff_before_the_first_fix_check(
     _set_event_timestamp(cv, "s1", "cutoff", "2026-01-01T00:00:00Z")
     _review(cv, "early")
     _set_event_timestamp(cv, "early", "cutoff", "2026-01-01T00:00:01Z")
-    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "failure-path",
+    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "broken-write",
           "--lens", "correctness", "--reason", "the fix adds no I/O")
     cv.ok("cutoff", "s1")
     _set_event_timestamp(cv, "s1", "cutoff", "2026-01-01T00:00:02Z")

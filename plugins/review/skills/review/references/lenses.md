@@ -7,7 +7,7 @@ Give each finder its selected rows, the diff, and the linked ticket. Record each
 | `correctness` | Find changed behavior that fails for a reachable input or event order. Check edge cases, failure paths, and state. |
 | `tests` | Find changed behavior that no test would catch breaking. Find tests that cannot fail. |
 | `security` | Check injection, authorization, authentication, and secrets. Find a path to unauthorized data or effects. |
-| `architecture` | Check fit with surrounding code. Require a design-pattern tell in the diff and a cost scenario in the repo. |
+| `architecture` | Check fit with surrounding code. Require an angle tell in the diff and a cost scenario in the repo. |
 | `simplicity` | Find abstractions, branches, complexity, or duplicate utilities the change can remove without changing behavior. |
 | `contract` | Check callers and consumers of public API, schema, CLI, event, and file formats. Find broken or unstated contracts. |
 | `consistency` | Compare names, structure, errors, docs, and tests with peers inside and outside the file. Cite each peer as `file:line`. Use `traced` only with all citations. Otherwise use `inferred`. |

@@ -45,8 +45,8 @@ def test_public_discovery_lists_unassigned_numbered_owners_without_writes(cv: Co
     assert data["state"] == "working"
     ready = {row["seat"]: row["subjects"] for row in data["ready"]}
     assert set(ready) == {"finder", "finder-2"}
-    assert any("changed-contract" in subject for subject in ready["finder"])
-    assert any("failure-path" in subject for subject in ready["finder-2"])
+    assert any("broken-caller" in subject for subject in ready["finder"])
+    assert any("broken-write" in subject for subject in ready["finder-2"])
     stat = cv.path().stat()
     assert data["dependencies"] == [{"path": "slates/s1.jsonl", "fingerprint": {
         field: getattr(stat, "st_" + field) for field in ("dev", "ino", "size", "mtime_ns", "ctime_ns")}}]
@@ -57,7 +57,7 @@ def test_public_discovery_lists_unassigned_numbered_owners_without_writes(cv: Co
 def test_public_discovery_tracks_claim_reply_and_waiting_owners(cv: Converge, host):
     cv.init("s1", "correctness", config={"parallelism": {"finder": 2, "r1": 2},
             "steps": {"cut": "none", "gap_hunt": False, "escalate": False}, "angles": {"disable": DISABLED}})
-    for actor, angle in (("finder", "changed-contract"), ("finder-2", "failure-path")):
+    for actor, angle in (("finder", "broken-caller"), ("finder-2", "broken-write")):
         claim = cv.file(agent=actor, angle=angle)
         cv.ok("find-run", "s1", "--as", actor, "--lens", "correctness", "--angle", angle,
               "--tell", "changed caller", "--searches", "rg caller", "--positive-control", "caller found",
@@ -196,8 +196,8 @@ def test_early_finder_completion_is_a_domain_refusal_that_names_the_owed_actions
     assert result.returncode == 3, result.stderr
     lines = result.stderr.splitlines()
     assert lines[0] == "finish the assignment's evidence before completing it"
-    assert "find-run or angle-na lens correctness angle changed-contract" in lines
-    assert "find-run or angle-na lens correctness angle failure-path" in lines
+    assert "find-run or angle-na lens correctness angle broken-caller" in lines
+    assert "find-run or angle-na lens correctness angle broken-write" in lines
     assert not any(line.startswith(("file", "claim")) for line in lines)
     assert cv.path().read_bytes() == before
 

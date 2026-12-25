@@ -365,9 +365,11 @@ def cmd_prune(args: argparse.Namespace) -> None:
 
 
 def cmd_angles(args: argparse.Namespace) -> None:
+    warnings: list[str] = []
     try:
         resolved = config_mod.resolve(args.project_root, args.config)
-        rows = angles_mod.resolve(args.angles, resolved["effective"], Path(resolved["project_root"]))
+        rows = angles_mod.resolve(args.angles, resolved["effective"], Path(resolved["project_root"]),
+                                  warnings=warnings)
     except (config_mod.ConfigError, angles_mod.AngleError) as exc:
         _refuse(exc.problems)
     basis = resolved["effective"]["cutoff"]["difficulty_basis"]
@@ -394,7 +396,11 @@ def cmd_angles(args: argparse.Namespace) -> None:
         extra = "".join(f" {k}={row[k]}" for k in ("field", "lens") if k in row)
         lines.append(f"{row['tag']} {row['id']}{extra} — tell: {row['tell']} — asks: {row['asks']}")
         lines.extend(f"  {value}: {test}" for value, test in row.get("values", {}).items())
-    emit(args.output_mode, {"angles": rows, "difficulty_basis": basis}, lines)
+    data: dict[str, Any] = {"angles": rows, "difficulty_basis": basis}
+    if warnings:
+        data["warnings"] = warnings
+        lines.extend(f"WARN {warning}" for warning in warnings)
+    emit(args.output_mode, data, lines)
 
 
 def cmd_config(args: argparse.Namespace) -> None:

@@ -121,14 +121,14 @@ def test_loc_helpers_split_paths_and_ranges() -> None:
 def test_file_needs_evidence_and_tier(cv: Converge) -> None:
     cv.init()
     err = cv.refused("file", "s1", "--as", FINDER, "--lens", "correctness",
-                     "--angle", "changed-contract", "--origin", "lens", "--loc", "a.py:1",
+                     "--angle", "broken-caller", "--origin", "lens", "--loc", "a.py:1",
                      "--claim", "c", "--trigger", "t")
     assert "the following arguments are required: --evidence, --tier" in err
     assert "--tier <tier>" in err
     err = cv.file(tier="guessed", code=2)
     assert "`tier` must be one of reproduced, traced, inferred; got 'guessed'" in err
     fields = {"id": "F001", "loc": "a.py:1", "claim": "c", "trigger": "t", "origin": "lens",
-              "lens": "correctness", "angle": "changed-contract"}
+              "lens": "correctness", "angle": "broken-caller"}
     problems = cv.append("file", FINDER, **fields)
     assert any(("file: missing required field `evidence`") in problem for problem in problems)
     assert any(("file: missing required field `tier`") in problem for problem in problems)
@@ -202,8 +202,8 @@ def test_attack_fields(cv: Converge) -> None:
 def test_table_attack_angle_rules(cv: Converge) -> None:
     cv.ready()
     assert (any(("unknown attack angle 'made-up' (not in this slate's init snapshot)") in problem for problem in cv.check("F001", "made-up")))
-    assert any(("unknown attack angle 'deliberate' (not in this slate's init snapshot)") in problem for problem in cv.check(
-        "F001", "deliberate"))
+    assert any(("unknown attack angle 'intended-or-decided' (not in this slate's init snapshot)") in problem for problem in cv.check(
+        "F001", "intended-or-decided"))
     assert cv.check("F001", BATCH_1[0]) == []
     assert (any((f"attack: angle {BATCH_1[0]!r} was already used on F001") in problem for problem in cv.check("F001", BATCH_1[0])))
     assert cv.append("angle-na", R1, phase="attack", angle=BATCH_1[1], claim="F001",

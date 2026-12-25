@@ -73,7 +73,7 @@ def _writer(dir_: str, home: str, env_extra: dict[str, str], agent: str, count: 
     env = {**os.environ, **env_extra, "HOME": home}
     for i in range(count):
         subprocess.run([*GEAR_ARGS, "file", "s1", "--dir", dir_, "--as", agent,
-                        "--lens", "correctness", "--angle", "changed-contract",
+                        "--lens", "correctness", "--angle", "broken-caller",
                         "--loc", f"src/{agent}.py:{i + 1}", "--claim", f"{agent} claim {i}",
                         "--trigger", "t", "--origin", "lens", *FILE_ARGS],
                        check=True, capture_output=True, env=env)
@@ -106,7 +106,7 @@ def test_writer_waits_for_the_lock(cv: Converge) -> None:
     fcntl.flock(fd, fcntl.LOCK_EX)
     try:
         proc = subprocess.Popen([*GEAR_ARGS, *cv.with_dir("file", "s1"), "--as", "f1",
-                                 "--lens", "correctness", "--angle", "changed-contract",
+                                 "--lens", "correctness", "--angle", "broken-caller",
                                  "--loc", "a.py:1", "--claim", "c", "--trigger", "t",
                                  "--origin", "lens", *FILE_ARGS],
                                 env=cv.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -134,7 +134,7 @@ def test_hand_corrupted_line_refuses_every_command(cv: Converge) -> None:
         assert "ledger is corrupt" in err and "line 2" in err
     before = cv.path().read_bytes()
     assert "ledger is corrupt" in cv.refused("angle-na", "s1", "--as", "x", "--phase", "find",
-                                              "--angle", "failure-path", "--lens", "security",
+                                              "--angle", "broken-write", "--lens", "security",
                                               "--reason", "r")
     assert cv.path().read_bytes() == before
 

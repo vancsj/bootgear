@@ -121,9 +121,10 @@ def load_file(path: Path) -> list[dict[str, Any]]:
 
 
 def resolve(files: list[Path], config: dict[str, Any] | None = None,
-            project_root: Path | None = None, mode: str = "finding") -> list[dict[str, Any]]:
+            project_root: Path | None = None, mode: str = "finding",
+            warnings: list[str] | None = None) -> list[dict[str, Any]]:
     """builtin + (claims, for modes claim and both) + `files` + config `angles.files` −
-    config `angles.disable`."""
+    config `angles.disable`. `warnings` collects disabled ids that no loaded angle has."""
     config = config or {}
     angles_cfg = config.get("angles", {})
     root = project_root or Path.cwd()
@@ -154,6 +155,12 @@ def resolve(files: list[Path], config: dict[str, Any] | None = None,
     if problems:
         raise AngleError(problems)
     disabled = set(angles_cfg.get("disable", []))
+    if warnings is not None and disabled:
+        # Claim angles load only for some modes, but their ids are always known.
+        unknown = sorted(disabled - {row["id"] for row in [*rows, *load_file(CLAIMS)]})
+        if unknown:
+            warnings.append(f"angles.disable: no loaded angle has id {', '.join(unknown)}; "
+                            "an angle file that was not loaded can define it")
     rows = [row for row in rows if row["id"] not in disabled]
     gaps = value_gaps(rows)
     if gaps:

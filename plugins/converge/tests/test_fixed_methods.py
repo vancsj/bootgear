@@ -53,7 +53,7 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
             config={"steps": {"cut": "none", "gap_hunt": False, "escalate": False}})
     assert cv.events()[0]["config"]["angles"]["disable"] == []
     claim = cv.file(lens="correctness" if mode == "finding" else "claims",
-                    angle="changed-contract" if mode == "finding" else "load-bearing-assertions")
+                    angle="broken-caller" if mode == "finding" else "load-bearing-assertions")
     if mode == "finding":
         cv.cover(lenses=("correctness",))
     else:
@@ -91,7 +91,7 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
     else:
         _submit(cv, remaining, "no-refutation", checks=_checks(list(METHODS)))
     fixed_names = [row["id"] for row in cv.events()[0]["angles"] if row["tag"] == "attack"]
-    assert len(fixed_names) == 15
+    assert len(fixed_names) == 17
     for _ in range(len(fixed_names)):
         row = cv.status()["plan"][0][0]
         if row["batch"] == "fresh-eye":

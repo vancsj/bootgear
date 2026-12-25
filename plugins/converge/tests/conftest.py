@@ -32,15 +32,15 @@ sys.path.insert(0, os.environ.get("CONVERGE_SRC", str(PLUGIN_DIR / "src")))
 from converge import ledger
 
 FIND_ANGLES = """\
-- id: changed-contract
+- id: broken-caller
   tag: find
   tell: signature or semantics changed
   asks: which callers assume the old contract?
-- id: failure-path
+- id: broken-write
   tag: find
   tell: I/O or multi-step write
   asks: timeout, partial write?
-- id: god-object
+- id: mixed-duties
   tag: find
   lens: architecture
   tell: one class gains unrelated duties
@@ -66,9 +66,9 @@ AFTER_DEFAULTS = {"difficulty": "cross-cutting", "choice": CHOICE}
 
 # The attack angles a `ready` slate keeps, in snapshot order: exactly one table batch.
 BATCH_1 = ("cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default")
-DISABLED = ["downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate",
-            "decision-record", "sibling-capability", "evidence-sufficiency", "alternative-explanation",
-            "independent-derivation", "source-authority"]
+DISABLED = ["downstream-consumer", "inverse-reading", "intended-or-decided", "guarded-or-provided-elsewhere",
+            "trigger-exists-today", "already-settled-or-old", "convention-or-preference", "existing-proof",
+            "evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority"]
 
 
 # The full-depth allocation: five agent ids per slate, main included.
@@ -157,7 +157,7 @@ class Converge:
         return ids
 
     def file(self, slate: str = "s1", agent: str = FINDER, lens: str = "correctness",
-             angle: str = "changed-contract", origin: str = "lens", claim: str = "x breaks y",
+             angle: str = "broken-caller", origin: str = "lens", claim: str = "x breaks y",
              extra: tuple[str, ...] = (), code: int = 0, evidence: str = FILE_EVIDENCE,
              tier: str = "traced", loc: str = "src/a.py:10") -> str:
         args = ["--as", agent, "--loc", loc, "--claim", claim,
@@ -197,7 +197,7 @@ class Converge:
 
     def cover(self, slate: str = "s1", lenses: tuple[str, ...] = ("correctness", "security")) -> None:
         for lens in lenses:
-            for angle in ("changed-contract", "failure-path"):
+            for angle in ("broken-caller", "broken-write"):
                 self.ok("angle-na", slate, "--as", FINDER, "--phase", "find",
                         "--angle", angle, "--lens", lens, "--reason", "no I/O in diff")
 

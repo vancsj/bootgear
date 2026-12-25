@@ -49,7 +49,7 @@ def test_shared_angles_find_uses_caller_and_config_files(tmp_path: Path) -> None
     caller_angles.write_text(FIND_ANGLES)
     caller = _ok(tmp_path, "angles", "--project-root", str(tmp_path), "--tag", "find",
                  "--angles", str(caller_angles))
-    assert "find changed-contract" in caller.stdout
+    assert "find broken-caller" in caller.stdout
 
     config_angles = tmp_path / "config-angles.yaml"
     config_angles.write_text(FIND_ANGLES)
@@ -57,7 +57,7 @@ def test_shared_angles_find_uses_caller_and_config_files(tmp_path: Path) -> None
     config.write_text("angles: {files: [config-angles.yaml]}\n")
     configured = _ok(tmp_path, "angles", "--project-root", str(tmp_path), "--config", str(config),
                       "--tag", "find")
-    assert "find changed-contract" in configured.stdout
+    assert "find broken-caller" in configured.stdout
 
 
 def test_shared_init_refuses_an_unknown_mode(tmp_path: Path) -> None:
@@ -73,12 +73,12 @@ def test_shared_find_commands_print_the_finder_step(tmp_path: Path) -> None:
     slate.init()
     assert slate.file("c").stdout.splitlines() == ["FILED F001", slate.role_next(FINDER, structured=False)]
     out = slate.lines("find-run", "--as", FINDER, "--lens", "correctness",
-                      "--angle", "changed-contract", "--tell", "t", "--searches", "s",
+                      "--angle", "broken-caller", "--tell", "t", "--searches", "s",
                       "--positive-control", "p", "--result", "F001")
-    assert out == ["FIND-RUN seq=3 lens=correctness angle=changed-contract", slate.role_next(FINDER, structured=False)]
-    out = slate.lines("angle-na", "--as", FINDER, "--phase", "find", "--angle", "failure-path",
+    assert out == ["FIND-RUN seq=3 lens=correctness angle=broken-caller", slate.role_next(FINDER, structured=False)]
+    out = slate.lines("angle-na", "--as", FINDER, "--phase", "find", "--angle", "broken-write",
                       "--lens", "correctness", "--reason", "no I/O")
-    assert out[0] == "ANGLE-NA seq=4 phase=find angle=failure-path"
+    assert out[0] == "ANGLE-NA seq=4 phase=find angle=broken-write"
 
 
 def test_shared_gap_hunt_files_after_find_coverage(tmp_path: Path) -> None:
@@ -86,13 +86,13 @@ def test_shared_gap_hunt_files_after_find_coverage(tmp_path: Path) -> None:
     slate.init(config=STEPS.replace("gap_hunt: false", "gap_hunt: true"))
     slate.file()
     gap = ("--origin", "gap-hunt")
-    err = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "changed-contract",
+    err = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "broken-caller",
                       "--loc", "a.py:1", "--claim", "ticket asks for retries",
                       "--trigger", "caller retries", *FILE_ARGS, *gap, code=2)
     assert "  - file: gap-hunt claims are filed after find coverage is complete" in err
     assert err[-1] == (slate.role_next(R2, structured=False))
     slate.cover()
-    out = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "changed-contract",
+    out = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "broken-caller",
                       "--loc", "a.py:1", "--claim", "ticket asks for retries",
                       "--trigger", "caller retries", *FILE_ARGS, *gap)
     assert out[0] == "FILED F002"
@@ -239,7 +239,7 @@ def test_shared_fresh_eye_closes_at_cap_twenty_without_last(tmp_path: Path) -> N
 def test_shared_angle_na_refusal_shows_the_form_for_its_phase(tmp_path: Path) -> None:
     slate = Slate(tmp_path)
     slate.to_attack()
-    err = slate.lines("angle-na", "--as", FINDER, "--phase", "find", "--angle", "failure-path",
+    err = slate.lines("angle-na", "--as", FINDER, "--phase", "find", "--angle", "broken-write",
                       "--reason", "no I/O", code=2)
     assert _example(err).startswith(f"example: {PROGRAM} angle-na ")
     assert "--phase find --lens" in _example(err)
@@ -255,7 +255,7 @@ def test_shared_angle_na_usage_refusal_follows_the_phase(tmp_path: Path) -> None
     slate = Slate(tmp_path)
     slate.to_attack()
     err = slate.lines("angle-na", "--as", FINDER, "--phase", "find", "--lens", "correctness",
-                      "--angle", "failure-path", code=2)
+                      "--angle", "broken-write", code=2)
     assert any("--reason" in line for line in err if not line.startswith("example: ")), err
     assert "--phase find --lens" in _example(err)
     err = slate.lines("angle-na", "--as", R1, "--phase", "attack", "--claim", "F001",

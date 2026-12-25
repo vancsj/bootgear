@@ -1,14 +1,17 @@
 """Angle tables: built-in rows, caller files, config files/disable, validation."""
 from __future__ import annotations
 
+import json
+
 from converge import angles, model
 
 from conftest import PLUGIN_DIR, Converge
 
 ATTACK = {"evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority",
           "cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
-          "downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate",
-          "decision-record", "sibling-capability"}
+          "downstream-consumer", "inverse-reading", *(
+              "intended-or-decided", "guarded-or-provided-elsewhere", "trigger-exists-today",
+              "already-settled-or-old", "convention-or-preference", "existing-proof")}
 EVALUATE = {"blast-radius": "impact", "reversibility": "impact", "who-notices": "impact",
             "affected-count": "size", "entry-points": "reach", "crafted-only": "reach",
             "call-site-count": "rate", "prod-traffic": "rate",
@@ -38,7 +41,7 @@ def test_builtin_rows(cv: Converge) -> None:
 def test_tag_filter_and_caller_file(cv: Converge) -> None:
     assert {r[1] for r in _rows(cv, "--tag", "decide")} == DECIDE
     finds = _rows(cv, "--tag", "find", "--angles", str(cv.angles))
-    assert [r[1] for r in finds] == ["changed-contract", "failure-path", "god-object"]
+    assert [r[1] for r in finds] == ["broken-caller", "broken-write", "mixed-duties"]
     assert finds[2][2] == "lens=architecture"
 
 
@@ -50,27 +53,42 @@ def test_find_tag_refuses_empty_results(cv: Converge) -> None:
 
 def test_mapping_layout_accepted(cv: Converge) -> None:
     mapping = cv.root / "mapped.yaml"
-    mapping.write_text("angles:\n  - {id: odd-old-code, tag: find, tell: t, asks: a}\n")
-    assert [r[1] for r in _rows(cv, "--tag", "find", "--angles", str(mapping))] == ["odd-old-code"]
+    mapping.write_text("angles:\n  - {id: stale-line, tag: find, tell: t, asks: a}\n")
+    assert [r[1] for r in _rows(cv, "--tag", "find", "--angles", str(mapping))] == ["stale-line"]
 
 
 def test_duplicate_within_tag_rejected_across_files(cv: Converge) -> None:
     dup = cv.root / "dup.yaml"
-    dup.write_text("- {id: changed-contract, tag: find, tell: t, asks: a}\n")
+    dup.write_text("- {id: broken-caller, tag: find, tell: t, asks: a}\n")
     err = cv("angles", "--project-root", str(cv.project), "--angles", str(cv.angles), str(dup),
              code=2).stderr
-    assert "duplicate find angle id 'changed-contract'" in err
+    assert "duplicate find angle id 'broken-caller'" in err
     clash = cv.root / "clash.yaml"
-    clash.write_text("- {id: deliberate, tag: attack, tell: t, asks: a}\n")
-    assert "duplicate attack angle id 'deliberate'" in cv(
+    clash.write_text("- {id: intended-or-decided, tag: attack, tell: t, asks: a}\n")
+    assert "duplicate attack angle id 'intended-or-decided'" in cv(
         "angles", "--project-root", str(cv.project), "--angles", str(clash), code=2).stderr
 
 
 def test_repeated_path_and_builtin_load_once(cv: Converge) -> None:
     rows = _rows(cv, "--tag", "find", "--angles", str(cv.angles), str(cv.angles), str(cv.angles.parent / ".." / cv.angles.parent.name / cv.angles.name))
-    assert [r[1] for r in rows] == ["changed-contract", "failure-path", "god-object"]
+    assert [r[1] for r in rows] == ["broken-caller", "broken-write", "mixed-duties"]
     assert {r[1] for r in _rows(cv, "--angles", str(angles.BUILTIN))} == (
         ATTACK | set(EVALUATE) | DECIDE)
+
+
+def test_unknown_disabled_id_warns(cv: Converge) -> None:
+    config = cv.root / "disable.yaml"
+    config.write_text("angles: {disable: [no-such-angle, broken-write, load-bearing-assertions, old-angle]}\n")
+    args = ("--project-root", str(cv.project), "--angles", str(cv.angles), "--config", str(config))
+    listed = cv("angles", *args).stdout
+    init = cv.ok("init", "s1", "--as", "main", "--lenses", "correctness", *args).stdout
+    for out in (listed, init):
+        warning = next(line for line in out.splitlines() if line.startswith("WARN"))
+        assert "no-such-angle, old-angle" in warning
+        assert "broken-write" not in warning and "load-bearing-assertions" not in warning
+    for out in (cv("angles", *args, "--json").stdout,
+                cv.ok("init", "s2", "--as", "main", "--lenses", "correctness", "--json", *args).stdout):
+        assert "no-such-angle, old-angle" in json.loads(out)["warnings"][0]
 
 
 def test_row_validation_lists_every_problem(cv: Converge) -> None:
@@ -89,24 +107,24 @@ def test_row_validation_lists_every_problem(cv: Converge) -> None:
 def test_config_files_and_disable(cv: Converge) -> None:
     cfg = cv.project / ".bootgear" / "config"
     cfg.mkdir(parents=True)
-    (cv.project / "extra.yaml").write_text("- {id: gated-path, tag: find, tell: t, asks: a}\n")
-    (cfg / "converge.yaml").write_text("angles: {files: [extra.yaml], disable: [deliberate, precedent]}\n")
+    (cv.project / "extra.yaml").write_text("- {id: flag-off, tag: find, tell: t, asks: a}\n")
+    (cfg / "converge.yaml").write_text("angles: {files: [extra.yaml], disable: [intended-or-decided, precedent]}\n")
     rows = _rows(cv)
     ids = {(r[0], r[1]) for r in rows}
-    assert ("find", "gated-path") in ids
-    assert ("attack", "deliberate") not in ids and ("decide", "precedent") not in ids
-    assert [r[1] for r in _rows(cv, "--tag", "find")] == ["gated-path"]
+    assert ("find", "flag-off") in ids
+    assert ("attack", "intended-or-decided") not in ids and ("decide", "precedent") not in ids
+    assert [r[1] for r in _rows(cv, "--tag", "find")] == ["flag-off"]
 
 
 def test_init_rejects_unknown_angle_use(cv: Converge) -> None:
     cv.init()
-    assert "unknown find angle 'gated-path'" in cv.file(angle="gated-path", code=2)
-    assert "belongs to lens 'architecture'" in cv.file(angle="god-object", code=2)
+    assert "unknown find angle 'flag-off'" in cv.file(angle="flag-off", code=2)
+    assert "belongs to lens 'architecture'" in cv.file(angle="mixed-duties", code=2)
 
 
 def test_angle_lens_matches(cv: Converge) -> None:
     cv.init(lenses="correctness,architecture")
-    assert cv.file(agent="find-architecture-1", lens="architecture", angle="god-object") == "F001"
+    assert cv.file(agent="find-architecture-1", lens="architecture", angle="mixed-duties") == "F001"
 
 
 # -- value tests -----------------------------------------------------------------------

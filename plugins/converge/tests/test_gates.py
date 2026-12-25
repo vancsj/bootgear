@@ -35,14 +35,14 @@ def _filed(cv: Converge, *tiers: str, cut: str = "before", lens: str = "correctn
     if caps:
         task["caps"] = caps
     cv.init("s1", "correctness,security,architecture", MAIN, config=task)
-    angle = "god-object" if lens == "architecture" else "changed-contract"
+    angle = "mixed-duties" if lens == "architecture" else "broken-caller"
     ids = []
     for index, tier in enumerate(tiers):
         rule = rules[index] if index < len(rules) else None
         ids.append(cv.file(lens=lens, angle=angle, claim=f"claim {index}", tier=tier,
                            extra=("--rule", rule) if rule else ()))
     cv.cover(lenses=("correctness", "security", "architecture"))
-    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "god-object",
+    cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", "mixed-duties",
           "--lens", "architecture", "--reason", "no class in diff")
     return ids
 

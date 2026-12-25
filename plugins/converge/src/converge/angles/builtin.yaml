@@ -43,22 +43,56 @@
   tag: attack
   tell: the claim paraphrases a source
   asks: Read the original as if it says the opposite. Does the claim survive?
-- id: guarded-elsewhere
+- id: intended-or-decided
   tag: attack
-  tell: the failure needs a bad value
-  asks: Does an upstream check, validation or type already rule it out?
-- id: deliberate
+  tell: The behavior can be on purpose, or the claim states what was decided.
+  asks: >-
+    What does the record say: a test, comment, decision record, issue, review thread, commit message or ledger entry? Quote it.
+    Does the record settle the behavior as intended? Does the claim match the record?
+    Does a later record settle it the other way?
+    Intent does not prove that the code meets the requirement. Keep a finding about an unmet requirement.
+- id: guarded-or-provided-elsewhere
   tag: attack
-  tell: it looks wrong on purpose
-  asks: Does a test, comment, ADR or memory-ledger entry settle it as intended?
-- id: decision-record
+  tell: The failure needs a bad value, or the claim says a capability or path is missing.
+  asks: >-
+    Does an upstream check, validation or type already rule the value out?
+    Does a sibling component provide the capability under another name? Quote the hit.
+- id: trigger-exists-today
   tag: attack
-  tell: the claim states what was decided, agreed, chosen or rejected
-  asks: What do the records of the decision say, such as a ticket, a PR thread, an ADR or a memory-ledger entry? Does a later or different record settle it the other way? Quote the record.
-- id: sibling-capability
+  tell: The finding depends on a trigger, a future edit, a domain meaning, or a chain across files.
+  asks: >-
+    Which existing caller and concrete input reach the failure today? Check each hop, gate and default.
+    For a public interface, a documented use by an outside caller counts.
+    Name each hop that is only assumed. Confirm a domain meaning from the request or the domain docs.
+    Keep a security gap, convention break, unmet requirement or unrequested behavior change, although it is rare.
+- id: already-settled-or-old
   tag: attack
-  tell: the claim says a capability, option or path is missing or unsupported
-  asks: Does a sibling component, plugin, host or command that does the same job provide it under another name or path? Quote the hit.
+  tell: The finding can repeat a comment or issue, be fixed at this head, be older than the diff, or cancel itself.
+  asks: >-
+    Compare the base and the reviewed head. Is the defect still present at the head? Did this diff cause the defect, expose it, or leave it unchanged?
+    For an older defect that the diff left unchanged, rate it lower and say that it is older than the diff,
+    unless the project's standards say otherwise. Never drop it only for its age.
+    Does an existing comment or follow-up issue cover the same path, result and fix?
+    A request or issue that states a requirement does not cover an unmet requirement.
+    Does the finding's own text conclude that no change is needed? Which defect does the full text still establish?
+    Would a design change from another finding remove this code? Drop only polish that the change makes pointless.
+    Keep each wrong result, security gap, convention break or unmet requirement.
+- id: convention-or-preference
+  tag: attack
+  tell: The finding calls a difference a convention violation, or repeats a trade-off that the source explains.
+  asks: >-
+    Which written rule or peer applies here, and does the rule state an exemption? Without a rule or peer, is the finding only a preference?
+    Keep a break of a written rule, although it has no runtime effect. A peer with the same defect does not refute the finding.
+    Does the finding show a broken contract beyond the documented trade-off?
+    An explanation in a comment does not excuse a broken rule or an unmet requirement.
+- id: existing-proof
+  tag: attack
+  tell: The finding claims that a test is missing, or that a framework or library call behaves wrongly.
+  asks: >-
+    Which existing test reaches the path, directly or through a caller, and what does it assert?
+    Keep the finding only if a named wrong result still passes every such test.
+    What does the installed framework or library version do at this call? Quote the source or output.
+    Read the known traps that the project's principles or standards files name, if any.
 
 # evaluate: evidence for a cut field; `values` holds the test for each value of the field
 - id: blast-radius

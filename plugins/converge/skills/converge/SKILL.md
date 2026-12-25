@@ -140,7 +140,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Put `last: true` on the final fresh-eye action to close the batch below its cap.
   `last: true` does not close a gap hunt.
   Group checks with no refutation for one claim's current batch. Keep refutations singular.
-  Read cited sources. Verify memory-ledger evidence first for deliberate or guarded-elsewhere claims.
+  Read cited sources. Verify memory-ledger evidence first for claims about intent, or about a guard or capability elsewhere.
 - **Cutter:** an assertion takes no cut. Default to cut for findings. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
   Give choice options when facts hold but the remedy needs a decision.
 

@@ -42,7 +42,7 @@ def test_shared_fix_now_flow(tmp_path: Path) -> None:
     review = ("s2", "--dir", str(slate.dir))
     _ok(tmp_path, "init", *review, "--as", MAIN, "--lenses", "correctness",
         "--angles", str(slate.angles), "--project-root", str(tmp_path), "--config", str(task))
-    for angle in ("changed-contract", "failure-path"):
+    for angle in ("broken-caller", "broken-write"):
         _ok(tmp_path, "angle-na", *review, "--as", FINDER, "--phase", "find",
             "--lens", "correctness", "--angle", angle, "--reason", "the patch has no I/O")
     _ok(tmp_path, "cutoff", *review)
@@ -78,7 +78,7 @@ def test_shared_fix_check_compares_against_last_cutoff_before_the_first_fix_chec
     seq = _stamp(ledger, 0, "2026-01-01T00:00:00Z")
     _patch_review(tmp_path, slate, "early", "2026-01-01T00:00:01Z")
     slate.ok("angle-na", "--as", FINDER, "--phase", "find", "--lens", "correctness",
-             "--angle", "failure-path", "--reason", "the fix adds no I/O")
+             "--angle", "broken-write", "--reason", "the fix adds no I/O")
     slate.ok("cutoff")
     baseline = seq = _stamp(ledger, seq, "2026-01-01T00:00:02Z")
     _patch_review(tmp_path, slate, "late", "2026-01-01T00:00:03Z")

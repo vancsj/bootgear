@@ -19,13 +19,13 @@ def _write(cv: Converge, value: Any, name: str = "batch.json") -> str:
 
 def _file(cv: Converge, claim: str, loc: str = "src/a.py:10") -> dict[str, Any]:
     return {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "file",
-            "lens": "correctness", "angle": "changed-contract", "origin": "lens", "loc": loc,
+            "lens": "correctness", "angle": "broken-caller", "origin": "lens", "loc": loc,
             "claim": claim, "trigger": "caller passes None", "evidence": FILE_EVIDENCE, "tier": "traced"}
 
 
 def _find_run(cv: Converge, result: list[str]) -> dict[str, Any]:
     return {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "find-run",
-            "lens": "correctness", "angle": "changed-contract", "tell": "signature changed",
+            "lens": "correctness", "angle": "broken-caller", "tell": "signature changed",
             "searches": "rg callers", "positive_control": "rg callers finds one", "result": result}
 
 

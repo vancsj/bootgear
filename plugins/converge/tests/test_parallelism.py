@@ -67,24 +67,24 @@ def _init_workers(cv: Converge, *, gap_hunt: bool) -> None:
 
 def test_workers_share_seats_and_own_distinct_assignments(cv: Converge) -> None:
     _init_workers(cv, gap_hunt=False)
-    assert _work(cv, "finder")["assignment"]["find"] == [["correctness", "changed-contract"]]
+    assert _work(cv, "finder")["assignment"]["find"] == [["correctness", "broken-caller"]]
     second = _work(cv, "finder-2")
     assert second["seat"] == "finder"
-    assert second["assignment"]["find"] == [["correctness", "failure-path"]]
+    assert second["assignment"]["find"] == [["correctness", "broken-write"]]
     assert [item["id"] for item in _work(cv, MAIN)["workers"] if item["ready"]] == [
         "finder", "finder-2",
     ]
 
     before = cv.path().read_bytes()
     err = cv.refused("angle-na", "s1", "--as", "finder", "--phase", "find",
-                     "--lens", "correctness", "--angle", "failure-path", "--reason", "no I/O")
+                     "--lens", "correctness", "--angle", "broken-write", "--reason", "no I/O")
     assert "assigned to finder-2" in err
     assert cv.path().read_bytes() == before
 
     assert cv.file(claim="first claim") == "F001"
-    assert cv.file(agent="finder-2", angle="failure-path", claim="second claim") == "F002"
-    _find_run(cv, "finder-2", "failure-path", "F002")
-    _find_run(cv, "finder", "changed-contract", "F001")
+    assert cv.file(agent="finder-2", angle="broken-write", claim="second claim") == "F002"
+    _find_run(cv, "finder-2", "broken-write", "F002")
+    _find_run(cv, "finder", "broken-caller", "F001")
 
     assert _work(cv, "r1")["assignment"]["fixed"] == ["F001"]
     assert _work(cv, "r1-2")["assignment"]["fixed"] == ["F002"]
@@ -108,8 +108,8 @@ def test_workers_share_seats_and_own_distinct_assignments(cv: Converge) -> None:
 def test_parallel_gap_hunt_requires_completion_even_without_claims(cv: Converge) -> None:
     _init_workers(cv, gap_hunt=True)
     assert cv.file(claim="first claim") == "F001"
-    _find_run(cv, "finder", "changed-contract", "F001")
-    _find_run(cv, "finder-2", "failure-path", "none")
+    _find_run(cv, "finder", "broken-caller", "F001")
+    _find_run(cv, "finder-2", "broken-write", "none")
 
     assert cv.status()["phase"] == "gap-hunt"
     assert _work(cv, "r2")["assignment"]["gap_hunt"] is True
@@ -130,13 +130,13 @@ def test_parallel_finders_append_distinct_claim_ids(cv: Converge) -> None:
     _init_workers(cv, gap_hunt=False)
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(cv.file, claim="first claim")
-        second = pool.submit(cv.file, agent="finder-2", angle="failure-path", claim="second claim")
+        second = pool.submit(cv.file, agent="finder-2", angle="broken-write", claim="second claim")
         assert {first.result(), second.result()} == {"F001", "F002"}
 
     files = cv.events()[1:]
     assert [row["id"] for row in files] == ["F001", "F002"]
     assert {row["as"]: row["angle"] for row in files} == {
-        "finder": "changed-contract", "finder-2": "failure-path",
+        "finder": "broken-caller", "finder-2": "broken-write",
     }
 
 
@@ -164,9 +164,9 @@ def test_parallel_work_waits_for_ordinary_prerequisites_and_reports_worker_compl
 ) -> None:
     _init_workers(cv, gap_hunt=False)
     cv.file(claim="first claim")
-    cv.file(agent="finder-2", angle="failure-path", claim="second claim")
-    _find_run(cv, "finder", "changed-contract", "F001")
-    _find_run(cv, "finder-2", "failure-path", "F002")
+    cv.file(agent="finder-2", angle="broken-write", claim="second claim")
+    _find_run(cv, "finder", "broken-caller", "F001")
+    _find_run(cv, "finder-2", "broken-write", "F002")
 
     waiting = _work(cv, "r2")
     assert waiting["state"] == "waiting"

@@ -124,6 +124,9 @@ The effective config has these sections:
   `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
 - `caps`: limits on cut rounds, findings per lens, agents, angles per claim, batch size, and assertions.
 - `angles`: `files` adds angle files. `disable` removes angle IDs.
+  `init` and `angles` warn about a disabled ID that no loaded angle has.
+  converge 0.18.13 and review 0.11.17 changed built-in angle IDs. Update the IDs in `disable` when you upgrade from an older version.
+  `converge angles` lists the current IDs, except claim angle IDs. Add `--angles <file>` to include a caller file, such as the find angles of review.
   Lenses are not config. They come from `init --lenses` and `init --mode`.
 - `steps`: switches for escalate, gap hunt, and the cut phases.
 - `parallelism`: worker counts for finder, r1, and r2. Each count has the ceiling `max_workers`.

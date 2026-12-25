@@ -11,7 +11,7 @@ For authoring, take the context, fixed task folder, and current self-review chec
 Each iteration, return the slate ID, Converge directory, render, and iteration count to `execute` or the standalone user.
 Include ranked findings, status and choices, follow-ups with status, killed claims with evidence, `fix-now` patches, and `fix-checks`.
 Include each refuted or disputed assertion with its refuting attack.
-Report angle packs, including none, and the reason or previous slate source. Return follow-ups for caller recording.
+Return follow-ups for caller recording.
 
 | Outcome | Condition and handback |
 |---|---|
@@ -62,7 +62,7 @@ Require the same handback and a fresh test brief for each new or continued role.
 
 Use the caller's depth or `full`.
 
-- `quick`: lenses `correctness,tests`. Use main, F, R1, and C. Skip gap hunt.
+- `quick`: lenses `correctness,contract,tests,consistency`. Use main, F, R1, and C. Skip gap hunt.
 - `full`: lenses `correctness,security,architecture,tests,simplicity,contract,consistency`.
   Use main, F, R1, R2, and C. R2 runs gap hunt.
 
@@ -80,21 +80,9 @@ Open the active slate in the coordination store. Use the slate ID and path from 
 
 Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1`.
 Pass `--mode both` when the input has a PR body or ticket text. Otherwise pass `--mode finding`. The mode adds lens `claims`. Never list it.
-Pass [find-angles.yaml](references/find-angles.yaml) and each selected `references/angles-<lens>.yaml` when present.
-For architecture, also pass [design-patterns.yaml](references/design-patterns.yaml) and [evaluate-angles.yaml](references/evaluate-angles.yaml).
+Pass [find-angles.yaml](references/find-angles.yaml).
+For architecture, also pass [evaluate-angles.yaml](references/evaluate-angles.yaml).
 Use the absolute [cutoff.yaml](references/cutoff.yaml) path as `--defaults`. Let Converge load these YAML files.
-
-On re-review, reuse the previous slate's `.packs` list if present. Otherwise read only `# use when:` in these packs.
-
-- [pack-web.yaml](references/pack-web.yaml)
-- [pack-typed-oop.yaml](references/pack-typed-oop.yaml)
-- [pack-concurrency-db.yaml](references/pack-concurrency-db.yaml)
-- [pack-test-tooling.yaml](references/pack-test-tooling.yaml)
-
-Select from project instructions, docs, and root build files or manifests. Exclude the diff and changed-file list.
-Enable a pack when unsure. If the sources have no stack information, enable none.
-Save enabled file names, one per line, to `<converge-dir>/<slate>.packs`, or save an empty file.
-Pass enabled packs to init. On a duplicate angle ID naming a pack, remove that pack from the file and command. Retry.
 
 If `.bootgear/config/review-standard.md` exists, pass `--report-rule ID` for each rule at or above cutoff.
 Use the order in the standard.
@@ -115,11 +103,10 @@ Add `--snapshot --pass <n>`. From pass 2, use the prior snapshot slate with `--s
 On a `--since` refusal, keep the pass number. Ask `execute` to settle the baseline and record the decision.
 Use changes since the previous snapshot. Expand to the full change only after approval. Otherwise return `blocked`.
 
-After successful Engine init, record the snapshot and final pack list as solo decisions.
+After successful Engine init, record the snapshot as a solo decision.
 
 ```text
 review slate <slate> snapshot=<sha>
-review angle packs <slate>: <names or none>; <reason>
 ```
 
 ### Run Converge

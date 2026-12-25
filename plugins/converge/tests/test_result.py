@@ -187,7 +187,7 @@ def test_cutoff_closes_the_slate(cv: Converge) -> None:
 def test_cutoff_is_invalid_after_a_later_event(cv: Converge) -> None:
     _build(cv, {"impact": "security"})
     assert _write_cutoff(cv) == []
-    assert cv.append("find-run", FINDER, lens="correctness", angle="failure-path", tell="t",
+    assert cv.append("find-run", FINDER, lens="correctness", angle="broken-write", tell="t",
                      searches="s", positive_control="p", result="none") == []
     slate = _slate(cv)
     assert not slate.cutoff_valid and protocol.slate_phase(slate) == "cutoff"

@@ -17,11 +17,11 @@ PROGRAM = GEAR_COMMAND
 ANGLES = PLUGIN_DIR.parent / "review" / "skills" / "review" / "references" / "find-angles.yaml"
 
 FIND_ANGLES = """\
-- id: changed-contract
+- id: broken-caller
   tag: find
   tell: signature or semantics changed
   asks: which callers assume the old contract?
-- id: failure-path
+- id: broken-write
   tag: find
   tell: I/O or multi-step write
   asks: timeout, partial write?
@@ -29,9 +29,9 @@ FIND_ANGLES = """\
 
 # The attack angles left enabled, in snapshot order: exactly one table batch.
 BATCH_1 = ("cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default")
-DISABLED = ("downstream-consumer, inverse-reading, guarded-elsewhere, deliberate, "
-            "decision-record, sibling-capability, evidence-sufficiency, alternative-explanation, "
-            "independent-derivation, source-authority")
+DISABLED = ("downstream-consumer, inverse-reading, intended-or-decided, guarded-or-provided-elsewhere, "
+            "trigger-exists-today, already-settled-or-old, convention-or-preference, existing-proof, "
+            "evidence-sufficiency, alternative-explanation, independent-derivation, source-authority")
 STEPS = f"steps: {{cut: both, gap_hunt: false, escalate: true}}\nangles: {{disable: [{DISABLED}]}}\n"
 FILE_ARGS = ("--evidence", "a.py:1 reads x.y with x None", "--tier", "traced")
 CUT_EVIDENCE = ("--evidence", "entry-points=POST /x reaches it",
@@ -99,12 +99,12 @@ class Slate:
     def file(self, claim: str = "x breaks y", agent: str = FINDER, *extra: str,
              code: int = 0) -> subprocess.CompletedProcess[str]:
         return self.ok("file", "--as", agent, "--lens", "correctness",
-                       "--angle", "changed-contract", "--origin", "lens", "--loc", "a.py:1",
+                       "--angle", "broken-caller", "--origin", "lens", "--loc", "a.py:1",
                        "--claim", claim, "--trigger", "caller passes None", *FILE_ARGS, *extra,
                        code=code)
 
     def cover(self) -> None:
-        for angle in ("changed-contract", "failure-path"):
+        for angle in ("broken-caller", "broken-write"):
             self.ok("angle-na", "--as", FINDER, "--phase", "find", "--lens", "correctness",
                     "--angle", angle, "--reason", "no I/O in diff")
 
@@ -237,7 +237,7 @@ def _patch_review(root: Path, slate: Slate, name: str, ts: str) -> None:
     review = (name, "--dir", str(slate.dir))
     _ok(root, "init", *review, "--as", MAIN, "--lenses", "correctness",
         "--angles", str(slate.angles), "--project-root", str(root), "--config", str(task))
-    for angle in ("changed-contract", "failure-path"):
+    for angle in ("broken-caller", "broken-write"):
         _ok(root, "angle-na", *review, "--as", FINDER, "--phase", "find",
             "--lens", "correctness", "--angle", angle, "--reason", "the patch has no I/O")
     _ok(root, "cutoff", *review)

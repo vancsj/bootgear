@@ -234,7 +234,7 @@ def test_gap_work_exposes_the_required_find_coordinates(cv: Converge) -> None:
     package = work(cv, actor=R2)
     value = next(row["input"] for row in package["actions"] if row["input"]["action"] == "file")
     assert "lens" in value and "angle" in value
-    value.update(lens="gap-hunt", angle="changed-contract", loc="a.py:1", claim="an omitted contract",
+    value.update(lens="gap-hunt", angle="broken-caller", loc="a.py:1", claim="an omitted contract",
                  trigger="a normal caller", evidence="a.py:1 reaches the missing check", tier="traced")
     submit(cv, value)
 

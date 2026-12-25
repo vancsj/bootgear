@@ -95,11 +95,11 @@ def _workflow(slate: Slate, claims: int) -> Iterator[dict[str, Any]]:
     ids = [model.claim_id(n) for n in range(1, claims + 1)]
     for cid in ids:
         yield {"event": "file", "as": FINDER, "id": cid, "origin": "lens", "lens": "correctness",
-               "angle": "changed-contract", "loc": "src/a.py:10", "claim": f"claim {cid}", "trigger": "x is None",
+               "angle": "broken-caller", "loc": "src/a.py:10", "claim": f"claim {cid}", "trigger": "x is None",
                "evidence": "a.py:10 reads x.y", "tier": "traced"}
-    yield {"event": "find-run", "as": FINDER, "lens": "correctness", "angle": "changed-contract", "tell": "t",
+    yield {"event": "find-run", "as": FINDER, "lens": "correctness", "angle": "broken-caller", "tell": "t",
            "searches": "rg x", "positive_control": "x found", "result": ids}
-    yield {"event": "angle-na", "as": FINDER, "phase": "find", "lens": "correctness", "angle": "failure-path",
+    yield {"event": "angle-na", "as": FINDER, "phase": "find", "lens": "correctness", "angle": "broken-write",
            "reason": "no I/O"}
     yield {"event": "gap-hunt-done", "as": R2}
     for phase in protocol.CLAIM_PHASES:

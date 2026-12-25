@@ -369,10 +369,11 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
         )
         self.assertEqual(attack.returncode, 0, attack.stderr)
         attack_ids = {row["id"] for row in json.loads(attack.stdout)["angles"]}
-        self.assertEqual(len(attack_ids), 18)
+        self.assertEqual(len(attack_ids), 20)
         self.assertEqual(attack_ids, {
             "evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority",
             "cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
-            "downstream-consumer", "inverse-reading", "guarded-elsewhere", "deliberate", "decision-record",
-            "sibling-capability", "settled-elsewhere", "wrong-outcome-test", "style-not-defect",
+            "downstream-consumer", "inverse-reading", "intended-or-decided", "guarded-or-provided-elsewhere",
+            "trigger-exists-today", "already-settled-or-old", "convention-or-preference", "existing-proof",
+            "settled-elsewhere", "wrong-outcome-test", "style-not-defect",
         })

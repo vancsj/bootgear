@@ -54,7 +54,7 @@ def _init_args(cv: Converge, lenses: str = "correctness,security") -> list[str]:
             "--config", str(steps)]
 
 
-def _file_args(cv: Converge, angle: str = "changed-contract", loc: str = "a.py:1") -> list[str]:
+def _file_args(cv: Converge, angle: str = "broken-caller", loc: str = "a.py:1") -> list[str]:
     return ["file", "s1", "--dir", str(cv.dir), "--as", FINDER, "--lens", "correctness",
             "--angle", angle, "--origin", "lens", "--loc", loc, "--claim", "c",
             "--trigger", "t", *FILE_ARGS]
@@ -114,24 +114,24 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
     find = "continue the finder with the missing angles, then " + _next(cv, "coverage s1 --dir {dir}")
     assert _json(cv, *_file_args(cv)) == {"id": "F001", "next": _writer_next(cv, FINDER)}
     run = _json(cv, "find-run", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness",
-                "--angle", "changed-contract", "--tell", "t", "--searches", "s",
+                "--angle", "broken-caller", "--tell", "t", "--searches", "s",
                 "--positive-control", "p", "--result", "F001")
-    assert run == {"seq": run["seq"], "lens": "correctness", "angle": "changed-contract",
+    assert run == {"seq": run["seq"], "lens": "correctness", "angle": "broken-caller",
                    "next": _writer_next(cv, FINDER)}
     na = _json(cv, "angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find",
-               "--angle", "failure-path", "--lens", "security", "--reason", "no I/O")
-    assert na == {"seq": run["seq"] + 1, "phase": "find", "angle": "failure-path", "next": _writer_next(cv, FINDER)}
+               "--angle", "broken-write", "--lens", "security", "--reason", "no I/O")
+    assert na == {"seq": run["seq"] + 1, "phase": "find", "angle": "broken-write", "next": _writer_next(cv, FINDER)}
     assert _json(cv, "coverage", "s1", "--dir", d) == {
-        "lenses": {"correctness": {"ran": ["changed-contract"], "na": {},
-                                   "missing": ["failure-path"]},
-                   "security": {"ran": [], "na": {"failure-path": "no I/O"},
-                                "missing": ["changed-contract"]}},
+        "lenses": {"correctness": {"ran": ["broken-caller"], "na": {},
+                                   "missing": ["broken-write"]},
+                   "security": {"ran": [], "na": {"broken-write": "no I/O"},
+                                "missing": ["broken-caller"]}},
         "next": find}
     _json(cv, "find-run", "s1", "--dir", d, "--as", FINDER, "--lens", "security",
-          "--angle", "changed-contract", "--tell", "t", "--searches", "s",
+          "--angle", "broken-caller", "--tell", "t", "--searches", "s",
           "--positive-control", "p", "--result", "none")
     _json(cv, "angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find",
-          "--angle", "failure-path", "--lens", "correctness", "--reason", "no I/O")
+          "--angle", "broken-write", "--lens", "correctness", "--reason", "no I/O")
 
     claim_state = {"claim": "F001", "kind": "finding", "status": "survived"}
     escalate = _json(cv, "escalate", "s1", "--dir", d, "--as", FINDER, "--claim", "F001")
@@ -269,7 +269,7 @@ def test_domain_refusal_prose_ends_with_the_problems(cv: Converge) -> None:
     assert lines[-3:-1] == [
         "converge: refused:",
         ("  - unknown find angle 'nope' (not in this slate's init snapshot); "
-         "find angles: changed-contract, failure-path, god-object")]
+         "find angles: broken-caller, broken-write, mixed-duties")]
     assert lines[-1].startswith("next: ")
     assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['file']}"
     assert lines[1].startswith("commands: init, escalate, ")
@@ -305,7 +305,7 @@ def test_every_ledger_problem_in_one_refusal(cv: Converge) -> None:
         ("`loc` is 'no-line'. Use loc like path:line or path:start-end, for example src/app.py:10-20. "
          "For more places, join files with ';' and ranges with ',', for example a.py:1-5,9;b.py:3."),
         ("unknown find angle 'nope' (not in this slate's init snapshot); "
-         "find angles: changed-contract, failure-path, god-object")]}]
+         "find angles: broken-caller, broken-write, mixed-duties")]}]
 
 
 # ---------------------------------------------------------------------------
@@ -320,9 +320,9 @@ def test_relative_paths_resolve_against_caller_cwd(cv: Converge) -> None:
     assert out.startswith("INIT s1 lenses=correctness ")
     assert out.rstrip().endswith(f"path={cv.path()}")
     assert cv.path().is_file()
-    assert "changed-contract" in {r["id"] for r in cv.events()[0]["angles"]}
+    assert "broken-caller" in {r["id"] for r in cv.events()[0]["angles"]}
     finds = cv("angles", "--tag", "find", "--angles", "find-angles.yaml", env=caller).stdout
-    assert "find changed-contract" in finds
+    assert "find broken-caller" in finds
 
 
 def test_gate_still_refuses_relative_dir(cv: Converge) -> None:
@@ -342,23 +342,23 @@ def test_coverage_command(cv: Converge) -> None:
     cv.init()
     cid = cv.file()
     cv.ok("find-run", "s1", "--as", FINDER, "--lens", "correctness",
-          "--angle", "changed-contract", "--tell", "signature changed", "--searches", "rg parse(",
+          "--angle", "broken-caller", "--tell", "signature changed", "--searches", "rg parse(",
           "--positive-control", "rg def parse finds it", "--result", cid)
     cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle",
-          "failure-path", "--lens", "security", "--reason", "no I/O in the diff")
+          "broken-write", "--lens", "security", "--reason", "no I/O in the diff")
     out = cv.ok("coverage", "s1").stdout
-    assert "LENS correctness ran=changed-contract na=- missing=failure-path" in out
-    assert "LENS security ran=- na=failure-path missing=changed-contract" in out
-    assert "NA security failure-path no I/O in the diff" in out
+    assert "LENS correctness ran=broken-caller na=- missing=broken-write" in out
+    assert "LENS security ran=- na=broken-write missing=broken-caller" in out
+    assert "NA security broken-write no I/O in the diff" in out
 
 
 def test_next_after_coverage(cv: Converge) -> None:
     cv.init(lenses="correctness")
     lines = cv.ok("coverage", "s1").stdout.splitlines()
-    assert lines[0] == "LENS correctness ran=- na=- missing=changed-contract,failure-path"
+    assert lines[0] == "LENS correctness ran=- na=- missing=broken-caller,broken-write"
     assert lines[-1] == ("next: continue the finder with the missing angles, then "
                          + _next(cv, "coverage s1 --dir {dir}"))
-    for angle in ("changed-contract", "failure-path"):
+    for angle in ("broken-caller", "broken-write"):
         cv.ok("angle-na", "s1", "--as", FINDER, "--phase", "find", "--angle", angle,
               "--lens", "correctness", "--reason", "n/a")
     step = cv.ok("coverage", "s1").stdout.splitlines()[-1]

@@ -21,7 +21,7 @@ On Codex, add `cli@bootgear` and `review@bootgear`. Then run `cli:setup` for `re
 | `/review:review` (Codex: `$review:review`) | Review a diff, branch or PR, or apply its accepted comments |
 | `/review:self-review` (Codex: `$review:self-review`) | Check your own work before an independent review |
 
-- **Full** is the default depth. **Quick** checks only correctness and tests.
+- **Full** is the default depth. **Quick** checks only correctness, contract, tests and consistency.
 - To apply feedback, say "apply the accepted comments on this PR". This skips the review.
 - In standalone use, `review` changes nothing until you accept a comment. A question, silence or an overall PR approval is not acceptance.
 
@@ -41,7 +41,7 @@ On Codex, add `cli@bootgear` and `review@bootgear`. Then run `cli:setup` for `re
 | `contract` | A caller or consumer that the change breaks | |
 | `consistency` | A difference from similar code in the repository | |
 
-**Angles** are the specific questions under each lens. Each angle has a sign in the diff that makes the question relevant. The finder records every angle as checked or not applicable, so you can see the coverage. Angle packs add questions for a kind of project.
+**Angles** are the specific questions under each lens. Each angle has a sign in the diff that makes the question relevant. The finder records every angle as checked or not applicable, so you can see the coverage.
 
 **The gap hunt** looks for what all the lenses missed. It also compares the ticket and the diff in both directions.
 

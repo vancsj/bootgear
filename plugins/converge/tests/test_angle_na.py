@@ -60,15 +60,15 @@ def test_roles_and_shape(cv: Converge) -> None:
     assert "unknown claim 'F009'" in _na(cv, R1, BATCH_1[0], claim="F009")
     assert "`lens` is only recorded for phase find" in _na(cv, R1, BATCH_1[0],
                                                            lens="correctness")
-    assert "unknown attack angle 'deliberate' (not in this slate's init snapshot)" in _na(
-        cv, R1, "deliberate")
+    assert "unknown attack angle 'intended-or-decided' (not in this slate's init snapshot)" in _na(
+        cv, R1, "intended-or-decided")
     assert cv.check("F001", BATCH_1[1]) == []
     assert (f"angle-na: angle {BATCH_1[1]!r} was already used on F001"
             in _na(cv, R2, BATCH_1[1]))
     assert _na(cv, R1, BATCH_1[0]) == []
     assert (f"angle-na: angle {BATCH_1[0]!r} is already recorded not applicable to F001"
             in _na(cv, R2, BATCH_1[0]))
-    problems = cv.append("angle-na", FINDER, phase="find", angle="failure-path",
+    problems = cv.append("angle-na", FINDER, phase="find", angle="broken-write",
                          lens="correctness", reason="no I/O", claim="F001")
     assert any(("angle-na: `claim` is only recorded for phase attack") in problem for problem in problems)
 
@@ -92,7 +92,7 @@ def test_refusal_without_claim_shows_the_attack_example(cv: Converge) -> None:
 def test_refusal_without_lens_shows_the_find_example(cv: Converge) -> None:
     cv.ready()
     err = cv.refused("angle-na", "s1", "--as", FINDER, "--phase", "find",
-                     "--angle", "failure-path", "--reason", "no I/O")
+                     "--angle", "broken-write", "--reason", "no I/O")
     example = next(line for line in err.splitlines() if line.startswith("example: "))
     assert "--phase find --lens" in example
 
@@ -100,7 +100,7 @@ def test_refusal_without_lens_shows_the_find_example(cv: Converge) -> None:
 def test_usage_refusal_follows_the_phase(cv: Converge) -> None:
     cv.ready()
     err = cv.refused("angle-na", "s1", "--as", FINDER, "--phase", "find", "--lens", "correctness",
-                     "--angle", "failure-path")
+                     "--angle", "broken-write")
     example = next(line for line in err.splitlines() if line.startswith("example: "))
     assert "--reason" in err and "--phase find --lens" in example
     err = cv.refused("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",

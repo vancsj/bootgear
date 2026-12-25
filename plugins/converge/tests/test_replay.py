@@ -12,7 +12,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 REVIEW_CUTOFF = (Path(__file__).resolve().parents[3]
                  / "plugins/review/skills/review/references/cutoff.yaml")
 LENSES = ("correctness", "security", "architecture", "tests", "simplicity", "contract")
-FIND_ANGLES = (("changed-contract", None), ("failure-path", None), ("god-object", "architecture"))
+FIND_ANGLES = (("broken-caller", None), ("broken-write", None), ("mixed-duties", "architecture"))
 RATE_EVIDENCE = ("--evidence", "call-site-count=rg finds the call sites")
 
 # Per fixture: its review pass, and per claim the gate-1 outcome (attacked, reason).

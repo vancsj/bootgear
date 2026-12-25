@@ -17,13 +17,7 @@ from converge.model import rule_matches
 
 REPO_ROOT = PLUGIN_DIR.parents[1]
 REFERENCES = PLUGIN_DIR / "skills/review/references"
-NEW_ANGLE_FILES = (
-    "angles-security.yaml", "angles-tests.yaml", "angles-simplicity.yaml",
-    "angles-consistency.yaml", "pack-web.yaml", "pack-typed-oop.yaml",
-    "pack-concurrency-db.yaml", "pack-test-tooling.yaml",
-)
-FILES = ("cutoff.yaml", "evaluate-angles.yaml", "lenses.md", *NEW_ANGLE_FILES)
-
+FILES = ("cutoff.yaml", "evaluate-angles.yaml", "find-angles.yaml", "lenses.md")
 
 def _effective(review_pass: int = 1) -> dict:
     """The built-in defaults with review's cutoff table as the caller layer."""
@@ -55,15 +49,14 @@ def test_evaluate_angles_file() -> None:
     assert "git log --since" in rows[0]["asks"]
 
 
-def test_convention_doc_angle_is_a_general_find_angle() -> None:
+def test_convention_angle_is_a_consistency_find_angle() -> None:
     rows = {row["id"]: row for row in load_file(REFERENCES / "find-angles.yaml")}
-    row = rows["convention-doc-violation"]
-    assert row["tag"] == "find"
-    assert "lens" not in row
+    row = rows["peer-and-written-convention"]
+    assert (row["tag"], row["lens"]) == ("find", "consistency")
 
 
 def test_review_angle_files_resolve_together() -> None:
-    names = ("find-angles.yaml", "design-patterns.yaml", "evaluate-angles.yaml", *NEW_ANGLE_FILES)
+    names = ("find-angles.yaml", "evaluate-angles.yaml")
     assert resolve([REFERENCES / name for name in names])
 
 

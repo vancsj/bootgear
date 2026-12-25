@@ -40,7 +40,7 @@ def test_saved_valid_repeated_claims_remain_readable(cv: Converge) -> None:
     ("--evidence", "b.py:11 reaches another route"),
     ("--tier", "inferred"),
     ("--lens", "security"),
-    ("--angle", "failure-path"),
+    ("--angle", "broken-write"),
     ("--depends", "F001"),
     ("--rule", "R001"),
 ])

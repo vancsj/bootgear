@@ -271,8 +271,10 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
     if any(not rule.strip() for rule in args.report_rule):
         _refuse(["--report-rule requires a nonempty rule ID"])
     counts = effective["parallelism"]
+    warnings: list[str] = []
     try:
-        rows = angles_mod.resolve(args.angles, effective, Path(resolved["project_root"]), args.mode)
+        rows = angles_mod.resolve(args.angles, effective, Path(resolved["project_root"]), args.mode,
+                                  warnings)
     except angles_mod.AngleError as exc:
         _refuse(exc.problems, "invalid angles")
     if args.review_pass is not None and args.review_pass >= 2:
@@ -335,6 +337,9 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         delta = f"git diff {event['since']['snapshot']} {event['snapshot']}"
         data["since"], data["diff"] = event["since"]["slate"], delta
         lines.append(f"DIFF since {event['since']['slate']}: {delta}")
+    if warnings:
+        data["warnings"] = warnings
+        lines.extend(f"WARN {warning}" for warning in warnings)
     if participants is not None:
         data["participants"] = participants
         lines.extend("SEAT " + " ".join(
