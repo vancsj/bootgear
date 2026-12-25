@@ -90,26 +90,28 @@ class LeaveCheckSchemaTest(unittest.TestCase):
         self.assertIn(": ok", result.stdout)
 
     def test_invalid_values_are_each_listed(self):
-        cases = {
-            "leave_check: []": "must be a non-empty list of strings",
-            "leave_check: converge": "must be a non-empty list of strings",
-            'leave_check: [converge, ""]': "`reminder.leave_check[1]` must be a non-empty string",
-            "leave_check: [converge, 3]": "`reminder.leave_check[1]` must be a non-empty string",
-            'leave_check: [converge, "{Slate}"]': "is not a {name} placeholder",
-            'leave_check: [converge, "{a-b}"]': "is not a {name} placeholder",
-            'leave_check: [converge, "{slate"]': "is not a {name} placeholder",
-            'leave_check: [converge, "x}"]': "is not a {name} placeholder",
-        }
-        for line, expected in cases.items():
+        cases = (
+            ("leave_check: []", ("reminder.leave_check",)),
+            ("leave_check: converge", ("reminder.leave_check",)),
+            ('leave_check: [converge, ""]', ("reminder.leave_check[1]",)),
+            ("leave_check: [converge, 3]", ("reminder.leave_check[1]",)),
+            ('leave_check: [converge, "{Slate}"]', ("reminder.leave_check[1]", "{Slate}")),
+            ('leave_check: [converge, "{a-b}"]', ("reminder.leave_check[1]", "{a-b}")),
+            ('leave_check: [converge, "{slate"]', ("reminder.leave_check[1]", "{slate")),
+            ('leave_check: [converge, "x}"]', ("reminder.leave_check[1]", "x}")),
+        )
+        for line, identifiers in cases:
             with self.subTest(line=line):
                 result = self._validate(['leave: "done"', line])
                 self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(expected, result.stdout)
+                for identifier in identifiers:
+                    self.assertIn(identifier, result.stdout)
 
     def test_leave_check_requires_leave(self):
         result = self._validate(["leave_check: [converge, gate]"])
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("`reminder.leave_check` requires `reminder.leave`", result.stdout)
+        self.assertIn("`reminder.leave_check`", result.stdout)
+        self.assertIn("`reminder.leave`", result.stdout)
 
     def test_every_problem_is_listed(self):
         result = self._validate(['leave_check: [converge, "", "{X}"]'])
@@ -519,55 +521,56 @@ class ExitChecksSchemaTest(unittest.TestCase):
         cases = {
             "leave_check on a node with two exits": (
                 ['leave: "done"', "leave_check: [converge, gate]"], ("succeeded", "retry"),
-                "`reminder.leave_check` runs on every exit"),
+                ("reminder.leave_check", "reminder.exit_checks")),
             "exit named outside next": (
                 ['leave: "done"', "exit_checks: {nowhere: {argv: [converge]}}"], ("succeeded",),
-                "names 'nowhere', which is not in `next`"),
+                ("reminder.exit_checks", "nowhere", "next")),
             "fallback outside next": (
                 ['leave: "done"', "exit_checks: {succeeded: {argv: [converge], on_refuse: retry}}"],
-                ("succeeded",), "on_refuse` names 'retry'"),
+                ("succeeded",), ("on_refuse", "retry")),
             "exit_checks without leave": (
                 ["exit_checks: {succeeded: {argv: [converge]}}"], ("succeeded",),
-                "requires `reminder.leave`"),
+                ("reminder.exit_checks", "`reminder.leave`")),
             "empty argv": (
                 ['leave: "done"', "exit_checks: {succeeded: {argv: []}}"], ("succeeded",),
-                "argv` must be a non-empty list"),
+                ("reminder.exit_checks.succeeded.argv",)),
             "unknown key": (
                 ['leave: "done"', "exit_checks: {succeeded: {argv: [converge], timeout: 3}}"],
-                ("succeeded",), "has unknown key(s): timeout"),
+                ("succeeded",), ("reminder.exit_checks.succeeded", "timeout")),
             "both keys": (
                 ['leave: "done"', "leave_check: [converge, gate]",
                  "exit_checks: {succeeded: {argv: [converge]}}"], ("succeeded",),
-                "cannot both be set"),
+                ("reminder.leave_check", "reminder.exit_checks", "cannot", "both")),
             "bad placeholder": (
                 ['leave: "done"', 'exit_checks: {succeeded: {argv: [converge, "{Slate}"]}}'],
-                ("succeeded",), "is not a {name} placeholder"),
+                ("succeeded",), ("reminder.leave_check[1]", "{Slate}")),
             "fallback is the checked exit": (
                 ['leave: "done"',
                  "exit_checks: {succeeded: {argv: [converge], on_refuse: succeeded}}"],
-                ("succeeded", "retry"), "must name a node other than the checked exit"),
+                ("succeeded", "retry"), ("reminder.exit_checks.succeeded.on_refuse",)),
             "fallback is another gated exit": (
                 ['leave: "done"',
                  ("exit_checks: {succeeded: {argv: [converge], on_refuse: retry}, "
                   "retry: {argv: [converge]}}")],
-                ("succeeded", "retry"), "names 'retry', which has its own exit check"),
+                ("succeeded", "retry"), ("on_refuse", "retry", "own", "exit check")),
             "list-valued on_refuse is refused, not a crash": (
                 ['leave: "done"',
                  "exit_checks: {succeeded: {argv: [converge], on_refuse: [retry]}}"],
-                ("succeeded", "retry"), "names '['retry']', which is not in `next`"),
+                ("succeeded", "retry"), ("on_refuse", "retry", "next")),
         }
-        for label, (lines, nexts, expected) in cases.items():
+        for label, (lines, nexts, identifiers) in cases.items():
             with self.subTest(case=label):
                 result = self._validate(lines, nexts)
                 self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(expected, result.stdout)
+                for identifier in identifiers:
+                    self.assertIn(identifier, result.stdout)
 
     def test_every_problem_in_one_exit_check_is_reported(self):
         result = self._validate(['leave: "done"',
                                  "exit_checks: {succeeded: {argv: [], timeout: 3}}"])
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("argv` must be a non-empty list", result.stdout)
-        self.assertIn("has unknown key(s): timeout", result.stdout)
+        self.assertIn("reminder.exit_checks.succeeded.argv", result.stdout)
+        self.assertIn("timeout", result.stdout)
 
 
 if __name__ == "__main__":

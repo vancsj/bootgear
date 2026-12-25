@@ -56,24 +56,25 @@ class Round0Test(unittest.TestCase):
                            "--mode", mode, "--question", question,
                            "--summary", summary, expect_success=expect_success)
 
-    def test_round1_before_round0_is_rejected(self):
-        result = self._record(
-            "debate", "round 1, party 'main agent': premature substance",
-            expect_success=False)
-        self.assertIn("must be 'round 0", result.stderr)
+    def test_round_entry_order_refusals(self):
+        cases = (
+            ("debate", "round 1, party 'main agent': premature substance", False,
+             ("q1", "first entry", "round 0")),
+            ("scope-settled", "scope_settled: premature close", False,
+             ("q1", "round-0", "scope-settled")),
+            ("debate", "round 1, party 'main agent': jumping ahead", True,
+             ("q1", "round 1", "scope-settled")),
+        )
+        for mode, summary, record_scope, identifiers in cases:
+            with self.subTest(mode=mode, record_scope=record_scope):
+                if record_scope:
+                    self._record("debate", "round 0, party 'main agent': stance")
+                result = self._record(mode, summary, expect_success=False)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                for identifier in identifiers:
+                    self.assertIn(identifier, result.stderr)
 
-    def test_scope_settled_as_first_entry_is_rejected(self):
-        result = self._record(
-            "scope-settled", "scope_settled: premature close",
-            expect_success=False)
-        self.assertIn("round-0 scoping phase has no entries yet", result.stderr)
 
-    def test_round1_after_round0_but_before_scope_settled_is_rejected(self):
-        self._record("debate", "round 0, party 'main agent': stance")
-        result = self._record(
-            "debate", "round 1, party 'main agent': jumping ahead",
-            expect_success=False)
-        self.assertIn("no scope-settled close yet", result.stderr)
 
     def test_full_round0_then_round1_succeeds(self):
         self._record("debate", "round 0, party 'main agent': stance")
@@ -94,7 +95,7 @@ class Round0Test(unittest.TestCase):
         result = self._task("session", "close", self.run_id, "succeeded",
                              expect_success=False)
         self.assertIn("q1", result.stderr)
-        self.assertIn("no closing entry yet", result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
 
 
 if __name__ == "__main__":

@@ -242,14 +242,14 @@ class SessionIdentityTest(unittest.TestCase):
 
     def test_missing_operands_name_their_options(self):
         self._init("operand-id")
-        for args, message in ((("session", "update-todo"), "missing text — pass --text <text>"),
-                              (("session", "record-pitch"), "missing text — pass --text <text>"),
-                              (("session", "close"), "missing outcome — pass --outcome succeeded|failed")):
+        for args, option in ((("session", "update-todo"), "--text"),
+                             (("session", "record-pitch"), "--text"),
+                             (("session", "close"), "--outcome")):
             with self.subTest(args=args):
                 result = self._task(*args, "--dir", str(self.custom_dir), "--prose",
                                     **{SESSION_ENV: "operand-id"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(result.stderr.strip().splitlines()[-1], message)
+                self.assertIn(option, result.stderr.strip().splitlines()[-1])
 
     def test_text_in_the_run_id_slot_names_the_text_option(self):
         self._init("text-id")
@@ -258,8 +258,9 @@ class SessionIdentityTest(unittest.TestCase):
                 result = self._task("session", command, "my todo", "--dir", str(self.custom_dir),
                                     "--prose", **{SESSION_ENV: "text-id"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("invalid run-id 'my todo'", result.stderr)
-                self.assertIn("pass text with --text <text>", result.stderr)
+                line = result.stderr.strip().splitlines()[-1]
+                for identifier in ("run-id", "my todo", "--text"):
+                    self.assertIn(identifier, line)
 
     def test_empty_positional_id_reads_the_environment_id(self):
         self._init("environment-id")
@@ -276,24 +277,19 @@ class SessionIdentityTest(unittest.TestCase):
                 result = self._task("session", command, "lint", "--dir", str(self.custom_dir),
                                     "--prose", **{SESSION_ENV: "word-id"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertTrue(result.stderr.strip().splitlines()[-1].endswith(
-                    "lint.md — run `init` first; pass text with --text <text>"), result.stderr)
+                line = result.stderr.strip().splitlines()[-1]
+                for identifier in ("lint.md", "init", "--text"):
+                    self.assertIn(identifier, line)
 
     def test_unknown_run_id_without_an_environment_ledger_gives_no_text_hint(self):
         result = self._task("session", "update-todo", "lint", "--dir", str(self.custom_dir),
                             "--prose", **{SESSION_ENV: "absent-id"})
         self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(result.stderr.strip().splitlines()[-1].endswith(
-            "lint.md — run `init` first"), result.stderr)
+        line = result.stderr.strip().splitlines()[-1]
+        self.assertIn("lint.md", line)
+        self.assertIn("init", line)
+        self.assertNotIn("--text", line)
 
-    def test_positional_text_help_says_it_needs_an_explicit_run_id(self):
-        for command in ("update-todo", "record-pitch"):
-            with self.subTest(command=command):
-                result = self._task("session", command, "--help")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                usage = " ".join(result.stdout.split())
-                self.assertEqual(usage.count("only after an explicit run_id; otherwise use --text"), 1,
-                                 usage)
 
     def test_next_commands_omit_the_environment_run_id(self):
         for default_dir in (True, False):

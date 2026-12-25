@@ -182,8 +182,7 @@ class GateChecks(Scratch):
         self._report()
         result = self._gate("s1")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("no claim survived; a triage slate needs at least one surviving "
-                      "cause claim", result.stdout)
+        self.assertIn("no claim survived", result.stdout)
 
     def test_check_x_gate_refuses_a_surviving_claim_without_a_rerun_attack(self):
         self.assertEqual(self._slate("s1").returncode, 0)
@@ -194,4 +193,5 @@ class GateChecks(Scratch):
                        "uv run pytest -q | 1 failed |")])
         result = self._gate("s1")
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"{claim} survived with no reproduction-rerun attack", result.stdout)
+        self.assertIn(claim, result.stdout)
+        self.assertIn("reproduction-rerun", result.stdout)

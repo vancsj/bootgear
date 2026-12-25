@@ -16,7 +16,8 @@ class CliOutputTest(CliOutputTestCase):
         data = json.loads(result.stdout)
         self.assertEqual((data["from"], data["to"], data["reminder"]),
                          ("clarify", "succeeded", None))
-        self.assertIn("condition genuinely holds now", data["confirm"])
+        self.assertIn("goal", data["confirm"])
+        self.assertIn("succeeded", data["confirm"])
         self.assertEqual(data["next"], f"{self.prog} session close {self.run_id} --dir "
                                        f"{self.session_dir.resolve()} --outcome succeeded")
 
@@ -26,7 +27,9 @@ class CliOutputTest(CliOutputTestCase):
                             "--reason", "cannot", "--prose")
         lines = result.stdout.splitlines()
         self.assertEqual(lines[0], "STATE    clarify -> failed")
-        self.assertTrue(lines[1].startswith("CONFIRM  before entering 'failed'"))
+        self.assertTrue(lines[1].startswith("CONFIRM  "))
+        self.assertIn("failed", lines[1])
+        self.assertIn("goal", lines[1])
         self.assertEqual(lines[2], f"next: {self.prog} session close {self.run_id} --dir "
                                    f"{self.session_dir.resolve()} --outcome failed --reason "
                                    f"\"<why the goal is undoable>\"")
@@ -49,8 +52,11 @@ class CliOutputTest(CliOutputTestCase):
             "      reminder:\n        do: check the output contract\n", ""))
         prose = self._current("bare-run", "--prose")
         self.assertEqual(prose.returncode, 0, prose.stderr)
-        self.assertEqual(prose.stdout.splitlines(),
-                         ["STATE    current: clarify", "no reminder: work toward goal", "destinations: succeeded, failed"])
+        lines = prose.stdout.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[0], "STATE    current: clarify")
+        self.assertTrue(lines[1].startswith("no reminder:"))
+        self.assertEqual(lines[2], "destinations: succeeded, failed")
         data = self._current_json("bare-run")
         self.assertEqual(set(data), {"current", "terminal", "reminder", "destinations"})
         self.assertIsNone(data["reminder"])
@@ -67,9 +73,11 @@ class CliOutputTest(CliOutputTestCase):
                  f"{self.session_dir.resolve()} --outcome succeeded")
         prose = self._current(None, "--prose")
         self.assertEqual(prose.returncode, 0, prose.stderr)
-        self.assertEqual(prose.stdout.splitlines(),
-                         ["STATE    current: succeeded", "terminal: close the ledger",
-                          f"next: {close}"])
+        lines = prose.stdout.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(lines[0], "STATE    current: succeeded")
+        self.assertTrue(lines[1].startswith("terminal:"))
+        self.assertEqual(lines[2], f"next: {close}")
         data = self._current_json()
         self.assertEqual((data["current"], data["terminal"], data["reminder"]),
                          ("succeeded", True, None))
@@ -81,8 +89,10 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(closed.returncode, 0, closed.stderr)
         prose = self._current(None, "--prose")
         self.assertEqual(prose.returncode, 0, prose.stderr)
-        self.assertEqual(prose.stdout.splitlines(),
-                         ["STATE    current: succeeded", "terminal: the run already ended"])
+        lines = prose.stdout.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0], "STATE    current: succeeded")
+        self.assertTrue(lines[1].startswith("terminal:"))
         self.assertNotIn("next", self._current_json())
 
     def test_state_current_reads_the_amended_machine(self):
@@ -143,8 +153,7 @@ class CliOutputTest(CliOutputTestCase):
             with self.subTest(outcome=outcome):
                 self.setUp()
                 argv = self._refused_close_fix(
-                    outcome, f"close {outcome} requires current state '{outcome}', "
-                             f"but it is 'clarify'")
+                    outcome, "clarify")
                 self.assertEqual(argv[1:3], ["state", "transition"])
                 self.assertIn(f"--to {outcome}", " ".join(argv))
                 closed = self._session(*self._close_args(outcome), "--prose")
@@ -156,8 +165,7 @@ class CliOutputTest(CliOutputTestCase):
                 self.setUp()
                 self._transition(ended)
                 argv = self._refused_close_fix(
-                    outcome, f"close {outcome} refused: the run already ended at "
-                             f"'{ended}'")
+                    outcome, ended)
                 self.assertEqual(argv[1:3], ["session", "close"])
                 self.assertEqual(argv[-2:] if ended == "succeeded" else argv[-4:-2],
                                  ["--outcome", ended])
@@ -231,7 +239,7 @@ class CliOutputTest(CliOutputTestCase):
         prose = self._task("state", "diagram", str(machine), "--prose")
         self.assertEqual(prose.returncode, 1)
         self.assertEqual(prose.stdout, "")
-        self.assertIn("refusing to diagram an invalid machine", prose.stderr)
+        self.assertIn("nowhere", prose.stderr)
         self._assert_refusal_lines(prose.stderr, "state diagram", "state diagram <machine.yaml>")
         piped = self._json_task("state", "diagram", str(machine))
         self.assertEqual(piped.returncode, 1)

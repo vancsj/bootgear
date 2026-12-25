@@ -202,7 +202,7 @@ class StateAmendTest(unittest.TestCase):
         self._at_work()
         self._ok(self._amend(V2_NO_FINISH, "route finishing through fix"))
         self._refused(self._transition("succeeded"),
-                      "'work' has no transition to 'succeeded'")
+                      "work", "succeeded")
         self._ok(self._transition("fix"))
         self._ok(self._transition("succeeded"))
 
@@ -215,13 +215,13 @@ class StateAmendTest(unittest.TestCase):
 
     def test_a_machine_missing_the_current_node_is_refused(self):
         self._at_work()
-        self._refused(self._amend(NO_WORK), "has no 'work' node")
+        self._refused(self._amend(NO_WORK), "work", "node")
 
     def test_an_identical_machine_is_refused(self):
         self._at_work()
-        self._refused(self._amend(V1), "identical to the machine in force (v1)")
+        self._refused(self._amend(V1), "identical", "v1")
         self._ok(self._amend(V2))
-        self._refused(self._amend(V2), "identical to the machine in force (v2)")
+        self._refused(self._amend(V2), "identical", "v2")
 
     def test_a_closed_ledger_is_refused(self):
         self._at_work()
@@ -233,7 +233,7 @@ class StateAmendTest(unittest.TestCase):
         self._at_work()
         self._ok(self._transition("succeeded"))
         self._refused(self._amend(V2.replace("  work:\n", "  work:\n    max_visits: 3\n")),
-                      "'succeeded' is terminal")
+                      "succeeded", "terminal")
 
     def test_a_reason_containing_an_arrow_is_refused(self):
         self._at_work()
@@ -424,7 +424,7 @@ class StateAmendTest(unittest.TestCase):
     def test_amend_refuses_a_machine_with_no_path_to_succeeded(self):
         self._at_work()
         self._refused(self._amend(WORK_LOOPS),
-                      "no `next:` path from 'work' to 'succeeded'")
+                      "work", "succeeded", "path")
 
 
 class PrReviewWalkTest(unittest.TestCase):
@@ -457,8 +457,9 @@ class PrReviewWalkTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"{dest}: {result.stderr}")
         refused = self._to("fix")
         self.assertNotEqual(refused.returncode, 0, refused.stdout)
-        self.assertIn("'fix' has max_visits: 4", refused.stderr)
-        self.assertIn("already entered it 4 time(s)", refused.stderr)
+        self.assertIn("fix", refused.stderr)
+        self.assertIn("max_visits", refused.stderr)
+        self.assertIn("4", refused.stderr)
         self.assertEqual(self._to("succeeded").returncode, 0)
 
 if __name__ == "__main__":

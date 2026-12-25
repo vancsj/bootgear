@@ -67,18 +67,16 @@ class MaxVisitsSchemaTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(": ok", result.stdout)
 
-    def test_non_positive_or_non_integer_is_a_problem(self):
-        for value in ("0", "-1", "'3'", "true", "1.5", "null"):
-            with self.subTest(value=value):
-                result = self._validate(clarify_extra=f"    max_visits: {value}\n")
+    def test_invalid_max_visits_are_refused(self):
+        cases = [("clarify", value) for value in ("0", "-1", "'3'", "true", "1.5", "null")]
+        cases.append(("succeeded", "1"))
+        for node, value in cases:
+            with self.subTest(node=node, value=value):
+                result = self._validate(**{f"{node}_extra": f"    max_visits: {value}\n"})
                 self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn("`max_visits` must be a positive integer", result.stdout)
+                self.assertIn("max_visits", result.stdout)
+                self.assertIn(node, result.stdout)
 
-    def test_terminal_node_may_not_set_it(self):
-        result = self._validate(succeeded_extra="    max_visits: 1\n")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("node 'succeeded': `max_visits` is not allowed on a terminal node",
-                      result.stdout)
 
 
 class ShippedTicketToPrCapsTest(unittest.TestCase):

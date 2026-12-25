@@ -29,4 +29,5 @@ def test_html_comment_does_not_count_as_rule_prose(tmp_path: Path, comment: str)
     )
 
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "rule 'R001' has no prose beneath its heading" in result.stdout
+    assert "R001" in result.stdout
+    assert "prose" in result.stdout

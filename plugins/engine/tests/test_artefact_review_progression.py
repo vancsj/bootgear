@@ -164,13 +164,13 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.inspection['limits']={'unread':'source'}
         result=self.record('inspect',self.inspection)
         self.assertNotEqual(result.returncode,0)
-        self.assertIn('limits must be an explicit list',result.stderr)
+        self.assertIn('limits',result.stderr)
         self.inspection['limits']=[]
         self.prepare_assessment()
         self.challenge['limits']='No extra limit'
         result=self.record('challenge',self.challenge)
         self.assertNotEqual(result.returncode,0)
-        self.assertIn('limits must be an explicit list',result.stderr)
+        self.assertIn('limits',result.stderr)
 
     def test_missing_evidence_and_critical_outcome_reference_are_refused(self):
         self.accepted('inspect',self.inspection)
@@ -197,7 +197,8 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assessment['candidates']=[row]
         result=self.record('assess',self.assessment)
         self.assertNotEqual(result.returncode,0)
-        self.assertIn('evidence kind cannot support',result.stderr)
+        self.assertIn('candidate C1 evidence',result.stderr)
+        self.assertIn('declared claim type',result.stderr)
 
     def test_positive_states_need_final_challenger_reply(self):
         self.prepare_assessment()

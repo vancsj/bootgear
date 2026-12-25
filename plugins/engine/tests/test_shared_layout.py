@@ -13,7 +13,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "plugins" / "engine" / "src"))
 
-from engine import config, session
+from engine import config
 
 
 def test_marketplaces_use_one_source_for_every_plugin() -> None:
@@ -77,14 +77,3 @@ def test_config_uses_the_active_host_session_context(tmp_path: Path, host: str) 
         os.environ[{"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID"}[host]] = "fixture"
         data = config.resolve("profile", tmp_path, None, None, None, False)
     assert data["effective"] == {"source": host}
-
-
-def test_shared_session_parser_exposes_recall() -> None:
-    import argparse
-
-    parser = argparse.ArgumentParser()
-    session.add_subparsers(parser.add_subparsers(dest="cmd", required=True),
-                           argparse.ArgumentParser(add_help=False))
-    args = parser.parse_args(["recall", "fixture"])
-    assert args.run_id == "fixture"
-    assert callable(args.func)

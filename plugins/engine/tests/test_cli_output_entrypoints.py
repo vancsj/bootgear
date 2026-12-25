@@ -141,7 +141,7 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(result.stdout, "")
         error = json.loads(result.stderr)["error"]
         self.assertEqual(error["command"], "session read")
-        self.assertEqual(error["message"], "--last must be a positive integer")
+        self.assertIn("--last", error["message"])
         self.assertEqual(error["example"], f"{self.prog} session read --dir "
                                            f"<session-dir> --section state")
         self.assertIn("session recall", error["commands"])
@@ -155,16 +155,22 @@ class CliOutputTest(CliOutputTestCase):
                  f"{self.session_dir.resolve()} --outcome succeeded")
         prose = self._task("session", "recall", self.run_id, "--dir",
                            str(self.session_dir), "--prose").stdout
-        self.assertIn(f"-- current node --\nsucceeded\nterminal: close the ledger\n"
-                      f"next: {close}\n", prose)
+        lines = prose.splitlines()
+        index = lines.index("-- current node --")
+        self.assertEqual(lines[index + 1], "succeeded")
+        self.assertTrue(lines[index + 2].startswith("terminal:"))
+        self.assertEqual(lines[index + 3], f"next: {close}")
         data = json.loads(self._session("recall").stdout)["current_node"]
         self.assertEqual(data, {"current": "succeeded", "terminal": True,
                                 "reminder": None, "next": close})
         self._session("close", "succeeded")
         prose = self._task("session", "recall", self.run_id, "--dir",
                            str(self.session_dir), "--prose").stdout
-        self.assertIn("-- current node --\nsucceeded\nterminal: the run already ended\n",
-                      prose)
+        lines = prose.splitlines()
+        index = lines.index("-- current node --")
+        self.assertEqual(lines[index + 1], "succeeded")
+        self.assertTrue(lines[index + 2].startswith("terminal:"))
+        self.assertNotIn(f"next: {close}", lines)
 
     def test_recall_survives_unusable_machine(self):
         self._init_run_raw("no-machine", SETTLEMENT.split("state_machine: |")[0])

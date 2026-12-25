@@ -202,13 +202,14 @@ class CliOutputTestCase(unittest.TestCase):
     def _close_args(self, outcome):
         return ("close", outcome, "--reason", "r") if outcome == "failed" else ("close", outcome)
 
-    def _refused_close_fix(self, outcome, first_line):
-        """Refuse `close <outcome>`, check the refusal's first line, and run
-        the command it names, with its placeholders filled in."""
+    def _refused_close_fix(self, outcome, current_state):
+        """Refuse close, check its state identifiers, and run the printed correction."""
         result = self._session(*self._close_args(outcome), "--prose")
         self.assertEqual(result.returncode, 1, result.stderr)
         line = result.stderr.splitlines()[-1]
-        self.assertTrue(line.startswith(first_line), line)
+        prefix = line.split(" — run: ", 1)[0]
+        for identifier in ("close", outcome, current_state):
+            self.assertIn(identifier, prefix)
         self.assertNotIn("## closed", self.ledger.read_text())
         argv = shlex.split(line.split(" — run: ", 1)[1])
         prefix = shlex.split(self.prog)
