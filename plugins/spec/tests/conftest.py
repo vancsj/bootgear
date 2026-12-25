@@ -31,11 +31,19 @@ class FeedbackRunner:
                 "spec", "spec-feedback"]
 
     def __call__(self, command, *args, **overrides):
+        from spec_feedback.cli import main
+
+        from quality.cli_test_support import run_cli
+
         host = overrides.get("BOOTGEAR_HOST", self.env["BOOTGEAR_HOST"])
         prefix = [str(GEAR), "--host", host, "--root", str(self.root), "spec", "spec-feedback"]
-        result = subprocess.run([*prefix, *command.split(), "--task-folder", str(self.task),
-            "--json", *map(str, args)], env={**self.env, **overrides}, cwd=self.task.parent,
-            text=True, capture_output=True, check=False)
+        argv = [*command.split(), "--task-folder", str(self.task), "--json", *map(str, args)]
+        if command == "settings" or overrides or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
+            result = subprocess.run([*prefix, *argv], env={**self.env, **overrides}, cwd=self.task.parent,
+                                    text=True, capture_output=True, check=False)
+        else:
+            env = {**self.env, "GEAR_ROOT": str(self.root), "GEAR_CALLER_CWD": str(self.task.parent)}
+            result = run_cli(main, ["spec-feedback", *argv], env=env, cwd=self.task.parent)
         assert result.stdout, result.stderr
         return result, json.loads(result.stdout)
 
