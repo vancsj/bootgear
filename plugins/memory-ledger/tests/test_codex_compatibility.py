@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from quality.git_test_support import git_repo
+
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
 REPOSITORY = PLUGIN.parents[1]
@@ -17,13 +19,6 @@ GEAR = REPOSITORY / "plugins" / "cli" / "bin" / "gear"
 GEAR_COMMAND = shlex.join([str(GEAR), "--host", "codex", "memory-ledger", "ledger"])
 sys.path.insert(0, str(PLUGIN / "scripts"))
 from ledgerlib.constants import SHOW_MAX_YES_SIGS
-
-
-def git_repo(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
-    subprocess.run(["git", "-C", str(path), "config", "user.name", "test"], check=True)
-    subprocess.run(["git", "-C", str(path), "config", "user.email", "test@example.com"], check=True)
 
 
 class CodexCompatibilityTests(unittest.TestCase):
@@ -34,9 +29,8 @@ class CodexCompatibilityTests(unittest.TestCase):
         self.shared = self.temp / "shared"
         self.local = self.temp / "local"
         self.home.mkdir()
-        git_repo(self.caller)
-        git_repo(self.shared)
-        git_repo(self.local)
+        for root in (self.caller, self.shared, self.local):
+            git_repo(root, identity=("test", "test@example.com"))
         config = self.caller / ".memory-ledger" / "config.yaml"
         config.parent.mkdir()
         config.write_text(f"memory:\n  root: {self.shared}\n  local_root: {self.local}\n")

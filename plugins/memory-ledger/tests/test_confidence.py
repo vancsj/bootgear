@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from quality.git_test_support import git_repo
+
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 GEAR = REPO / "plugins" / "cli" / "bin" / "gear"
@@ -25,7 +27,7 @@ def host(request: pytest.FixtureRequest) -> str:
 def ledger(tmp_path: Path, host: str) -> Ledger:
     shared, local = tmp_path / "shared", tmp_path / "local"
     for root in (shared, local):
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        git_repo(root)
     home = tmp_path / "home"
     home.mkdir()
     command = [str(GEAR), "--host", host, "--root", str(REPO),

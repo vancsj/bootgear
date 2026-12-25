@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from quality.git_test_support import git_repo
+
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN / "scripts"
 LEDGER = SCRIPTS / "ledger.py"
@@ -31,11 +33,6 @@ from bootgear_cli import clikit
 PROGRAM = ledger_cli.CATALOG.prog
 
 
-def _git_repo(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
-
-
 class LedgerOutputTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = Path(tempfile.mkdtemp(prefix="memory-ledger-output-"))
@@ -44,9 +41,9 @@ class LedgerOutputTests(unittest.TestCase):
         self.shared = self.temp / "shared"
         self.local = self.temp / "local"
         self.deputy = self.temp / "deputy"
-        _git_repo(self.shared)
-        _git_repo(self.local)
-        _git_repo(self.deputy)
+        git_repo(self.shared)
+        git_repo(self.local)
+        git_repo(self.deputy)
 
     def env(self, **extra: str) -> dict[str, str]:
         env = {k: v for k, v in os.environ.items()
@@ -132,7 +129,7 @@ class LedgerOutputTests(unittest.TestCase):
 
     def test_mint_hint_uses_the_explicit_deputy_root(self) -> None:
         override = self.temp / "deputy's override"
-        _git_repo(override)
+        git_repo(override)
         for host in ("claude", "codex"):
             with self.subTest(host=host):
                 result = self.run_pipe(f"--deputy-root={override}", "resolve",

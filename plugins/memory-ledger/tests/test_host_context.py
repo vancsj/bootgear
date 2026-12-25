@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from quality.git_test_support import git_repo
+
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 GEAR = REPO / "plugins" / "cli" / "bin" / "gear"
@@ -20,7 +22,7 @@ SESSION_VARIABLES = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION
 @pytest.mark.parametrize("host", ("claude", "codex", "pi"))
 def test_environment_session_reaches_the_registered_ledger(host: str, tmp_path: Path, valid: bool) -> None:
     for name in ("shared", "local"):
-        subprocess.run(["git", "init", "-q", str(tmp_path / name)], check=True)
+        git_repo(tmp_path / name)
     home = tmp_path / "home"
     home.mkdir()
     env = {key: value for key, value in os.environ.items()
