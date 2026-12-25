@@ -9,6 +9,7 @@ import pytest
 
 
 @pytest.mark.parametrize("state,destination,ready,design,problem", [
+    pytest.param("empty", None, False, False, "--destination", id="missing-destination"),
     pytest.param("empty", "spec", True, False, None, id="bootstrap"),
     pytest.param("requirements", "spec-review", True, False, None, id="requirements"),
     pytest.param("design", "spec-review", True, True, None, id="design"),
@@ -24,6 +25,13 @@ def test_intake_package_routes_and_no_writes(feedback, state, destination, ready
         (task / "design.md").write_text("design contract")
     before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
     env = {"HISTORY": '[{"stage":"spec","visit":1}]'} if state == "checkpoint" else {}
+    if destination is None:
+        result, data = run("intake", "--observations", inventory)
+        assert result.returncode != 0 and data["outcome"] == "refused"
+        assert any(problem in item for item in data["problems"])
+        assert data["next"] and "example:" in result.stderr and "intake" in result.stderr
+        assert not log.exists() and not list(task.iterdir())
+        return
     result, data = run("intake", "--observations", inventory, "--destination", destination, **env)
     assert (result.returncode == 0) == ready, result.stdout + result.stderr
     if ready:

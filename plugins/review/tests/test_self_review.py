@@ -197,22 +197,27 @@ class SelfReviewTest(SelfReviewTestCase):
 
     def test_writing_usage_errors_give_check_example_and_supported_commands(self):
         source = self.writing_file("Read the guide.\n")
-        for flags in (("--files", str(source)), ("--kind", "procedure"),
-                      ("--kind", "prose", "--files", str(source))):
-            with self.subTest(flags=flags):
-                result = subprocess.run([*COMMAND, "check", *flags], text=True, capture_output=True, check=False)
+        for command, flags, kind, example in (
+            ("open", (), "author-record", "open --task-folder TASK --stage spec"),
+            ("check", ("--files", str(source)), "mechanical-writing", "check --kind procedure --files"),
+            ("check", ("--kind", "procedure"), "mechanical-writing", "check --kind procedure --files"),
+            ("check", ("--kind", "prose", "--files", str(source)), "mechanical-writing", "check --kind procedure --files"),
+        ):
+            with self.subTest(command=command, flags=flags):
+                result = subprocess.run([*COMMAND, command, *flags], text=True, capture_output=True, check=False)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 output = result.stdout + result.stderr
-                for fragment in ("Example:", "check --kind procedure --files", "Commands:", "status", "Next:"):
+                for fragment in ("Error:", "Example:", example, "Commands:", "status", "Next:"):
                     self.assertIn(fragment, output)
-                result = subprocess.run([*COMMAND, "check", *flags, "--json"],
+                result = subprocess.run([*COMMAND, command, *flags, "--json"],
                                         text=True, capture_output=True, check=False)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 report = json.loads(result.stdout + result.stderr)
-                self.assertEqual(report["check_kind"], "mechanical-writing")
+                self.assertEqual(report["check_kind"], kind)
                 self.assertEqual(report["outcome"], "refused")
-                self.assertIn("check --kind procedure --files", report["example"])
-                self.assertIn("check", report["commands"])
+                self.assertIn(example, report["example"])
+                self.assertIn(command, report["commands"])
+                self.assertTrue(report["diagnostic"])
                 self.assertTrue(report["next"])
         self.assertFalse(self.task.exists())
 
