@@ -25,11 +25,55 @@ from bootgear_cli import (
 )
 
 from .gear_test_support import REPO, batch_body
-from .test_coordination import _coordination_event, coordination
+from .test_coordination import _coordination_event, coordination, include_pi
 
 __all__ = ["coordination"]
 
 CONVERGE = ("converge", "converge")
+
+
+@include_pi
+def test_recent_live_advisor_does_not_request_resume(coordination):
+    # Test-standard R004, R006: preserve work while the advisor starts its next tool.
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "reviewer", "r2")["invitation"]
+    assigned = call.plan("reviewer", "Check the caller")
+    call("advisor-a", "join", invitation)
+    assert call("advisor-a", "poll")["assignment_id"] == assigned["assignment_id"]
+    call("advisor-a", "heartbeat")
+    main = store_api.observe(store_api.Caller(root, "main-a", host, None))
+    assert main is not None
+    entry = main.state["seats"]["reviewer"]
+
+    def age_poll(value, now):
+        value["poll_at"] = now - 2
+
+    participant_evidence._update(main.path, entry["occupant"], entry["generation"], age_poll)
+    state = root / "main-a" / "store.json"
+    before = state.read_bytes()
+    report = call("main-a", "poll")
+    assert report["status"] == "idle", report
+    assert report["participants"]["reviewer"]["activeness"] == "inactive"
+    for event in ("UserPromptSubmit", "PostToolUse", "Stop"):
+        with (state.parent / ".lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            hook = _coordination_event(root, host, event, stop_hook_active=False)
+        context = json.dumps(hook)
+        assert "status: blocked" not in context
+        assert "resume the advisor" not in context
+        if event == "Stop":
+            assert hook["decision"] == "block"
+    assert state.read_bytes() == before
+
+    def expire_poll(value, now):
+        value["poll_at"] = now - participant_evidence.HEARTBEAT_TTL - 1
+
+    participant_evidence._update(main.path, entry["occupant"], entry["generation"], expire_poll)
+    resumed = call("main-a", "poll")
+    assert resumed["status"] == "blocked"
+    assert resumed["blocked"][0]["seat"] == "reviewer"
+    assert state.read_bytes() == before
 
 
 def _state(root):

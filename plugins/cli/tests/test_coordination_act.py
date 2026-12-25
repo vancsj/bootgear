@@ -189,6 +189,16 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
                        callers="none", migration="none")
         submit("cutter", rating, cut)
         answer = page("finder")
+        response = f"Read the {when} caller response."
+        submit("finder", answer, {**pick(answer, "rebut"), "evidence": response})
+        rerating = page("cutter")
+        tracks = rerating["work"]["items"][0]["cuts"]
+        assert tracks[when]["rebuttals"] == [{"round": 1, "evidence": response}]
+        assert all("rebuttals" not in track for name, track in tracks.items() if name != when)
+        next_cut = {**pick(rerating, "cut"), **{key: value for key, value in cut.items()
+                                               if key not in {"at", "round"}}, "size": "many"}
+        submit("cutter", rerating, next_cut)
+        answer = page("finder")
         submit("finder", answer, pick(answer, "accept"))
         if when == "before":
             fixed = page("r1")

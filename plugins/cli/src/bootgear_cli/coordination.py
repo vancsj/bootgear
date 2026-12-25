@@ -25,15 +25,16 @@ NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
 MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release", "launched"})
+NO_SEAT = ("participant has no seat in this coordination store. Join with the full invitation. "
+           "If that fails, report the error to your launcher.")
 POLL_WAIT = 3000
 _POLL_HOW = {
     "claude": "Run it in the background. A task notification wakes you when it returns.",
-    "codex": ("Run it in the foreground. Start it with the command tool. "
-              "Then call write_stdin with empty chars and yield_time_ms 300000, until the poll ends. "
-              "In the exec tool, start the code with the first line "
-              "`// @exec: {\"yield_time_ms\": 340000}`. Without it, exec yields after 30 s. "
-              "Make one write_stdin call per exec call, with no loop. "
-              "Repeat with a new exec call until the poll ends."),
+    "codex": ("Run in the foreground. Keyboard input can interrupt the wait without stopping the poll. "
+              "For a running session, start exec with `// @exec: {\"yield_time_ms\": 340000}` on line one. "
+              "Call write_stdin once per exec with empty chars and yield_time_ms 300000. Do not loop. "
+              "If exec yields a cell ID, handle input, then use wait on that cell with yield_time_ms 340000 "
+              "until it completes. Repeat only if the session still runs."),
 }
 
 Record = coordination_store.Record
@@ -196,7 +197,10 @@ def transaction(caller: Caller, timeout: float = DEFAULT_TIMEOUT, *,
                 _raise_if_stopped(state, caller)
             seat = _occupant_seat(state, caller)
             if seat is None:
-                clikit.refuse("participant has no seat in this coordination store")
+                if _identity_key(caller.identity()) in state.get("stopped", {}):
+                    raise clikit.Refusal("participant has no seat after release or replacement.",
+                                         next_step="Stop this turn. Main handles recovery.")
+                clikit.refuse(NO_SEAT)
             previous = deepcopy(state)
             store = Store(record.parent, state, seat)
             yield store
@@ -214,6 +218,13 @@ def _invitation(store: Store) -> str:
     while (key := uuid4().hex[:8]) in pending:
         pass
     return key
+
+
+def _invitation_parts(invitation: str) -> tuple[str, str]:
+    owner, delimiter, key = invitation.partition("/")
+    if not delimiter or not NAME.fullmatch(owner) or not re.fullmatch(r"[0-9a-f]{8}", key):
+        clikit.refuse("invalid coordination invitation. Copy the full store ID, slash and eight lowercase hex digits.", code=2)
+    return owner, key
 
 
 def reserve(store: Store, seat: str, role: str) -> Record:
@@ -251,16 +262,16 @@ def _reservation(store: Store, seat: str, record: Record, status: str) -> Record
 def launched(store: Store, invitation: str) -> Record:
     """Confirm one launch without changing liveness or extending its join deadline."""
     store.require_main()
-    owner, _, key = invitation.partition("/")
-    if owner != store.path.name or not key:
-        clikit.refuse("coordination invitation is no longer valid")
+    owner, key = _invitation_parts(invitation)
+    if owner != store.path.name:
+        clikit.refuse("invitation belongs to another store. Run launched from the issuing session.")
     for seat, record in store.state["seats"].items():
         if record.get("invitation") == key and record["occupant"] is None:
             record.setdefault("launched_at", time.time())
             return {"status": "joining", "seat": seat, "invitation": invitation}
         if record.get("bound_invitation") == key and record["occupant"]:
             return {"status": "joined", "seat": seat}
-    clikit.refuse("coordination invitation is no longer valid")
+    clikit.refuse("no matching reservation. Check the original invitation and seat status.")
 
 
 def joining(store: Store) -> Record | None:
@@ -286,7 +297,7 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
 
     snapshot = observe(caller)
     if snapshot is None:
-        clikit.refuse("participant has no seat in this coordination store")
+        clikit.refuse(NO_SEAT)
     snapshot.require_main()
     previous = snapshot.state["seats"].get(seat)
     if not previous or seat == "main":
@@ -385,12 +396,10 @@ def _bind(state: Record, seat: str, identity: Record) -> None:
 
 
 def join(caller: Caller, invitation: str, timeout: float) -> Record:
-    owner, delimiter, key = invitation.partition("/")
-    if not delimiter or not NAME.fullmatch(owner) or not NAME.fullmatch(key):
-        clikit.refuse("invalid coordination invitation", code=2)
+    owner, key = _invitation_parts(invitation)
     path = caller.root / owner
     if path.is_symlink() or not (path / "store.json").is_file():
-        clikit.refuse("no coordination store for this invitation")
+        clikit.refuse("no coordination store for this invitation. Check the store ID with your launcher.")
     if caller.path == path and not caller.participant:
         clikit.refuse("native participants need a bound participant ID to join")
     with _lock(caller.root / ".lock", timeout), _lock(path / ".lock", timeout):
@@ -433,7 +442,10 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                         caller.path.unlink()
                     raise
                 return {"status": "joined", "seat": seat, "role": record["role"]}
-        clikit.refuse("coordination invitation is no longer valid")
+        used = any(record.get("bound_invitation") == key for record in state["seats"].values())
+        condition = "Key already used" if used else "No vacant seat matches the key"
+        clikit.refuse(f"coordination invitation is no longer valid. {condition}. "
+                      "Check the full invitation. If it matches, notify your launcher.")
 
 
 def _stop(store: Store, seat: str) -> None:
@@ -449,8 +461,16 @@ def release(caller: Caller, seat: str, timeout: float) -> Record:
     with transaction(caller, timeout) as store:
         store.require_main()
         record = store.state["seats"].get(seat)
-        if seat == "main" or not record or not record["occupant"]:
-            clikit.refuse(f"cannot release seat: {seat}")
+        if seat == "main":
+            clikit.refuse("cannot release main. Keep the main seat until coordination ends.")
+        if record is None:
+            clikit.refuse(f"cannot release unknown seat {seat}. Check the seat name in its reservation.")
+        if record["occupant"] is None:
+            if record.get("launched_at") is not None:
+                command = clikit.gear_command("cli", "coordination")
+                raise clikit.Refusal(f"seat {seat} is still joining.", next_step=(
+                    f"Check the launch output. Only after confirmed failure, run {command} replace {seat}"))
+            clikit.refuse(f"seat {seat} has no occupant or pending launch. Skip release.")
         _stop(store, seat)
     return {"status": "released", "seat": seat}
 

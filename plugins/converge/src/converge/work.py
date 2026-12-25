@@ -85,7 +85,9 @@ def _claim(slate: Slate, claim: Claim, row: dict[str, Any]) -> dict[str, Any]:
                                  key=lambda event: event["seq"])
     if row["action"] in ("cut-before", "cut-after", "accept"):
         item["cuts"] = {when: {"rounds": list(track.rounds.values()), "pending": track.pending,
-                               "accepted": track.accepted}
+                               "accepted": track.accepted,
+                               **({"rebuttals": list(track.rebuttals)}
+                                  if row["action"] == f"cut-{when}" and track.rebuttals else {})}
                         for when, track in claim.state.cuts.items() if track.rounds}
     return item
 

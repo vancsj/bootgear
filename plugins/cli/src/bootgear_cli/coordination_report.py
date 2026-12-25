@@ -5,7 +5,12 @@ from __future__ import annotations
 import re
 import time
 
-from bootgear_cli import clikit, coordination, coordination_discovery
+from bootgear_cli import (
+    clikit,
+    coordination,
+    coordination_discovery,
+    participant_evidence,
+)
 
 
 def active(store: coordination.Store) -> bool:
@@ -82,6 +87,12 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
         })
         if identity is not None and observation["activeness"] == "active":
             continue
+        polled = observation.get("poll_at")
+        age = max(0, now - polled) if polled is not None else None
+        if (identity is not None and not identity.get("participant")
+                and observation["liveness"] == "live"
+                and age is not None and age < participant_evidence.HEARTBEAT_TTL):
+            continue
         row = {"seat": seat, "identity": identity, "subjects": subjects,
                "recovery": _recovery(seat, entry), "liveness": observation["liveness"],
                "activeness": observation["activeness"], "pending": observation.get("pending", False)}
@@ -90,8 +101,6 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
             row["recovery"] = f"collect native status for seat {seat}; preserve its saved participant while status is unknown"
             unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
         else:
-            polled = observation.get("poll_at")
-            age = max(0, now - polled) if polled is not None else None
             blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
 
     result = {"status": "idle", "participants": participants}

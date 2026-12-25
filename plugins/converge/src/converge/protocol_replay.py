@@ -99,6 +99,7 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
         track = state.cuts[event["when"]]
         state.rebut_hashes["cut"].add(event["evidence_sha256"])
         track.pending = track.round
+        track.rebuttals.append({"round": track.round, "evidence": event["evidence"]})
 
 
 # ---------------------------------------------------------------------------

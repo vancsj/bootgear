@@ -29,7 +29,7 @@ class Pulse:
         if self.store is None:
             coordination._raise_if_stopped(
                 coordination._read(coordination._state_path(self.caller)), self.caller)
-            clikit.refuse("participant has no seat in this coordination store")
+            clikit.refuse(coordination.NO_SEAT)
         participant_evidence.start_poll(self.store, self.token)
         self.worker.start()
         return self

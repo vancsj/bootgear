@@ -11,14 +11,6 @@ from bootgear_cli import coordination
 
 REPO = Path(__file__).resolve().parents[3]
 GEAR = REPO / "plugins/cli/bin/gear"
-POLL_TEXT = {
-    "claude": "Run it in the background.",
-    "codex": ('Run it in the foreground. Start it with the command tool. '
-              'Then call write_stdin with empty chars and yield_time_ms 300000, until the poll ends. '
-              'In the exec tool, start the code with the first line `// @exec: {"yield_time_ms": 340000}`. '
-              'Without it, exec yields after 30 s. Make one write_stdin call per exec call, with no loop. '
-              'Repeat with a new exec call until the poll ends.'),
-}
 
 
 @pytest.mark.parametrize(("requester_host", "advisor_host"), [("claude", "codex"), ("codex", "claude")])
@@ -54,6 +46,6 @@ def test_advisor_stop_allows_an_already_continued_turn(tmp_path, requester_host,
         block = json.loads(run_stop(False))
         assert block["decision"] == "block"
         assert f"--host {advisor_host} cli coordination poll --wait 3000" in block["reason"]
-        assert POLL_TEXT[advisor_host] in block["reason"]
+        assert coordination.poll_how(advisor_host) in block["reason"]
         assert run_stop(True) == ""
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before

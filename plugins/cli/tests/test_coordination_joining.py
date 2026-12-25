@@ -1,6 +1,7 @@
 """Launch confirmation and replacement through the public coordination route."""
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -43,7 +44,9 @@ def test_launch_confirmation_tracks_current_invitation(coordination):
     call("main-a", "release", "worker")
     assert "launched_at" not in snapshot(caller).state["seats"]["worker"]
     fresh = call("main-a", "replace", "worker")["invitation"]
-    call("main-a", "launched", invitation, error="no longer valid")
+    before = snapshot(caller).state
+    call("main-a", "launched", invitation, error=True)
+    assert snapshot(caller).state == before
     assert fresh != invitation
 
 
@@ -80,10 +83,13 @@ def test_replacement_restores_roster_mechanism_and_keeps_work(coordination, inte
 
 @include_pi
 def test_launch_confirmation_rejects_wrong_owner_and_participant(coordination):
-    _root, call, _host = coordination
+    root, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
-    call("main-a", "launched", "wrong/" + invitation.split("/")[1], error="no longer valid")
+    caller = api.Caller(root, "main-a", host, None)
+    before = snapshot(caller).state
+    call("main-a", "launched", "wrong/" + invitation.split("/")[1], error=True)
+    assert snapshot(caller).state == before
     call("main-a", "join", invitation, participant="worker")
     call("main-a", "launched", invitation, participant="worker", error="main")
 
@@ -153,3 +159,20 @@ def test_managed_pi_keeps_joining_recovery_guidance(coordination, monkeypatch):
     with api.transaction(caller) as store:
         store.state["seats"]["worker"]["launched_at"] = time.time() - 300
     assert "original agent" in call("main-a", "poll")["next"]
+
+
+@include_pi
+def test_release_preserves_a_vacant_seat_and_only_pending_launches_need_recovery(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
+    caller = api.Caller(root, "main-a", host, None)
+    for launched in (False, True):
+        if launched:
+            call("main-a", "launched", invitation)
+        before = snapshot(caller).state
+        refused = json.loads(call("main-a", "release", "worker", error=True))["error"]
+        assert snapshot(caller).state == before
+        assert ("replace worker" in refused.get("next", "")) == launched
+    assert call("main-a", "replace", "worker")["invitation"] != invitation
+    assert call("main-a", "poll")["status"] != "joining"

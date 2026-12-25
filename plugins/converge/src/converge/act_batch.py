@@ -13,7 +13,7 @@ from typing import Any, NoReturn
 
 from bootgear_cli import clikit
 
-from . import decisions, ledger, work
+from . import decisions, ledger, protocol, work
 from .cli_common import _refuse_next
 from .model import Slate
 
@@ -281,7 +281,8 @@ def _one(slate: Slate, basis: Slate, index: int, value: dict[str, Any], batch: B
                 continue
             target = results.get(int(match.group(1)))
             if target is None or target.event["event"] != "file":
-                refs.append(f"result: {item} must name a `file` action of this batch that has no problem")
+                refs.append(f"result: {item} uses a zero-based submitted position, not `at`. "
+                            "Select a valid `file` action in this batch.")
             else:
                 resolved.append(target.event["id"])
         if refs:
@@ -292,6 +293,13 @@ def _one(slate: Slate, basis: Slate, index: int, value: dict[str, Any], batch: B
     except ledger.LedgerError as error:
         if any(item.startswith("action: stale ") for item in error.problems):
             flags["stale"] = True
+        elif data.get("action") in ("attack", "no-refutation"):
+            # A different claim may advance without invalidating this one.
+            claim_id, number = data.get("claim"), data.get("batch")
+            claim = basis.claims.get(claim_id) if isinstance(claim_id, str) else None
+            if (claim and (type(number) is int or number == protocol.FRESH_EYE)
+                    and number in protocol.batch_ids(basis) and protocol.batch_complete(basis, claim, number)):
+                flags["stale"] = True
         return error.problems
     event, found = ledger.step(slate, event)
     return found or Result(index, event, False)

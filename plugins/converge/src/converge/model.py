@@ -65,7 +65,7 @@ SHA_RE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 CONVERGE_AGENT = "converge"
 NON_AGENT_IDS = (CONVERGE_AGENT,)
 MAX_AGENTS = 5
-# The init marker of the seat roles. A change of the roles changes it, and load refuses the rest.
+# Raise this replay version for incompatible config, cap, seat, or event rules.
 SEAT_MODEL = 2
 # The seat that owns the gap hunt. It is also the agent id that files gap-hunt claims.
 GAP_HUNTER = "gap-hunter"

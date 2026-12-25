@@ -44,6 +44,7 @@ class CutTrack:
     # The latest round the finder rebutted, and the latest it accepted.
     pending: int = 0
     accepted: int = 0
+    rebuttals: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def round(self) -> int:

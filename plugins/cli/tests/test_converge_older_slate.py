@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -51,3 +52,25 @@ def test_an_older_slate_is_refused_with_cause_and_next_action_and_can_be_aborted
     review.call("main-a", "init", "--corrects", review.slate, "--correction-reason", "Older slate",
                 "--lenses", "example", "--angles", str(review.angles), route=CONVERGE, error=cause)
     assert review.open()["slate"] != review.slate
+
+
+@include_pi
+def test_newer_slate_refuses_reads_and_abort_without_changing_the_store(coordination):
+    review = Review(coordination)
+    review.poll("finder")
+    folder = review.root / "main-a"
+    path = folder / "slates" / f"{review.slate}.jsonl"
+    lines = path.read_text().splitlines(keepends=True)
+    init = json.loads(lines[0])
+    init["seat_model"] += 1
+    path.write_text(json.dumps(init) + "\n" + "".join(lines[1:]))
+    store = folder / "store.json"
+    before = path.read_bytes(), store.read_bytes()
+    for route, args in ((CONVERGE, ("status",)), (("cli", "coordination"), ("poll",)),
+                        (CONVERGE, ("abort", review.slate, "--reason", "Retry"))):
+        error = review.call("main-a", *args, route=route, error=True)
+        detail = json.loads(error)["error"]
+        diagnostic = str([detail["message"], detail["problems"]])
+        versions = re.findall(r"\b[0-9]+\b", diagnostic)
+        assert versions[-2:] == [str(init["seat_model"]), str(init["seat_model"] - 1)]
+        assert (path.read_bytes(), store.read_bytes()) == before

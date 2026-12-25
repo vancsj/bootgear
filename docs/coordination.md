@@ -94,7 +94,9 @@ Unknown never means dead. Replace refuses an occupied seat with unknown status.
   A running result expires after 120 seconds. An inconclusive check has a 300-second retry interval.
   Main resumes only a confirmed inactive owner.
 - Main can receive `main-work`, `blocked`, `unknown`, `native-status-refresh`, `unavailable`, `done` or `idle`.
-  An owner of open work that is not active is `blocked` when its status is known. Otherwise it is `unknown`. Each row has a recovery line.
+  A live advisor with a poll age below the heartbeat TTL gets no resume advice.
+  Other inactive owners of open work are `blocked` when their status is known. Otherwise they are `unknown`.
+  Each reported row has a recovery line.
 
 ## Hooks
 

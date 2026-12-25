@@ -65,7 +65,7 @@ def _parser() -> argparse.ArgumentParser:
         if name == "reserve":
             command.add_argument("role")
         if name in {"join", "launched"}:
-            command.add_argument("invitation")
+            command.add_argument("invitation", help="complete <store>/<key> from reserve. The key has eight lowercase hex digits.")
         if name == "send":
             command.add_argument("message", help="message body or '-' to read stdin")
         if name == "lookup":
@@ -159,7 +159,7 @@ def _beat(caller: coordination.Caller, args: argparse.Namespace) -> coordination
         if store is None:
             coordination._raise_if_stopped(
                 coordination._read(coordination._state_path(caller)), caller)
-            clikit.refuse("participant has no seat in this coordination store")
+            clikit.refuse(coordination.NO_SEAT)
         coordination.heartbeat(store, restarting=restarting, background=args.wait > 0)
         if restarting or remaining <= 0:
             return {"status": "restarting" if restarting else "live", "seat": store.seat}

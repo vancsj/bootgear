@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from conftest import (
     GAP,
     GEAR,
     GEAR_ARGS,
+    GEAR_COMMAND,
     HOST,
     MAIN,
     R1,
@@ -100,7 +102,9 @@ def test_action_accepts_unrelated_writes_but_rejects_stale_batch(cv: Converge) -
     before = cv.path().read_bytes()
     result = submit(cv, value, code=2)
     assert "open batch" in result.stderr or "stale" in result.stderr
-    assert "work" in result.stderr.splitlines()[-1]
+    step = result.stderr.splitlines()[-1].removeprefix("next: ")
+    assert shlex.split(step) == [*shlex.split(GEAR_COMMAND), "status", "s1", "--dir", str(cv.dir)]
+    assert cv.status()["by_id"]["F001"]["batch"] == "fresh-eye"
     assert cv.path().read_bytes() == before
 
 
@@ -214,6 +218,27 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
     assert [row["verdict"] for row in item["verdicts"]] == ["reject-reply", "accept-reply"]
     assert all(row["claim"] == "F001" for field in ("attacks", "replies", "verdicts") for row in item[field])
     assert item["status"] == "disputed"
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_cut_work_keeps_each_rebuttal_with_its_round(cv: Converge, host: str, when: str) -> None:
+    # Test-standard R004, R006: a cutter can answer each finder response.
+    cv.ready(cut=when, claims=2)
+    if when == "after":
+        cv.finish_checks()
+    for claim in ("F001", "F002"):
+        cv.cut(claim, 1, when=when)
+        cv.rebut_cut(claim, f"{claim} first response", when=when)
+    cv.cut("F001", 2, when=when, size="many")
+    cv.rebut_cut("F001", "F001 second response", when=when)
+    item = next(item for item in work(cv, actor="cutter", host=host)["items"] if item["id"] == "F001")
+    assert item["cuts"][when]["rebuttals"] == [
+        {"round": 1, "evidence": "F001 first response"},
+        {"round": 2, "evidence": "F001 second response"},
+    ]
+    assert "F002 first response" not in json.dumps(item)
+    assert "rebuttals" not in json.dumps(work(cv, actor=R2, host=host))
 
 
 def test_gap_work_exposes_the_required_find_coordinates(cv: Converge) -> None:

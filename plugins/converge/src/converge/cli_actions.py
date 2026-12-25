@@ -178,7 +178,7 @@ def cmd_action(args: argparse.Namespace) -> None:
         applied = act_batch.execute(_path(args), args.slate, batch, actor=args.agent,
                                     workflow=_workflow(args, args.slate), problems=problems, guard=guard)
     except act_batch.BatchRefused as refusal:
-        act_batch.refuse(args, refusal, act_step=act_step, stale_step=stale_step, recorded_step=stale_step)
+        act_batch.refuse(args, refusal, act_step=act_step, stale_step=_step(args, "status"), recorded_step=stale_step)
     except ledger.LedgerError as exc:
         _refuse_next(args, "refused", exc.problems, stale_step)
     data, lines = act_batch.report(applied)

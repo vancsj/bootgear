@@ -57,7 +57,10 @@ def coordination(request, tmp_path):
         if error:
             assert result.returncode != 0, result.stdout
             detail = result.stderr or result.stdout
-            assert error in detail
+            if error is True:
+                assert json.loads(detail)["error"]["command"] == argv[0]
+            else:
+                assert error in detail
             return detail
         assert result.returncode == 0, result.stderr
         return result.stdout if prose else json.loads(result.stdout)
@@ -863,7 +866,9 @@ def test_requester_release_keeps_work_for_replacement(coordination):
         fcntl.flock(stream, fcntl.LOCK_EX)
         assert call("advisor-a", "poll", "--timeout", "0") == {"status": "stopped", "seat": "advisor"}
     assert state.read_bytes() == committed
-    call("advisor-a", "complete", request["assignment_id"], error="participant has no seat")
+    refused = call("advisor-a", "complete", request["assignment_id"], error=True)
+    assert json.loads(refused)["error"]["next"]
+    assert state.read_bytes() == committed
     replacement = call("main-a", "replace", "advisor")
     call("advisor-b", "join", replacement["invitation"])
     resumed = call("advisor-b", "poll")

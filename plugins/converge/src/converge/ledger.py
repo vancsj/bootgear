@@ -80,13 +80,21 @@ class LedgerError(Exception):
 
 
 class OlderSlate(LedgerError):
-    """A slate with no seat-model marker: an older version opened it with other seat roles."""
+    """A slate from an earlier replay contract."""
 
     def __init__(self, slate_id: str):
-        super().__init__([(f"slate {slate_id!r} was opened by an older converge version, with other seat "
-                           f"roles, so this version cannot replay it. If it is the active coordinated slate, "
-                           f"run `{_program()} abort --reason \"<why>\"`; then init a fresh slate with "
+        super().__init__([(f"slate {slate_id!r} was opened by an older converge version. "
+                           f"Its replay contract is incompatible. If it is the active coordinated slate, "
+                           f"run `{_program()} abort --reason \"<why>\"`. Then init a fresh slate with "
                            f"`{_program()} init`")])
+
+
+class NewerSlate(LedgerError):
+    """A slate that needs a later replay contract."""
+
+    def __init__(self, slate_id: str, version: int):
+        super().__init__([(f"slate {slate_id!r} needs replay contract {version}. This version reads {model.SEAT_MODEL}. "
+                           "Upgrade Converge to a matching version. Preserve this slate.")])
 
 
 def slate_path(directory: Path, slate_id: str) -> Path:
@@ -268,7 +276,7 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
         problems.append("`angles` must be the resolved angle snapshot (a list)")
     else:
         problems.extend(f"angles snapshot: {p}" for p in validate_rows(angles, "snapshot"))
-    if "seat_model" in event and event["seat_model"] != model.SEAT_MODEL:
+    if "seat_model" in event and (type(event["seat_model"]) is not int or event["seat_model"] != model.SEAT_MODEL):
         problems.append(f"`seat_model` must be {model.SEAT_MODEL}; got {event['seat_model']!r}")
     refuters = event.get("refuters")
     if "refuters" in event and not (isinstance(refuters, int) and not isinstance(refuters, bool)
@@ -438,12 +446,19 @@ def _parse(lines: list[bytes], slate_id: str, workflow: list[dict[str, Any]]) ->
         if not isinstance(event, dict):
             problems.append(f"{where}: an event must be a JSON object")
             break
-        if index == 1 and event.get("event") == "init" and "seat_model" not in event:
-            raise OlderSlate(slate_id)
         if event.get("seq") != index:
             problems.append(f"{where}: seq must be {index}; got {event.get('seq')!r}")
         if not isinstance(event.get("ts"), str) or not event["ts"]:
             problems.append(f"{where}: `ts` must be an ISO-8601 timestamp")
+        if not problems and index == 1 and event.get("event") == "init":
+            version = event.get("seat_model")
+            if "seat_model" not in event:
+                raise OlderSlate(slate_id)
+            if type(version) is int and version > 0:
+                if version < model.SEAT_MODEL:
+                    raise OlderSlate(slate_id)
+                if version > model.SEAT_MODEL:
+                    raise NewerSlate(slate_id, version)
         line_problems = validate_event(slate, event)
         problems.extend(f"{where}: {p}" for p in line_problems)
         if problems:

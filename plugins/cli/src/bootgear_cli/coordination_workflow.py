@@ -274,7 +274,7 @@ def validate_ack(caller: Caller, acknowledge: str | None) -> None:
     store = observe(caller)
     if store is None:
         _raise_if_stopped(_read(_state_path(caller)), caller)
-        clikit.refuse("participant has no seat in this coordination store")
+        clikit.refuse(coordination.NO_SEAT)
     _pending(store, acknowledge)
 
 
@@ -334,7 +334,7 @@ def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEO
         return result
     snapshot = observe(caller)
     if snapshot is None:
-        clikit.refuse("participant has no seat in this coordination store")
+        clikit.refuse(coordination.NO_SEAT)
     if snapshot.seat != "main":
         return result
     report = coordination_report.compute(snapshot, deadline, publish=True)

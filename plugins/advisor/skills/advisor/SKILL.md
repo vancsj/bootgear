@@ -73,10 +73,7 @@ Collect a backgrounded poll once before another poll starts.
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Run the waiting poll `poll --wait 3000` in the foreground. Start it with the command tool.
-Then call `write_stdin` with empty chars and `yield_time_ms` 300000. Repeat until the poll ends.
-The `exec` tool yields after 30 s. Start its code with the first line `// @exec: {"yield_time_ms": 340000}`.
-Make one `write_stdin` call per `exec` call, with no loop.
+Follow the printed Codex wait instructions for the foreground poll. Keep the same poll when input arrives.
 
 ### Pi
 
