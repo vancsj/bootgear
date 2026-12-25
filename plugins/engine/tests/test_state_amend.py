@@ -293,7 +293,8 @@ class StateAmendTest(unittest.TestCase):
                                 "--machine-file", path, "--reason", "add fix", "--json"))
         data = json.loads(result.stdout)
         self.assertEqual(set(data), {"from_version", "to_version", "current", "added",
-                                     "removed", "edges_changed", "reminder", "next"})
+                                     "removed", "edges_changed", "reminder", "next", "notices"})
+        self.assertTrue(data["notices"])
         self.assertEqual((data["from_version"], data["to_version"], data["current"]),
                          (1, 2, "work"))
         self.assertEqual((data["added"], data["removed"], data["edges_changed"]),

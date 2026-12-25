@@ -37,16 +37,16 @@ If deputy is missing, record `no-deputy:not-installed` and ask the user.
 
 ### 1. Assess the request
 
-Read the request or ticket, the implementation path, and related tests or checks before choosing a task type.
+Read the request or ticket, the implementation path, and related tests or checks before choosing a workflow.
 Write a nonempty `request_assessment` string outside `state_machine`.
 Include observed scope, affected areas, size (`small`, `medium`, or `large`), evidence, and unknowns.
 For shallow checks, state why they suffice. Reassess later only for new scope.
 
-### Task type
+### 2. Choose a workflow
 
 Show the node reminders first.
 
-2. **Task type** — choose one exact value:
+Use a fixed workflow first. Record its name as `task_type`.
    - `ticket-writing` — draft an issue body without design.
    - `ticket-to-pr` — implement a ticket.
    - `triage` — investigate one reported problem.
@@ -54,7 +54,13 @@ Show the node reminders first.
    - `design-doc` — write requirements and design without tasks.
    - `artefact-review` — assess supplied output against a rubric.
 
-If two fit, ask the user. If none fits, tell the user, choose the closest, and record the mismatch.
+If two fit, ask the user. If none fits, define a workflow for this run.
+Omit `task_type`. Write the graph in a working file. No project file is necessary.
+Set `start` to the first work node. Map each result to its destination in `next`.
+For example, use `audit: {uses: review, input: change, next: {pass: succeeded}}` under `nodes`.
+Choose clarify, inspect, author, test, review, decide, fix or deliver. Use `do` and `leave` for a plain step.
+Add commands by result, for example `exit_checks: {pass: {argv: [npm, run, lint]}}`.
+Give each reviewer the original sources for independent checks.
 
 - For `triage`, set `triage_cutoff: one-user` only for an explicit single user, install, or customer. Otherwise use `product`.
 - For `design-doc`, require `work_dir`.
@@ -72,19 +78,21 @@ Use absolute or home paths for folders and artefact files.
 
 ### 3. Resolve the state machine
 
-1. Start from the built-in machine. If `.bootgear/config/state-machine-<task_type>.yaml` exists, use it as a full replacement.
+1. For a fixed workflow, start from the built-in machine. If `.bootgear/config/state-machine-<task_type>.yaml` exists, use it as a full replacement.
 2. Apply run-specific changes last. For `change-review` of another author's change, remove `fix`, `spec`, `spec-review`, and `spec-debate`.
    Remove all edges, reminder branches, and exit checks for these nodes. Keep them if the user requests fixes.
    Compare commit or diff authors, or the PR author, with the user. A missing author counts as a mismatch.
    Preserve the agreed correction scope and mutations.
-3. Run `engine task state validate <path>`. Fix errors or use Fallbacks.
+3. Run `engine task state validate <path> --preview`. For an edited copy, add `--against <original>`.
+   Include the required fields. Correct errors. Show notices, changed routes and commands before approval.
+   For a missing independent review, add review or record the user's explicit reason in `review_reason` on the graph.
 4. Run `engine task state diagram <path>` on the validated machine.
 5. Show the diagram and reminders at sign-off. For each `reminder.leave_check` or `reminder.exit_checks`, show:
    - Exact argv, tier, and exit it gates.
    - Resolved command prefix. Gear uses `gear.toml` for registered routes and `command -v` for other commands.
    - Any unresolved command.
 
-Sign-off approves these transition checks. Store the full validated machine as the `state_machine` block scalar.
+Sign-off approves these transition checks. Put the approved definition in the `state_machine` block scalar. Init stores the complete graph.
 
 ### 4. Record approach and principles
 
@@ -147,13 +155,13 @@ For `mandatory`, resolve every choice. In both modes, debate only unresolved cho
 
 ### 9. Record the run manifest
 
-Record allowed capabilities. Include the matching domain fields for these nodes.
+Record allowed capabilities. Use the preview requirements for custom steps, including renamed steps.
 
-| Node or task | Field |
+| Operation or task | Field |
 |---|---|
-| `spec`, `design-doc`, or a retained `change-review` authoring path | `spec_skill` |
-| `test-code`, `e2e-test`, or `triage` | `test_skill` |
-| `review` | `review_skill` |
+| Author spec or design | `spec_skill` |
+| Test or author diagnosis | `test_skill` |
+| Review change | `review_skill` |
 | `ticket-writing` | `spec_review_skill` |
 | Optional independent spec review | `spec_review_skill` and `spec_review_override` |
 
@@ -228,7 +236,7 @@ Record a mid-run change as a session decision. Keep the original settlement.
 
 - For unclear identity, recover `<session-dir>` and resume. Never create a replacement run.
 - If the ledger exists, report the rerun and use `recall`. Do not rerun init or append a suffix.
-- If the adjusted machine fails validation, try the base or project machine unchanged.
+- If an adjusted fixed workflow fails validation, try the base or project machine unchanged.
   If that fails, report the error and stop before writing settlement.
 - If init rejects settlement, fix every listed field and retry without `--force`.
   Ask the user for a valid value if the refusal concerns a confirmed value.

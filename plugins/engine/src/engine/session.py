@@ -166,6 +166,7 @@ def _init(args: argparse.Namespace) -> None:
 def cmd_validate(args: argparse.Namespace) -> None:
     _check_run_id(args.run_id)
     source = Path("<ledger>")
+    ledger = ""
     try:
         if args.settlement_file:
             source = args.settlement_file
@@ -176,11 +177,12 @@ def cmd_validate(args: argparse.Namespace) -> None:
         else:
             path = _ledger_path(args.run_id, args.dir)
             source = path
-            body = _section_body(_read_text(path), "settlement")
+            ledger = _read_text(path)
+            body = _section_body(ledger, "settlement")
             expected_dir = path.parent
     except (OSError, UnicodeError) as exc:
         sys.exit(f"cannot validate {source}: {exc}")
-    problems, summary, _ = _validate_settlement(body, args.run_id, expected_dir, caller_cwd())
+    problems, summary, _ = _validate_settlement(body, args.run_id, expected_dir, caller_cwd(), ledger=ledger)
     if args.settlement_file:
         problems += _verb_owned_problems(summary)
     if problems:

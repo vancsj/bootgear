@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from .flow import bind
+from .flow import bind, review_routes
 
 START_NODE = "clarify"
 TERMINAL_NODES = {"succeeded", "failed"}
@@ -67,7 +67,7 @@ def _load(path: Path) -> tuple[dict | None, list[str]]:
     try:
         return bind(data), []
     except ValueError as exc:
-        return None, [str(exc)]
+        return None, str(exc).splitlines()
 
 
 def _validate_leave_check(node_name: str, leave_check: object, leave: object) -> list[str]:
@@ -341,4 +341,6 @@ def _file_problems(path: Path) -> tuple[dict | None, list[str]]:
     data, problems = _load(path)
     if not problems and data is not None:
         problems = validate(data)
+        if not problems:
+            problems, _ = review_routes(data)
     return data, problems

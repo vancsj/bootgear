@@ -23,7 +23,9 @@ import yaml
 from bootgear_cli.clikit import caller_path, emit, refuse
 
 from engine import state_machine, state_rounds
-from engine.flow import bindings
+from engine.flow import bindings, requirements, review_routes
+from engine.flow_preview import changes, preview
+from engine.session_decision_rules import _parse_decision_entry
 from engine.session_ledger import (
     MACHINES_SECTION,
     RUN_ID_HELP,
@@ -162,9 +164,10 @@ def cmd_transition(args: argparse.Namespace) -> None:
         checks = [{"argv": leave_check}] if leave_check else state_machine.check_list(exit_check)
         programs = prepare_checks(current, [check["argv"] for check in checks],
                                   args.leave_arg or [], task_folder, str(path.parent))
+        operation = _run_machine(text, path)[1].get("operations", {}).get(current, {})
         for check, program in zip(checks, programs):
             try:
-                argv = _run_leave_check(current, program)
+                argv = _run_leave_check(current, program, project=operation.get("project_checks", False))
             except LeaveRefused as refused:
                 fallback = check.get("on_refuse")
                 if fallback is None:
@@ -251,9 +254,16 @@ def _load_valid(path: Path, output_mode: str, refusing: str = "") -> dict:
 
 
 def cmd_validate(args: argparse.Namespace) -> None:
-    _load_valid(args.path, args.output_mode)
-    emit(args.output_mode, {"path": str(args.path), "ok": True, "problems": []},
-         f"{args.path}: ok")
+    machine = _load_valid(args.path, args.output_mode)
+    baseline = _load_valid(args.against, args.output_mode) if args.against else None
+    info = preview(args.path, machine, baseline, args.preview)
+    lines = []
+    if info.get("required"):
+        lines.append("required: " + ", ".join(info["required"]))
+    lines.extend(info.get("commands", []))
+    lines.extend(f"notice: {item}" for item in info.get("notices", []))
+    emit(args.output_mode, {"path": str(args.path), "ok": True, "problems": [], **info},
+         [*lines, f"{args.path}: ok"])
 
 
 def _machine_entry(version: int, current: str, reason: str, machine: dict) -> str:
@@ -328,6 +338,26 @@ def cmd_amend(args: argparse.Namespace) -> None:
     new_machine, file_problems = _file_problems(args.machine_file)
     problems += [("--machine-file", p) for p in file_problems]
     if new_machine is not None and not file_problems:
+        if "operations" in old_machine and "operations" not in new_machine:
+            # The complete graph printed by show contains destinations, not result labels.
+            new_machine["operations"] = {
+                name: record for name, record in old_machine["operations"].items()
+                if name in new_machine["nodes"]
+            }
+            problems.extend(("--machine-file", issue) for issue in review_routes(new_machine)[0])
+        if "operations" in new_machine:
+            settlement = yaml.safe_load(_section_body(text, "settlement"))
+            needed = requirements(new_machine["operations"]) - {"ticket_path"}
+            for line in _section_body(text, "decisions").splitlines():
+                entry = _parse_decision_entry(line)
+                if entry and entry[0] == "solo" and entry[2].startswith("AMENDMENT "):
+                    field, _, change = entry[2][10:].partition(":")
+                    if field in {"spec_skill", "test_skill", "review_skill"} and " -> " in change:
+                        settlement[field] = change.split(" -> ")[1].strip()
+            for key in sorted(needed - settlement.keys()):
+                remedy = ("start a new run with this binding" if key == "task_folder"
+                          else "supply the required binding before adding this operation")
+                problems.append((key, f"required by the proposed operations. {remedy}"))
         if current not in new_machine["nodes"]:
             problems.append(("--machine-file", (f"has no '{current}' node — the run's "
                                                 f"current node must stay in the machine")))
@@ -343,6 +373,7 @@ def cmd_amend(args: argparse.Namespace) -> None:
                + _ledger_command("state show", args.run_id, path), problems)
     assert new_machine is not None
 
+    notices = changes(new_machine, old_machine)
     new_nodes = new_machine["nodes"]
     added = [n for n in new_nodes if n not in old_nodes]
     removed = [n for n in old_nodes if n not in new_nodes]
@@ -362,13 +393,14 @@ def cmd_amend(args: argparse.Namespace) -> None:
               f"(added: {', '.join(added) or 'none'}; removed: "
               f"{', '.join(removed) or 'none'}; edges changed: "
               f"{', '.join(edges_changed) or 'none'})")]
+    prose.extend(f"notice: {item}" for item in notices)
     reminder_text = _node_reminder_text(node)
     if reminder_text:
         prose.append(reminder_text)
     reminder_data = _node_reminder_data(node)
     data = {"from_version": from_version, "to_version": to_version, "current": current,
             "added": added, "removed": removed, "edges_changed": edges_changed,
-            "reminder": reminder_data}
+            "reminder": reminder_data, "notices": notices}
     next_step = None
     if args.output_mode == "json" and reminder_data:
         next_step = reminder_data["do"]
@@ -436,6 +468,9 @@ def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.Argumen
 
     s = sub.add_parser("validate", help="check a state machine YAML file's structure")
     s.add_argument("path", type=caller_path, help="path to a state machine YAML file")
+    s.add_argument("--against", type=caller_path, metavar="FILE",
+                   help="compare commands and routes with the original machine")
+    s.add_argument("--preview", action="store_true", help="show operation requirements and resolved exit commands")
     s.set_defaults(func=cmd_validate)
 
     s = sub.add_parser("diagram", help="print Mermaid stateDiagram-v2 source "

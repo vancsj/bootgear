@@ -9,8 +9,9 @@ import signal
 import subprocess
 import sys
 
-from bootgear_cli.clikit import ENV_MODE
+from bootgear_cli.clikit import ENV_MODE, caller_cwd
 from bootgear_cli.gear import resolve_command
+from bootgear_cli.provider import caller_environment
 
 from engine.state_machine import LEAVE_CHECK_PLACEHOLDER_RE
 
@@ -45,12 +46,14 @@ def _parse_leave_args(raw: list[str]) -> tuple[dict[str, str], list[str]]:
     return args, problems
 
 
-def _resolve_program(program: str) -> list[str] | None:
+def _resolve_program(program: str, project: bool = False) -> list[str] | None:
     """Resolve a registered Gear command, then fall back to PATH."""
     command = resolve_command(program)
     if command is not None:
         return command
-    path_program = shutil.which(program)
+    if project and os.path.dirname(program):
+        program = str(caller_cwd() / program)
+    path_program = shutil.which(program, path=caller_environment().get("PATH") if project else None)
     return [path_program] if path_program else None
 
 
@@ -115,8 +118,8 @@ def prepare_checks(current: str, templates: list[list[str]], raw_args: list[str]
              for part in template] for template in templates]
 
 
-def _run_leave_check(current: str, argv: list[str]) -> list[str]:
-    resolved = _resolve_program(argv[0])
+def _run_leave_check(current: str, argv: list[str], *, project: bool = False) -> list[str]:
+    resolved = _resolve_program(argv[0], project)
     if resolved is None:
         sys.exit(f"leave_check program '{argv[0]}' not found — install the "
                  f"plugin that provides it")
@@ -130,7 +133,8 @@ def _run_leave_check(current: str, argv: list[str]) -> list[str]:
                                 stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL,
                                 start_new_session=True,
-                                env={**os.environ, ENV_MODE: "prose"})
+                                cwd=caller_cwd() if project else None,
+                                env={**(caller_environment() if project else os.environ), ENV_MODE: "prose"})
     except OSError as e:
         sys.exit(f"'{current}' leave_check could not start: {shown}: {e}")
     try:

@@ -34,7 +34,7 @@ Start a run with `/engine:start <your task>` (Codex: `$engine:start`). It is the
 
 | Point | What you settle |
 |---|---|
-| Task type | exactly one of `ticket-writing`, `ticket-to-pr`, `triage`, `change-review`, `design-doc`, `artefact-review` |
+| Task type | use a fixed workflow first, or define [a flow for this run](../../docs/state-machine.md#operations) without a task type |
 | Workflow | the steps of the run, shown as a diagram |
 | Sources of truth | who or what decides scope, current behaviour, approach and correctness |
 | Debate threshold | which choices are too risky for one agent to decide |

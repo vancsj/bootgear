@@ -114,6 +114,8 @@ def _node(name: str, source: dict, errors: list[str]) -> tuple[dict, dict, dict]
         errors.append(f"node '{name}': next must be a result mapping or destination list")
         edges = {}
     results = edges if isinstance(edges, dict) else {}
+    if isinstance(edges, list) and any(not isinstance(dest, str) for dest in edges):
+        errors.append(f"node '{name}': destinations must be strings")
     if operation is not None and not results and not source.get("terminal"):
         errors.append(f"node '{name}': uses requires a non-empty next result mapping")
     for result, destination in results.items():
@@ -166,11 +168,11 @@ def _rounds(name: str, source: dict, nodes: dict, results: dict, checks: dict,
     limit, since, exits, fallback = (rounds.get(key) for key in ("limit", "since", "exits", "on_refuse"))
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
         errors.append(f"node '{name}': rounds limit must be a positive integer")
-    if since not in nodes:
-        errors.append(f"node '{name}': rounds since '{since}' is not a defined node")
-    if not isinstance(exits, list) or not exits or any(result not in results for result in exits):
+    if not isinstance(since, str) or since == name or since not in nodes:
+        errors.append(f"node '{name}': rounds since '{since}' must name a different node")
+    if not isinstance(exits, list) or not exits or any(not isinstance(result, str) or result not in results for result in exits):
         errors.append(f"node '{name}': rounds exits must name defined results")
-    if fallback not in nodes:
+    if not isinstance(fallback, str) or fallback not in nodes:
         errors.append(f"node '{name}': rounds on_refuse '{fallback}' is not a defined node")
     if errors or not isinstance(exits, list):
         return
@@ -190,6 +192,13 @@ def _rounds(name: str, source: dict, nodes: dict, results: dict, checks: dict,
         _append(all_checks[fallback], cap_results[result], [{"argv": [*argv, *extra]}])
 
 
+def is_definition(source: dict) -> bool:
+    return "start" in source or any(
+        isinstance(node, dict) and (set(node) & (_SOURCE_KEYS - {"test_record"}) or isinstance(node.get("next"), dict))
+        for node in source["nodes"].values()
+    )
+
+
 def expand(source: dict) -> dict:
     """Return a complete machine without operation syntax. Raise ValueError for invalid operation definitions."""
     if not isinstance(source, dict) or not isinstance(source.get("nodes"), dict) or not source["nodes"]:
@@ -197,19 +206,22 @@ def expand(source: dict) -> dict:
     data = deepcopy(source)
     errors: list[str] = []
     raw_nodes = data["nodes"]
-    if not any(isinstance(node, dict) and (set(node) & _SOURCE_KEYS or isinstance(node.get("next"), dict))
-               for node in raw_nodes.values()) and "start" not in data:
+    if not is_definition(source):
         return data
     nodes, all_results, all_checks = {}, {}, {}
     for name, raw in raw_nodes.items():
         if not isinstance(raw, dict):
             errors.append(f"node '{name}': must be a mapping")
             continue
-        nodes[name], all_results[name], all_checks[name] = _node(name, raw, errors)
+        node_errors: list[str] = []
+        nodes[name], all_results[name], all_checks[name] = _node(name, raw, node_errors)
+        errors.extend(node_errors)
     if errors:
         raise ValueError("\n".join(errors))
     for name, raw in raw_nodes.items():
-        _rounds(name, raw, nodes, all_results[name], all_checks[name], all_results, all_checks, errors)
+        node_errors = []
+        _rounds(name, raw, nodes, all_results[name], all_checks[name], all_results, all_checks, node_errors)
+        errors.extend(node_errors)
     for name, raw in raw_nodes.items():
         results, checks = all_results[name], all_checks[name]
         for key in ("replace_checks", "exit_checks"):
@@ -227,6 +239,9 @@ def expand(source: dict) -> dict:
                 else:
                     _append(checks, results[result], additions)
         reminder = nodes[name].get("reminder", {})
+        if not isinstance(reminder.get("exit_checks", {}), dict):
+            errors.append(f"node '{name}': reminder.exit_checks must map destinations to checks")
+            continue
         for destination, check in reminder.get("exit_checks", {}).items():
             _append(checks, destination, _checks(check, f"node '{name}' exit_checks.{destination}", errors))
         checks = {destination: values[0] if len(values) == 1 else values
@@ -247,7 +262,7 @@ def expand(source: dict) -> dict:
         raise ValueError("\n".join(errors))
     start = data.pop("start", None)
     if start is not None:
-        if start not in nodes or start in {"clarify", "succeeded", "failed"}:
+        if not isinstance(start, str) or start not in nodes or start in {"clarify", "succeeded", "failed"}:
             raise ValueError(f"start '{start}' must name a work node")
         if "clarify" not in nodes:
             do, leave = OPERATIONS["clarify"]

@@ -86,10 +86,11 @@ def test_legacy_machine_is_an_unchanged_copy():
     assert result is not source
 
 
-def test_errors_name_all_nodes_with_invalid_operations():
+@pytest.mark.parametrize("invalid", [{"uses": "bad"}, {"uses": "inspect", "reminder": "bad"}])
+def test_errors_name_all_nodes_with_invalid_operations(invalid):
     with pytest.raises(ValueError) as error:
         expand({"start": "one", "nodes": {
-            "one": {"uses": "bad", "next": {"done": "two"}},
-            "two": {"uses": "wrong", "next": {"done": "succeeded"}},
+            "one": {**invalid, "next": {"done": "two"}},
+            "two": {**invalid, "next": {"done": "succeeded"}},
         }})
     assert "one" in str(error.value) and "two" in str(error.value)

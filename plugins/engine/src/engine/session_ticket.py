@@ -29,6 +29,7 @@ from .session_settlement import (
     _ticket_path_problems,
     _validate_settlement,
 )
+from .state_views import _run_machine
 
 
 def _ticket_headings(project: Path) -> tuple[list[str], dict[str, str]]:
@@ -102,14 +103,15 @@ def cmd_write_ticket(args: argparse.Namespace) -> None:
     _check_open(text, path)
     session_dir = path.parent
     settlement = _section_body(text, "settlement")
-    problems, _, _ = _validate_settlement(settlement, args.run_id, session_dir, caller_cwd())
+    problems, _, _ = _validate_settlement(settlement, args.run_id, session_dir, caller_cwd(), ledger=text)
     if problems:
         refuse(f"write-ticket refused: the settlement of {path} has {len(problems)} "
                f"problem(s)", problems)
     data = yaml.safe_load(settlement)
     ticket = _ticket_path(args.run_id, session_dir)
+    needs = bindings(data, _run_machine(text, path)[1])
     # a. The path, checked at entry.
-    problems = _ticket_path_problems(str(ticket), data, bindings(data), args.run_id, session_dir)
+    problems = _ticket_path_problems(str(ticket), data, needs, args.run_id, session_dir)
     if problems:
         refuse(f"write-ticket refused for {ticket}: {len(problems)} problem(s)", problems)
     next_step = _ticket_next_step(text, path, args.run_id)
@@ -137,7 +139,7 @@ def cmd_write_ticket(args: argparse.Namespace) -> None:
         owned = [*owned, str(ticket)]
     new_text = _with_ticket_fields(text, owned, str(ticket))
     new_settlement = _section_body(new_text, "settlement")
-    problems, _, _ = _validate_settlement(new_settlement, args.run_id, session_dir, caller_cwd())
+    problems, _, _ = _validate_settlement(new_settlement, args.run_id, session_dir, caller_cwd(), ledger=new_text)
     stored = yaml.safe_load(new_settlement) if not problems else {}
     if not problems and (stored.get("ticket_path") != str(ticket)
                          or stored.get("owned_artifacts") != owned):
@@ -147,7 +149,7 @@ def cmd_write_ticket(args: argparse.Namespace) -> None:
         refuse(f"write-ticket refused: the ownership record for {path} is invalid; "
                f"nothing written", problems)
     # d. The path, checked again at write.
-    problems = _ticket_path_problems(str(ticket), data, bindings(data), args.run_id, session_dir)
+    problems = _ticket_path_problems(str(ticket), data, needs, args.run_id, session_dir)
     if problems:
         refuse(f"write-ticket refused for {ticket}: {len(problems)} problem(s)", problems)
     try:

@@ -12,6 +12,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+_caller_environment: dict[str, str] | None = None
+
+
+def caller_environment() -> dict[str, str]:
+    """Return a copy of the environment before Gear selected the provider runtime."""
+    return dict(_caller_environment if _caller_environment is not None else os.environ)
+
 
 def runs_in_process(arguments: Sequence[str]) -> bool:
     """Whether the arguments name a script or `-m <module>`; a form that starts with another flag
@@ -35,6 +42,8 @@ class Provider:
         """Run the provider as `__main__`. This changes the process for good: call it last."""
         os.dup(self.lock.fileno())  # never closed: locked until the process ends, atexit included
         gc.freeze()  # Gear's own objects stay to the end, so no later collection scans them
+        global _caller_environment
+        _caller_environment = dict(os.environ)
         os.environ.clear()
         os.environ.update(self.env)
         os.chdir(self.cwd)

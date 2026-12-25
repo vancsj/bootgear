@@ -20,7 +20,61 @@ Every engine run moves through a state machine: a YAML graph of named nodes and 
 
 Every step can also end the run as `failed`.
 
-## Schema
+## Operations
+
+Choose a fixed workflow first. If none fits, write a graph for this run. Omit `task_type`.
+This example checks an existing change. The review gate runs before lint.
+
+```yaml
+start: audit
+nodes:
+  audit:
+    uses: review
+    input: change
+    next: {pass: succeeded, choice: choose}
+    exit_checks:
+      pass: {argv: [npm, run, lint]}
+  choose: {uses: decide, max_visits: 3, next: {done: audit}}
+```
+
+`start` inserts clarification and both terminals. Each result maps to a destination.
+Choose `clarify`, `inspect`, `author`, `test`, `review`, `decide`, `fix` or `deliver`.
+A plain step needs only `do`, `leave` and `next`. An operation grants no permission.
+
+| Operation and input | Default checks or requirements |
+|---|---|
+| author design | Both done and inline check for absence of task.md. Supply work_dir and spec_skill. |
+| author spec, review spec | Inline and pass use the feedback gate. The author needs spec_skill. |
+| author implementation | Done runs impl-gate. Gap runs intake with --store-limit-reached. |
+| fix change | Gap and missing run intake for spec-review and spec respectively. |
+| review change, design, ticket, document or evidence | Pass runs the Converge gate. Change requires review_skill. |
+| author diagnosis, review diagnosis | Supply triage_cutoff. Author needs test_skill. Review checks the report and returns to revise on refusal. |
+| author ticket | Only this operation can write the owned ticket. |
+| test | Supply test_skill. Use change or reproduction as input. |
+| artefact.<stage> | Each pass checks the corresponding formal review record. Supply artefact_review. |
+
+Supply task_folder for change, implementation, spec and formal review inputs.
+Use `rounds: {limit: 2, since: build, exits: [revise, choice], on_refuse: cap}` on a review.
+Define the named exits and the counting node. The cap uses done at the limit and retry below it.
+
+The result name selects the default gate. For example, a review uses `pass` for the Converge gate.
+Use `exit_checks` for extra commands. Give each command its own optional `on_refuse`.
+Steps with node-level command additions or replacements run checks in the caller's directory and environment.
+In a complete graph, put destination checks under `reminder.exit_checks`.
+Use `replace_checks: {pass: [[check, --strict]]}` to replace the defaults or `{pass: []}` to remove them.
+An empty argv is invalid. A forced transition skips the whole group and its fallbacks.
+
+Run `task state validate flow.yaml --preview`. For a copy, add `--against original.yaml`.
+Check the commands, argument sources, side effects and routes. A notice never blocks execution.
+Code and design edits need independent review of that input before delivery or success.
+The fixed inline patch routes and round caps still apply. A document without review gets a warning.
+For an explicit exception, set a nonempty `review_reason` on the graph. The saved graph retains it.
+
+After approval, put the definition in the settlement's literal `state_machine` block.
+Init stores the expanded graph. Recall and transitions use the stored version.
+An amendment compares against the active version and preserves the current gate.
+
+## Complete graph schema
 
 ```yaml
 name: example-review
@@ -60,7 +114,7 @@ Each node may have these fields:
   - `branches`: one line per destination saying what it means. Its keys must match `next` exactly.
   - `leave`: one line saying what must be true before leaving the node. It turns on the leave gate.
   - `leave_check`: an argv list the engine runs when the node is left. It requires `leave`, and only a node with one exit may use it. Its only braces may be `{name}` placeholders, with `name` matching `[a-z_]+`.
-  - `exit_checks`: a mapping from a `next` node to `{argv, on_refuse}`. It requires `leave`. The engine runs a check only when the run takes that exit, so a node with several exits names each gated exit here. `argv` follows the `leave_check` rules. `on_refuse`, when set, names a `next` node that has no exit check of its own: a non-zero exit moves the run there instead of stopping. Use `leave_check` and `exit_checks` on one node: refused.
+  - `exit_checks`: a mapping from a `next` node to `{argv, on_refuse}` or an ordered list of these checks. It requires `leave`. The engine runs a check only when the run takes that exit, so a node with several exits names each gated exit here. `argv` follows the `leave_check` rules. `on_refuse`, when set, names a `next` node that has no exit check of its own: a non-zero exit moves the run there instead of stopping. Use `leave_check` and `exit_checks` on one node: refused.
 
 Every machine has these fixed nodes. `clarify` is the only start node. `succeeded` and `failed` are the only terminal nodes, and they match the two outcomes of `session close`. There is no shared sub-machine. `spec-debate`, `triage-debate` and `review-debate` are ordinary nodes, and each declares its own exits.
 

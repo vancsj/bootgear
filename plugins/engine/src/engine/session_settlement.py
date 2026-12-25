@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 from engine import seats
-from engine.flow import bind, bindings
+from engine.flow import bind, bindings, builtin_sources, review_routes
 
 from .session_ledger import _section_body
 
@@ -206,7 +206,7 @@ def _verb_owned_problems(summary: dict) -> list[tuple[str, str]]:
 
 
 def _validate_settlement(body: str, run_id: str, session_dir: Path,
-                         project_root: Path) -> tuple[list[tuple[str, str]], dict, dict | None]:
+                         project_root: Path, *, ledger: str = "") -> tuple[list[tuple[str, str]], dict, dict | None]:
     try:
         data = yaml.safe_load(body)
     except yaml.YAMLError as exc:
@@ -216,14 +216,14 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
 
     problems: list[tuple[str, str]] = []
     required = {
-        "task_type", "request_assessment", "approach", "principles", "source_of_truth",
+        "request_assessment", "approach", "principles", "source_of_truth",
         "debate_threshold", "debate_round_cap", "convergence_policy",
         "consented_stop_allowed", "debate_party_config",
         "debate_roster", "review_fix_mode", "autonomy", "goal", "state_machine",
         "session_dir",
     }
     machine = None
-    needs: set[str] = set()
+    needs = bindings(data, {"nodes": {}})
     value = data.get("state_machine")
     if "state_machine" in data:
         from engine.state_machine import validate
@@ -237,11 +237,19 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
                 source = yaml.safe_load(value)
                 if not isinstance(source, dict):
                     raise TypeError("must contain a YAML mapping")
+                if isinstance(source.get("nodes"), dict):
+                    needs.update(bindings(data, {"name": source.get("name"), "nodes": source["nodes"]}))
                 machine = bind(source)
-                problems.extend(("state_machine", problem) for problem in validate(machine))
+                label = source.get("name")
+                if isinstance(label, str) and source == builtin_sources().get(label):
+                    required.add("task_type")
+                errors = validate(machine)
+                if machine is not source and not errors:
+                    errors, _ = review_routes(machine)
+                problems.extend(("state_machine", problem) for problem in errors)
                 needs = bindings(data, machine)
             except (ValueError, TypeError, yaml.YAMLError) as exc:
-                problems.append(("state_machine", str(exc)))
+                problems.extend(("state_machine", issue) for issue in str(exc).splitlines())
     required.update(needs.intersection(SKILL_FIELDS))
     for field in sorted(required - data.keys()):
         problems.append((field, "is required"))
@@ -254,11 +262,19 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
             problems.append((field, "must be a non-empty string"))
 
     text_field("task_type")
+    if "task_type" in data and data["task_type"] is None:
+        problems.append(("task_type", "must be a non-empty label"))
     problems.extend(_triage_cutoff_problems(data, needs, project_root))
     problems.extend(_work_dir_problems(data, needs))
     problems.extend(_task_folder_problems(data, needs))
     problems.extend(_artefact_review_problems(data, needs))
     if "ticket_path" in data:
+        # Removing a ticket step does not discard a file the run already owns.
+        if ledger and "ticket_path" not in needs:
+            from .state_views import _machine_entries
+            history = _machine_entries(ledger, session_dir / f"{run_id}.md")
+            if any("ticket_path" in bindings(data, entry["machine"]) for entry in history):
+                needs.add("ticket_path")
         problems.extend(_ticket_path_problems(data["ticket_path"], data, needs, run_id, session_dir))
     problems.extend(_owned_artifacts_problems(data))
     for field in ("request_assessment", "approach", "principles", "debate_threshold"):

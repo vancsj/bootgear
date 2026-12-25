@@ -135,7 +135,8 @@ def cmd_prepare(args):
     raw = ledger.read_text()
     session._check_open(raw,ledger)
     settlement = yaml.safe_load(session._section_body(raw,'settlement'))
-    needs = session.bindings(settlement)
+    from .state_views import _run_machine
+    needs = session.bindings(settlement, _run_machine(raw, ledger)[1])
     problems = session._artefact_review_problems(settlement,needs)
     if 'artefact_review' not in needs:
         problems.append(('task_type','prepare needs an artefact-review run'))

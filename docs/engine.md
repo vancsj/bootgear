@@ -33,7 +33,7 @@ start -> clarify --(goal confirmed, settlement written)--> execute
      +--> succeeded | failed  ->  converge prune  ->  final pitch  ->  session close
 ```
 
-- **clarify** assesses the request, fixes the task type, resolves and validates
+- **clarify** assesses the request, chooses a fixed or custom workflow, then validates
   the state machine (built-in, project override, per-run adjustment), shows its
   diagram and every `leave_check` command for approval, and drafts `goal` with
   explicit *succeeded when* and *failed when* conditions. Only after the user
@@ -50,16 +50,11 @@ start -> clarify --(goal confirmed, settlement written)--> execute
 
 `clarify` writes the settlement into the session ledger at `session init`. After that, only `session write-ticket` changes it, and only `ticket_path` and `owned_artifacts`. It holds:
 
-- `task_type` (one of `ticket-writing`, `ticket-to-pr`, `triage`,
-  `change-review`, `design-doc`, `artefact-review`), `request_assessment`, and the complete
-  resolved `state_machine`;
-- `triage_cutoff` (`product` or `one-user`), required for a `triage` run;
-  `one-user` needs the project's `cutoff-one-user.yaml`;
-- `work_dir` (an absolute path or a path that starts with `~`), required for a `design-doc` run;
-- `task_folder` (an absolute path or a path that starts with `~`), required for a
-  `ticket-to-pr`, `change-review` or `artefact-review` run; `init` creates it;
-- `artefact_review` (`request`, local `inputs` and an optional `config`), required
-  for an `artefact-review` run and refused for any other type;
+- `request_assessment`, the resolved `state_machine` and an optional `task_type` label for a fixed workflow.
+  [Operations](state-machine.md#operations) determine the extra fields.
+  Use absolute or home paths for `work_dir` and `task_folder`. Init creates the task folder.
+  A `triage_cutoff` of `one-user` needs the project's `cutoff-one-user.yaml`. Otherwise use `product`.
+  Formal reviews require `artefact_review` with a request, local inputs and optional config.
 - `approach` (workflow steps) and `principles` (run-wide constraints);
 - `source_of_truth` per domain: scope and outcome, current behavior,
   implementation approach, correctness;
@@ -90,10 +85,7 @@ start -> clarify --(goal confirmed, settlement written)--> execute
   `spec_review_skill` / `spec_review_override`, and `debate_mode`;
 - the run manifest: `spec_skill` / `spec_review_skill` / `test_skill` /
   `review_skill`,
-  `debate_roster`, `debate_admission`, `review_fix_mode`. A skill field is
-  required only when the machine has a node that calls it: `spec_skill` for a
-  node named `spec`, `test_skill` for `test-code`, `e2e-test` or `triage`, and
-  `review_skill` for `review`;
+  `debate_roster`, `debate_admission`, `review_fix_mode`. Use the fields from the operation preview.
 - `goal` and `session_dir` (written by `init` as the resolved absolute path).
 
 `ticket_path` and `owned_artifacts` belong to a `ticket-writing` run. `init` refuses them in the settlement. `session write-ticket` writes them. The ticket body has one legal path inside the run's session directory. The command never replaces a file that the run does not own.
