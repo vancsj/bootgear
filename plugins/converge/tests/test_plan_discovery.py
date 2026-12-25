@@ -80,6 +80,7 @@ def test_public_discovery_tracks_claim_reply_and_waiting_owners(cv: Converge, ho
     assert set(ready()) == {"r1-2"}
 
 
+@pytest.mark.real_gear
 def test_discovery_retries_a_changed_read(cv: Converge, monkeypatch):
     cv.init("s1", "correctness")
     request = _request(cv)
@@ -100,6 +101,7 @@ def test_discovery_retries_a_changed_read(cv: Converge, monkeypatch):
     assert result["dependencies"][0]["fingerprint"]["size"] == cv.path().stat().st_size
 
 
+@pytest.mark.real_gear
 def test_discovery_changed_read_stops_at_shared_deadline(cv: Converge, monkeypatch):
     cv.init("s1", "correctness")
     request = _request(cv)

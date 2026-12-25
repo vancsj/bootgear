@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from converge import ledger
 from converge import work as work_model
 
@@ -122,6 +123,7 @@ def test_parallel_gap_hunt_requires_completion_even_without_claims(cv: Converge)
     assert cv.status()["phase"] == "attack"
 
 
+@pytest.mark.real_gear
 def test_parallel_finders_append_distinct_claim_ids(cv: Converge) -> None:
     _init_workers(cv, gap_hunt=False)
     with ThreadPoolExecutor(max_workers=2) as pool:

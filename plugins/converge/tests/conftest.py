@@ -7,6 +7,7 @@ import os
 import shlex
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,9 @@ os.environ["BOOTGEAR_HOST"] = HOST
 sys.path.insert(0, str(REPO_ROOT / "plugins" / "cli" / "src"))
 sys.path.insert(0, os.environ.get("CONVERGE_SRC", str(PLUGIN_DIR / "src")))
 
-from converge import ledger
+from converge import cli, ledger
+
+from quality.cli_test_support import run_cli
 
 FIND_ANGLES = """\
 - id: broken-caller
@@ -77,7 +80,8 @@ GAP = "gap-hunter"
 
 
 class Converge:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, process: bool = False):
+        self.process = process
         self.root = root
         self.dir = root / "ledgers"
         self.home = root / "home"
@@ -102,6 +106,9 @@ class Converge:
 
     def run(self, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         host = (env or {}).get("BOOTGEAR_HOST", HOST)
+        if not self.process and host == HOST and threading.current_thread() is threading.main_thread():
+            caller = {**self.env, "BOOTGEAR_HOST": host, "GEAR_CALLER_CWD": str(self.project), **(env or {})}
+            return run_cli(cli.main, [GEAR_COMMAND, *args], env=caller, cwd=self.project)
         return subprocess.run(
             [*gear_args(host), *args],
             capture_output=True, text=True, env={**self.env, **(env or {})},
@@ -310,5 +317,6 @@ class Converge:
 
 
 @pytest.fixture
-def cv(tmp_path: Path) -> Converge:
-    return Converge(tmp_path)
+def cv(tmp_path: Path, request: pytest.FixtureRequest) -> Converge:
+    process = request.node.get_closest_marker("real_gear") is not None or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1"
+    return Converge(tmp_path, process=process)

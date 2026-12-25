@@ -111,6 +111,7 @@ def test_find_commands_print_the_finder_step(cv: Converge) -> None:
 # -- attack, reply, verdict ---------------------------------------------------------
 
 
+@pytest.mark.real_gear
 def test_attack_reply_verdict_walk_the_dispute(cv: Converge) -> None:
     _to_attack(cv)
     out = _attack(cv, BATCH_1[0], outcome="refuted").stdout.splitlines()
