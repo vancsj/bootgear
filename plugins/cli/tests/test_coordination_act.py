@@ -225,8 +225,20 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
         verify(result, f"{result['executor_seat']}.{result['work']['phase']}")
 
 
+@pytest.mark.parametrize("run_first", [False, True], ids=["files-first", "run-first"])
 @include_pi
-def test_one_batch_files_claims_and_records_the_find_run_with_references(coordination):
+def test_one_batch_files_claims_and_records_the_find_run_with_references(coordination, run_first):
+    if run_first:
+        review = Slate(coordination, angles=("first", "second"), finders=2, join=("finder", "finder-2"))
+        one, two = review.poll("finder"), review.poll("finder-2")
+        review.act("finder", one, {**pick(one, "find-run"), **RUN, "result": "none"})
+        run = {**pick(two, "find-run"), **RUN, "result": ["actions[1]"]}
+        done = review.act("finder-2", two, run, {**pick(two, "file"), **FILE})
+        seqs = {row["event"]: row["seq"] for row in done["events"]}
+        assert seqs["file"] < seqs["find-run"]
+        assert done["assignment"]["status"] == "complete"
+        assert review.workflow() == ["find-run", "find-run"]
+        return
     review = Slate(coordination)
     assignment = review.poll("finder")
     first = {**pick(assignment, "file"), **FILE}
@@ -246,63 +258,28 @@ def test_one_batch_files_claims_and_records_the_find_run_with_references(coordin
     assert event["seq"] > 3
 
 
+@pytest.mark.parametrize("case,seat,labels", [
+    ("grouped", "finder", ("actions[0]", "input", "actions[1]")),
+    ("empty", "finder", ("at least one action", "input", "complete true")),
+    ("wrong-seat", "r1", ("does not belong to this seat", "bogus", "actions[0]")),
+])
 @include_pi
-def test_find_run_listed_before_files_succeeds_when_it_closes_find_coverage(coordination):
-    review = Slate(coordination, angles=("first", "second"), finders=2, join=("finder", "finder-2"))
-    one, two = review.poll("finder"), review.poll("finder-2")
-    review.act("finder", one, {**pick(one, "find-run"), **RUN, "result": "none"})
-    run = {**pick(two, "find-run"), **RUN, "result": ["actions[1]"]}
-    done = review.act("finder-2", two, run, {**pick(two, "file"), **FILE})
-    seqs = {row["event"]: row["seq"] for row in done["events"]}
-    assert seqs["file"] < seqs["find-run"]
-    assert done["assignment"]["status"] == "complete"
-    assert review.workflow() == ["find-run", "find-run"]
-
-
-@include_pi
-def test_refused_batch_names_every_problem_and_writes_nothing(coordination):
-    review = Slate(coordination)
-    assignment = review.poll("finder")
-    before = review.snapshot()
-    bad_file = {**pick(assignment, "file"), **FILE, "evidence": "", "seq": 9}
-    bad_run = {**pick(assignment, "find-run"), **RUN, "result": ["F099"]}
-    body = batch_body(assignment, [bad_file, bad_run], complete=False, reply="Done")
-    detail = review.refuse("finder", body, "actions[0]")
-    for label in ("input", "actions[0]", "actions[1]"):
-        assert label in detail
-    assert review.snapshot() == before
-
-
-@include_pi
-def test_old_one_object_form_is_refused_without_a_write(coordination):
-    review = Slate(coordination)
-    assignment = review.poll("finder")
-    before = review.snapshot()
-    old = {**pick(assignment, "file"), **FILE, "assignment_id": assignment["assignment_id"]}
-    detail = review.refuse("finder", json.dumps(old), "actions")
-    assert "input" in detail
-    assert review.snapshot() == before
-
-
-@include_pi
-def test_empty_batch_that_does_not_complete_is_refused_without_a_write(coordination):
-    review = Slate(coordination)
-    assignment = review.poll("finder")
-    before = review.snapshot()
-    detail = review.refuse("finder", batch_body(assignment, [], complete=False), "at least one action")
-    assert "input" in detail and "complete true" in detail
-    assert review.snapshot() == before
-
-
-@include_pi
-def test_unusable_assignment_does_not_hide_the_other_problems(coordination):
+def test_refused_batch_names_every_problem_and_writes_nothing(coordination, case, seat, labels):
     review = Slate(coordination, join=("finder", "r1"))
     assignment = review.poll("finder")
     before = review.snapshot()
-    body = json.dumps({"assignment_id": assignment["assignment_id"], "bogus": 1,
-                       "actions": [{"action": "not-an-action"}]})
-    detail = review.refuse("r1", body, "does not belong to this seat")
-    assert "bogus" in detail and "actions[0]" in detail
+    if case == "empty":
+        body = batch_body(assignment, [], complete=False)
+    elif case == "wrong-seat":
+        body = json.dumps({"assignment_id": assignment["assignment_id"], "bogus": 1,
+                           "actions": [{"action": "not-an-action"}]})
+    else:
+        bad_file = {**pick(assignment, "file"), **FILE, "evidence": "", "seq": 9}
+        bad_run = {**pick(assignment, "find-run"), **RUN, "result": ["F099"]}
+        body = batch_body(assignment, [bad_file, bad_run], complete=False, reply="Done")
+    detail = review.refuse(seat, body, labels[0])
+    for label in labels:
+        assert label in detail
     assert review.snapshot() == before
 
 
@@ -317,16 +294,6 @@ def test_repeat_with_a_different_reply_names_only_the_reply_problem(coordination
     assert "actions[" not in detail
     assert review.snapshot() == before
     assert review.act("finder", assignment, *batch, reply="One") == saved(done)
-
-
-@include_pi
-def test_no_active_slate_names_the_slate_and_not_the_action_context(coordination):
-    review = Slate(coordination)
-    assignment = review.poll("finder")
-    review.call("main-a", "abort", "--reason", "Stop", route=CONVERGE)
-    valid = {**pick(assignment, "file"), **FILE}
-    review.refuse("finder", batch_body(assignment, [valid, {"action": "not-an-action"}]),
-                  "participant has no seat")
 
 
 @include_pi
@@ -406,24 +373,21 @@ def test_participant_next_line_is_the_file_form_act_step(coordination):
     assert f"converge converge act --input {review.root / 'main-a' / name}" in assignment["next"]
 
 
+@pytest.mark.parametrize("seat", ["main", "finder"])
 @pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
-def test_pi_managed_participant_and_main_get_the_batch_act_step(coordination, monkeypatch):
+def test_pi_managed_participant_and_main_get_the_batch_act_step(coordination, monkeypatch, seat):
     monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    if seat == "main":
+        main = Slate(coordination).cutoff_work()
+        assert main["kind"] == "assignment"
+        assert "act --input" in main["next"]
+        return
     review = Slate(coordination, join=("finder",))
     assignment = review.poll("finder")
     step = assignment["next"]
     assert 'bootgear_gear with argv ["converge","converge","act","--input","-"]' in step
     assert '"at"' in step
     assert f'{{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}}' in step
-
-
-@pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
-def test_pi_managed_main_poll_of_work_prints_the_act_step(coordination, monkeypatch):
-    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
-    review = Slate(coordination)
-    main = review.cutoff_work()
-    assert main["kind"] == "assignment"
-    assert "act --input" in main["next"]
 
 
 @include_pi

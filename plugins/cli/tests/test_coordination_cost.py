@@ -31,11 +31,15 @@ def test_reminders_change_once_and_stop_still_blocks_with_the_lock_held(coordina
     assert _coordination_event(root, host, "PostToolUse", tool_name="Read")
 
 
-def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypatch):
+@pytest.mark.parametrize("entrypoint,timeout,seconds", [
+    ("cli", "3100000", 3000), ("cli", "3050000", 3000), ("cli", "650000", 600), ("cli", "649999", None),
+    ("sdk-cli", "3100000", None), ("unknown", "3100000", None), (None, "3100000", None),
+])
+def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypatch, entrypoint, timeout, seconds):
     from bootgear_cli import coordination as api
     from bootgear_cli import coordination_cli, participant_evidence
 
-    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", "3100000")
+    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", timeout)
     monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "8")
     main = api.Caller(tmp_path, "main", "claude", None)
     api.initialize(main, 1)
@@ -46,15 +50,24 @@ def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypat
     store = api.observe(main)
     assert store is not None
     transcript = tmp_path / "transcript.jsonl"
-    transcript.write_text(json.dumps({"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
-        "ephemeral_1h_input_tokens": 1, "ephemeral_5m_input_tokens": 0}}}}) + "\n")
+    row: dict[str, object] = {"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
+        "ephemeral_1h_input_tokens": 7, "ephemeral_5m_input_tokens": 0}}}}
+    latest = {**row, "entrypoint": entrypoint}
+    if entrypoint is None:
+        del latest["entrypoint"]
+    transcript.write_text(json.dumps(row) + "\n" + json.dumps(latest) + "\n")
     participant_evidence.record_hook_event(store, "claude", {
         "session_id": "main", "hook_event_name": "PostToolUse", "tool_name": "Read",
         "transcript_path": str(transcript)})
     _, _, step = coordination_cli.render("poll", {"status": "idle"}, main, "gear cli coordination")
     assert step is not None
-    assert "poll --wait 3000" in step and "foreground" in step
-    assert "timeout 3050000" in step
+    if seconds:
+        assert f"poll --wait {seconds}." in step and "foreground" in step
+        assert f"timeout {seconds * 1000 + 50000}" in step
+    else:
+        assert "background" in step and "foreground" not in step
+    if timeout != "3100000" or entrypoint != "cli":
+        return
     from bootgear_cli import coordination_hook
 
     monkeypatch.setenv("BOOTGEAR_SESSION_ID", "main")
@@ -82,38 +95,6 @@ def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypat
     _, _, step = coordination_cli.render("poll", {"status": "idle"}, main, "gear cli coordination")
     assert step is not None
     assert "background" in step
-
-
-@pytest.mark.parametrize("entrypoint,timeout,seconds", [
-    ("cli", "3050000", 3000), ("cli", "650000", 600), ("cli", "649999", None),
-    ("sdk-cli", "3100000", None), ("unknown", "3100000", None), (None, "3100000", None),
-])
-def test_main_uses_only_current_interactive_session(tmp_path, monkeypatch, entrypoint, timeout, seconds):
-    from bootgear_cli import coordination as api
-    from bootgear_cli import coordination_cli, participant_evidence
-
-    monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", timeout)
-    caller = api.Caller(tmp_path, "main", "claude", None)
-    api.initialize(caller, 1)
-    store = api.observe(caller)
-    assert store is not None
-    transcript = tmp_path / "session.jsonl"
-    row: dict[str, object] = {"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
-        "ephemeral_1h_input_tokens": 7, "ephemeral_5m_input_tokens": 0}}}}
-    latest = {**row, "entrypoint": entrypoint}
-    if entrypoint is None:
-        del latest["entrypoint"]
-    transcript.write_text(json.dumps(row) + "\n" + json.dumps(latest) + "\n")
-    participant_evidence.record_hook_event(store, "claude", {
-        "session_id": "main", "hook_event_name": "PreToolUse", "tool_name": "Bash",
-        "transcript_path": str(transcript), "tool_input": {"command": "gear cli coordination poll"}})
-    _, _, step = coordination_cli.render("poll", {"status": "idle"}, caller, "gear cli coordination")
-    assert step is not None
-    if seconds:
-        assert f"poll --wait {seconds}." in step and "foreground" in step
-        assert f"timeout {seconds * 1000 + 50000}" in step
-    else:
-        assert "background" in step and "foreground" not in step
 
 
 @pytest.mark.parametrize("timeout,duration", [(None, None), ("bad", None), ("649999", None),
@@ -362,33 +343,6 @@ def test_replacement_stages_atomically_and_later_persists_its_invitation(coordin
 
 
 @include_pi
-def test_delivery_lookup_rejects_an_assignment_body(coordination):
-    from .test_coordination_act import Slate
-
-    review = Slate(coordination)
-    assignment = review.poll("finder")
-    before = review.snapshot()
-    review.call("main-a", "lookup", "delivery", assignment["message_id"], participant="finder", error="not delivered")
-    assert review.snapshot() == before
-
-
-@include_pi
-@pytest.mark.parametrize("reader", [None, "finder"])
-def test_delivery_lookup_rejects_unpaged_history(coordination, reader):
-    root, call, _ = coordination
-    call("main-a", "init")
-    invite = call("main-a", "reserve", "finder", "finder")["invitation"]
-    call("main-a", "join", invite, participant="finder")
-    message = call("main-a", "send", "finder", "Read this caller")
-    call("main-a", "poll", participant="finder")
-    call("main-a", "poll", "--ack", message["message_id"], participant="finder")
-    path = root / "main-a" / "store.json"
-    before = path.read_bytes()
-    call("main-a", "lookup", "delivery", message["message_id"], participant=reader, error="not delivered")
-    assert path.read_bytes() == before
-
-
-@include_pi
 def test_overdue_join_reminder_survives_an_unchanged_outer_status(coordination, monkeypatch, capsys):
     from bootgear_cli import coordination_hook
 
@@ -433,12 +387,33 @@ def test_replacement_gets_definitions_again_and_old_owner_loses_lookup(coordinat
     assert review.snapshot() == before
 
 
+@pytest.mark.parametrize("kind,reader", [
+    ("large", "finder"), ("assignment", "finder"), ("history", None), ("history", "finder"),
+])
 @include_pi
-def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordination):
+def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordination, kind, reader):
+    if kind == "assignment":
+        from .test_coordination_act import Slate
+
+        review = Slate(coordination)
+        assignment = review.poll("finder")
+        before = review.snapshot()
+        review.call("main-a", "lookup", "delivery", assignment["message_id"], participant="finder", error="not delivered")
+        assert review.snapshot() == before
+        return
     root, call, _ = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
     call("main-a", "join", invitation, participant="finder")
+    if kind == "history":
+        message = call("main-a", "send", "finder", "Read this caller")
+        call("main-a", "poll", participant="finder")
+        call("main-a", "poll", "--ack", message["message_id"], participant="finder")
+        path = root / "main-a" / "store.json"
+        before = path.read_bytes()
+        call("main-a", "lookup", "delivery", message["message_id"], participant=reader, error="not delivered")
+        assert path.read_bytes() == before
+        return
     message = "é\t" * 12000
     call("main-a", "send", "finder", message)
     result = call("main-a", "poll", participant="finder")

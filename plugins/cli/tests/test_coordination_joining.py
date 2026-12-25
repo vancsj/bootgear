@@ -106,8 +106,9 @@ def test_waiting_poll_wakes_when_join_is_overdue(coordination):
     assert call("main-a", "poll", "--wait", "1")["status"] == "join-overdue"
 
 
+@pytest.mark.parametrize("surface", ["hook", "report"])
 @include_pi
-def test_joining_report_preserves_launch_progress_on_active_roster(coordination, monkeypatch):
+def test_joining_report_preserves_launch_progress_on_active_roster(coordination, monkeypatch, surface):
     from bootgear_cli import (
         coordination_discovery,
         coordination_report,
@@ -117,6 +118,15 @@ def test_joining_report_preserves_launch_progress_on_active_roster(coordination,
     root, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
+    if surface == "hook":
+        from .test_coordination import _coordination_event
+
+        call.plan("worker", "Read the caller")
+        call("main-a", "launched", invitation)
+        text = str(_coordination_event(root, host, "Stop", stop_hook_active=False))
+        assert "joining" in text
+        assert "start the participant" not in text
+        return
     caller = api.Caller(root, "main-a", host, None)
     with api.transaction(caller) as store:
         active = api.activate(store, "example", "converge", "plan")
@@ -128,21 +138,6 @@ def test_joining_report_preserves_launch_progress_on_active_roster(coordination,
     report = coordination_report.compute(snapshot(caller), time.monotonic() + 1)
     assert report["status"] == "joining"
     text = "\n".join(coordination_report.lines(report))
-    assert "joining" in text
-    assert "start the participant" not in text
-
-
-@include_pi
-def test_hook_reports_joining_without_duplicate_start_advice(coordination):
-    from .test_coordination import _coordination_event
-
-    root, call, host = coordination
-    call("main-a", "init")
-    invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
-    call.plan("worker", "Read the caller")
-    call("main-a", "launched", invitation)
-    result = _coordination_event(root, host, "Stop", stop_hook_active=False)
-    text = str(result)
     assert "joining" in text
     assert "start the participant" not in text
 

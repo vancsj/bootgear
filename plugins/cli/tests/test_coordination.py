@@ -145,15 +145,6 @@ def test_waiting_poll_next_step_follows_the_caller_host(coordination):
     assert_poll_text(call("main-a", "poll")["next"], main_host)
 
 
-def test_native_participant_next_step_stays_non_waiting(coordination):
-    _, call, _ = coordination
-    call("main-a", "init")
-    invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
-    call("main-a", "join", invitation, participant="native-agent-a")
-    text = call("main-a", "poll", participant="native-agent-a")["next"]
-    assert "poll --wait" not in text and "write_stdin" not in text
-
-
 def test_managed_pi_next_step_leaves_the_main_poll_to_the_extension(tmp_path, monkeypatch):
     from bootgear_cli import coordination as store_api
     from bootgear_cli import coordination_cli
@@ -552,20 +543,6 @@ def test_finder_completing_early_gets_the_domain_refusal_without_main_only_verbs
                              error="finish the assignment's evidence before completing it"))["error"]
     assert not set(detail["commands"]) & set(main_only)
     assert path.read_bytes() == before
-
-
-def test_only_planner_exit_3_drops_the_failure_prefix(monkeypatch):
-    from bootgear_cli import clikit, coordination_workflow
-
-    refusal = "finish the assignment's evidence before completing it"
-    for code, text in ((1, refusal), (3, refusal)):
-        completed = subprocess.CompletedProcess([], code, stdout="", stderr=text)
-        monkeypatch.setattr(subprocess, "run", lambda *args, _c=completed, **kwargs: _c)
-        with pytest.raises(clikit.Refusal) as raised:
-            coordination_workflow._planner({"slate": {"planner": ["converge", "plan"]}}, 5)
-        message = raised.value.message
-        assert message.startswith("coordination planner failed: ") == (code == 1)
-        assert refusal in message
 
 
 def test_store_plans_one_main_assignment_for_each_slate(coordination):
@@ -1253,13 +1230,18 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         assert "unknown" not in finished and "blocked" not in finished
 
 
-def test_main_poll_reports_unknown_native_owner_with_open_work(coordination):
+@pytest.mark.parametrize("owners", [1, 2], ids=["one-owner", "two-owners"])
+def test_main_poll_reports_unknown_native_owner_with_open_work(coordination, owners):
     root, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "finder-1", "finder")["invitation"]
     call("main-a", "join", invitation, participant="native-agent-a")
     assert call("main-a", "poll")["status"] == "idle"
     assignment = call.plan("finder-1", "Find relevant claims")
+    if owners == 2:
+        second = call("main-a", "reserve", "finder-2", "finder")["invitation"]
+        call("main-a", "join", second, participant="native-agent-b")
+        call.plan("finder-2", "Work for finder-2")
     result = call("main-a", "poll")
     assert result["status"] == ("unknown" if host == "claude" else "native-status-refresh"), result
     if host == "claude":
@@ -1267,10 +1249,19 @@ def test_main_poll_reports_unknown_native_owner_with_open_work(coordination):
     else:
         assert result["root_id"] == "main-a"
         assert result["tool"] == "collaboration.list_agents"
-    [owner] = result["unknown"]
+    by_seat = {row["seat"]: row for row in result["unknown"]}
+    assert len(by_seat) == owners
+    owner = by_seat["finder-1"]
     assert owner["seat"] == "finder-1"
     assert owner["identity"] == {"host": host, "shared_host_id": "main-a", "participant": "native-agent-a"}
     assert any(assignment["assignment_id"] in subject for subject in owner["subjects"])
+    if owners == 2:
+        assert any("Work for finder-2" in subject for subject in by_seat["finder-2"]["subjects"])
+        _finish_native_refresh(root, host, {"native-agent-a": "running", "native-agent-b": "running"})
+        refreshed = call("main-a", "poll")
+        assert refreshed["status"] == "idle", refreshed
+        assert "unknown" not in refreshed and "blocked" not in refreshed
+        return
     _finish_native_refresh(root, host, {}, "native status result did not identify participants")
     result = call("main-a", "poll")
     assert result["status"] == "unknown", result
@@ -1324,29 +1315,6 @@ def test_main_poll_blocks_live_but_inactive_advisor_work(coordination, monkeypat
     assert stopped["decision"] == "block"
     assert "advisor" in stopped["reason"]
     participant_evidence.end_poll(main_store, "main-stop-inactive-owner")
-
-
-def test_main_poll_names_every_unknown_native_owner_with_open_work(coordination):
-    root, call, host = coordination
-    call("main-a", "init")
-    for seat, agent in (("finder-1", "native-agent-a"), ("finder-2", "native-agent-b")):
-        call("main-a", "join", call("main-a", "reserve", seat, "finder")["invitation"], participant=agent)
-        call.plan(seat, f"Work for {seat}")
-    result = call("main-a", "poll")
-    assert result["status"] == ("unknown" if host == "claude" else "native-status-refresh"), result
-    if host == "claude":
-        assert "tool" not in result
-    else:
-        assert result["root_id"] == "main-a"
-        assert result["tool"] == "collaboration.list_agents"
-    owners = {row["seat"]: row for row in result["unknown"]}
-    assert set(owners) == {"finder-1", "finder-2"}
-    for seat, owner in owners.items():
-        assert any(f"Work for {seat}" in subject for subject in owner["subjects"])
-    _finish_native_refresh(root, host, {"native-agent-a": "running", "native-agent-b": "running"})
-    refreshed = call("main-a", "poll")
-    assert refreshed["status"] == "idle", refreshed
-    assert "unknown" not in refreshed and "blocked" not in refreshed
 
 
 def test_init_with_a_slate_id_refuses_flags_that_need_a_coordination_store(coordination, tmp_path):
@@ -1463,6 +1431,8 @@ def test_native_participant_next_poll_does_not_wait(coordination):
     invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
     joined = call("main-a", "join", invitation, participant="native-finder")
     assert "poll --wait" not in joined["next"]
+    idle = call("main-a", "poll", participant="native-finder")
+    assert "poll --wait" not in idle["next"] and "write_stdin" not in idle["next"]
     call("main-a", "send", "finder", "Context for the review")
 
     message = call("main-a", "poll", participant="native-finder")

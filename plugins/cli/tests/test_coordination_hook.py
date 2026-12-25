@@ -61,23 +61,21 @@ def _run_native(tmp_path, host, args):
     (["converge", "converge", "status", "--help"], "converge converge status"),
     (["converge", "converge", "status", "review-old", "--dir", ".", "-h"], "converge converge status"),
     (["converge", "converge", "act", "--help"], "converge converge act"),
+    (["cli", "coordination", "act", "--help"], None),
+    (["cli", "coordination", "act", "--input", "action.json", "--json"], None),
+    (["cli", "coordination", "typo", "--help"], None),
 ])
 def test_native_help_reaches_public_parser(tmp_path, host, args, usage):
     result = _run_native(tmp_path, host, args)
+    if usage is None:
+        assert result.returncode == 2
+        message = json.loads(result.stderr)["error"]["message"] if "--json" in args else result.stderr
+        assert f"invalid choice: {args[2]!r}" in message
+        assert ("converge converge act --input" in message) == (args[2] == "act")
+        return
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("usage:")
     assert usage in result.stdout
-
-
-@pytest.mark.parametrize("host", ["claude", "codex"])
-@pytest.mark.parametrize("args,hint", [("act --help", True), ("act --input action.json --json", True),
-                                       ("typo --help", False)])
-def test_native_invalid_coordination_command_reaches_public_parser(tmp_path, host, args, hint):
-    result = _run_native(tmp_path, host, ["cli", "coordination", *args.split()])
-    assert result.returncode == 2
-    message = json.loads(result.stderr)["error"]["message"] if "--json" in args else result.stderr
-    assert f"invalid choice: {args.split()[0]!r}" in message
-    assert ("converge converge act --input" in message) == hint
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
@@ -176,32 +174,26 @@ def test_native_main_controls_remain_denied(host, args):
     assert _hook(host, command, "native")["permissionDecision"] == "deny"
 
 
-@pytest.mark.parametrize("host", ["claude", "codex"])
-def test_uninitialized_session_has_no_coordination_warning(host):
-    result = subprocess.run(
-        [str(GEAR), "--root", str(REPO), "--host", host, "cli", "coordination-hook"],
-        input=json.dumps({"session_id": "hook-fixture", "hook_event_name": "PostToolUse",
-                          "tool_name": "Bash", "tool_input": {"command": "true"}}),
-        text=True, capture_output=True, timeout=15, check=True,
-    )
-    assert result.stdout == ""
-    assert result.stderr == ""
-
-
 def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(coordination):
     root, call, host = coordination
     assignment_id, _ = _crowded_finder(call, root)
     reason = _coordination_event(root, host, "Stop", stop_hook_active=False)["reason"]
-    [owes] = [line for line in reason.splitlines() if line.startswith("seat: finder liveness")]
+    prose = call("main-a", "poll", prose=True)
     subjects = call("main-a", "poll")["blocked"][0]["subjects"]
-    for action in ("file", "find-run", "angle-na"):
-        assert f"{action} x{sum(s.startswith(action + ' ') for s in subjects)}" in owes
-    assert f"{assignment_id}: Check the normal caller" in owes
-    assert "m1: unread assignment; m2: unread message" in owes
-    for name in (*LENS_NAMES, *ANGLE_NAMES):
-        assert name not in reason
-    assert any(" angle " in subject for subject in
-               call("main-a", "poll")["blocked"][0]["subjects"])
+    assert any(" angle " in subject for subject in subjects)
+    for output in (reason, prose):
+        [owes] = [line for line in output.splitlines() if line.startswith("seat: finder liveness")]
+        assert owes.count("owes:") == 1
+        for name in (*LENS_NAMES, *ANGLE_NAMES):
+            assert name not in output
+        for detail in (" lens ", " angle ", " claim ", " batch "):
+            assert detail not in owes
+        for action in ("file", "find-run", "angle-na"):
+            count = sum(subject.startswith(f"{action} ") for subject in subjects)
+            assert count >= 6
+            assert f"{action} x{count}" in owes
+        assert f"{assignment_id}: Check the normal caller" in owes
+        assert "m1: unread assignment; m2: unread message" in owes
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])

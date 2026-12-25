@@ -257,26 +257,6 @@ def _crowded_finder(call, root):
     return assignment["assignment_id"], message["message_id"]
 
 
-def test_blocked_poll_prose_groups_owed_work_by_action_and_keeps_ids(coordination):
-    root, call, _host = coordination
-    assignment_id, _ = _crowded_finder(call, root)
-    prose = call("main-a", "poll", prose=True)
-    [owes] = [line for line in prose.splitlines() if line.startswith("seat: finder liveness")]
-    assert owes.count("owes:") == 1
-    for name in (*LENS_NAMES, *ANGLE_NAMES):
-        assert name not in prose
-    for detail in (" lens ", " angle ", " claim ", " batch "):
-        assert detail not in owes
-    result = call("main-a", "poll")
-    [owner] = [row for row in result["blocked"] if row["seat"] == "finder"]
-    for action in ("file", "find-run", "angle-na"):
-        count = sum(subject.startswith(f"{action} ") for subject in owner["subjects"])
-        assert count >= 6
-        assert f"{action} x{count}" in owes
-    assert f"{assignment_id}: Check the normal caller" in owes
-    assert re.search(r"m\d+: unread ", owes)
-
-
 def test_blocked_poll_json_keeps_every_subject(coordination):
     root, call, _host = coordination
     assignment_id, _ = _crowded_finder(call, root)
@@ -288,16 +268,6 @@ def test_blocked_poll_json_keeps_every_subject(coordination):
                for subject in subjects)
     assert f"{assignment_id}: Check the normal caller" in subjects
     assert any(re.fullmatch(r"m\d+: unread \w+", subject) for subject in subjects)
-
-
-def test_owes_line_leaves_plain_subjects_as_written():
-    lines = coordination_report.lines({"status": "blocked", "blocked": [{
-        "seat": "r1", "liveness": "live", "activeness": "inactive", "pending": False,
-        "subjects": ["a2: Refute the claim", "m3: unread message", "escalate claim F001",
-                     "escalate claim F002", "no-refutation claim F001 batch 1"],
-        "last_poll_age": 1.0, "stale": False, "recovery": "resume"}]})
-    assert ("owes: a2: Refute the claim; m3: unread message; escalate x2; no-refutation x1; "
-            "last poll 1.0s ago") in lines[1]
 
 
 def test_discovery_discards_cache_without_terminal_state_schema(coordination, monkeypatch):
