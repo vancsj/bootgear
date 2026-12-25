@@ -11,6 +11,10 @@ from converge import ledger, model
 
 from conftest import HOST, MAIN, Converge
 
+# The built-in layer of the test host.
+BASE = {**config_mod.DEFAULTS,
+        **({"native_profiles": config_mod.CLAUDE_NATIVE_PROFILES} if HOST == "claude" else {})}
+
 DEFAULT_CAPS = {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
                 "checks_per_batch": 225, "fresh_eye": 5, "batch_items": 30, "claims": 20}
 
@@ -40,7 +44,7 @@ def _init_event(**fields: Any) -> dict[str, Any]:
 
 def test_defaults(cv: Converge) -> None:
     eff = _effective(cv)
-    assert eff == config_mod.DEFAULTS
+    assert eff == BASE
     assert eff["caps"] == DEFAULT_CAPS
     assert eff["steps"] == {"escalate": True, "gap_hunt": True, "cut": "both"}
     assert eff["angles"] == {"files": [], "disable": []}
@@ -203,7 +207,7 @@ def test_init_refuses_an_invalid_layer(cv: Converge) -> None:
 def test_init_snapshots_the_config_and_refuters(cv: Converge) -> None:
     cv.init()
     init = cv.events()[0]
-    assert init["config"] == config_mod.DEFAULTS
+    assert init["config"] == BASE
     assert init["refuters"] == 2
     assert init["mode"] == "finding"
     assert "version" not in init
@@ -537,13 +541,13 @@ def test_caller_append_follows_the_inherited_list(cv: Converge) -> None:
 def test_empty_append_in_any_layer_changes_nothing(cv: Converge) -> None:
     empty = "cutoff: {lenses: {default: {attack_if: {append: []}, report_if: {append: []}}}}\n"
     _user_layer(cv, empty)
-    assert _effective(cv) == config_mod.DEFAULTS
+    assert _effective(cv) == BASE
     (cv.home / f".{HOST}" / "converge.yaml").unlink()
     _project_layer(cv, empty)
-    assert _effective(cv) == config_mod.DEFAULTS
-    assert _effective(cv, "--config", _task_layer(cv, empty)) == config_mod.DEFAULTS
+    assert _effective(cv) == BASE
+    assert _effective(cv, "--config", _task_layer(cv, empty)) == BASE
     cv.init("s1", "correctness", MAIN, "--defaults", _defaults_file(cv, empty))
-    assert cv.events()[0]["config"] == config_mod.DEFAULTS
+    assert cv.events()[0]["config"] == BASE
 
 
 APPEND_MISTAKES = """\

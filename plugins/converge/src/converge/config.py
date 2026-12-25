@@ -48,6 +48,9 @@ DEFAULTS: dict[str, Any] = {
     "steps": {"escalate": True, "gap_hunt": True, "cut": "both"},
     "parallelism": model.DEFAULT_PARALLELISM.copy(),
 }
+# The Claude base layer also gives the native gap hunter a strong profile; the other hosts
+# use the session model. A higher layer replaces the profile, or removes it with `null`.
+CLAUDE_NATIVE_PROFILES = {model.GAP_HUNTER: {"model": "opus", "effort": "high"}}
 SCHEMA = {
     "cutoff": ("report_rules", "lenses", "rereview", "cheap", "difficulty_basis"),
     "caps": ("cut_rounds", "per_lens", "agents", "checks_per_batch", "fresh_eye", "batch_items", "claims"),
@@ -55,7 +58,7 @@ SCHEMA = {
     "steps": ("escalate", "gap_hunt", "cut"),
     "parallelism": tuple(model.DEFAULT_PARALLELISM),
     "finder_routing": ("default", "groups"),
-    "native_profiles": ("r1", "r2", "cutter"),
+    "native_profiles": finder_routing.NATIVE_SEATS,
 }
 # When the cutter rates: before the attack, after it, both, or never.
 CUT_MODES = ("before", "after", "both", "none")
@@ -301,6 +304,8 @@ def resolve(project_root: Path, task_path: Path | None,
     }
     problems: list[str] = []
     effective: Any = copy.deepcopy(DEFAULTS)
+    if os.environ.get("BOOTGEAR_HOST", "claude") == "claude":
+        effective["native_profiles"] = copy.deepcopy(CLAUDE_NATIVE_PROFILES)
     sources = []
     for layer in LAYER_NAMES:
         path = paths[layer]

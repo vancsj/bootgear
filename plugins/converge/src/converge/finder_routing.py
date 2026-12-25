@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .model import ID_RE
+from .model import GAP_HUNTER, ID_RE
 
 EFFORTS = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
@@ -13,6 +13,8 @@ EFFORTS = {
 }
 CLAUDE_MODELS = ("haiku", "sonnet", "opus")
 PROFILE_FIELDS = ("model", "effort")
+# The seats that take a `native_profiles` entry.
+NATIVE_SEATS = ("r1", "r2", GAP_HUNTER, "cutter")
 Pair = tuple[str, str]
 
 
@@ -94,10 +96,10 @@ def validate_native(value: Any, host: str, where: str, *, complete: bool) -> lis
     if host not in EFFORTS:
         return [f"{where}: expected a Claude, Codex or Pi host; got {host!r}"]
     problems: list[str] = []
-    if not _mapping(value, ("r1", "r2", "cutter"), where, problems, complete=False):
+    if not _mapping(value, NATIVE_SEATS, where, problems, complete=False):
         return problems
     for seat, profile in value.items():
-        if seat not in ("r1", "r2", "cutter") or profile is None:
+        if seat not in NATIVE_SEATS or profile is None:
             continue
         item = f"{where}.{seat}"
         if _mapping(profile, PROFILE_FIELDS, item, problems, complete=complete):

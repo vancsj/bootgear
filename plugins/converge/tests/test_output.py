@@ -20,6 +20,7 @@ from conftest import (
     FINDER,
     GEAR_ARGS,
     GEAR_COMMAND,
+    HOST,
     MAIN,
     PLUGIN_DIR,
     R1,
@@ -101,10 +102,13 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
     d = str(cv.dir)
     plan = _next(cv, "status s1 --dir {dir}")
     init = _json(cv, *_init_args(cv))
+    # On Claude the built-in gap hunter profile saves a native host, so init names the next step.
+    profiled = ({"next": "continue the finder with the missing angles, then " + _next(cv, "coverage s1 --dir {dir}")}
+                if HOST == "claude" else {})
     assert init == {"slate": "s1", "lenses": ["correctness", "security"], "angles": init["angles"],
                     "path": str(cv.path()),
                     "task_config": str(cv.root / "steps.yaml"),
-                    "parallelism": {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}}
+                    "parallelism": {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}, **profiled}
     assert isinstance(init["angles"], int) and init["angles"] > 0
     assert _json(cv, "status", "s1", "--dir", d)["phase"] == "find"
     initial_cutoff_error = _error(cv, "cutoff", "s1", "--dir", d)
@@ -319,7 +323,7 @@ def test_relative_paths_resolve_against_caller_cwd(cv: Converge) -> None:
              "--lenses", "correctness", "--angles", "find-angles.yaml",
              "--project-root", "project", env=caller).stdout
     assert out.startswith("INIT s1 lenses=correctness ")
-    assert out.rstrip().endswith(f"path={cv.path()}")
+    assert out.splitlines()[0].endswith(f"path={cv.path()}")
     assert cv.path().is_file()
     assert "broken-caller" in {r["id"] for r in cv.events()[0]["angles"]}
     finds = cv("angles", "--tag", "find", "--angles", "find-angles.yaml", env=caller).stdout
