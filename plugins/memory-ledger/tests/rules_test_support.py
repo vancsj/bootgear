@@ -38,6 +38,14 @@ import ledger as ledger_cli
 from bootgear_cli import clikit
 
 
+def invoke_ledger(argv: list[str], *, env: dict[str, str], cwd: Path,
+                  real: bool = False) -> subprocess.CompletedProcess[str]:
+    if real or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
+        return subprocess.run([sys.executable, *argv], env=env, cwd=cwd,
+                              capture_output=True, text=True, check=False)
+    return run_cli(ledger_cli.main, argv, env=env, cwd=cwd)
+
+
 def _git(root: Path, *args: str) -> str:
     result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
                             text=True, check=True)
@@ -69,10 +77,7 @@ class TempLedgerCase(unittest.TestCase):
         return env
 
     def run_ledger(self, *args: str, real: bool = False) -> subprocess.CompletedProcess[str]:
-        if real:
-            return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp,
-                                  env=self.env(), capture_output=True, text=True, check=False)
-        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=self.env(), cwd=self.temp)
+        return invoke_ledger([str(LEDGER), *args], env=self.env(), cwd=self.temp, real=real)
 
     def ok(self, *args: str) -> str:
         result = self.run_ledger(*args)

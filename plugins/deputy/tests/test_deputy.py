@@ -125,7 +125,8 @@ class DeputyTest(unittest.TestCase):
 
     def test_record_refuses_an_entry_that_breaks_the_standards(self) -> None:
         cases = (("pronoun", "Should I run scripts with uv?"),
-                 ("alternative", "Should scripts run with uv or pip?"))
+                 ("alternative", "Should scripts run with uv or pip?"),
+                 ("over-limit", "Should " + "new " * 16 + "scripts run with uv?"))
         for case, question in cases:
             with self.subTest(case=case):
                 code, _, err = self.record(question=question)

@@ -16,10 +16,8 @@ from rules_test_support import (
     _default_text,
     _git,
     clikit,
-    ledger_cli,
+    invoke_ledger,
 )
-
-from quality.cli_test_support import run_cli
 
 
 class RulesCommandTests(TempLedgerCase):
@@ -192,7 +190,7 @@ class WrapperAndJsonTests(TempLedgerCase):
 
     def run_direct(self, *args: str, mode: str = "prose") -> subprocess.CompletedProcess[str]:
         env = {**self.env(), clikit.ENV_MODE: mode}
-        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=env, cwd=self.temp)
+        return invoke_ledger([str(LEDGER), *args], env=env, cwd=self.temp)
 
     @staticmethod
     def next_of(result: subprocess.CompletedProcess[str], mode: str) -> str:

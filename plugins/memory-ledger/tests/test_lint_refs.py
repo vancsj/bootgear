@@ -8,9 +8,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from rules_test_support import LEDGER, TempLedgerCase, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import LEDGER, TempLedgerCase, invoke_ledger
 
 Q = "Which colour is the sky?"
 
@@ -33,7 +31,7 @@ class RefLintCase(TempLedgerCase):
 
     def run_in(self, cwd: Path, *args: str, env: dict[str, str] | None = None
                ) -> subprocess.CompletedProcess[str]:
-        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=env or self.env(), cwd=cwd)
+        return invoke_ledger([str(LEDGER), *args], env=env or self.env(), cwd=cwd)
 
     def new(self, cwd: Path, slug: str, *extra: str, question: str = Q) -> None:
         result = self.run_in(cwd, "new", slug, "--local", "--q", question, "--claim", "The sky is blue.",

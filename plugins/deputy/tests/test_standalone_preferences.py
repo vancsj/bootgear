@@ -35,7 +35,7 @@ def deputy(request, tmp_path):
     env["BOOTGEAR_OUTPUT"] = "prose"
 
     def command(route, *args):
-        if request.node.get_closest_marker("real_gear"):
+        if request.node.get_closest_marker("real_gear") or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
             return subprocess.run(
                 [str(GEAR), "--host", request.param, "--root", str(REPO),
                  *route, "--deputy-root", str(root), *args],

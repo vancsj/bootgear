@@ -13,9 +13,7 @@ import unittest
 from pathlib import Path
 
 from bootgear_cli.clikit import gear_command
-from rules_test_support import _git_repo, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import _git_repo, invoke_ledger
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -72,10 +70,7 @@ class ShowSigLimitTest(unittest.TestCase):
         env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "BOOTGEAR_HOST": "claude"}
         argv = [str(LEDGER), "--host", host, "--session-id", session, "--root", shared,
                 "--local-root", local, "--deputy-root", deputy, *args]
-        if real:
-            return subprocess.run([sys.executable, *argv], capture_output=True, text=True,
-                                  check=False, env=env)
-        return run_cli(ledger_cli.main, argv, env=env, cwd=Path.cwd())
+        return invoke_ledger(argv, env=env, cwd=Path.cwd(), real=real)
 
     @staticmethod
     def sig_lines(stdout: str) -> tuple[list[str], list[str]]:
@@ -87,7 +82,7 @@ class ShowSigLimitTest(unittest.TestCase):
         r = self.ledger("show", SLUG)
         self.assertEqual(r.returncode, 0, r.stderr)
         yes, no = self.sig_lines(r.stdout)
-        self.assertEqual(len(yes), SHOW_MAX_YES_SIGS, r.stdout)
+        self.assertEqual(len(yes), 5, r.stdout)
         self.assertEqual(len(no), 1, r.stdout)
         self.assertIn(who_of(DISSENT), no[0])
         newest = SIGNED_YES[-SHOW_MAX_YES_SIGS:]

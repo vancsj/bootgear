@@ -12,6 +12,9 @@ The Engine, Converge, spec, and review suites each run with
 `BOOTGEAR_TEST_HOST=claude`, `BOOTGEAR_TEST_HOST=codex` and `BOOTGEAR_TEST_HOST=pi`.
 Native adapter cases retain their distinct host contracts.
 
+Synchronous tests can call the public Python entry point in the worker.
+Use a real process for hooks, locks, concurrent calls, signals, shell parsing and process exit checks.
+
 `conftest.py` replaces `subprocess.run` in tests. A test call of the repository `gear` then runs in a fork of one pre-imported process.
 A test with the `real_gear` marker uses real processes. `BOOTGEAR_TEST_REAL_GEAR=1` selects real processes for all tests.
 `Popen`, `cli setup`, other `gear` files and calls outside the main thread always use real processes.

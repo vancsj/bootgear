@@ -28,9 +28,7 @@ class RoundTripTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.root = git_root(Path(self._tmp.name) / "deputy")
-        self.ledger_calls = in_process_ledger()
-        self.ledger_calls.__enter__()
-        self.addCleanup(self.ledger_calls.__exit__, None, None, None)
+        self.enterContext(in_process_ledger())
         out = io.StringIO()
         with redirect_stdout(out):
             code = deputy.main(["--deputy-root", str(self.root), "record",

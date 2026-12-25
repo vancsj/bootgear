@@ -6,14 +6,11 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from rules_test_support import _git_repo, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import _git_repo, invoke_ledger
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -55,9 +52,7 @@ class ResolveAllTest(unittest.TestCase):
     def ledger(cls, *args: str, real: bool = False) -> subprocess.CompletedProcess:
         shared, local, deputy = cls.roots
         argv = [str(LEDGER), "--root", shared, "--local-root", local, "--deputy-root", deputy, *args]
-        if real:
-            return subprocess.run([sys.executable, *argv], capture_output=True, text=True, check=False)
-        return run_cli(ledger_cli.main, argv, env=dict(os.environ), cwd=Path.cwd())
+        return invoke_ledger(argv, env=dict(os.environ), cwd=Path.cwd(), real=real)
 
     def listed_slugs(self, stdout: str) -> list[str]:
         return [line.split()[2] for line in stdout.splitlines()

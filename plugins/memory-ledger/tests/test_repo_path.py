@@ -9,9 +9,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from rules_test_support import LEDGER, TempLedgerCase, _git, _git_repo, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import LEDGER, TempLedgerCase, _git, _git_repo, invoke_ledger
 
 POSIX_PATH = "/srv/checkouts/app"
 WINDOWS_PATH = "C:\\work\\app"
@@ -27,7 +25,7 @@ def lint_prefix(slug: str, aid: str, value: str) -> str:
 
 class RepoPathCase(TempLedgerCase):
     def run_ledger_in(self, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=self.env(), cwd=cwd)
+        return invoke_ledger([str(LEDGER), *args], env=self.env(), cwd=cwd)
 
     def entry_path(self, kind: str, slug: str) -> Path:
         return (self.shared if kind == "shared" else self.local) / f"{slug}.md"

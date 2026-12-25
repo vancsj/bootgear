@@ -13,9 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rules_test_support import _git_repo, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import _git_repo, invoke_ledger
 
 PLUGIN = Path(__file__).resolve().parents[1]
 # `new` signs with this Claude id when the host did not set one, also in a Codex shell.
@@ -29,9 +27,7 @@ LEDGER = PLUGIN / "scripts" / "ledger.py"
 
 
 def run_ledger(*args: str, real: bool = False) -> subprocess.CompletedProcess:
-    if real:
-        return subprocess.run([sys.executable, str(LEDGER), *args], capture_output=True, text=True, check=False)
-    return run_cli(ledger_cli.main, [str(LEDGER), *args], env=dict(os.environ), cwd=Path.cwd())
+    return invoke_ledger([str(LEDGER), *args], env=dict(os.environ), cwd=Path.cwd(), real=real)
 
 
 def init_root(path: Path) -> Path:

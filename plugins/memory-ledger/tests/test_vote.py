@@ -7,14 +7,11 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from rules_test_support import _git_repo, ledger_cli
-
-from quality.cli_test_support import run_cli
+from rules_test_support import _git_repo, invoke_ledger
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -46,9 +43,7 @@ class VoteTest(unittest.TestCase):
     def ledger(self, *args: str, real: bool = False) -> subprocess.CompletedProcess:
         shared, local, deputy = self.roots
         argv = [str(LEDGER), "--root", shared, "--local-root", local, "--deputy-root", deputy, *args]
-        if real:
-            return subprocess.run([sys.executable, *argv], capture_output=True, text=True, check=False)
-        return run_cli(ledger_cli.main, argv, env=dict(os.environ), cwd=Path.cwd())
+        return invoke_ledger(argv, env=dict(os.environ), cwd=Path.cwd(), real=real)
 
     def vote(self, question: str, claim: str, check: str, *, real: bool = False) -> subprocess.CompletedProcess:
         return self.ledger("vote", "--question", question, "--claim", claim,

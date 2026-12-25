@@ -28,6 +28,10 @@ def git_root(path: Path) -> Path:
 
 @contextmanager
 def in_process_ledger() -> Iterator[None]:
+    if os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
+        yield
+        return
+
     def invoke(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ, BOOTGEAR_PROG=gear_command("memory-ledger", "ledger"))
         return run_cli(ledger.main, ["ledger", "--deputy-root", str(root), *args, "--prose"],
