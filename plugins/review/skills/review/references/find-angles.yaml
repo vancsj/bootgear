@@ -186,7 +186,8 @@
     Is the expected value independent of the code, and not just a default?
     If the change edits an expected value, is the new value correct, or is it the output of the bug?
     Does a rename of a private helper break the test?
-    Does a skipped or loosened test still guard the user-reachable failure that needs coverage?
+    Does a skipped or loosened test still guard a user-reachable failure and state a reason that still holds?
+    Does a bypassed check have a recorded follow-up where the project tracks work?
     Does an enabled test run now, check the right behavior, and fail on the code before the fix?
 
 - id: untested-path
@@ -199,6 +200,9 @@
     Exclude test helpers, fixtures, fake servers, quality gates and test runners unless the product is a test tool.
     Do not require tests for wording, removed formats, or cases that normal use never reaches.
     Preserve coverage of output formats that users or programs depend on.
+    For user-reachable behavior, check side effects after an early return, the fallback result, and the last retry.
+    Check the limit and both neighbors, invalid input, each role or state, and each sibling entry point.
+    Does a test cover each reachable acceptance point, for every variant it names?
 
 - id: flaky-or-leaking-test
   tag: find
