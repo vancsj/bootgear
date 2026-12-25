@@ -133,9 +133,7 @@ def _snapshot_problems(args: argparse.Namespace) -> list[str]:
 
 def _slate_seats(refuters: int, gap_hunt: bool) -> tuple[str, ...]:
     """The seats a slate with this refuter count and gap hunt switch holds."""
-    absent = set() if refuters == 2 else {"r2"}
-    if not gap_hunt:
-        absent.add(model.GAP_HUNTER)
+    absent = model.absent_seats(refuters, gap_hunt)
     return tuple(seat for seat in seats.SEATS if seat not in absent)
 
 

@@ -76,6 +76,14 @@ WORKER_SEATS = ("finder", "r1", "r2", GAP_HUNTER)
 DEFAULT_PARALLELISM = {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}
 
 
+def absent_seats(refuters: int, gap_hunt: bool) -> set[str]:
+    """The optional seats that a slate with this refuter count and gap hunt switch does not hold."""
+    absent = set() if refuters == 2 else {"r2"}
+    if not gap_hunt:
+        absent.add(GAP_HUNTER)
+    return absent
+
+
 def loc_paths(loc: str) -> list[str]:
     """The distinct paths of a `loc` that matches `LOC_RE`, in order."""
     return list(dict.fromkeys(item.partition(":")[0] for item in loc.split(";")))
@@ -191,9 +199,7 @@ class Slate:
 
     @property
     def worker_seats(self) -> tuple[str, ...]:
-        absent = set() if self.init_refuters == 2 else {"r2"}
-        if not self.gap_hunt:
-            absent.add(GAP_HUNTER)
+        absent = absent_seats(self.init_refuters, self.gap_hunt)
         return tuple(seat for seat in WORKER_SEATS if seat not in absent)
 
     @property

@@ -7,6 +7,7 @@ from typing import Any
 from . import (
     assignments,
     decisions,
+    finder_routing,
     ledger,
     model,
     native_profiles,
@@ -36,7 +37,7 @@ def seat(slate: Slate, actor: str, requested: str | None = None) -> str:
             return assigned
         if requested in model.WORKER_SEATS or actor in model.WORKER_SEATS:
             raise ledger.LedgerError([f"work: {actor} has no configured worker assignment"])
-    if requested in ("r1", "r2", model.GAP_HUNTER, "cutter") and actor != requested and requested in native_profiles.profiles(slate):
+    if requested in finder_routing.NATIVE_SEATS and actor != requested and requested in native_profiles.profiles(slate):
         raise ledger.LedgerError([f"work: {requested} belongs to native identity {requested}"])
     if requested is not None:
         return requested
