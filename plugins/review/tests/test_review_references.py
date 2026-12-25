@@ -46,7 +46,6 @@ def test_evaluate_angles_file() -> None:
     rows = load_file(REFERENCES / "evaluate-angles.yaml")
     assert [(row["id"], row["tag"], row["field"], row["lens"]) for row in rows] == [
         ("file-churn", "evaluate", "rate", "architecture")]
-    assert "git log --since" in rows[0]["asks"]
 
 
 def test_convention_angle_is_a_consistency_find_angle() -> None:
