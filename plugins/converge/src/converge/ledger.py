@@ -35,7 +35,7 @@ def _program() -> str:
     return current_program("converge", "converge")
 
 REQUIRED: dict[str, tuple[str, ...]] = {
-    "init": ("mode", "lenses", "angles", "config", "refuters"),
+    "init": ("mode", "lenses", "angles", "config", "refuters", "seat_model"),
     "file": ("id", "loc", "claim", "trigger", "evidence", "tier", "origin"),
     "escalate": ("claim",),
     "find-run": ("lens", "angle", "tell", "searches", "positive_control", "result"),
@@ -77,6 +77,16 @@ class LedgerError(Exception):
     def __init__(self, problems: list[str]):
         super().__init__("\n".join(problems))
         self.problems = problems
+
+
+class OlderSlate(LedgerError):
+    """A slate with no seat-model marker: an older version opened it with other seat roles."""
+
+    def __init__(self, slate_id: str):
+        super().__init__([(f"slate {slate_id!r} was opened by an older converge version, with other seat "
+                           f"roles, so this version cannot replay it. If it is the active coordinated slate, "
+                           f"run `{_program()} abort --reason \"<why>\"`; then init a fresh slate with "
+                           f"`{_program()} init`")])
 
 
 def slate_path(directory: Path, slate_id: str) -> Path:
@@ -258,6 +268,8 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
         problems.append("`angles` must be the resolved angle snapshot (a list)")
     else:
         problems.extend(f"angles snapshot: {p}" for p in validate_rows(angles, "snapshot"))
+    if "seat_model" in event and event["seat_model"] != model.SEAT_MODEL:
+        problems.append(f"`seat_model` must be {model.SEAT_MODEL}; got {event['seat_model']!r}")
     refuters = event.get("refuters")
     if "refuters" in event and not (isinstance(refuters, int) and not isinstance(refuters, bool)
                                     and refuters in (1, 2)):
@@ -426,6 +438,8 @@ def _parse(lines: list[bytes], slate_id: str, workflow: list[dict[str, Any]]) ->
         if not isinstance(event, dict):
             problems.append(f"{where}: an event must be a JSON object")
             break
+        if index == 1 and event.get("event") == "init" and "seat_model" not in event:
+            raise OlderSlate(slate_id)
         if event.get("seq") != index:
             problems.append(f"{where}: seq must be {index}; got {event.get('seq')!r}")
         if not isinstance(event.get("ts"), str) or not event["ts"]:

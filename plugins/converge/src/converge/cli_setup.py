@@ -304,7 +304,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         effective = config_mod.rereview(effective)
     event: dict[str, Any] = {"event": "init", "mode": args.mode, "lenses": lenses, "angles": rows,
                              "config": effective, "refuters": args.refuters,
-                             "project_root": resolved["project_root"]}
+                             "seat_model": model.SEAT_MODEL, "project_root": resolved["project_root"]}
     if correction_link is not None:
         event["correction"] = correction_link
     if store is not None:

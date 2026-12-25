@@ -225,3 +225,17 @@ def test_the_test_cap_counts_gap_hunt_claims_only(cv: Converge) -> None:
         cv.file(lens="tests", claim=f"lens claim {n}")
     cv.cover(lenses=("tests",))
     assert _gap_claim(cv, "a missing test", lens="tests", angle="a label") == "F004"
+
+
+def test_a_slate_without_the_seat_model_is_refused_without_a_write(cv: Converge) -> None:
+    cv.init()
+    event = cv.events()[0]
+    del event["seat_model"]
+    cv.path().write_text(json.dumps(event) + "\n")
+    before = cv.path().read_bytes()
+    for command, args in (("status", ()), ("angle-na", ("--as", FINDER, "--phase", "find", "--angle",
+                                                        "broken-caller", "--lens", "security", "--reason", "r"))):
+        refusal = cv.refused(command, "s1", *args)
+        assert "slate 's1' was opened by an older converge version" in refusal
+        assert "init a fresh slate" in refusal
+    assert cv.path().read_bytes() == before

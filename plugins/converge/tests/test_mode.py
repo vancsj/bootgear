@@ -24,7 +24,7 @@ def _init_refused(cv: Converge, *args: str) -> str:
 def _event(**fields: Any) -> dict[str, Any]:
     event = {"seq": 1, "ts": "2026-10-09T00:00:00Z", "event": "init", "as": MAIN,
              "lenses": ["correctness"], "angles": [], "config": copy.deepcopy(config_mod.DEFAULTS),
-             "refuters": 2, "mode": "finding", **fields}
+             "refuters": 2, "mode": "finding", "seat_model": model.SEAT_MODEL, **fields}
     return {key: value for key, value in event.items() if value is not None}
 
 

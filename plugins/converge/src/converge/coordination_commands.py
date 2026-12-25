@@ -264,8 +264,11 @@ def cmd_abort(args: argparse.Namespace) -> None:
         record = store.state["slates"].get(slate_id)
         if record is None:
             _refuse(["name an active or previously aborted slate in this coordination store"])
+        older = False
         try:
             ledger.read(ledger.slate_path(store.path / "slates", slate_id), slate_id, workflow=record["workflow"])
+        except ledger.OlderSlate:
+            older = True
         except ledger.LedgerError as error:
             _refuse(error.problems)
         if "cancellation" in record:
@@ -292,8 +295,12 @@ def cmd_abort(args: argparse.Namespace) -> None:
 
             release_natives(store, record)
             store.state["active_slate"] = None
+    next_step = ("open a fresh review with the normal init inputs: " + clikit.gear_command("converge", "converge")
+                 + " init")
+    if not older:
+        next_step = ("open a fresh review with the normal init inputs; use --corrects " + slate_id
+                     + ' --correction-reason "<recorded mistake>" when correcting a decision')
     clikit.emit(args.output_mode, result,
                 [f"ABORTED {slate_id} destination={result['destination']} coverage=incomplete",
                  f"reason: {result['reason']}", "bypassed: " + ", ".join(result["bypassed"])],
-                "open a fresh review with the normal init inputs; use --corrects " + slate_id
-                + ' --correction-reason "<recorded mistake>" when correcting a decision')
+                next_step)

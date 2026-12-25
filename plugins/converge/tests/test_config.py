@@ -35,7 +35,7 @@ def _validate(cv: Converge, text: str, code: int = 2) -> str:
 def _init_event(**fields: Any) -> dict[str, Any]:
     event = {"seq": 1, "ts": "2026-10-09T00:00:00Z", "event": "init", "as": MAIN,
              "lenses": ["correctness"], "angles": [], "config": copy.deepcopy(config_mod.DEFAULTS),
-             "refuters": 2, "mode": "finding", **fields}
+             "refuters": 2, "mode": "finding", "seat_model": model.SEAT_MODEL, **fields}
     return {k: v for k, v in event.items() if v is not None}
 
 
