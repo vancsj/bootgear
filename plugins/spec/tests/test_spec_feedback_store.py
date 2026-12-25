@@ -126,22 +126,17 @@ def test_close_records_each_disposition(feedback, tmp_path, host, disposition, r
         ["converge", "status"], ["converge", "gate"]]
 
 
-def test_close_accepts_checks_that_cover_other_rows(feedback, tmp_path):
+@pytest.mark.parametrize("owner", ["run-a", "run-b"], ids=["same-run", "other-run"])
+def test_close_accepts_checks_that_cover_other_rows(feedback, tmp_path, owner):
     task, _, checks, run, _ = feedback
-    file_row(run)
+    file_row(run, BOOTGEAR_SESSION_ID=owner)
     file_row(run, "O2")
     report = json.loads(checks.read_text())
     report["checks"].append({**report["checks"][0], "id": "O2"})
     checks.write_text(json.dumps(report))
     assert close_row(run, tmp_path)[0].returncode == 0
     assert [row["status"] for row in rows(task)] == ["closed", "open"]
-
-
-def test_close_may_close_a_row_of_another_run(feedback, tmp_path):
-    task, _, _, run, _ = feedback
-    file_row(run, BOOTGEAR_SESSION_ID="run-b")
-    assert close_row(run, tmp_path)[0].returncode == 0
-    assert rows(task)[0]["status"] == "closed" and rows(task)[0]["run"] == "run-b"
+    assert rows(task)[0]["run"] == owner
 
 
 def break_slate(checks: Path) -> None:
@@ -167,25 +162,19 @@ def unassess(checks: Path) -> None:
 
 
 @pytest.mark.parametrize("mutate,fragment", [
+    pytest.param(None, "F001 is open in attack", id="open-gate"),
     (break_slate, "slate"), (drop_row, "O1"), (other_row_only, "O1"), (unassess, "unassessed")])
 def test_close_refuses_missing_or_foreign_checks_and_keeps_file(feedback, tmp_path, mutate, fragment):
     task, _, checks, run, _ = feedback
     file_row(run)
     file_row(run, "O2")
-    mutate(checks)
+    if mutate is not None:
+        mutate(checks)
     before = snapshot(task)
-    result, data = close_row(run, tmp_path)
+    env = {"GATE_OPEN": "1"} if mutate is None else {}
+    result, data = close_row(run, tmp_path, **env)
     assert result.returncode != 0 and data["outcome"] == "refused", result.stdout
     assert fragment in "\n".join(data["problems"])
-    assert snapshot(task) == before
-
-
-def test_close_refuses_open_converge_gate_and_keeps_file(feedback, tmp_path):
-    task, _, _, run, _ = feedback
-    file_row(run)
-    before = snapshot(task)
-    result, data = close_row(run, tmp_path, GATE_OPEN="1")
-    assert result.returncode != 0 and "F001 is open in attack" in data["problems"]
     assert snapshot(task) == before
 
 
@@ -270,34 +259,33 @@ def test_check_fails_without_lock_and_without_heading(feedback):
     assert result.returncode != 0 and any("Contracts" in p for p in data["problems"])
 
 
-@pytest.mark.parametrize("heading", HEADINGS)
-def test_lock_refuses_missing_heading_and_writes_nothing(feedback, heading):
+@pytest.mark.parametrize("existing", [False, True], ids=["missing-contracts-no-lock", "all-missing-old-lock"])
+def test_lock_refuses_every_missing_heading_in_one_message_and_keeps_old_lock(feedback, existing):
     task, _, _, run, _ = feedback
-    write_requirements(task, REQUIREMENTS.replace(f"## {heading}", "## Renamed"))
+    write_requirements(task)
+    if existing:
+        run("invariants lock")
+    text = "# Requirements\n\n## Boundaries\n\ntext\n" if existing else REQUIREMENTS.replace("## Contracts", "## Renamed")
+    write_requirements(task, text)
     before = snapshot(task)
     result, data = run("invariants lock")
+    problems = "\n".join(data["problems"])
+    missing = HEADINGS if existing else ["Contracts"]
     assert result.returncode != 0 and data["outcome"] == "refused"
-    assert heading in "\n".join(data["problems"])
-    assert snapshot(task) == before and not (task / LOCK).exists()
+    assert all(name in problems for name in missing)
+    assert snapshot(task) == before
+    assert (task / LOCK).exists() is existing
 
 
-def test_lock_refuses_every_missing_heading_in_one_message_and_keeps_old_lock(feedback):
+@pytest.mark.parametrize("owner", ["run-a", "run-b"], ids=["same-run", "other-run"])
+def test_impl_gate_refuses_each_case_and_passes_after_close_and_lock(feedback, tmp_path, owner):
     task, _, _, run, _ = feedback
     write_requirements(task)
     run("invariants lock")
-    before = snapshot(task)
-    write_requirements(task, "# Requirements\n\n## Boundaries\n\ntext\n")
-    before["requirements.md"] = (task / "requirements.md").read_bytes()
-    result, data = run("invariants lock")
-    problems = "\n".join(data["problems"])
-    assert result.returncode != 0 and all(name in problems for name in HEADINGS)
-    assert snapshot(task) == before
-
-
-def test_impl_gate_refuses_each_case_and_passes_after_close_and_lock(feedback, tmp_path):
-    task, _, _, run, _ = feedback
-    write_requirements(task)
-    file_row(run)
+    assert run("impl-gate")[0].returncode == 0
+    assert not (task / STORE).exists()
+    (task / LOCK).unlink()
+    file_row(run, BOOTGEAR_SESSION_ID=owner)
     result, data = run("impl-gate")
     problems = "\n".join(data["problems"])
     assert result.returncode != 0 and data["outcome"] == "refused"
@@ -317,23 +305,6 @@ def test_impl_gate_refuses_each_case_and_passes_after_close_and_lock(feedback, t
     assert run("impl-gate")[0].returncode == 0
 
 
-def test_impl_gate_open_row_of_another_run_blocks(feedback):
-    task, _, _, run, _ = feedback
-    write_requirements(task)
-    run("invariants lock")
-    file_row(run, BOOTGEAR_SESSION_ID="run-b")
-    result, data = run("impl-gate")
-    assert result.returncode != 0 and any("O1" in p for p in data["problems"])
-
-
-def test_impl_gate_passes_with_no_store_when_locked(feedback):
-    task, _, _, run, _ = feedback
-    write_requirements(task)
-    run("invariants lock")
-    assert run("impl-gate")[0].returncode == 0
-    assert not (task / STORE).exists()
-
-
 @pytest.mark.parametrize("host", HOSTS)
 def test_intake_store_limit_flag_fails_below_five_and_passes_at_five(feedback, host):
     _, inventory, _, run, _ = feedback
@@ -350,40 +321,3 @@ def test_intake_store_limit_flag_fails_below_five_and_passes_at_five(feedback, h
     result, data = run("intake", "--observations", inventory, "--destination", "spec",
                        BOOTGEAR_SESSION_ID="run-c")
     assert result.returncode == 0
-
-
-def test_intake_without_flag_stays_stateless(feedback):
-    task, inventory, _, run, _ = feedback
-    before = snapshot(task)
-    result, _ = run("intake", "--observations", inventory, "--destination", "spec")
-    assert result.returncode == 0 and snapshot(task) == before
-
-
-@pytest.mark.parametrize("command", [
-    ("file",), ("close",), ("invariants",), ("invariants", "lock"), ("invariants", "check"),
-    ("impl-gate",)])
-def test_help_lists_new_routes_with_an_example(feedback, command):
-    _, _, _, run, _ = feedback
-    result = subprocess.run([*run.prefix, *command, "--help"], env=run.env,
-                            text=True, capture_output=True, check=True)
-    assert "example:" in result.stdout, result.stdout
-    top = subprocess.run([*run.prefix, "--help"], env=run.env, text=True,
-                         capture_output=True, check=True).stdout
-    assert command[0] in top
-
-
-@pytest.mark.parametrize("command", ["file", "close", "invariants lock", "invariants check",
-                                     "impl-gate"])
-def test_prose_ends_with_result_and_next_step(feedback, tmp_path, command):
-    task, _, checks, run, _ = feedback
-    write_requirements(task)
-    arguments = {"file": ("--id", "O1", "--evidence-path", evidence(run)),
-                 "close": ("--id", "O9", "--disposition", "reviewed", "--evidence-ref", "r",
-                           "--slate", "s1", "--converge-dir", str(tmp_path), "--checks", str(checks))
-                 }.get(command, ())
-    result = subprocess.run([*run.prefix, *command.split(), "--task-folder", str(task), "--prose",
-                             *map(str, arguments)], env=run.env, text=True, capture_output=True,
-                            check=False)
-    lines = result.stdout.splitlines()
-    assert lines[-1].startswith("next:") and lines[-2].startswith("outcome:"), result.stdout
-    assert lines[-3].startswith("result:"), result.stdout

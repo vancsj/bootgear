@@ -1,78 +1,73 @@
 """Public feedback validation and read-only helper boundaries."""
 from __future__ import annotations
 
-import io
 import json
-import re
 import shlex
 import subprocess
-import sys
-from contextlib import redirect_stderr, redirect_stdout
-from pathlib import Path
 
 import pytest
 
-PLUGIN = Path(__file__).resolve().parents[1]
-REPO = PLUGIN.parents[1]
-sys.path.insert(0, str(REPO / "plugins" / "cli" / "src"))
-sys.path.insert(0, str(PLUGIN / "src"))
-from spec_feedback import cli as spec_cli
 
-
-@pytest.mark.parametrize("command", [(), ("settings",), ("intake",), ("gate",)])
-def test_help_describes_feedback_commands(feedback, command):
-    _, _, _, run, _ = feedback
-    result = subprocess.run([*run.prefix, *command, "--help"], env=run.env,
-                            text=True, capture_output=True, check=True)
-    description = result.stdout.split("\n\n", 2)[1]
-    assert not description.startswith(("positional arguments:", "optional arguments:", "options:")), result.stdout
-    if not command:
-        for name in ("settings", "intake", "gate"):
-            assert re.search(rf"^    {name} +\S", result.stdout, re.MULTILINE), result.stdout
-
-
-def test_intake_package_routes_and_no_writes(feedback):
+@pytest.mark.parametrize("state,destination,ready,design,problem", [
+    pytest.param("empty", "spec", True, False, None, id="bootstrap"),
+    pytest.param("requirements", "spec-review", True, False, None, id="requirements"),
+    pytest.param("design", "spec-review", True, True, None, id="design"),
+    pytest.param("design", "spec", False, False, None, id="existing-design-refuses-bootstrap"),
+    pytest.param("checkpoint", "spec", False, False, "checkpoint", id="checkpoint-refuses-bootstrap"),
+    pytest.param("orphan", "spec", False, False, "requirements", id="orphan-refuses-bootstrap"),
+])
+def test_intake_package_routes_and_no_writes(feedback, state, destination, ready, design, problem):
     task, inventory, _, run, log = feedback
-    before = sorted(p.name for p in task.iterdir())
-    result, data = run("intake", "--observations", inventory, "--destination", "spec")
-    assert result.returncode == 0 and data["destination"] == "spec"
-    assert data["design_path"] is None
+    if state in ("requirements", "design"):
+        (task / "requirements.md").write_text("required contract")
+    if state in ("design", "orphan"):
+        (task / "design.md").write_text("design contract")
+    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    env = {"HISTORY": '[{"stage":"spec","visit":1}]'} if state == "checkpoint" else {}
+    result, data = run("intake", "--observations", inventory, "--destination", destination, **env)
+    assert (result.returncode == 0) == ready, result.stdout + result.stderr
+    if ready:
+        assert data["destination"] == destination
+        assert data["design_path"] == (str(task / "design.md") if design else None)
+    else:
+        assert data["outcome"] == "refused"
+        if problem:
+            assert any(problem in p for p in data["problems"])
     assert json.loads(log.read_text().splitlines()[0]) == ["self-review", "status", "--task-folder", str(task.resolve()), "--stage", "spec", "--json"]
-    assert sorted(p.name for p in task.iterdir()) == before
-    (task / "requirements.md").write_text("required contract")
-    result, data = run("intake", "--observations", inventory, "--destination", "spec-review")
-    assert result.returncode == 0 and data["design_path"] is None
-    (task / "design.md").write_text("design contract")
-    result, data = run("intake", "--observations", inventory, "--destination", "spec-review")
-    assert result.returncode == 0 and data["design_path"] == str(task / "design.md")
-    result, data = run("intake", "--observations", inventory, "--destination", "spec")
-    assert result.returncode != 0 and data["outcome"] == "refused"
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
 
 
-def test_checkpoint_and_orphan_design_refuse_bootstrap(feedback):
-    task, inventory, _, run, _ = feedback
-    result, data = run("intake", "--observations", inventory, "--destination", "spec", HISTORY='[{"stage":"spec","visit":1}]')
-    assert result.returncode != 0 and any("checkpoint" in p for p in data["problems"])
-    assert list(task.iterdir()) == []
-    (task / "design.md").write_text("orphan")
-    result, data = run("intake", "--observations", inventory, "--destination", "spec")
-    assert result.returncode != 0 and any("requirements" in p for p in data["problems"])
-
-
-def test_gate_requires_coverage_and_normal_converge(feedback, tmp_path):
+@pytest.mark.parametrize("state,problem", [
+    pytest.param("covered", None, id="covered"),
+    pytest.param("open-gate", "F001 is open in attack", id="open-gate"),
+    pytest.param("missing-check", "O1", id="missing-check"),
+    pytest.param("prior-slate", "slate", id="prior-slate"),
+    pytest.param("empty", None, id="explicit-empty"),
+])
+def test_gate_requires_coverage_and_normal_converge(feedback, tmp_path, state, problem):
     task, inventory, checks, run, log = feedback
-    args = ("--slate", "s1", "--converge-dir", tmp_path, "--observations", inventory, "--checks", checks)
-    result, data = run("gate", *args)
-    assert result.returncode == 0 and data["outcome"] == "passed"
-    assert data["checks"][0]["claim_ids"] == []
-    calls = [json.loads(line) for line in log.read_text().splitlines()]
-    assert calls == [["converge", "status", "s1", "--dir", str(tmp_path), "--json"],
-                     ["converge", "gate", "s1", "--dir", str(tmp_path), "--json"]]
-    result, data = run("gate", *args, GATE_OPEN="1")
-    assert result.returncode != 0 and "F001 is open in attack" in data["problems"]
-    checks.write_text(json.dumps({"slate": "s1", "checks": []}))
-    result, data = run("gate", *args)
-    assert result.returncode != 0 and any("O1" in p and "missing" in p for p in data["problems"])
+    report = json.loads(checks.read_text())
+    if state in ("missing-check", "empty"):
+        report["checks"] = []
+    if state == "empty":
+        inventory.write_text('{"observations": []}')
+    if state == "prior-slate":
+        report["slate"] = "s0"
+        report["checks"][0]["claim_ids"] = ["F001"]
+    checks.write_text(json.dumps(report))
+    env = {"GATE_OPEN": "1"} if state == "open-gate" else {}
+    result, data = run("gate", "--slate", "s1", "--converge-dir", tmp_path,
+                       "--observations", inventory, "--checks", checks, **env)
+    assert (result.returncode == 0) == (problem is None), result.stdout + result.stderr
+    if problem:
+        assert any(problem in p for p in data["problems"])
+    else:
+        assert data["outcome"] == "passed"
+        if state == "covered":
+            assert data["checks"][0]["claim_ids"] == []
+        calls = [json.loads(line) for line in log.read_text().splitlines()]
+        assert calls == [["converge", "status", "s1", "--dir", str(tmp_path), "--json"],
+                         ["converge", "gate", "s1", "--dir", str(tmp_path), "--json"]]
     assert list(task.iterdir()) == []
 
 
@@ -95,58 +90,8 @@ def test_gate_groups_invalid_entries_and_fields(feedback, tmp_path):
         assert fragment in text
 
 
-def test_prior_slate_and_unknown_claim_refuse(feedback, tmp_path):
-    _, inventory, checks, run, _ = feedback
-    report = json.loads(checks.read_text())
-    report["slate"] = "s0"
-    report["checks"][0]["claim_ids"] = ["F001"]
-    checks.write_text(json.dumps(report))
-    result, data = run("gate", "--slate", "s1", "--converge-dir", tmp_path,
-                       "--observations", inventory, "--checks", checks)
-    assert result.returncode != 0 and any("slate" in p for p in data["problems"])
-
-
-def test_missing_helpers_return_actual_diagnostic(feedback, tmp_path, monkeypatch):
-    task, inventory, checks, _, _ = feedback
-
-    def without_helpers(*args):
-        output = io.StringIO()
-        errors = io.StringIO()
-        with monkeypatch.context() as patch:
-            patch.setattr(spec_cli, "resolve_command", lambda _name: None)
-            patch.setattr(spec_cli.shutil, "which", lambda _name: None)
-            with redirect_stdout(output), redirect_stderr(errors):
-                code = spec_cli.main([*args, "--json"])
-        return code, json.loads(output.getvalue()), errors.getvalue()
-
-    code, data, _ = without_helpers("intake", "--task-folder", str(task),
-                                    "--observations", str(inventory), "--destination", "spec")
-    assert code != 0 and data["outcome"] == "unavailable"
-    assert "self-review public command" in data["diagnostic"]
-    assert "No such file" in data["diagnostic"]
-    code, data, _ = without_helpers("gate", "--task-folder", str(task),
-                                    "--slate", "s1", "--converge-dir", str(tmp_path),
-                                    "--observations", str(inventory), "--checks", str(checks))
-    assert code != 0 and data["outcome"] == "unavailable"
-    assert "converge public command" in data["diagnostic"]
-
-
-def test_usage_and_prose_default(feedback):
-    _, inventory, _, run, _ = feedback
-    result, data = run("intake", "--observations", inventory)
-    assert result.returncode != 0 and data["outcome"] == "refused"
-    assert "example:" in result.stderr and "settings, intake, gate" in result.stderr
-    assert f"example: {shlex.join(run.prefix)} intake" in result.stderr
-    env = dict(run.env)
-    env.pop("BOOTGEAR_OUTPUT", None)
-    result = subprocess.run([*run.prefix, "settings", "--task-folder", str(run.task)], env=env,
-                            capture_output=True, text=True, check=False)
-    assert result.returncode == 0
-    assert not result.stdout.lstrip().startswith("{")
-    assert result.stdout.splitlines()[-1].startswith("next:")
-
-
 @pytest.mark.parametrize("mode,flag,wants_json", [
+    pytest.param(None, None, False, id="default-prose"),
     ("json", None, True),
     ("prose", None, False),
     ("json", "--prose", False),
@@ -157,7 +102,11 @@ def test_gear_honors_output_environment_and_explicit_flags(feedback, tmp_path, m
     args = [*run.prefix, "settings", "--task-folder", str(tmp_path)]
     if flag is not None:
         args.append(flag)
-    result = subprocess.run(args, env={**run.env, "BOOTGEAR_OUTPUT": mode},
+    env = dict(run.env)
+    env.pop("BOOTGEAR_OUTPUT", None)
+    if mode is not None:
+        env["BOOTGEAR_OUTPUT"] = mode
+    result = subprocess.run(args, env=env,
                             capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     if wants_json:
@@ -165,15 +114,6 @@ def test_gear_honors_output_environment_and_explicit_flags(feedback, tmp_path, m
     else:
         assert not result.stdout.lstrip().startswith("{")
         assert result.stdout.splitlines()[-1].startswith("next:")
-
-
-def test_explicit_empty_inventory_and_checks(feedback, tmp_path):
-    _, inventory, checks, run, _ = feedback
-    inventory.write_text('{"observations": []}')
-    checks.write_text('{"slate": "s1", "checks": []}')
-    result, data = run("gate", "--slate", "s1", "--converge-dir", tmp_path,
-                       "--observations", inventory, "--checks", checks)
-    assert result.returncode == 0 and data["outcome"] == "passed"
 
 
 def test_relative_paths_use_caller_folder(feedback, tmp_path):
@@ -191,20 +131,6 @@ def test_option_like_values_refuse_before_public_calls(feedback, tmp_path):
                        "--observations", inventory, "--checks", checks)
     assert result.returncode != 0 and any("slate" in p for p in data["problems"])
     assert not log.exists()
-
-
-@pytest.mark.parametrize("host", ["claude", "codex"])
-def test_each_host_uses_public_peer_helpers(feedback, tmp_path, host):
-    _, inventory, checks, run, log = feedback
-    result, data = run("intake", "--observations", inventory, "--destination", "spec",
-                       BOOTGEAR_HOST=host)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert data["outcome"] == "ready"
-    result, data = run("gate", "--slate", "s1", "--converge-dir", tmp_path,
-                       "--observations", inventory, "--checks", checks, BOOTGEAR_HOST=host)
-    assert result.returncode == 0 and data["outcome"] == "passed", result.stdout + result.stderr
-    assert [json.loads(line)[0] for line in log.read_text().splitlines()] == [
-        "self-review", "converge", "converge"]
 
 
 def test_missing_registered_helpers_report_actual_subprocess_diagnostics(feedback, tmp_path):

@@ -88,26 +88,23 @@ def test_table_reports(impact: str, reach: str, status: str, reported: bool) -> 
     assert any(rule_matches(rule, values) for rule in rules) is reported
 
 
-@pytest.mark.parametrize("lens", CHOICE_LENSES)
+@pytest.mark.parametrize("lens", sorted(LENSES), ids=sorted(LENSES))
 def test_simplicity_and_proportionality_carry_a_choice_for_a_wrong_result(lens: str) -> None:
-    cutoff = _table()["cutoff"]
-    assert _rules(cutoff, lens, "choice_if") == [{"impact": ["security", "data-loss", "wrong-output"]}]
-    assert _rules(_rereview_cutoff(), lens, "choice_if") == _rules(cutoff, lens, "choice_if")
+    expected = [{"impact": ["security", "data-loss", "wrong-output"]}] if lens in CHOICE_LENSES else []
+    assert _rules(_table()["cutoff"], lens, "choice_if") == expected
+    assert _rules(_rereview_cutoff(), lens, "choice_if") == expected
 
 
-@pytest.mark.parametrize("lens", sorted(LENSES - set(CHOICE_LENSES)))
-def test_other_lenses_have_no_choice_rule(lens: str) -> None:
-    assert _rules(_table()["cutoff"], lens, "choice_if") == []
-
-
-@pytest.mark.parametrize("lens", ["default", "simplicity", "proportionality", "clarity-completeness"])
-def test_rereview_does_not_report_clarity(lens: str) -> None:
+@pytest.mark.parametrize("lens,reported", [
+    pytest.param("default", False, id="default"),
+    pytest.param("simplicity", False, id="simplicity"),
+    pytest.param("proportionality", False, id="proportionality"),
+    pytest.param("clarity-completeness", False, id="clarity-completeness"),
+    pytest.param("request-fit", True, id="request-fit-exception"),
+])
+def test_rereview_does_not_report_clarity(lens: str, reported: bool) -> None:
     assert _reported(_table()["cutoff"], lens, "clarity")
-    assert not _reported(_rereview_cutoff(), lens, "clarity")
-
-
-def test_rereview_keeps_reporting_clarity_for_request_fit() -> None:
-    assert _reported(_rereview_cutoff(), "request-fit", "clarity")
+    assert _reported(_rereview_cutoff(), lens, "clarity") is reported
 
 
 @pytest.mark.parametrize("lens", sorted(LENSES))

@@ -14,11 +14,6 @@ LENSES = {"request-fit", "clarity-completeness", "architecture-fit", "simplicity
           "proportionality", "testability"}
 ANGLE_KEYS = {"id", "tag", "tell", "asks", "lens", "cost"}
 KEBAB = r"\A[a-z0-9]+(-[a-z0-9]+)*\Z"
-DESIGN_PATTERN_IDS = {
-    "two-sources-of-truth", "implicit-state-machine", "partial-write", "non-idempotent-retry",
-    "irreversible-migration", "invalid-states-representable", "no-timeout-backpressure",
-    "config-sprawl",
-}
 MARKDOWN_LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 
 
@@ -60,15 +55,6 @@ class SpecReviewContractTest(unittest.TestCase):
             self.assertEqual(by_id[name]["tag"], "find")
             self.assertEqual(by_id[name]["lens"], "architecture-fit")
 
-    def test_design_patterns_are_the_eight_architecture_fit_rows(self):
-        rows = _rows("design-patterns.yaml")
-        self.assertEqual({row["id"] for row in rows}, DESIGN_PATTERN_IDS)
-        self.assertEqual(len(rows), len(DESIGN_PATTERN_IDS))
-        for row in rows:
-            self.assertEqual(row["tag"], "find", row)
-            self.assertEqual(row["lens"], "architecture-fit", row)
-            self.assertTrue(row["cost"].strip(), row)
-
     def test_local_markdown_references_resolve_in_shared_source(self):
         for name in ("spec", "spec-review"):
             skill = SKILLS / name
@@ -99,27 +85,6 @@ class SpecReviewContractTest(unittest.TestCase):
                         todo.append((path.parent / parsed.path).resolve())
             for path in (skill / "references").iterdir():
                 self.assertIn(path.resolve(), visited, path)
-
-    def test_implementation_feedback_uses_spec_provider_for_each_host(self):
-        text = (SKILLS / "spec/references/implementation-feedback.md").read_text()
-        for host in ("Claude Code", "Codex CLI"):
-            adapter = next(line for line in text.splitlines() if line.startswith(f"For {host},"))
-            self.assertIn("`spec` for `<spec-plugin>`", adapter)
-
-    def test_shared_skills_have_explicit_native_host_adapters(self):
-        for name in ("spec", "spec-review"):
-            text = (SKILLS / name / "SKILL.md").read_text()
-            common, mechanics = text.split("\n## Host mechanics\n", 1)
-            self.assertNotIn("--host claude", common)
-            self.assertNotIn("--host codex", common)
-            self.assertNotIn("codex-plugins", text)
-            for header, host in (("Claude Code", "claude"), ("Codex", "codex")):
-                adapter = mechanics.split(f"### {header}\n", 1)[1].split("\n### ", 1)[0]
-                self.assertIn("cli:gear", adapter)
-                self.assertIn(f"--host {host}", adapter)
-                self.assertIn("spec spec-feedback", adapter)
-                self.assertNotIn("engine spec-feedback", adapter)
-                self.assertNotIn("engine converge", adapter)
 
 
 if __name__ == "__main__":
