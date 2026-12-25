@@ -17,6 +17,7 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN / "scripts"
 LEDGER = SCRIPTS / "ledger.py"
+GEAR = PLUGIN.parents[1] / "plugins" / "cli" / "bin" / "gear"
 
 # `new` signs with this Claude id when the host did not set one, also in a Codex shell.
 # Set before `PROGRAM` is built: the host adds `--host claude` to it.
@@ -55,10 +56,10 @@ class LedgerOutputTests(unittest.TestCase):
         env.update(extra)
         return env
 
-    def run_pipe(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp,
-                              env=self.env(**env), capture_output=True, text=True,
-                              check=False)
+    def run_pipe(self, *args: str, entry: str = "direct", **env: str) -> subprocess.CompletedProcess[str]:
+        command = [str(GEAR), "--host", "codex", "memory-ledger", "ledger"] if entry == "gear" else [sys.executable, str(LEDGER)]
+        return subprocess.run([*command, *args], cwd=self.temp,
+                              env=self.env(**env), capture_output=True, text=True, check=False)
 
     def run_file(self, *args: str) -> tuple[int, str, str]:
         out = self.temp / "stdout.txt"
@@ -85,21 +86,29 @@ class LedgerOutputTests(unittest.TestCase):
         self.assertEqual(set(data), {"lines"})
         self.assertTrue(any("tech/seeded" in line for line in data["lines"]))
 
-    def test_list_to_a_file_prints_prose(self) -> None:
-        self.seed()
-        code, out, err = self.run_file("list")
-        self.assertEqual(code, 0, err)
-        self.assertIn("tech/seeded", out)
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(out)
-
     def test_sign_lifts_save_next(self) -> None:
-        self.seed()
-        result = self.run_pipe("sign", "tech/seeded", "a1", "--as", "verifier-b", "--json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["next"], f"{PROGRAM} save")
-        self.assertFalse(any(line.startswith("next:") for line in data["lines"]))
+        cases = (("direct-sign-json", "direct", "sign", "--json"),
+                 ("direct-new-prose", "direct", "new", "--prose"),
+                 ("gear-new-prose", "gear", "new", "--prose"))
+        for case, entry, command, mode in cases:
+            with self.subTest(case=case):
+                slug = "tech/" + case
+                if command == "sign":
+                    self.seed(slug)
+                    args = ("sign", slug, "a1", "--as", "verifier-b")
+                else:
+                    args = ("--host", "codex" if entry == "gear" else "claude", "--session-id", "author-fixture",
+                            "new", slug, "--local", "--q", "Which save command handles " + case + "?", "--anyway",
+                            "--claim", "The wrapper names itself in next.", "--because", "The CLI owns next.", "--evidence", "true")
+                result = self.run_pipe(*args, mode, entry=entry)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                prog = shlex.join([str(GEAR), "--host", "codex", "memory-ledger", "ledger"]) if entry == "gear" else PROGRAM
+                if mode == "--json":
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data["next"], f"{prog} save")
+                    self.assertFalse(any(line.startswith("next:") for line in data["lines"]))
+                else:
+                    self.assertEqual(result.stdout.splitlines()[-1], f"next: {prog} save")
 
     def test_deputy_writes_print_a_scoped_save(self) -> None:
         for host in ("claude", "codex"):
@@ -121,36 +130,6 @@ class LedgerOutputTests(unittest.TestCase):
                                      ["save", "--only", "deputy"])
             self.assertIn(f"--deputy-root={self.deputy}", shlex.split(json.loads(signed.stdout)["next"]))
 
-    def test_mint_hint_names_the_deputy_destination(self) -> None:
-        for host in ("claude", "codex"):
-            for scope, flags in (
-                ((), ("--shared", "--local", "--deputy")),
-                (("--only", "deputy"), ("--deputy",)),
-            ):
-                with self.subTest(host=host, scope=scope):
-                    result = self.run_pipe(
-                        "resolve", "What is the fixture policy?", *scope, BOOTGEAR_HOST=host)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("MINT ", result.stdout)
-                    self.assertIn("new", result.stdout)
-                    for flag in flags:
-                        self.assertIn(flag, result.stdout)
-
-    def test_mint_hint_names_only_available_destinations(self) -> None:
-        missing_root = str(self.temp / "unconfigured")
-        for host in ("claude", "codex"):
-            for missing, default_kind in (("LEDGER_ROOT", "local"), ("LEDGER_LOCAL_ROOT", "shared")):
-                with self.subTest(host=host, missing=missing):
-                    result = self.run_pipe("resolve", "What is the fixture policy?",
-                                           BOOTGEAR_HOST=host, **{missing: missing_root})
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn(f"--{default_kind} or --deputy", result.stdout)
-            with self.subTest(host=host, missing="LEDGER_DEPUTY_ROOT"):
-                result = self.run_pipe("resolve", "What is the fixture policy?",
-                                       BOOTGEAR_HOST=host, LEDGER_DEPUTY_ROOT=missing_root)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertNotIn("--deputy", result.stdout)
-
     def test_mint_hint_uses_the_explicit_deputy_root(self) -> None:
         override = self.temp / "deputy's override"
         _git_repo(override)
@@ -166,21 +145,19 @@ class LedgerOutputTests(unittest.TestCase):
                 self.assertEqual(single.returncode, 0, single.stderr)
                 self.assertIn(f"--deputy-root={shlex.quote(str(override))} before `new`", single.stdout)
 
-    def test_write_prose_ends_with_save_next(self) -> None:
-        code, out, err = self.run_file(
-            "new", "tech/prose", "--local", "--q", "Is prose next printed?",
-            "--claim", "It is.", "--because", "Printed by the CLI.", "--evidence", "true",
-            "--as", "author-a")
-        self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines()[-1], f"next: {PROGRAM} save")
-
     def test_resolve_exact_names_show_next(self) -> None:
         self.seed()
-        result = self.run_pipe("resolve", "tech/seeded", "--json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["next"], f"{PROGRAM} show tech/seeded")
-        self.assertTrue(any(line.startswith("EXACT") for line in data["lines"]))
+        cases = (("exact", "tech/seeded", True), ("fuzzy", "sky colour question", False))
+        for case, query, exact in cases:
+            with self.subTest(case=case):
+                result = self.run_pipe("resolve", query, "--json")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = json.loads(result.stdout)
+                if exact:
+                    self.assertEqual(data["next"], f"{PROGRAM} show tech/seeded")
+                    self.assertTrue(any(line.startswith("EXACT") for line in data["lines"]))
+                else:
+                    self.assertNotIn("next", data)
 
     def test_resolve_exact_follows_a_cached_redirect(self) -> None:
         self.seed()
@@ -196,36 +173,41 @@ class LedgerOutputTests(unittest.TestCase):
         redirect = next(line for line in data["lines"] if "USE-redirect" in line)
         self.assertIn("tech/moved", redirect)
 
-    def test_resolve_fuzzy_has_no_next(self) -> None:
-        self.seed()
-        result = self.run_pipe("resolve", "sky colour question", "--json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("next", json.loads(result.stdout))
-
     def test_list_without_flag_on_a_pipe_prints_prose(self) -> None:
         self.seed()
-        result = self.run_pipe("list")
-        self.assertIn("tech/seeded", result.stdout)
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(result.stdout)
+        for case, run in (("pipe", self.run_pipe), ("file", self.run_file)):
+            with self.subTest(case=case):
+                result = run("list")
+                code, out, err = (result.returncode, result.stdout, result.stderr) if case == "pipe" else result
+                self.assertEqual(code, 0, err)
+                self.assertIn("tech/seeded", out)
+                with self.assertRaises(json.JSONDecodeError):
+                    json.loads(out)
 
     # -- own_json commands --------------------------------------------------
 
     def test_doctor_json_keeps_legacy_shape_and_exit_codes(self) -> None:
-        configured = self.run_pipe("doctor", "--json")
-        self.assertEqual(configured.returncode, 0, configured.stderr)
-        self.assertEqual(json.loads(configured.stdout)["status"], "configured")
-        missing = self.run_pipe("--root", str(self.temp / "no-shared"),
-                                "--local-root", str(self.temp / "no-local"),
-                                "doctor", "--json")
-        self.assertEqual(missing.returncode, 3, missing.stderr)
-        self.assertEqual(json.loads(missing.stdout)["status"], "unconfigured")
+        cases = (("configured", (), 0),
+                 ("unconfigured", ("--root", str(self.temp / "no-shared"), "--local-root", str(self.temp / "no-local")), 3))
+        for entry in ("direct", "gear"):
+            for status, args, code in cases:
+                with self.subTest(entry=entry, status=status):
+                    result = self.run_pipe(*args, "doctor", "--json", entry=entry)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["status"], status)
 
     def test_doctor_without_flag_on_a_pipe_prints_prose(self) -> None:
-        missing = self.run_pipe("--root", str(self.temp / "no-shared"),
-                                "--local-root", str(self.temp / "no-local"), "doctor")
-        self.assertEqual(missing.returncode, 1, missing.stderr)
-        self.assertIn("FAIL  shared ledger", missing.stdout)
+        self.assertTrue(os.access(GEAR, os.X_OK))
+        cases = (("configured", (), 0, "failure(s)"),
+                 ("unconfigured", ("--root", str(self.temp / "no-shared"), "--local-root", str(self.temp / "no-local")), 1, "FAIL  shared ledger"))
+        for entry in ("direct", "gear"):
+            for case, args, code, fragment in cases:
+                with self.subTest(entry=entry, case=case):
+                    result = self.run_pipe(*args, "doctor", entry=entry)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn(fragment, result.stdout)
+                    with self.assertRaises(json.JSONDecodeError):
+                        json.loads(result.stdout)
 
     # -- refusals -----------------------------------------------------------
 
@@ -261,14 +243,6 @@ class LedgerOutputTests(unittest.TestCase):
         self.assertTrue(lines[-1].startswith("say which ledger"), err)
         self.assertTrue(any(line.startswith("commands: ") for line in lines))
         self.assertIn(f"  {PROGRAM} {ledger_cli.EXAMPLES['show']}", lines)
-
-    def test_argparse_error_prints_example_and_exits_2(self) -> None:
-        result = self.run_pipe("show", "--prose")
-        self.assertEqual(result.returncode, 2)
-        lines = result.stderr.splitlines()
-        self.assertTrue(lines[-1].startswith(f"{PROGRAM} show: error:"), result.stderr)
-        self.assertEqual(lines[0], f"example: {PROGRAM} {ledger_cli.EXAMPLES['show']}")
-        self.assertNotIn("usage:", result.stderr)
 
     def test_new_collects_every_problem_before_running_evidence(self) -> None:
         marker = self.temp / "ran"

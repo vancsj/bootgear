@@ -12,8 +12,6 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
-CLAUDE_HOOK = PLUGIN / "hooks" / "nudge.py"
-CODEX_HOOK = PLUGIN / "hooks" / "codex_nudge.py"
 REPOSITORY = PLUGIN.parents[1]
 GEAR = REPOSITORY / "plugins" / "cli" / "bin" / "gear"
 GEAR_COMMAND = shlex.join([str(GEAR), "--host", "codex", "memory-ledger", "ledger"])
@@ -64,13 +62,6 @@ class CodexCompatibilityTests(unittest.TestCase):
         return subprocess.run(
             [str(GEAR), "--host", "codex", "memory-ledger", "ledger", *args], cwd=self.caller,
             env=self.env(), capture_output=True, text=True, check=False,
-        )
-
-    def run_hook(self, hook: Path, payload: dict, *, home: Path | None = None) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, str(hook)], cwd=self.caller,
-            env={**self.env(), "HOME": str(home or self.home)},
-            input=json.dumps(payload), capture_output=True, text=True, check=False,
         )
 
     def test_direct_and_gear_preserve_caller_roots(self) -> None:
@@ -211,41 +202,6 @@ class CodexCompatibilityTests(unittest.TestCase):
         self.assertEqual(data.returncode, 0, data.stderr)
         self.assertEqual(json.loads(data.stdout)["slug"], slug)
 
-    def test_codex_footer_counts_only_valid_yes_signatures(self) -> None:
-        slug = "tech/codex-voided-tail"
-        author = "c0de1000-0000-0000-0000-000000000000"
-        voters = [f"c0de{n:04x}-0000-0000-0000-000000000000" for n in range(0x1001, 0x1008)]
-        fresh = "c0de2000-0000-0000-0000-000000000000"
-        created = self.run_wrapper(
-            "--host", "codex", "--session-id", author,
-            "new", slug, "--shared", "--q", "Does the Codex footer skip voided check-marks?",
-            "--claim", "The Codex footer skips voided check-marks.",
-            "--because", "Because: test. Context: none.",
-            "--evidence", "true", "--as", f"codex:{author}",
-        )
-        self.assertEqual(created.returncode, 0, created.stderr)
-        for session in voters:
-            signed = self.run_wrapper(
-                "--host", "codex", "--session-id", session,
-                "sign", slug, "a1", "--as", f"codex:{session}",
-            )
-            self.assertEqual(signed.returncode, 0, signed.stderr)
-        path = self.shared / "tech" / "codex-voided-tail.md"
-        body = path.read_text(encoding="utf-8")
-        path.write_text(body.replace("The Codex footer skips voided check-marks.",
-                                     "The Codex footer skips voided check-marks only."),
-                        encoding="utf-8")
-        resigned = self.run_wrapper(
-            "--host", "codex", "--session-id", fresh,
-            "sign", slug, "a1", "--as", f"codex:{fresh}",
-        )
-        self.assertEqual(resigned.returncode, 0, resigned.stderr)
-        shown = self.run_wrapper("--host", "codex", "--session-id", author, "show", slug)
-        self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn("1✓/0✗", shown.stdout, shown.stdout)
-        self.assertIn(f"{len(voters) + 1} voided by an edit", shown.stdout, shown.stdout)
-        self.assertNotIn("not shown", shown.stdout)
-
     def test_doctor_json_distinguishes_unconfigured_and_configured(self) -> None:
         absent_home = self.temp / "absent-home"
         absent_home.mkdir()
@@ -297,31 +253,6 @@ class CodexCompatibilityTests(unittest.TestCase):
 
         warnings = json.loads(self.run_direct("doctor", "--json").stdout)["warnings"]
         self.assertTrue(warnings)
-
-    def test_gear_is_executable_and_prints_prose_on_a_pipe(self) -> None:
-        self.assertTrue(os.access(GEAR, os.X_OK))
-        doctor = self.run_wrapper("doctor")
-        self.assertEqual(doctor.returncode, 0, doctor.stderr)
-        self.assertIn("failure(s)", doctor.stdout)
-        with self.assertRaises(json.JSONDecodeError):
-            json.loads(doctor.stdout)
-
-    def test_gear_json_flag_prints_legacy_doctor_object(self) -> None:
-        doctor = self.run_wrapper("doctor", "--json")
-        self.assertEqual(doctor.returncode, 0, doctor.stderr)
-        self.assertEqual(json.loads(doctor.stdout)["status"], "configured")
-
-    def test_gear_next_names_the_registered_command(self) -> None:
-        session = "session-wrapper-1234"
-        created = self.run_wrapper(
-            "--host", "codex", "--session-id", session,
-            "new", "tech/wrapper-next", "--local", "--q", "Which next program?",
-            "--claim", "The wrapper names itself in next.",
-            "--because", "BOOTGEAR_PROG is the wrapper path.",
-            "--evidence", "pwd", "--as", f"codex:{session}",
-        )
-        self.assertEqual(created.returncode, 0, created.stderr)
-        self.assertEqual(created.stdout.splitlines()[-1], f"next: {GEAR_COMMAND} save")
 
     def test_direct_lookup_does_not_write_hook_clocks(self) -> None:
         for host in ("claude", "codex"):

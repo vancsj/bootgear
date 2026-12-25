@@ -49,45 +49,36 @@ def ledger(tmp_path: Path, host: str) -> Ledger:
     return run
 
 
-def test_failing_verifier_lowers_confidence(ledger: Ledger) -> None:
+@pytest.mark.parametrize("passes,before,after,tally", [
+    pytest.param(0, "0.30", 0.24, (1, 1, 1), id="first-failure"),
+    pytest.param(2, "0.79", 0.63, (3, 1, 3), id="mixed-verdicts"),
+])
+def test_mixed_verdicts_match_the_documented_confidence(ledger: Ledger, passes, before, after, tally) -> None:
+    for index in range(passes):
+        ledger("sign", SLUG, "a1", session=f"verifier{index}")
     result = ledger("sign", SLUG, "a1", "--fail", "--output", "Controlled opposing verdict.",
-                    session="verifier")
-    assert "conf 0.30 → 0.24" in result.stdout
+                    session="opposing-verifier")
+    assert f"conf {before} → {after:.2f}" in result.stdout
     [answer] = json.loads(ledger("show", SLUG, "--data").stdout)["answers"]
-    assert answer["conf"] == 0.24
-    assert (answer["yes"], answer["no"], answer["independent"]) == (1, 1, 1)
-
-
-def test_mixed_verdicts_match_the_documented_confidence(ledger: Ledger) -> None:
-    for session in ("verifierone", "verifiertwo"):
-        ledger("sign", SLUG, "a1", session=session)
-    result = ledger("sign", SLUG, "a1", "--fail", "--output", "Controlled opposing verdict.",
-                    session="verifierthree")
-    assert "conf 0.79 → 0.63" in result.stdout
-    [answer] = json.loads(ledger("show", SLUG, "--data").stdout)["answers"]
-    assert answer["conf"] == 0.63
-    assert (answer["yes"], answer["no"], answer["independent"]) == (3, 1, 3)
+    assert answer["conf"] == after
+    assert (answer["yes"], answer["no"], answer["independent"]) == tally
     for args in (("show", SLUG), ("list",), ("resolve", "How much independent support exists?")):
-        assert "0.63" in ledger(*args).stdout
+        assert f"{after:.2f}" in ledger(*args).stdout
     assert "DRIFT" not in ledger("lint", code=1).stdout
 
 
-def test_correcting_a_pass_to_a_failure_removes_its_support(ledger: Ledger) -> None:
-    ledger("sign", SLUG, "a1", session="verifier")
-    result = ledger("sign", SLUG, "a1", "--fail", "--output", "Controlled corrected verdict.",
-                    session="verifier")
-    assert "conf 0.61 → 0.24" in result.stdout
+@pytest.mark.parametrize("session,before,after,tally", [
+    pytest.param("verifier", "0.61", 0.24, (1, 1, 1), id="independent-correction"),
+    pytest.param("author", "0.30", 0.30, (0, 1, 0), id="author-correction"),
+])
+def test_correcting_a_pass_to_a_failure_removes_its_support(ledger: Ledger, session, before, after, tally) -> None:
+    if session != "author":
+        ledger("sign", SLUG, "a1", session=session)
+    result = ledger("sign", SLUG, "a1", "--fail", "--output", "Controlled corrected verdict.", session=session)
+    assert f"conf {before} → {after:.2f}" in result.stdout
     [answer] = json.loads(ledger("show", SLUG, "--data").stdout)["answers"]
-    assert answer["conf"] == 0.24
-    assert (answer["yes"], answer["no"], answer["independent"]) == (1, 1, 1)
-
-
-def test_author_correction_does_not_count_as_independent(ledger: Ledger) -> None:
-    result = ledger("sign", SLUG, "a1", "--fail", "--output", "Controlled author correction.")
-    assert "conf 0.30 → 0.30" in result.stdout
-    [answer] = json.loads(ledger("show", SLUG, "--data").stdout)["answers"]
-    assert answer["conf"] == 0.30
-    assert (answer["yes"], answer["no"], answer["independent"]) == (0, 1, 0)
+    assert answer["conf"] == after
+    assert (answer["yes"], answer["no"], answer["independent"]) == tally
 
 
 def test_refutation_penalizes_confidence(ledger: Ledger, host: str) -> None:
