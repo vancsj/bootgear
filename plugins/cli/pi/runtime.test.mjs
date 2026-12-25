@@ -91,16 +91,28 @@ test("coordination ignores elapsed drift and reports a replaced owner",async()=>
   } finally {clearTimeout(timer);await driver.shutdown()}
 })
 
-test("discard a queued poll after acknowledgement before the model reads it",async()=>{
-  const {pollInbox}=await import("./coordination.mjs")
-  const inbox=pollInbox()
-  inbox.put({message_id:"m1",message:"smoke-ok"})
-  inbox.sync({poll:false})
-  assert.equal(inbox.take(),undefined)
-  inbox.put({message_id:"m2",message:"new"})
-  assert.match(inbox.take(),/m2/)
-  assert.equal(inbox.take(),undefined)
-})
+for (const [name, pending, state, retained] of [
+  ["acknowledged", {message_id:"m1"}, {poll:false}, false],
+  ["refreshed", {message_id:"m1"}, {poll:true,unread:["m1"]}, true],
+  ["completed", {status:"done"}, {poll:false,unread:[]}, false],
+  ["reopened", {status:"done"}, {poll:true,unread:[]}, false],
+]) {
+  test(`queued poll after ${name}`,async()=>{
+    const {pollInbox}=await import("./coordination.mjs")
+    const inbox=pollInbox()
+    inbox.put(pending)
+    inbox.sync(state)
+    if (retained) {
+      inbox.put({status:"blocked"})
+      assert.match(inbox.take(),/m1/)
+    } else {
+      assert.equal(inbox.take(),undefined)
+    }
+    inbox.put({message_id:"m2",message:"new"})
+    assert.match(inbox.take(),/m2/)
+    assert.equal(inbox.take(),undefined)
+  })
+}
 
 test("a worker can read Gear help even when the help command writes plain text",async()=>{
   const {runGear}=await import("./runtime.mjs")
@@ -109,15 +121,6 @@ test("a worker can read Gear help even when the help command writes plain text",
   assert.match(help.text,/join --help/)
   await assert.rejects(runGear("/bin/echo",["--json","cli","coordination","poll"],{},
     {GEAR_CALLER_CWD:process.cwd()}),/malformed/)
-})
-
-test("pending deliveries survive a status refresh until read or acknowledged", async()=>{
-  const {pollInbox}=await import("./coordination.mjs")
-  const inbox=pollInbox()
-  inbox.put({message_id:"m1",message:"reply"})
-  inbox.sync({poll:true,unread:["m1"]})
-  inbox.put({status:"blocked"})
-  assert.match(inbox.take(),/m1/)
 })
 
 test("terminal poll reports once and stops its listener",async()=>{
@@ -137,14 +140,4 @@ test("terminal poll reports once and stops its listener",async()=>{
   await new Promise(resolve=>setImmediate(resolve))
   assert.deepEqual(calls,["heartbeat","poll","poll"])
   await driver.shutdown()
-})
-
-test("a completed or reopened slate drops a queued terminal update",async()=>{
-  const {pollInbox}=await import("./coordination.mjs")
-  for(const poll of [false,true]) {
-    const inbox=pollInbox()
-    inbox.put({status:"done"})
-    inbox.sync({poll,unread:[]})
-    assert.equal(inbox.take(),undefined)
-  }
 })

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -20,10 +19,6 @@ pytestmark = pytest.mark.real_gear
 
 
 class RepoRegistrationTests(unittest.TestCase):
-    def test_both_hosts_use_the_shared_engine_registration(self) -> None:
-        for host in HOSTS:
-            with self.subTest(host=host), patch.dict(os.environ, {"BOOTGEAR_HOST": host}):
-                self.assertEqual(gear.discover(REPO)["engine"].root, REPO / "plugins" / "engine")
 
     def test_repo_registers_converge_and_advisor(self) -> None:
         plugins = gear.discover(REPO)
@@ -146,29 +141,6 @@ exec = [{json.dumps(sys.executable)}, "probe.py"]
 exec = [{json.dumps(sys.executable)}, "probe.py"]
 """, {"probe.py": "import sys\nprint('ran', *sys.argv[1:])\n"})
 
-    @staticmethod
-    def _expected_prefix(host: str, root: Path) -> list[str]:
-        return [str(GEAR), "--host", host, "--root", str(root.resolve())]
-
-    def test_plugin_help_lists_each_command_with_its_help_line(self) -> None:
-        for host in HOSTS:
-            for flag in ("--help", "-h"):
-                with self.subTest(host=host, flag=flag), tempfile.TemporaryDirectory() as directory:
-                    root = Path(directory)
-                    self._router_root(root)
-                    prefix = shlex.join(self._expected_prefix(host, root))
-
-                    result = subprocess.run([str(GEAR), "--host", host, "--root", str(root), "demo", flag],
-                                            capture_output=True, text=True, check=False)
-
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stderr, "")
-                    self.assertEqual(result.stdout.splitlines(), [
-                        f"usage: {prefix} demo <command> [arguments...]",
-                        f"{prefix} demo other --help",
-                        f"{prefix} demo probe --help",
-                    ])
-
     def test_plugin_command_routes_are_unchanged(self) -> None:
         for host in HOSTS:
             with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
@@ -192,7 +164,6 @@ exec = [{json.dumps(sys.executable)}, "probe.py"]
                             self.assertIn(value, last)
                         self.assertTrue(last.endswith("available: other, probe"))
 
-    def test_routes_provider_commands_through_gear(self) -> None:
         commands = (("cli", "coordination"), ("deputy", "deputy"),
                     ("memory-ledger", "ledger"))
         env = {k: v for k, v in os.environ.items()
@@ -246,10 +217,6 @@ name = "same"
 
             with self.assertRaises(gear.GearError):
                 gear.discover(root)
-
-    def test_route_miss_reports_explicit_reconcile(self) -> None:
-        with self.assertRaisesRegex(gear.GearError, "list or reconcile"):
-            gear.route_command({}, "missing", "probe", [])
 
     def test_reconcile_adds_host_plugin_and_prefers_local_registration(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

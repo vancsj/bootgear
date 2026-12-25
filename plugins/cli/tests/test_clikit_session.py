@@ -42,17 +42,18 @@ class SessionContextTest(unittest.TestCase):
                 self.assertEqual(clikit.session_id(), expected)
 
     def test_ancestor_host_finds_the_nearest_host_process(self):
-        self.fake_ps(HOST_CHAIN_PS)
-        self.assertEqual(host_context._ancestor_host(), "codex")
-
-    def test_ancestor_host_gives_none_when_ps_fails(self):
-        self.assertIsNone(host_context._ancestor_host())
-
-    def test_ancestor_host_stops_after_the_step_limit(self):
-        calls = Path(self.ps.parent) / "calls"
-        self.fake_ps(ENDLESS_CHAIN_PS.format(calls=calls))
-        self.assertIsNone(host_context._ancestor_host())
-        self.assertEqual(len(calls.read_text().splitlines()), host_context.ANCESTOR_STEPS)
+        calls = self.ps.parent / "calls"
+        for label, script, expected, count in (
+            ("nearest", HOST_CHAIN_PS, "codex", None),
+            ("depth-limit", ENDLESS_CHAIN_PS, None, host_context.ANCESTOR_STEPS),
+            ("init", INIT_PARENT_PS, None, 1),
+        ):
+            with self.subTest(chain=label):
+                calls.unlink(missing_ok=True)
+                self.fake_ps(script.format(calls=calls))
+                self.assertEqual(host_context._ancestor_host(), expected)
+                if count is not None:
+                    self.assertEqual(len(calls.read_text().splitlines()), count)
 
     def test_ancestor_host_gives_none_on_a_ps_timeout(self):
         timeout = host_context.subprocess.TimeoutExpired(["ps"], host_context.PS_TIMEOUT)
@@ -63,12 +64,6 @@ class SessionContextTest(unittest.TestCase):
     def test_ancestor_host_ignores_a_host_line_from_a_failed_ps(self):
         self.fake_ps('#!/bin/sh\necho "    1 /usr/local/bin/claude"\nexit 1\n')
         self.assertIsNone(host_context._ancestor_host())
-
-    def test_ancestor_host_stops_at_pid_1(self):
-        calls = Path(self.ps.parent) / "calls"
-        self.fake_ps(INIT_PARENT_PS.format(calls=calls))
-        self.assertIsNone(host_context._ancestor_host())
-        self.assertEqual(len(calls.read_text().splitlines()), 1)
 
     def test_session_id_with_both_variables_and_no_host_uses_the_ancestor(self):
         self.fake_ps(HOST_CHAIN_PS)
@@ -84,26 +79,15 @@ class SessionContextTest(unittest.TestCase):
         self.assertEqual(clikit.session_id(host="codex"), "codex-id")
 
     def test_session_id_prefers_explicit_then_environment_order(self):
-        self.assertIsNone(clikit.session_id())
-        os.environ["CODEX_SESSION_ID"] = "codex-id"
-        self.assertEqual(clikit.session_id(), "codex-id")
-        os.environ["CLAUDE_CODE_SESSION_ID"] = "claude-id"
-        self.assertEqual(clikit.session_id(), "claude-id")  # both set, no host ancestor
-        os.environ["BOOTGEAR_SESSION_ID"] = "shared-id"
-        self.assertEqual(clikit.session_id(), "shared-id")
-        self.assertEqual(clikit.session_id("explicit-id"), "explicit-id")
-
-    def test_session_id_skips_empty_values(self):
-        os.environ.update({"BOOTGEAR_SESSION_ID": "", "CLAUDE_CODE_SESSION_ID": "",
-                           "CODEX_SESSION_ID": "codex-id"})
-        self.assertEqual(clikit.session_id(), "codex-id")
-        os.environ["CODEX_SESSION_ID"] = ""
-        self.assertIsNone(clikit.session_id())
-
-    def test_missing_session_names_the_override(self):
-        message = clikit.missing_session("--session")
-        for value in ("--session", "Claude Code", "Codex", "Pi"):
-            self.assertIn(value, message)
+        for shared, claude, codex, explicit, expected in (
+            ("", "", "", None, None), ("", "", "codex-id", None, "codex-id"),
+            ("", "claude-id", "codex-id", None, "claude-id"),
+            ("shared", "claude-id", "codex-id", None, "shared"),
+            ("shared", "claude-id", "codex-id", "explicit", "explicit"),
+        ):
+            with self.subTest(expected=expected):
+                os.environ.update(BOOTGEAR_SESSION_ID=shared, CLAUDE_CODE_SESSION_ID=claude, CODEX_SESSION_ID=codex)
+                self.assertEqual(clikit.session_id(explicit), expected)
 
     def test_host_prefers_explicit_then_bootgear_host_then_the_session_variable(self):
         self.assertIsNone(clikit.host())

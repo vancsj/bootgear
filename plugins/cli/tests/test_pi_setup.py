@@ -39,10 +39,20 @@ def test_selected_install_can_add_a_plugin_without_disabling_previous_skills(set
     assert len(entry["skills"]) == 4
 
 
-def test_repair_same_revision_and_missing_dependencies(setup):
-    setup.packages("install", ("test",))
+@pytest.mark.parametrize("package", ["test", "cli"], ids=["dependency", "incomplete-skills"])
+def test_repair_same_revision_and_missing_dependencies(setup, package):
+    setup.packages("install", (package,))
     settings = setup.profile / "settings.json"
     data = json.loads(settings.read_text())
+    if package == "cli":
+        data["packages"][0]["skills"].pop()
+        settings.write_text(json.dumps(data))
+        with pytest.raises(SetupError, match="Repair"):
+            setup.packages("configure", ())
+        assert json.loads(settings.read_text()) == data
+        setup.packages("repair", ())
+        assert len(json.loads(settings.read_text())["packages"][0]["skills"]) == 2
+        return
     entry = data["packages"][0]
     entry["skills"] = [path for path in entry["skills"] if "/test/" in path]
     settings.write_text(json.dumps(data))
@@ -78,16 +88,3 @@ def test_git_pin_survives_repair_and_duplicate_sources_are_refused(setup):
     with pytest.raises(SetupError, match="Multiple"):
         setup.packages("repair", ())
     assert settings.read_text() == bad
-
-
-def test_configure_refuses_an_incomplete_skill_set_and_repair_restores_it(setup):
-    setup.packages("install", ("cli",))
-    settings = setup.profile / "settings.json"
-    data = json.loads(settings.read_text())
-    data["packages"][0]["skills"].pop()
-    settings.write_text(json.dumps(data))
-    with pytest.raises(SetupError, match="Repair"):
-        setup.packages("configure", ())
-    assert json.loads(settings.read_text()) == data
-    setup.packages("repair", ())
-    assert len(json.loads(settings.read_text())["packages"][0]["skills"]) == 2

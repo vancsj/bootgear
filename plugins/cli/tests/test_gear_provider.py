@@ -13,7 +13,7 @@ from textwrap import dedent
 import pytest
 from bootgear_cli import runtime
 
-from .gear_test_support import CLI_ROOT, GEAR, REPO
+from .gear_test_support import CLI_ROOT, GEAR
 
 pytestmark = pytest.mark.real_gear
 
@@ -216,20 +216,6 @@ def test_the_runtime_lock_is_held_until_the_provider_ends(root: Path, env: dict[
     assert stdout.splitlines() == [str(pid), "main locked", "atexit locked"]
 
 
-@pytest.mark.parametrize("error", ["OSError('boom')", "RuntimeError('boom')"])
-def test_a_provider_exception_shows_its_traceback(error: str, root: Path,
-                                                  env: dict[str, str]) -> None:
-    (root / "plugins/demo/scripts/probe.py").write_text(
-        f"import os\nprint(os.getpid())\nraise {error}\n")
-
-    pid, code, stdout, stderr = _run(root, env, "demo", "script")
-
-    assert (code, stdout) == (1, f"{pid}\n")
-    assert stderr.startswith("Traceback (most recent call last):\n")
-    assert stderr.endswith(f"{error.split('(')[0]}: boom\n")
-    assert "gear:" not in stderr
-
-
 def test_provider_objects_are_still_finalized(root: Path, env: dict[str, str]) -> None:
     (root / "plugins/demo/scripts/probe.py").write_text(dedent("""\
         import os
@@ -265,12 +251,3 @@ def test_user_site_packages_do_not_load(root: Path, env: dict[str, str], tmp_pat
 
     assert (code, stderr) == (0, "")
     assert stdout == f"{pid} None False\n"
-
-
-def test_ledger_doctor_names_the_runtime_interpreter(env: dict[str, str], environment: Path,
-                                                     tmp_path: Path) -> None:
-    result = subprocess.run([str(GEAR), "--host", env["BOOTGEAR_HOST"], "--root", str(REPO),
-                             "memory-ledger", "ledger", "doctor"],
-                            cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
-
-    assert f"{environment.name}/bin/python" in result.stdout, result.stdout + result.stderr

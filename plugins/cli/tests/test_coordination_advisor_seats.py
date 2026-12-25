@@ -80,18 +80,28 @@ def _command(launch):
     return launch["next"].split("; after success run ")[0].split()
 
 
+@pytest.mark.parametrize("inherited", [False, True], ids=["explicit-gap", "inherited-gap"])
 @include_pi
-def test_two_advisor_seats_have_two_launch_commands_and_each_needs_coverage(coordination):
-    review = Review(coordination, "{r2: advisor, gap-hunter: advisor}", f"{{gap-hunter: {STRONG!r}}}",
-                    "--require-advisor")
-    review.find(claim=True)
+def test_two_advisor_seats_have_two_launch_commands_and_each_needs_coverage(coordination, inherited):
+    seats = "{r2: advisor}" if inherited else "{r2: advisor, gap-hunter: advisor}"
+    launchers = "{r2: 'start-r2 {seat} {invitation}'}" if inherited else f"{{gap-hunter: {STRONG!r}}}"
+    review = Review(coordination, seats, launchers, "--require-advisor")
+    review.find(claim=not inherited)
     gap_launch = review.launch()
     invitation = review.ready()["gap-hunter"]["invitation"]
-    assert _command(gap_launch) == ["start-strong", "gap-hunter", invitation]
+    assert _command(gap_launch) == ["start-r2" if inherited else "start-strong", "gap-hunter", invitation]
     review.call("advisor-gap", "join", invitation)
     gap = review.call("advisor-gap", "poll")
     assert gap["work"]["phase"] == "gap-hunt"
     review.act("gap-hunter", gap, session="advisor-gap")
+
+    if inherited:
+        assert "r2" not in review.ready()
+        assert review.call("main-a", "poll").get("kind") != "launch"
+        review.call("main-a", "cutoff", route=CONVERGE)
+        assert review.call("main-a", "gate", route=CONVERGE)["ok"]
+        review.call("main-a", "finish", route=CONVERGE)
+        return
 
     attack = review.call("main-a", "poll", participant="r1")
     review.act("r1", attack, {**review.action(attack, "no-refutation"), "checks": [
@@ -106,27 +116,6 @@ def test_two_advisor_seats_have_two_launch_commands_and_each_needs_coverage(coor
     fresh = review.call("advisor-r2", "poll")
     review.act("r2", fresh, {**review.action(fresh, "no-refutation"), "last": True, "checks": [
         {"angle": "second source", "evidence": "Read the control", **CHECK}]}, session="advisor-r2")
-    review.call("main-a", "cutoff", route=CONVERGE)
-    assert review.call("main-a", "gate", route=CONVERGE)["ok"]
-    review.call("main-a", "finish", route=CONVERGE)
-
-
-@include_pi
-def test_inherited_gap_hunter_launches_with_the_r2_launcher(coordination):
-    review = Review(coordination, "{r2: advisor}", "{r2: 'start-r2 {seat} {invitation}'}", "--require-advisor")
-    assert {seat: row["mechanism"] for seat, row in review.roster.items()} == {
-        "finder": "native_subagent", "r1": "native_subagent", "r2": "advisor",
-        "gap-hunter": "advisor", "cutter": "native_subagent"}
-    review.find(claim=False)
-    launch = review.launch()
-    invitation = review.ready()["gap-hunter"]["invitation"]
-    assert _command(launch) == ["start-r2", "gap-hunter", invitation]
-    review.call("advisor-gap", "join", invitation)
-    review.act("gap-hunter", review.call("advisor-gap", "poll"), session="advisor-gap")
-    # r2 has no work on a zero-claim review: no launch, and the gap hunter's coverage is enough.
-    assert "r2" not in review.ready()
-    result = review.call("main-a", "poll")
-    assert result.get("kind") != "launch", result
     review.call("main-a", "cutoff", route=CONVERGE)
     assert review.call("main-a", "gate", route=CONVERGE)["ok"]
     review.call("main-a", "finish", route=CONVERGE)

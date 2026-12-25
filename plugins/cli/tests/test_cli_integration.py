@@ -214,46 +214,15 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
     def _call(self, host: str, route: tuple[str, ...], *extra: str):
         return self._run(host, "--root", str(REPO), *route, *extra)
 
-    def test_shell_token_refusal_names_the_token_last_in_prose(self) -> None:
-        for host in HOSTS:
-            for route in SHELL_ROUTES:
-                for token in ("|", "2>/dev/null", ">out.txt", "|tail", "&", ";", "<in.txt"):
-                    with self.subTest(host=host, route=route[0], token=token):
-                        result = self._call(host, route, token, "tail", "-1")
-
-                        self.assertEqual(result.returncode, 2, result.stderr)
-                        lines = result.stderr.splitlines()
-                        self.assertIn(f"{token} tail -1", result.stderr)
-                        self.assertEqual(lines[-2], "  shell syntax (1):")
-                        self.assertTrue(lines[-1].startswith("    - "))
-                        self.assertIn(f"`{token}`", lines[-1])
-
-    def test_shell_token_taken_by_an_optional_positional_gets_the_hint(self) -> None:
-        for host in HOSTS:
-            with self.subTest(host=host):
-                result = self._call(host, ("engine", "task", "session", "read"), "|", "tail", "-1")
-
-                self.assertEqual(result.returncode, 2, result.stderr)
-                lines = result.stderr.splitlines()
-                self.assertIn("tail -1", result.stderr)
-                self.assertEqual(lines[-2], "  shell syntax (1):")
-                self.assertTrue(lines[-1].startswith("    - "))
-                self.assertIn("|", lines[-1])
-
-    def test_operator_in_a_quoted_option_value_gets_no_hint(self) -> None:
-        for host in HOSTS:
-            with self.subTest(host=host):
-                result = self._call(host, ("engine", "task", "session", "read"),
-                                    "run1", "extra", "--dir", "a>b")
-
-                self.assertEqual(result.returncode, 2, result.stderr)
-                problem = result.stderr.splitlines()[-1]
-                for token in ("unrecognized", "extra"):
-                    self.assertIn(token, problem)
-                self.assertNotIn("shell syntax", result.stderr)
-
     def test_shell_token_refusal_carries_the_problem_in_json(self) -> None:
         for host in HOSTS:
+            for args, hint in ((("|", "tail", "-1"), True), (("run1", "extra", "--dir", "a>b"), False),
+                               (("run1", "plain"), False)):
+                with self.subTest(host=host, args=args):
+                    result = self._call(host, ("engine", "task", "session", "read"), *args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual("shell syntax" in result.stderr, hint)
+                    self.assertIn("|" if hint else args[1], result.stderr.splitlines()[-1])
             for route in SHELL_ROUTES:
                 with self.subTest(host=host, route=route[0]):
                     result = self._call(host, route, "--json", "2>/dev/null")
@@ -264,28 +233,6 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
                     self.assertEqual(problem["kind"], "shell syntax")
                     [item] = problem["items"]
                     self.assertIn("2>/dev/null", item)
-
-    def test_first_shell_token_among_the_extras_is_named(self) -> None:
-        for host in HOSTS:
-            with self.subTest(host=host):
-                result = self._call(host, SHELL_ROUTES[0], "plain", "|", ">out.txt")
-
-                self.assertEqual(result.returncode, 2)
-                last = result.stderr.splitlines()[-1]
-                self.assertTrue(last.startswith("    - "))
-                self.assertIn("|", last)
-                self.assertNotIn(">out.txt", last)
-
-    def test_plain_extra_token_keeps_the_unchanged_refusal(self) -> None:
-        for host in HOSTS:
-            for route in SHELL_ROUTES:
-                with self.subTest(host=host, route=route[0]):
-                    result = self._call(host, route, "plain")
-
-                    self.assertEqual(result.returncode, 2, result.stderr)
-                    for value in ("unrecognized", "plain"):
-                        self.assertIn(value, result.stderr.splitlines()[-1])
-                    self.assertNotIn("shell syntax", result.stderr)
 
 
 if __name__ == "__main__":

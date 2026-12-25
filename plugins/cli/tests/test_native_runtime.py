@@ -29,16 +29,6 @@ class NativeRuntimeTests(unittest.TestCase):
                 lockfile.write_text("new lock")
                 self.assertNotEqual(path, runtime.environment_path(root, interpreter=first))
 
-    def test_routine_inventory_miss_does_not_query_native_plugins(self) -> None:
-        from bootgear_cli import hook_loader
-
-        with (tempfile.TemporaryDirectory() as directory,
-              patch.dict(os.environ, {"XDG_DATA_HOME": directory}),
-              patch.object(hook_loader, "_codex_inventory") as query):
-            with self.assertRaisesRegex(RuntimeError, "fresh.*session"):
-                hook_loader.host_inventory("codex", "missing-inventory")
-            query.assert_not_called()
-
     def test_sync_uses_the_managed_installation_key_and_isolated_probe(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

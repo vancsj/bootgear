@@ -26,18 +26,24 @@ class SetupBootstrapTests(unittest.TestCase):
             python.write_text("#!/bin/sh\nprintf 'unexpected Python start\\n' >&2\nexit 99\n")
             python.chmod(0o755)
 
-            result = subprocess.run(
-                [str(GEAR), "--host", "codex", "cli", "setup"],
-                cwd=home, env={**os.environ, "HOME": str(home), "PATH": str(bin_dir),
-                               "XDG_DATA_HOME": str(home / "data")},
-                capture_output=True, text=True, check=False, timeout=15,
-            )
-
-            self.assertEqual(result.returncode, 2, result.stderr)
-            self.assertIn("uv is missing", result.stderr)
-            self.assertIn("Claude Code or Codex", result.stderr)
-            self.assertIn("retry", result.stderr)
-            self.assertNotIn("unexpected Python start", result.stderr)
+            tools = home / "tools"
+            tools.mkdir()
+            (tools / "uv").symlink_to("/usr/bin/true")
+            for host in ("claude", "codex"):
+                for path, reason in ((str(bin_dir), "uv is missing"), (f"tools:{bin_dir}", "absolute directory")):
+                    with self.subTest(host=host, reason=reason):
+                        result = subprocess.run(
+                            [str(GEAR), "--host", host, "cli", "setup"], cwd=home,
+                            env={**os.environ, "HOME": str(home), "BASH_ENV": "", "PATH": path,
+                                 "XDG_DATA_HOME": str(home / "data")},
+                            capture_output=True, text=True, check=False, timeout=15,
+                        )
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn(reason, result.stderr)
+                        self.assertNotIn("unexpected Python start", result.stderr)
+                        if reason == "uv is missing":
+                            self.assertIn("Claude Code or Codex", result.stderr)
+                            self.assertIn("retry", result.stderr)
 
     def test_uv_provisions_python_before_backend_without_python3_on_path(self) -> None:
         with tempfile.TemporaryDirectory(prefix="gear setup ") as directory:
@@ -75,22 +81,6 @@ class SetupBootstrapTests(unittest.TestCase):
 
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(Path(result.stdout.strip()), Path(sys.executable).resolve())
-
-    def test_setup_requires_absolute_uv_path(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory)
-            tools = home / "tools"
-            tools.mkdir()
-            (tools / "uv").symlink_to("/usr/bin/true")
-            for host in ("claude", "codex"):
-                with self.subTest(host=host):
-                    result = subprocess.run(
-                        [str(GEAR), "--host", host, "cli", "setup"], cwd=home,
-                        env={**os.environ, "BASH_ENV": "", "PATH": "tools:/bin"}, capture_output=True,
-                        text=True, check=False, timeout=15,
-                    )
-                    self.assertEqual(result.returncode, 2, result.stderr)
-                    self.assertIn("absolute directory", result.stderr)
 
     def test_gear_launches_recorded_interpreter_without_python_on_path(self) -> None:
         with tempfile.TemporaryDirectory(prefix="gear setup ") as directory:

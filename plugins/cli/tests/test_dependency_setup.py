@@ -45,13 +45,31 @@ class DependencySetupTests(unittest.TestCase):
                     self.assertEqual(ready, {"engine", "cli"})
                     update.assert_not_called()
 
-    def test_unknown_targets_are_grouped_before_native_writes(self) -> None:
         checkout = self._catalog("checkout", {"cli": ("1.0", [])})
-        app = native_setup.Setup("codex", self.base, checkout, True)
-        with patch.object(app, "registered", return_value=None), patch.object(app, "_native") as native:
-            with self.assertRaisesRegex(native_setup.SetupError, "absent, also-absent"):
-                app.packages("install", ("absent", "also-absent"))
-            native.assert_not_called()
+        records = [{"name": "cli", "root": checkout / "cli", "enabled": True}]
+        sources = {
+            "claude": [{"name": "bootgear", "source": "directory", "path": str(checkout),
+                        "installLocation": str(checkout)}],
+            "codex": {"marketplaces": [{"name": "bootgear", "root": str(checkout),
+                                        "marketplaceSource": {"sourceType": "local", "source": str(checkout)}}]},
+        }
+        for host, response in sources.items():
+            with self.subTest(host=host, registration="missing"):
+                app = native_setup.Setup(host, self.base, checkout, True)
+                with patch.object(app, "registered", return_value=None), patch.object(app, "_native") as native:
+                    with self.assertRaisesRegex(native_setup.SetupError, "absent, also-absent"):
+                        app.packages("install", ("absent", "also-absent"))
+                    native.assert_not_called()
+            with self.subTest(host=host):
+                app = native_setup.Setup(host, self.base, None, False)
+                app.profile = self.base
+                with (patch.object(app, "_native", return_value=response),
+                      patch.object(app, "_records", return_value=records),
+                      patch.object(app, "_update") as update):
+                    for operation in ("install", "repair", "configure"):
+                        with self.subTest(operation=operation):
+                            self.assertEqual(app.packages(operation, ("cli",))[1], {"cli"})
+                    update.assert_not_called()
 
     def test_registered_source_mismatch_stops_before_package_writes(self) -> None:
         checkout = self._catalog("checkout", {"cli": ("1.0", [])})
@@ -65,27 +83,6 @@ class DependencySetupTests(unittest.TestCase):
             with self.assertRaisesRegex(native_setup.SetupError, "marketplace points"):
                 app.packages("install", ("cli",))
             native.assert_called_once_with("marketplace", "list")
-
-    def test_installed_cli_can_use_a_verified_local_registration(self) -> None:
-        checkout = self._catalog("checkout", {"cli": ("1.0", [])})
-        records = [{"name": "cli", "root": checkout / "cli", "enabled": True}]
-        sources = {
-            "claude": [{"name": "bootgear", "source": "directory", "path": str(checkout),
-                        "installLocation": str(checkout)}],
-            "codex": {"marketplaces": [{"name": "bootgear", "root": str(checkout),
-                                        "marketplaceSource": {"sourceType": "local", "source": str(checkout)}}]},
-        }
-        for host, response in sources.items():
-            with self.subTest(host=host):
-                app = native_setup.Setup(host, self.base, None, False)
-                app.profile = self.base
-                with (patch.object(app, "_native", return_value=response),
-                      patch.object(app, "_records", return_value=records),
-                      patch.object(app, "_update") as update):
-                    for operation in ("install", "repair", "configure"):
-                        with self.subTest(operation=operation):
-                            self.assertEqual(app.packages(operation, ("cli",))[1], {"cli"})
-                    update.assert_not_called()
 
     def test_setup_keeps_the_native_caller_and_isolates_python_imports(self) -> None:
         plugin = gear._load_plugin(gear.CLI_ROOT / "gear.toml", repository_root=gear.DEFAULT_ROOT)

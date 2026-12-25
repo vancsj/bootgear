@@ -158,48 +158,34 @@ test("late review completion includes findings before the closing summary", asyn
   assert.match(messages[0].message.content,/Must fix.*Summary/)
 })
 
-test("steering releases an explicit wait and leaves the worker running", async()=>{
-  const {make,ctx,idle,messages}=fixture()
-  let queued=false
-  ctx.hasPendingMessages=()=>queued
-  const pool=make()
-  const [{id}]=await pool.execute("start",args,ctx)
-  const controller=new AbortController()
-  const wait=pool.execute("wait",{id,seconds:300},ctx,controller.signal)
-  queued=true
-  const timer=setTimeout(()=>controller.abort(new Error("steering was blocked")),1000)
-  try {
-    assert.equal((await wait)[0].status,"running")
-    assert.equal(pool.active().length,1)
-    const done=pool.waitForChange()
-    idle.resolve()
-    await done
-    assert.equal(messages.length,1)
-  } finally {
-    clearTimeout(timer)
-    await pool.shutdown()
-  }
-})
-
-test("the parent can take input during settlement without a worker event",async()=>{
-  const {make,ctx}=fixture()
-  let queued=false
-  ctx.hasPendingMessages=()=>queued
-  const pool=make()
-  await pool.execute("start",args,ctx)
-  const controller=new AbortController()
-  const wait=pool.waitForChange(controller.signal,ctx)
-  queued=true
-  const timer=setTimeout(()=>controller.abort(),1000)
-  try {
-    await wait
-    assert.equal(controller.signal.aborted,false,"the parent waited until cancellation")
-    assert.equal(pool.active()[0].status,"running")
-  } finally {
-    clearTimeout(timer)
-    await pool.shutdown()
-  }
-})
+for (const mode of ["explicit wait", "settlement"]) {
+  test(`steering during ${mode} leaves the worker running`, async()=>{
+    const {make,ctx,idle,messages}=fixture()
+    let queued=false
+    ctx.hasPendingMessages=()=>queued
+    const pool=make()
+    const [{id}]=await pool.execute("start",args,ctx)
+    const controller=new AbortController()
+    const wait=mode==="explicit wait"
+      ? pool.execute("wait",{id,seconds:300},ctx,controller.signal)
+      : pool.waitForChange(controller.signal,ctx)
+    queued=true
+    const timer=setTimeout(()=>controller.abort(new Error("steering was blocked")),1000)
+    try {
+      const result=await wait
+      assert.equal(controller.signal.aborted,false)
+      if (mode==="explicit wait") assert.equal(result[0].status,"running")
+      assert.equal(pool.active()[0].status,"running")
+      const done=pool.waitForChange()
+      idle.resolve()
+      await done
+      assert.equal(messages.length,1)
+    } finally {
+      clearTimeout(timer)
+      await pool.shutdown()
+    }
+  })
+}
 
 test("the worker status shows live roles, questions and completion", async()=>{
   const {make,ctx,idle,emit}=fixture()

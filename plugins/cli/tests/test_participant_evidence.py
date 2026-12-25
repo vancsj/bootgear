@@ -23,32 +23,27 @@ def participants(request, tmp_path):
     return root, main, child, coordination.observe(main)
 
 
-def test_tool_activity_and_liveness_are_separate_and_scoped_to_agent_id(participants):
-    _root, _main, _child, store = participants
-    participant_evidence.record_hook_event(store, store.state["seats"]["main"]["occupant"]["host"], {
-        "session_id": "root", "hook_event_name": "PreToolUse", "agent_id": "agent-1",
-        "tool_name": "Read", "tool_use_id": "read-1",
-    })
-
-    status = participant_evidence.read_all(store)["participants"]
-    assert status["child"]["activeness"] == "active"
-    assert status["child"]["liveness"] == "live"
-    assert status["main"]["activeness"] == "unknown"
-
-
-def test_root_tool_activity_maps_by_session_id(participants):
+@pytest.mark.parametrize("seat,event", [
+    ("main", "PreToolUse"), ("child", "PreToolUse"),
+    ("child", "PreModelRequest"), ("child", "PostModelRequest"),
+])
+def test_tool_activity_and_liveness_are_separate_and_scoped_to_agent_id(participants, seat, event):
     _root, _main, _child, store = participants
     host = store.state["seats"]["main"]["occupant"]["host"]
-    participant_evidence.record_hook_event(store, host, {
-        "session_id": "root", "hook_event_name": "PreToolUse", "tool_name": "Read",
-        "tool_use_id": "root-read",
-    })
-
+    payload = {"session_id": "root", "hook_event_name": event}
+    if seat == "child":
+        payload["agent_id"] = "agent-1"
+    if event == "PreToolUse":
+        payload.update(tool_name="Read", tool_use_id="read-1")
+    elif host != "codex":
+        pytest.skip("Codex exposes model-request hooks")
+    participant_evidence.record_hook_event(store, host, payload)
     status = participant_evidence.read_all(store)["participants"]
-
-    assert status["main"]["activeness"] == "active"
-    assert status["main"]["liveness"] == "live"
-    assert status["child"]["activeness"] == "unknown"
+    assert status[seat]["activeness"] == "active"
+    if event == "PreToolUse":
+        assert status[seat]["liveness"] == "live"
+    other = "main" if seat == "child" else "child"
+    assert status[other]["activeness"] == "unknown"
 
 
 def test_recent_root_work_stays_active_for_120_seconds(participants, monkeypatch):
@@ -108,21 +103,6 @@ def test_child_lifecycle_and_later_activity_use_agent_id(participants):
         "tool_name": "Read", "tool_use_id": "child-read-after-stop",
     })
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
-
-
-def test_codex_model_request_events_count_as_child_activity(participants):
-    _root, _main, _child, store = participants
-    host = store.state["seats"]["main"]["occupant"]["host"]
-    if host != "codex":
-        pytest.skip("Codex exposes model-request hooks")
-
-    for event in ("PreModelRequest", "PostModelRequest"):
-        participant_evidence.record_hook_event(store, host, {
-            "session_id": "root", "agent_id": "agent-1", "hook_event_name": event,
-        })
-        status = participant_evidence.read_all(store)["participants"]
-        assert status["child"]["activeness"] == "active"
-        assert status["main"]["activeness"] == "unknown"
 
 
 def test_pending_stays_separate_from_liveness_and_activeness(participants):

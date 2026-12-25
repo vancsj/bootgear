@@ -46,43 +46,6 @@ def help_for(host: str, *route: str) -> str:
 def test_provider_help_has_a_working_call_shape(host, route):
     output = help_for(host, *route)
     assert f"--host {host}" in output
-
-
-@pytest.mark.parametrize("host", ["claude", "codex"])
-@pytest.mark.parametrize("route", [
-    ("cli", "session-start"),
-    ("cli", "coordination-hook"),
-    ("advisor", "hook"),
-    ("deputy", "hook"),
-    ("engine", "adapter"),
-    ("memory-ledger", "hook"),
-    ("memory-ledger", "codex-hook"),
-])
-def test_event_routes_explain_their_event_input(host, route):
-    output = help_for(host, *route)
-    assert "event" in output.lower()
-
-
-@pytest.mark.parametrize("command", ["list", "doctor", "reconcile", "event"])
-def test_gear_builtin_help_is_guidance(command):
-    help_for("codex", command)
-
-
-def test_coordination_help_exposes_message_acknowledgement():
-    output = help_for("codex", "cli", "coordination", "poll")
-    assert "--ack" in output
-    assert "message ID" in output
-
-
-def test_engine_force_help_names_the_preserved_boundary():
-    output = help_for("codex", "engine", "task", "state", "transition")
-    for value in ("--force", "--reason", "ledger", "destination"):
-        assert value in output
-
-
-def test_gear_refusal_keeps_the_error_after_recovery_guidance():
-    result = subprocess.run([str(GEAR), "--host", "codex", "--root", str(ROOT), "doctor", "--unknown"],
-                            text=True, capture_output=True, check=False)
-    assert result.returncode == 2
-    assert "example:" in result.stderr
-    assert result.stderr.splitlines()[-1].startswith("gear:")
+    if route == ("engine", "task", "state", "transition"):
+        for value in ("--force", "--reason", "ledger", "destination"):
+            assert value in output

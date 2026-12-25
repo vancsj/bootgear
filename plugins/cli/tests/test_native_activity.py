@@ -119,28 +119,6 @@ def test_native_status_uses_lifecycle_or_names_the_host_tool_and_root(participan
     assert result["root_id"] == "root"
 
 
-def test_unmatched_native_refresh_stays_unknown_after_one_check(participants):
-    root, host, main, _child, store = participants
-    with coordination.transaction(coordination.Caller(root, "root", host, None)) as current:
-        coordination._assign_from_plan(current, "child", "main", "Review the work",
-                                       request_key="native-unknown-test")
-    store = coordination.observe(main)
-    assert store is not None
-    native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
-    response = ("{\"agents\":[{\"agent_name\":\"/root/agent-1\",\"agent_status\":\"running\"}]}"
-                if host == "codex" else {"workers": [{"id": "other", "status": "running"}]} if host == "pi" else
-                {"sections": [{"kind": "subagents", "total": 1,
-                                "rows": [{"id": "different-agent", "status": "running"}]}]})
-    native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
-
-    result = coordination_report.compute(store, time.monotonic() + 3)
-
-    assert result["status"] == "unknown"
-    assert result["unknown"][0]["seat"] == "child"
-    assert "did not identify" in result["unknown"][0]["diagnostic"]
-    assert not result.get("refreshes")
-
-
 def test_pi_single_worker_lookup_preserves_other_workers(tmp_path):
     root = tmp_path / "coordination"
     main = coordination.Caller(root, "root", "pi", None)
@@ -236,8 +214,30 @@ def test_new_turn_invalidates_old_native_result(participants, monkeypatch, event
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
 
 
-def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monkeypatch):
+@pytest.mark.parametrize("refresh", ["failed", "unmatched"])
+def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monkeypatch, refresh):
     # Test standard R004, R006: failure stays unknown without repeated checks.
+    if refresh == "unmatched":
+        root, host, main, _child, store = participants
+        with coordination.transaction(coordination.Caller(root, "root", host, None)) as current:
+            coordination._assign_from_plan(current, "child", "main", "Review the work",
+                                           request_key="native-unknown-test")
+        store = coordination.observe(main)
+        assert store is not None
+        native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
+        response = ("{\"agents\":[{\"agent_name\":\"/root/agent-1\",\"agent_status\":\"running\"}]}"
+                    if host == "codex" else {"workers": [{"id": "other", "status": "running"}]} if host == "pi" else
+                    {"sections": [{"kind": "subagents", "total": 1,
+                                    "rows": [{"id": "different-agent", "status": "running"}]}]})
+        native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
+
+        result = coordination_report.compute(store, time.monotonic() + 3)
+
+        assert result["status"] == "unknown"
+        assert result["unknown"][0]["seat"] == "child"
+        assert "did not identify" in result["unknown"][0]["diagnostic"]
+        assert not result.get("refreshes")
+        return
     _, host, _, _, store = participants
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now)
