@@ -166,10 +166,21 @@ def cmd_act(args: argparse.Namespace) -> None:
     clikit.emit(args.output_mode, data, lines, next_step)
 
 
-def advisor_covered(store: coordination.Store, active: dict[str, Any]) -> bool:
-    return (any(coordination.linked(store, seat) for seat in active.get("advisors", ()))
-            or any(item.get("slate") == active["id"] and item.get("advisor_work")
-                   and item["status"] == "complete" for item in store.state["assignments"].values()))
+def _externally_covered(store: coordination.Store, active: dict[str, Any], seat: str) -> bool:
+    return coordination.linked(store, seat) or any(
+        item.get("slate") == active["id"] and item["executor_seat"] == seat and item.get("advisor_work")
+        and item["status"] == "complete" for item in store.state["assignments"].values())
+
+
+def uncovered_advisors(store: coordination.Store, active: dict[str, Any]) -> list[str]:
+    """The advisor seats that lack required external coverage: each seat that got work, or
+    every advisor seat when none is covered."""
+    advisors = active.get("advisors", [])
+    worked = {item["executor_seat"] for item in store.state["assignments"].values()
+              if item.get("slate") == active["id"]}
+    covered = {seat for seat in advisors if _externally_covered(store, active, seat)}
+    missing = [seat for seat in advisors if seat in worked - covered]
+    return missing if covered or missing else list(advisors)
 
 
 def cmd_fallback(args: argparse.Namespace) -> None:
@@ -182,8 +193,8 @@ def cmd_fallback(args: argparse.Namespace) -> None:
         active = coordination.active_slate(store)
         if not active or args.seat not in active.get("advisors", ()):
             _refuse(["this seat is not an advisor seat on the active slate"])
-        if active["advisor_required"] and not advisor_covered(store, active):
-            _refuse(["this task requires an external advisor", diagnostic])
+        if active["advisor_required"] and not _externally_covered(store, active, args.seat):
+            _refuse([f"this task requires an external advisor on: {args.seat}", diagnostic])
         gaps = active["advisor_gaps"]
         entry = store.state["seats"][args.seat]
         slate_id = active["id"]
@@ -228,8 +239,8 @@ def cmd_finish(args: argparse.Namespace) -> None:
             _refuse(error.problems)
         if protocol.slate_phase(slate) != "done":
             _refuse(["finish claim work and run cutoff before finishing the slate"])
-        if active.get("advisor_required") and not advisor_covered(store, active):
-            _refuse(["this task requires an external advisor"])
+        if active.get("advisor_required") and (missing := uncovered_advisors(store, active)):
+            _refuse([f"this task requires an external advisor on: {', '.join(missing)}"])
         coordination.finish(store)
     data: dict[str, Any] = {"slate": slate_id, "status": "finished"}
     fix_now = [row.claim.id for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]

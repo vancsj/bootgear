@@ -11,7 +11,6 @@ from typing import Any
 
 SEATS = ("main", "finder", "r1", "r2", "gap-hunter", "cutter")
 MECHANISMS = ("advisor", "native_subagent")
-ADVISOR_SEAT = "r2"
 ADVISOR_SEATS = ("r2", "gap-hunter")
 # Seat -> the seat whose advisor mechanism and launcher it takes when it has no entry.
 INHERITS = {"gap-hunter": "r2"}

@@ -166,21 +166,46 @@ def _init_seats(args: argparse.Namespace, gap_hunt: bool) -> tuple[dict[str, Any
     every = seats.resolved(chosen or {})
     held = _slate_seats(args.refuters, gap_hunt)
     fields: dict[str, Any] = {"seats": {seat: every[seat] for seat in held}}
-    notes = []
-    if every[seats.ADVISOR_SEAT] == "advisor":
-        if seats.ADVISOR_SEAT not in held:
-            notes.append("r2 is advisor in the settlement, but this slate has no r2; "
-                         "the advisor holds no seat on this slate")
-        else:
-            named, brief, defaulted = seats.seat_roles(roles, seats.ADVISOR_SEAT)
-            fields["advisor"] = {"roles": named, "brief": brief,
-                                 "startup": roles.get("startup", "direct") if roles is not None else "direct"}
-            if roles and "launcher" in roles:
-                fields["advisor"]["launcher"] = roles["launcher"]
-            if defaulted:
-                notes.append("r2 is advisor with no advisor role in the settlement; it takes "
-                             f"{', '.join(named)} and the stock brief")
+    notes: list[str] = []
+    advisors: dict[str, dict[str, Any]] = {}
+    inherited = seats.inherited(chosen or {})
+    for seat in seats.ADVISOR_SEATS:
+        if every[seat] != "advisor":
+            continue
+        if seat not in held:
+            if seat not in inherited:
+                notes.append(f"{seat} is advisor in the settlement, but this slate has no {seat}; "
+                             "the advisor holds no seat there")
+            continue
+        if seat in inherited:
+            notes.append(f"{seat} has no converge_seats entry; it inherits advisor and the launcher "
+                         f"from {inherited[seat]}")
+        named, brief, defaulted = seats.seat_roles(roles, seat)
+        advisors[seat] = {"roles": named, "brief": brief,
+                          "startup": roles.get("startup", "direct") if roles is not None else "direct"}
+        if launcher := seats.seat_launcher(roles, chosen, seat):
+            advisors[seat]["launcher"] = launcher
+        if defaulted:
+            notes.append(f"{seat} is advisor with no advisor role in the settlement; it takes "
+                         f"{', '.join(named)} and the stock brief")
+    if advisors:
+        fields["advisor"] = advisors
     return fields, notes
+
+
+def _launch_argvs(advisors: dict[str, dict[str, Any]]) -> dict[str, list[str]]:
+    """The launch command of each advisor seat that has a launcher."""
+    result, problems = {}, []
+    for seat, record in advisors.items():
+        if launcher := record.get("launcher"):
+            markers = ("{invitation}", "{seat}") if "{seat}" in launcher else ("{invitation}",)
+            try:
+                result[seat] = argv_template(launcher, markers)
+            except ValueError as error:
+                problems.append(f"advisor launcher of {seat}: {error}")
+    if problems:
+        _refuse(problems)
+    return result
 
 
 def occupant_text(occupant: dict[str, Any] | None) -> str:
@@ -261,14 +286,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         active = coordination.active_slate(store)
         assert active is not None
         active["advisor_scope"] = {"artifact": str(args.artifact), "brief": str(args.advisor_brief)}
-    launcher = seat_fields.get("advisor", {}).get("launcher")
-    launch_argv = None
-    if store is not None and launcher:
-        try:
-            markers = ("{invitation}", "{seat}") if "{seat}" in launcher else ("{invitation}",)
-            launch_argv = argv_template(launcher, markers)
-        except ValueError as error:
-            _refuse([f"advisor launcher: {error}"])
+    launch_argvs = _launch_argvs(seat_fields.get("advisor", {})) if store is not None else {}
     report_rules = effective["cutoff"]["report_rules"]
     for rule in args.report_rule:
         if rule not in report_rules:
@@ -312,7 +330,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         if problems := ledger.validate_event(slate, initial):
             _refuse(problems)
         ledger.apply_event(slate, initial)
-        participants = _prepare_seats(store, slate, launch_argv, args.require_advisor)
+        participants = _prepare_seats(store, slate, launch_argvs, args.require_advisor)
     problems = _snapshot_problems(args)
     if not args.snapshot:
         if problems:
@@ -364,7 +382,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
 
 
 def _prepare_seats(store: coordination.Store, slate: Slate,
-                   launch_argv: list[str] | None, require_advisor: bool) -> list[dict[str, Any]]:
+                   launch_argvs: dict[str, list[str]], require_advisor: bool) -> list[dict[str, Any]]:
     roster = {**assignments.workers(slate), "cutter": "cutter"}
     active = coordination.active_slate(store)
     assert active is not None
@@ -378,7 +396,8 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
     if require_advisor and native:
         _refuse([(f"release a seated native refuter or gap hunter ({', '.join(native)}) before opening "
                   "a review that requires an external advisor")])
-    active.update(advisors=advisors, advisor_launch=launch_argv, advisor_required=require_advisor, advisor_gaps={})
+    active.update(advisors=advisors, advisor_launches=launch_argvs, advisor_required=require_advisor,
+                  advisor_gaps={})
     profiles = native_profiles.profiles(slate)
     participants = []
     for seat, role in roster.items():

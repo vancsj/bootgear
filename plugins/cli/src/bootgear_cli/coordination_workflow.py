@@ -119,7 +119,7 @@ def advisor_launch(store: Store, seat: str) -> Record | None:
     token = record["invitation"]
     if record.get("mechanism") != "advisor" or record["occupant"] or not token or record.get("launched_at") is not None:
         return None
-    argv: list[str] | None = active.get("advisor_launch")
+    argv: list[str] | None = active.get("advisor_launches", {}).get(seat)
     if not argv:
         return None
     invitation = f"{store.path.name}/{token}"

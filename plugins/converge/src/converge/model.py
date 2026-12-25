@@ -139,7 +139,8 @@ class Slate:
     since: dict[str, str] | None = None
     # Seat -> mechanism from init; a seat not recorded is native_subagent.
     seats: dict[str, str] = field(default_factory=dict)
-    advisor: dict[str, Any] | None = None
+    # Advisor seat -> its roles, brief, startup and launcher.
+    advisor: dict[str, dict[str, Any]] | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
     claims: dict[str, Claim] = field(default_factory=dict)
     find_runs: list[dict[str, Any]] = field(default_factory=list)

@@ -337,11 +337,18 @@ def _validate_seats(event: dict[str, Any], problems: list[str]) -> None:
     if "seats" in event:
         problems.extend(f"{rename(f, 'converge_seats', 'seats')}: {m}"
                         for f, m in seats.seat_problems(slate_seats))
-    if "advisor" in event:
-        problems.extend(f"{rename(f, 'advisor_roles', 'advisor')}: {m}"
-                        for f, m in seats.roles_problems(event["advisor"]))
-        if not (isinstance(slate_seats, dict) and slate_seats.get(seats.ADVISOR_SEAT) == "advisor"):
-            problems.append("advisor: given only when seats.r2 is advisor")
+    if "advisor" not in event:
+        return
+    advisors = event["advisor"]
+    if not isinstance(advisors, dict) or not advisors:
+        problems.append("advisor: must map each advisor seat to its roles, brief and startup")
+        return
+    for seat, record in advisors.items():
+        if not (seat in seats.ADVISOR_SEATS and isinstance(slate_seats, dict)
+                and slate_seats.get(seat) == "advisor"):
+            problems.append(f"advisor.{seat}: given only for an advisor seat")
+        problems.extend(f"{rename(f, 'advisor_roles', f'advisor.{seat}')}: {m}"
+                        for f, m in seats.roles_problems(record))
 
 
 def validate_cutoff(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:

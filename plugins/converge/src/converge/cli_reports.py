@@ -35,7 +35,7 @@ from .cli_common import (
     _workflow,
 )
 from .cli_setup import _git, _git_error, _git_root, _ref, occupant_text
-from .coordination_commands import advisor_covered
+from .coordination_commands import uncovered_advisors
 from .model import Slate
 from .triage_report import report_problems
 
@@ -147,7 +147,7 @@ def cmd_status(args: argparse.Namespace) -> None:
                 if member["mechanism"] == "advisor" and record["invitation"]:
                     invitation = f"{store.path.name}/{record['invitation']}"
                     member["invitation"] = invitation
-                    if launch := active.get("advisor_launch"):
+                    if launch := active.get("advisor_launches", {}).get(seat):
                         values = {"{seat}": seat, "{invitation}": invitation}
                         member["launch"] = shlex.join([values.get(word, word) for word in launch])
                 ready.append(member)
@@ -290,8 +290,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
         if cancellation:
             problems.append("slate was aborted; review coverage is incomplete")
         if (saved and (record := saved.state["slates"].get(args.slate))
-                and record.get("advisor_required") and not advisor_covered(saved, record)):
-            problems.append("this task requires an external advisor")
+                and record.get("advisor_required") and (missing := uncovered_advisors(saved, record))):
+            problems.append(f"this task requires an external advisor on: {', '.join(missing)}")
     pending = slate.open_claims()
     for claim, phase in pending:
         problems.append(f"{claim.id} is open in {phase}")
