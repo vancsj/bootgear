@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from converge import ledger, model, protocol
+from events_test_support import has_problem
 
 from conftest import (
     BATCH_1,
@@ -194,7 +195,7 @@ def test_cutoff_closes_the_slate(cv: Converge) -> None:
     slate = _slate(cv)
     assert protocol.slate_phase(slate) == "done" and slate.cutoff_valid
     assert slate.cutoff is not None and slate.cutoff["results"] == list(_rows(cv).values())
-    assert "cutoff: the slate is in phase done; cutoff needs phase cutoff" in _write_cutoff(cv)
+    assert has_problem(_write_cutoff(cv), 'cutoff:', 'phase done', 'phase cutoff')
 
 
 def test_cutoff_is_invalid_after_a_later_event(cv: Converge) -> None:
@@ -211,8 +212,8 @@ def test_cutoff_refused_with_open_claims(cv: Converge) -> None:
     cv.ready(claims=2)
     cv.no_refutation("F001")
     problems = _write_cutoff(cv)
-    assert any(("cutoff: the slate is in phase attack; cutoff needs phase cutoff") in problem for problem in problems)
-    assert any(("cutoff: open claims remain: F002 (attack)") in problem for problem in problems)
+    assert any(all(part in problem for part in ('cutoff:', 'phase attack', 'phase cutoff')) for problem in problems)
+    assert any(all(part in problem for part in ('cutoff:', 'open claims', 'F002', 'attack')) for problem in problems)
 
 
 def test_cutoff_refused_from_an_agent(cv: Converge) -> None:

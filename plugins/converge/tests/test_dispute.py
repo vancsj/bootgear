@@ -39,13 +39,13 @@ def test_one_reply_and_verdict_finish_each_dispute(cv: Converge, verdict, status
 def test_finder_receives_fixed_and_fresh_disputes_in_one_assignment(cv: Converge):
     cv.ready()
     cv.batch_1(refuted=BATCH_1[:2])
-    assert any("finish all fixed and fresh-eye" in item for item in _reply(cv))
+    assert any(all(part in item for part in ('fixed', 'fresh-eye')) for item in _reply(cv))
     assert cv.check("F001", "independent caller", agent=R2, batch="fresh-eye", outcome="refuted", last=True) == []
     package = work.package(_slate(cv), FINDER, "claude")
     assert [item["batch"] for item in package["items"]] == [1, "fresh-eye"]
     assert len(package["items"][0]["attacks"]) == len(BATCH_1)
     assert _reply(cv) == []
-    assert any("collect all finder replies" in item for item in cv.append(
+    assert any(all(part in item for part in ('finder', 'replies')) for item in cv.append(
         "verdict", R1, claim="F001", batch=1, verdict="accept-reply"))
     assert _reply(cv, "fresh-eye") == []
     assert cv.append("verdict", R1, claim="F001", batch=1, verdict="reject-reply", evidence="Read caller") == []

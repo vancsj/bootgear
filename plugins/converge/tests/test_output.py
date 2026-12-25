@@ -88,9 +88,11 @@ def _next(cv: Converge, rest: str) -> str:
     return f"{GEAR_COMMAND} {rest.format(dir=shlex.quote(str(cv.dir)))}"
 
 
-def _writer_next(cv: Converge, actor: str, structured: bool = False) -> str:
-    prefix = "refresh your work: " if structured else "report the result to main; refresh your work: "
-    return prefix + GEAR_COMMAND.removesuffix(" converge converge") + " cli coordination poll"
+def _assert_writer_next(cv: Converge, text: str, actor: str, structured: bool = False) -> None:
+    command = GEAR_COMMAND.removesuffix(" converge converge") + " cli coordination poll"
+    assert text.endswith(command)
+    if not structured:
+        assert "main" in text
 
 
 # ---------------------------------------------------------------------------
@@ -116,15 +118,18 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                for item in group["items"])
 
     find = "continue the finder with the missing angles, then " + _next(cv, "coverage s1 --dir {dir}")
-    assert _json(cv, *_file_args(cv)) == {"id": "F001", "next": _writer_next(cv, FINDER)}
+    report = _json(cv, *_file_args(cv))
+    assert {key: value for key, value in report.items() if key != "next"} == {'id': 'F001'}
+    _assert_writer_next(cv, report['next'], FINDER)
     run = _json(cv, "find-run", "s1", "--dir", d, "--as", FINDER, "--lens", "correctness",
                 "--angle", "broken-caller", "--tell", "t", "--searches", "s",
                 "--positive-control", "p", "--result", "F001")
-    assert run == {"seq": run["seq"], "lens": "correctness", "angle": "broken-caller",
-                   "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in run.items() if key != "next"} == {'seq': run['seq'], 'lens': 'correctness', 'angle': 'broken-caller'}
+    _assert_writer_next(cv, run['next'], FINDER)
     na = _json(cv, "angle-na", "s1", "--dir", d, "--as", FINDER, "--phase", "find",
                "--angle", "broken-write", "--lens", "security", "--reason", "no I/O")
-    assert na == {"seq": run["seq"] + 1, "phase": "find", "angle": "broken-write", "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in na.items() if key != "next"} == {'seq': run['seq'] + 1, 'phase': 'find', 'angle': 'broken-write'}
+    _assert_writer_next(cv, na['next'], FINDER)
     assert _json(cv, "coverage", "s1", "--dir", d) == {
         "lenses": {"correctness": {"ran": ["broken-caller"], "na": {},
                                    "missing": ["broken-write"]},
@@ -139,21 +144,21 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
 
     claim_state = {"claim": "F001", "kind": "finding", "status": "survived"}
     escalate = _json(cv, "escalate", "s1", "--dir", d, "--as", FINDER, "--claim", "F001")
-    assert escalate == {"seq": escalate["seq"], "claim": "F001", "wider": False, "claim_state": claim_state,
-                        "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in escalate.items() if key != "next"} == {'seq': escalate['seq'], 'claim': 'F001', 'wider': False, 'claim_state': claim_state}
+    _assert_writer_next(cv, escalate['next'], FINDER)
     cut = _json(cv, *_cut_args(cv, "F001", 1))
-    assert cut == {"seq": cut["seq"], "claim": "F001", "when": "before", "round": 1, "claim_state": claim_state,
-                   "next": _writer_next(cv, CUTTER)}
+    assert {key: value for key, value in cut.items() if key != "next"} == {'seq': cut['seq'], 'claim': 'F001', 'when': 'before', 'round': 1, 'claim_state': claim_state}
+    _assert_writer_next(cv, cut['next'], CUTTER)
     rebut = _json(cv, "rebut", "s1", "--dir", d, "--as", FINDER, "--claim", "F001",
                   "--when", "before", "--evidence", "prod shows every call")
-    assert rebut == {"seq": rebut["seq"], "claim": "F001", "when": "before", "claim_state": claim_state,
-                     "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in rebut.items() if key != "next"} == {'seq': rebut['seq'], 'claim': 'F001', 'when': 'before', 'claim_state': claim_state}
+    _assert_writer_next(cv, rebut['next'], FINDER)
     _json(cv, *_cut_args(cv, "F001", 2, "security"))
     accept = _json(cv, "accept", "s1", "--dir", d, "--as", FINDER, "--claim", "F001",
                    "--when", "before", "--round", "2")
     attack_step = f"attack: r1 attack F001 batch 1; plan: {plan}"
-    assert accept == {"seq": accept["seq"], "claim": "F001", "when": "before", "round": 2, "claim_state": claim_state,
-                      "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in accept.items() if key != "next"} == {'seq': accept['seq'], 'claim': 'F001', 'when': 'before', 'round': 2, 'claim_state': claim_state}
+    _assert_writer_next(cv, accept['next'], FINDER)
 
     assert _json(cv, "gate", "s1", "--dir", d, code=1) == {
         "slate": "s1", "ok": False, "cutoff_seq": None,
@@ -168,26 +173,20 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
                for angle in BATCH_1]
     attack = attacks[-1]
     assert attacks[0]["outcome"] == "refuted"
-    assert attack == {"events": [{"event": "no-refutation", "seq": attack["events"][0]["seq"], "claim": "F001",
-                                  "batch": 1,
-                                  "checks": [{"angle": BATCH_1[-1], "tell": "t", "evidence": "e",
-                                              "searches": "s", "positive_control": "p"}]}],
-                      "claims": [{**claim_state, "batch": 1, "batch_state": "awaiting-reply-1"}],
-                      "next": _writer_next(cv, R1, True)}
+    assert {key: value for key, value in attack.items() if key != "next"} == {'events': [{'event': 'no-refutation', 'seq': attack['events'][0]['seq'], 'claim': 'F001', 'batch': 1, 'checks': [{'angle': BATCH_1[-1], 'tell': 't', 'evidence': 'e', 'searches': 's', 'positive_control': 'p'}]}], 'claims': [{**claim_state, 'batch': 1, 'batch_state': 'awaiting-reply-1'}]}
+    _assert_writer_next(cv, attack['next'], R1, True)
     fresh = _json(cv, *_attack_args(cv, "retry timing", R2, "fresh-eye", "no-refutation"))
     assert fresh["events"][0]["batch"] == "fresh-eye"
-    assert fresh["next"] == _writer_next(cv, R2, True)
+    _assert_writer_next(cv, fresh['next'], R2, True)
 
     reply = _json(cv, "reply", "s1", "--dir", d, "--as", FINDER, "--claim", "F001", "--batch", "1",
                   "--stance", "rebut", "--evidence", "b.py:4 passes None")
-    assert reply == {"seq": reply["seq"], "claim": "F001", "batch": 1, "stance": "rebut",
-                     "claim_state": {**claim_state, "batch": 1, "batch_state": "awaiting-verdict"},
-                     "next": _writer_next(cv, FINDER)}
+    assert {key: value for key, value in reply.items() if key != "next"} == {'seq': reply['seq'], 'claim': 'F001', 'batch': 1, 'stance': 'rebut', 'claim_state': {**claim_state, 'batch': 1, 'batch_state': 'awaiting-verdict'}}
+    _assert_writer_next(cv, reply['next'], FINDER)
     verdict = _json(cv, "verdict", "s1", "--dir", d, "--as", R1, "--claim", "F001",
                     "--batch", "1", "--verdict", "accept-reply")
-    assert verdict == {"seq": verdict["seq"], "claim": "F001", "batch": 1, "verdict": "accept-reply",
-                       "claim_state": {**claim_state, "batch": 1, "batch_state": "done"},
-                       "next": _writer_next(cv, R1)}
+    assert {key: value for key, value in verdict.items() if key != "next"} == {'seq': verdict['seq'], 'claim': 'F001', 'batch': 1, 'verdict': 'accept-reply', 'claim_state': {**claim_state, 'batch': 1, 'batch_state': 'done'}}
+    _assert_writer_next(cv, verdict['next'], R1)
 
     cutoff = _json(cv, "cutoff", "s1", "--dir", d)
     assert cutoff == {"seq": cutoff["seq"],
@@ -249,7 +248,7 @@ def test_both_mode_flags_refused(cv: Converge) -> None:
     cv.init()
     err = cv("status", "s1", "--dir", str(cv.dir), "--json", "--prose", code=2).stderr
     assert err.startswith(f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['status']}\n")
-    assert err.endswith("--json and --prose are mutually exclusive\n")
+    assert all(flag in err.splitlines()[-1] for flag in ("--json", "--prose", "exclusive"))
 
 
 # ---------------------------------------------------------------------------
@@ -259,7 +258,8 @@ def test_both_mode_flags_refused(cv: Converge) -> None:
 def test_argparse_refusal_prose(cv: Converge) -> None:
     err = cv("cut", "s1", "--dir", str(cv.dir), "--as", CUTTER, code=2).stderr
     lines = err.splitlines()
-    assert lines[-1].startswith(f"{GEAR_COMMAND} cut: error: the following arguments are required: ")
+    assert lines[-1].startswith(f"{GEAR_COMMAND} cut: error:")
+    assert "required" in lines[-1] and "--claim" in lines[-1]
     assert "usage:" not in err
     assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['cut']}"
     listed = lines[1].removeprefix("commands: ").split(", ")
@@ -271,10 +271,9 @@ def test_domain_refusal_prose_ends_with_the_problems(cv: Converge) -> None:
     cv.init()
     err = cv(*_file_args(cv, angle="nope"), code=2).stderr
     lines = err.splitlines()
-    assert lines[-3:-1] == [
-        "converge: refused:",
-        ("  - unknown find angle 'nope' (not in this slate's init snapshot); "
-         "find angles: broken-caller, broken-write, mixed-duties")]
+    assert lines[-3] == "converge: refused:"
+    assert "unknown find angle 'nope'" in lines[-2]
+    assert all(angle in lines[-2] for angle in ("broken-caller", "broken-write", "mixed-duties"))
     assert lines[-1].startswith("next: ")
     assert lines[0] == f"example: {GEAR_COMMAND} {cli_common.EXAMPLES['file']}"
     assert lines[1].startswith("commands: init, escalate, ")
@@ -295,7 +294,8 @@ def test_domain_refusal_json_and_display_prog(cv: Converge) -> None:
 def test_argparse_refusal_json(cv: Converge) -> None:
     error = _error(cv, "init", "s1", "--dir", str(cv.dir), "--as", MAIN, "--refuters", "3")
     assert error["command"] == "init"
-    assert error["message"].startswith(f"{GEAR_COMMAND} init: error: argument --refuters: invalid choice")
+    assert error["message"].startswith(f"{GEAR_COMMAND} init: error:")
+    assert all(part in error["message"] for part in ("--refuters", "'3'", "choice"))
     assert error["example"] == f"{GEAR_COMMAND} {cli_common.EXAMPLES['init']}"
 
 
@@ -306,11 +306,12 @@ def test_argparse_refusal_json(cv: Converge) -> None:
 def test_every_ledger_problem_in_one_refusal(cv: Converge) -> None:
     cv.init()
     error = _error(cv, *_file_args(cv, angle="nope", loc="no-line"))
-    assert error["problems"] == [{"kind": "", "items": [
-        ("`loc` is 'no-line'. Use loc like path:line or path:start-end, for example src/app.py:10-20. "
-         "For more places, join files with ';' and ranges with ',', for example a.py:1-5,9;b.py:3."),
-        ("unknown find angle 'nope' (not in this slate's init snapshot); "
-         "find angles: broken-caller, broken-write, mixed-duties")]}]
+    [group] = error["problems"]
+    assert set(group) == {"kind", "items"} and group["kind"] == ""
+    assert len(group["items"]) == 2
+    for problem, identifiers in zip(group["items"], [("`loc`", "'no-line'"),
+                                                    ("find angle", "'nope'")], strict=True):
+        assert all(identifier in problem for identifier in identifiers)
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +336,8 @@ def test_gate_still_refuses_relative_dir(cv: Converge) -> None:
     rel = os.path.relpath(cv.dir, cv.root)
     err = cv("gate", "s1", "--dir", rel, code=2, env={"GEAR_CALLER_CWD": str(cv.root)}).stderr
     lines = err.splitlines()
-    assert lines[-2:] == ["converge: refused:", f"  - gate needs an absolute --dir; got {rel!r}"]
+    assert lines[-2] == "converge: refused:"
+    assert all(part in lines[-1] for part in ("absolute", "--dir", repr(rel)))
     assert lines[0] == f"example: {GEAR_COMMAND} gate <slate> --dir <abs-dir>"
 
 

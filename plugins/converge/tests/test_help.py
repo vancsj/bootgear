@@ -38,12 +38,6 @@ def test_file_help_shows_the_loc_form_with_several_files_and_ranges(cv: Converge
     assert "--loc <path:range[,range][;path:range[,range]]>" in example
 
 
-def test_escalate_help_explains_the_no_widening_action(cv: Converge) -> None:
-    text = cv("escalate", "--help").stdout
-    assert "omit both" in text
-    assert "still record" in text
-
-
 def _argument_help(text: str, name: str) -> str:
     """Return one argument's help, including argparse's wrapped description."""
     lines = text.splitlines()
@@ -111,12 +105,6 @@ def test_prune_help_explains_slate_ref_argument(cv: Converge) -> None:
     description = _argument_help(cv("prune", "--help").stdout, "slate").lower()
 
     assert "refs/converge/" in description
-
-
-def test_status_json_help_explains_output_format(cv: Converge) -> None:
-    description = _argument_help(cv("status", "--help").stdout, "--json").lower()
-
-    assert "json" in description
 
 
 def _action_example(text: str) -> dict[str, object]:

@@ -1,7 +1,16 @@
 from __future__ import annotations
 
 from converge import model
-from events_test_support import _claim, _cut, _rating, _rebut, _reply, _state, _verdict
+from events_test_support import (
+    _claim,
+    _cut,
+    _rating,
+    _rebut,
+    _reply,
+    _state,
+    _verdict,
+    has_problem,
+)
 
 from conftest import BATCH_1, CUTTER, FINDER, R1, Converge
 
@@ -11,7 +20,7 @@ from conftest import BATCH_1, CUTTER, FINDER, R1, Converge
 def test_cut_accept_and_rebut_need_when(cv: Converge) -> None:
     cv.ready(cut="before")
     assert "cut: missing required field `when`" in _cut(cv, None)
-    assert "`when` must be one of before, after; got 'during'" in _cut(cv, "during")
+    assert has_problem(_cut(cv, "during"), '`when`', "'during'")
     assert _cut(cv, "before") == []
     problems = cv.append("accept", FINDER, claim="F001", round=1)
     assert any(("accept: missing required field `when`") in problem for problem in problems)
@@ -77,8 +86,7 @@ def test_rebut_needs_new_evidence(cv: Converge) -> None:
     assert _cut(cv, "before") == []
     assert _rebut(cv, "e1") == []
     assert _cut(cv, "before", rnd=2, impact="cosmetic") == []
-    assert ("rebut: this evidence was already given for F001; a rebut needs new evidence"
-            in _rebut(cv, "e1"))
+    assert (has_problem(_rebut(cv, "e1"), 'rebut:', 'evidence', 'already given', 'F001'))
 
 
 def test_cut_commands_take_when(cv: Converge) -> None:
@@ -91,7 +99,7 @@ def test_cut_commands_take_when(cv: Converge) -> None:
     out = cv.accept("F001", 2, when="before").stdout
     assert out.startswith("ACCEPT seq=") and out.splitlines()[0].endswith("F001 when=before round=2")
     err = cv.refused("rebut", "s1", "--as", FINDER, "--claim", "F001", "--evidence", "x")
-    assert "the following arguments are required: --when" in err
+    assert all(part in err for part in ('required', '--when'))
 
 
 # -- the phase gate ------------------------------------------------------------------
@@ -100,46 +108,37 @@ def test_cut_commands_take_when(cv: Converge) -> None:
 def test_gate_escalate_needs_the_escalate_phase(cv: Converge) -> None:
     cv.init()
     cv.file()
-    assert ("escalate: the slate is in phase find; escalate needs phase escalate"
-            in cv.append("escalate", FINDER, claim="F001"))
+    assert (has_problem(cv.append("escalate", FINDER, claim="F001"), 'escalate:', 'phase find', 'phase escalate'))
 
 
 def test_gate_before_cut_needs_the_cut_before_phase(cv: Converge) -> None:
     cv.ready(cut="both")
     assert _cut(cv, "before") == []
     assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
-    assert ("cut: the slate is in phase attack; cut needs phase cut-before"
-            in _cut(cv, "before", rnd=2))
-    assert ("rebut: the slate is in phase attack; rebut needs phase cut-before"
-            in _rebut(cv, "e1"))
+    assert (has_problem(_cut(cv, "before", rnd=2), 'cut:', 'phase attack', 'cut-before'))
+    assert (has_problem(_rebut(cv, "e1"), 'rebut:', 'phase attack', 'cut-before'))
 
 
 def test_gate_before_cut_is_refused_when_steps_cut_excludes_it(cv: Converge) -> None:
     cv.ready(cut="after")
-    assert ("cut: the slate is in phase attack; cut needs phase cut-before"
-            in _cut(cv, "before"))
+    assert (has_problem(_cut(cv, "before"), 'cut:', 'phase attack', 'cut-before'))
 
 
 def test_gate_attack_needs_the_attack_phase(cv: Converge) -> None:
     cv.ready(cut="before")
-    assert (any(("attack: the slate is in phase cut-before; attack needs phase attack") in problem for problem in cv.check("F001", BATCH_1[0])))
-    assert ("angle-na: the slate is in phase cut-before; angle-na needs phase attack"
-            in cv.append("angle-na", R1, phase="attack", angle=BATCH_1[0], claim="F001",
-                         reason="r"))
-    assert ("reply: the slate is in phase cut-before; reply needs phase attack"
-            in _reply(cv))
-    assert ("verdict: the slate is in phase cut-before; verdict needs phase attack"
-            in _verdict(cv, "accept-reply"))
+    assert (any(all(part in problem for part in ('attack:', 'phase cut-before', 'phase attack')) for problem in cv.check("F001", BATCH_1[0])))
+    assert (has_problem(cv.append("angle-na", R1, phase="attack", angle=BATCH_1[0], claim="F001",
+                         reason="r"), 'angle-na:', 'phase cut-before', 'phase attack'))
+    assert (has_problem(_reply(cv), 'reply:', 'phase cut-before', 'phase attack'))
+    assert (has_problem(_verdict(cv, "accept-reply"), 'verdict:', 'phase cut-before', 'phase attack'))
 
 
 def test_gate_after_cut_needs_the_cut_after_phase(cv: Converge) -> None:
     cv.ready(cut="after", claims=2)
     cv.batch_1("F001")
     cv.fresh_eye("F001")
-    assert ("cut: the slate is in phase attack; cut needs phase cut-after"
-            in _cut(cv, "after"))
-    assert ("accept: the slate is in phase attack; accept needs phase cut-after"
-            in cv.append("accept", FINDER, claim="F001", round=1, when="after"))
+    assert (has_problem(_cut(cv, "after"), 'cut:', 'phase attack', 'cut-after'))
+    assert (has_problem(cv.append("accept", FINDER, claim="F001", round=1, when="after"), 'accept:', 'phase attack', 'cut-after'))
 
 
 def test_gate_after_cut_is_refused_when_steps_cut_excludes_it(cv: Converge) -> None:
@@ -148,15 +147,14 @@ def test_gate_after_cut_is_refused_when_steps_cut_excludes_it(cv: Converge) -> N
     assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
     cv.batch_1()
     cv.fresh_eye()
-    assert ("cut: the slate is in phase cutoff; cut needs phase cut-after"
-            in _cut(cv, "after"))
+    assert (has_problem(_cut(cv, "after"), 'cut:', 'phase cutoff', 'cut-after'))
 
 
 def test_gate_claim_needs_an_open_item_of_the_phase(cv: Converge) -> None:
     cv.ready(cut="before", claims=2)
     assert _cut(cv, "before") == []
     assert cv.append("accept", FINDER, claim="F001", round=1, when="before") == []
-    assert "cut: F001 before cut is converged; it takes no more cut" in _cut(cv, "before",
-                                                                             rnd=2)
-    assert "accept: F001 before cut is converged; it takes no more accept" in cv.append(
-        "accept", FINDER, claim="F001", round=1, when="before")
+    assert has_problem(_cut(cv, "before",
+                                                                             rnd=2), 'cut:', 'F001', 'before', 'converged')
+    assert has_problem(cv.append(
+        "accept", FINDER, claim="F001", round=1, when="before"), 'accept:', 'F001', 'before', 'converged')

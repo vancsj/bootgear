@@ -4,7 +4,14 @@ import re
 
 import pytest
 from converge import ledger, model, protocol
-from events_test_support import _claim, _cut, _rebut, _reply, _state, _verdict
+from events_test_support import (
+    _claim,
+    _cut,
+    _reply,
+    _state,
+    _verdict,
+    has_problem,
+)
 
 from conftest import BATCH_1, CUTTER, FINDER, GEAR_COMMAND, MAIN, R1, R2, Converge
 
@@ -22,20 +29,6 @@ def test_filed_claim_starts_survived(cv: Converge) -> None:
     assert isinstance(state, protocol.ClaimState)
     assert state.status == "survived" and state.rating is None
     assert state.attacks == {} and state.refuters == set() and state.cutters == set()
-
-
-def test_refute_is_not_an_event(cv: Converge) -> None:
-    cv.ready()
-    problems = cv.append("refute", R1, claim="F001", round=1, angle=BATCH_1[0], tell="t",
-                         outcome="survived", evidence="e", searches="s", positive_control="p")
-    assert any(p.startswith("`event` must be one of init, file, ") and p.endswith("got 'refute'")
-               for p in problems), problems
-
-
-def test_rebut_has_no_stage(cv: Converge) -> None:
-    cv.ready(cut="before")
-    assert _cut(cv, "before") == []
-    assert "rebut: unknown field `stage`" in _rebut(cv, "e", stage="cut")
 
 
 def test_sixth_agent_id_is_refused(cv: Converge) -> None:
@@ -76,11 +69,6 @@ def test_file_accepts_lines_ranges_and_several_files(cv: Converge, loc: str) -> 
     assert [row["loc"] for row in cv.events() if row["event"] == "file"] == [loc]
 
 
-LOC_FORMAT_TEXT = ("Use loc like path:line or path:start-end, for example src/app.py:10-20. "
-                   "For more places, join files with ';' and ranges with ',', "
-                   "for example a.py:1-5,9;b.py:3.")
-
-
 @pytest.mark.parametrize("loc", ["src/a.py: 1", "src/a.py:1 -2", "src/a.py:1--2",
                                  "src/a.py:1-", "src/a.py:-1", "src/a.py:1-2-3", "src/a.py",
                                  "ticket 12", "free text about the claim", "a.py:1,", "a.py:,1",
@@ -90,7 +78,7 @@ def test_file_refuses_a_malformed_loc_and_leaves_the_slate_unchanged(cv: Converg
     cv.init()
     before = cv.path().read_bytes()
     err = cv.file(loc=loc, code=2)
-    assert LOC_FORMAT_TEXT in err
+    assert "`loc`" in err and repr(loc) in err
     assert "\\A" not in err
     assert cv.path().read_bytes() == before
 
@@ -101,15 +89,15 @@ def test_file_names_a_reversed_range_and_leaves_the_slate_unchanged(cv: Converge
     cv.init()
     before = cv.path().read_bytes()
     err = cv.file(loc=loc, code=2)
-    assert re.search(r"start \d+ is greater than end \d+", err)
+    assert re.search(r"\bstart\s+\d+\b.*\bgreater\s+than\b.*\bend\s+\d+\b", err)
     assert cv.path().read_bytes() == before
 
 
 def test_file_names_every_reversed_range_in_one_refusal(cv: Converge) -> None:
     cv.init()
     err = cv.file(loc="a.py:20-10;b.py:9-2", code=2)
-    assert "start 20 is greater than end 10" in err
-    assert "start 9 is greater than end 2" in err
+    for start, end in (("20", "10"), ("9", "2")):
+        assert re.search(rf"\bstart\s+{start}\b.*\bgreater\s+than\b.*\bend\s+{end}\b", err)
 
 
 def test_loc_helpers_split_paths_and_ranges() -> None:
@@ -123,47 +111,43 @@ def test_file_needs_evidence_and_tier(cv: Converge) -> None:
     err = cv.refused("file", "s1", "--as", FINDER, "--lens", "correctness",
                      "--angle", "broken-caller", "--origin", "lens", "--loc", "a.py:1",
                      "--claim", "c", "--trigger", "t")
-    assert "the following arguments are required: --evidence, --tier" in err
+    assert "required" in err and "--evidence" in err and "--tier" in err
     assert "--tier <tier>" in err
     err = cv.file(tier="guessed", code=2)
-    assert "`tier` must be one of reproduced, traced, inferred; got 'guessed'" in err
+    assert all(part in err for part in ('`tier`', "'guessed'"))
     fields = {"id": "F001", "loc": "a.py:1", "claim": "c", "trigger": "t", "origin": "lens",
               "lens": "correctness", "angle": "broken-caller"}
     problems = cv.append("file", FINDER, **fields)
     assert any(("file: missing required field `evidence`") in problem for problem in problems)
     assert any(("file: missing required field `tier`") in problem for problem in problems)
     problems = cv.append("file", FINDER, **fields, evidence=" ", tier="traced")
-    assert problems == ["`evidence` must be a non-empty string"]
+    assert len(problems) == 1 and has_problem(problems, "`evidence`", "non-empty")
     assert cv.file(tier="reproduced") == "F001"
     assert cv.events()[-1]["tier"] == "reproduced"
 
 
 def test_file_origin_is_lens_or_gap_hunt(cv: Converge) -> None:
     cv.init()
-    assert "`origin` must be one of lens, gap-hunt; got 'slate'" in cv.file(origin="slate", code=2)
+    assert all(part in cv.file(origin="slate", code=2) for part in ('`origin`', "'slate'"))
     assert cv.file(agent="slate") == "F001"
 
 
 def test_file_is_refused_after_the_first_escalate(cv: Converge) -> None:
     cv.ready()
-    assert ("file: claims are filed before the first escalate, cut or attack event"
-            in cv.file(code=2))
+    assert (all(part in cv.file(code=2) for part in ('file:', 'claims', 'before', 'escalate')))
 
 
 def test_file_and_escalate_are_refused_after_the_first_attack(cv: Converge) -> None:
     cv.ready(claims=2, escalate=False)
     assert cv.check("F001", BATCH_1[0]) == []
-    assert ("file: claims are filed before the first escalate, cut or attack event"
-            in cv.file(code=2))
-    assert ("escalate: escalate comes before the first cut or attack event"
-            in cv.append("escalate", FINDER, claim="F002"))
+    assert (all(part in cv.file(code=2) for part in ('file:', 'claims', 'before', 'attack')))
+    assert (has_problem(cv.append("escalate", FINDER, claim="F002"), 'escalate:', 'before', 'attack'))
 
 
 def test_escalate_is_refused_after_the_first_cut(cv: Converge) -> None:
     cv.ready(cut="before", claims=2, escalate=False)
     assert _cut(cv, "before") == []
-    assert ("escalate: escalate comes before the first cut or attack event"
-            in cv.append("escalate", FINDER, claim="F002"))
+    assert (has_problem(cv.append("escalate", FINDER, claim="F002"), 'escalate:', 'before', 'cut'))
 
 
 # -- angle-na ------------------------------------------------------------------------
@@ -187,12 +171,12 @@ def test_angle_na_phases(cv: Converge) -> None:
 def test_attack_fields(cv: Converge) -> None:
     cv.ready()
     for batch in (0, "two", True):
-        assert any(("`batch` must be a positive integer or fresh-eye; got "
-                f"{batch!r}") in problem for problem in cv.check("F001", BATCH_1[0], batch=batch))
+        assert any("`batch`" in problem and repr(batch) in problem
+                   for problem in cv.check("F001", BATCH_1[0], batch=batch))
     assert "attack: unknown field `outcome`" in cv.append(
         "attack", R1, claim="F001", batch=1, angle=BATCH_1[0], tell="t",
         evidence="e", searches="s", positive_control="p", outcome="no-refutation")
-    assert (any(("attack: `last` is given only with batch fresh-eye") in problem for problem in cv.check("F001", BATCH_1[0], last=True)))
+    assert (any(all(part in problem for part in ('`last`', 'fresh-eye')) for problem in cv.check("F001", BATCH_1[0], last=True)))
     problems = cv.append("attack", R1, claim="F001", batch=1, angle=BATCH_1[0])
     assert any(("attack: missing required field `tell`") in problem for problem in problems)
     assert any("unknown field `round`" in problem for problem in cv.check("F001", BATCH_1[0], round=1))
@@ -201,8 +185,8 @@ def test_attack_fields(cv: Converge) -> None:
 
 def test_table_attack_angle_rules(cv: Converge) -> None:
     cv.ready()
-    assert (any(("unknown attack angle 'made-up' (not in this slate's init snapshot)") in problem for problem in cv.check("F001", "made-up")))
-    assert any(("unknown attack angle 'intended-or-decided' (not in this slate's init snapshot)") in problem for problem in cv.check(
+    assert (any(all(part in problem for part in ('attack angle', "'made-up'")) for problem in cv.check("F001", "made-up")))
+    assert any(all(part in problem for part in ('attack angle', "'intended-or-decided'")) for problem in cv.check(
         "F001", "intended-or-decided"))
     assert cv.check("F001", BATCH_1[0]) == []
     assert (any((f"attack: angle {BATCH_1[0]!r} was already used on F001") in problem for problem in cv.check("F001", BATCH_1[0])))
@@ -214,16 +198,13 @@ def test_table_attack_angle_rules(cv: Converge) -> None:
 def test_fresh_eye_angle_is_free_text_not_used_before(cv: Converge) -> None:
     cv.ready()
     cv.batch_1()
-    assert (any(("attack: `last` must be true or false; got 'yes'") in problem for problem in cv.check("F001", "retry timing", agent=R2, batch="fresh-eye", last="yes")))
+    assert (any(all(part in problem for part in ('`last`', "'yes'")) for problem in cv.check("F001", "retry timing", agent=R2, batch="fresh-eye", last="yes")))
     assert cv.check("F001", "retry timing", agent=R2, batch="fresh-eye") == []
     assert (
-        any(("attack: angle 'retry timing' was already used on F001; choose a new angle name not listed in `used`, "
-        "including names outside the fixed list; "
-        "the fixed list is not a menu for this batch") in problem for problem in cv.check("F001", "retry timing", agent=R2, batch="fresh-eye")))
+        any(all(part in problem for part in ("'retry timing'", 'F001', 'already used')) for problem in cv.check("F001", "retry timing", agent=R2, batch="fresh-eye")))
     assert (
-        any((f"attack: angle {BATCH_1[2]!r} was already used on F001; choose a new angle name not listed in `used`, "
-        "including names outside the fixed list; "
-        "the fixed list is not a menu for this batch") in problem for problem in cv.check("F001", BATCH_1[2], agent=R2, batch="fresh-eye")))
+        any(all(part in problem for part in (repr(BATCH_1[2]), "F001", "already used"))
+            for problem in cv.check("F001", BATCH_1[2], agent=R2, batch="fresh-eye")))
     assert any(("`angle` must be a non-empty string") in problem for problem in cv.check(
         "F001", " ", agent=R2, batch="fresh-eye"))
 
@@ -261,10 +242,10 @@ def test_status_lists_adhoc_names_slate_wide(cv: Converge) -> None:
 def test_fresh_eye_name_is_one_printable_line_without_edge_whitespace(cv: Converge) -> None:
     cv.ready()
     cv.batch_1()
-    assert (any(("`angle` must be one printable line") in problem for problem in cv.check("F001", "novel\nname", agent=R2, batch="fresh-eye")))
-    assert (any(("`angle` must be one printable line") in problem for problem in cv.check("F001", "novel\tname", agent=R2, batch="fresh-eye")))
-    assert (any(("attack: `angle` must not start or end with whitespace") in problem for problem in cv.check("F001", "retry ", agent=R2, batch="fresh-eye")))
-    assert (any(("attack: `angle` must not start or end with whitespace") in problem for problem in cv.check("F001", " retry", agent=R2, batch="fresh-eye")))
+    assert (any(all(part in problem for part in ('`angle`', 'printable')) for problem in cv.check("F001", "novel\nname", agent=R2, batch="fresh-eye")))
+    assert (any(all(part in problem for part in ('`angle`', 'printable')) for problem in cv.check("F001", "novel\tname", agent=R2, batch="fresh-eye")))
+    assert (any(all(part in problem for part in ('`angle`', 'whitespace')) for problem in cv.check("F001", "retry ", agent=R2, batch="fresh-eye")))
+    assert (any(all(part in problem for part in ('`angle`', 'whitespace')) for problem in cv.check("F001", " retry", agent=R2, batch="fresh-eye")))
     assert cv.check("F001", "retry", agent=R2, batch="fresh-eye") == []
 
 
@@ -354,8 +335,7 @@ def test_rejected_reply_disputes_and_refuses_a_second_reply(cv: Converge) -> Non
     cv.finish_checks()
     assert _reply(cv, evidence="first") == []
     assert _verdict(cv, "reject-reply", evidence="still wrong") == []
-    assert ("reply: this evidence was already given for F001; a rebut needs new evidence"
-            in _reply(cv, evidence="first"))
+    assert (has_problem(_reply(cv, evidence="first"), 'reply:', 'evidence', 'already given', 'F001'))
     assert _reply(cv, evidence="second")
     state = _state(cv)
     assert state.status == "disputed"

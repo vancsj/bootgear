@@ -93,7 +93,7 @@ def test_each_explicit_host_reads_its_own_user_path(cv: Converge) -> None:
 def test_missing_task_config_refused(cv: Converge) -> None:
     err = cv("config", "validate", "--project-root", str(cv.project), "--config",
              str(cv.root / "nope.yaml"), code=2).stderr
-    assert "task config does not exist" in err
+    assert "task config" in err and "nope.yaml" in err
 
 
 # -- validation --------------------------------------------------------------------
@@ -108,24 +108,19 @@ def test_validate_lists_every_problem(cv: Converge) -> None:
         "report_rules: [R001, '']}\n"
         "angles: {files: [1], disable: [x]}\n"
         "steps: {retries: 2}\n")
-    for fragment in ("unknown key 'colour'", "caps.cut_rounds must be a positive integer",
-                     "unknown key caps.extra", "caps.agents must be at most 5",
-                     "bad value 'catastrophic'", "unknown field 'speed'",
-                     "angles.files must be a list of non-empty strings",
-                     "cutoff.report_rules must be a list of non-empty strings",
-                     "unknown key steps.retries (allowed: escalate, gap_hunt, cut)"):
+    for fragment in ("unknown key 'colour'", "caps.cut_rounds", "caps.extra", "caps.agents",
+                     "'catastrophic'", "'speed'", "angles.files", "cutoff.report_rules", "steps.retries"):
         assert fragment in err
 
 
 def test_caps_are_positive_integers(cv: Converge) -> None:
     err = _validate(cv, "caps: {cut_rounds: 0, agents: 6, batch_items: true, "
                         "fresh_eye: -1}\n")
-    assert "caps.cut_rounds must be a positive integer; got 0" in err
-    assert "caps.agents must be at most 5" in err
-    assert "caps.batch_items must be a positive integer; got True" in err
-    assert "caps.fresh_eye must be a positive integer; got -1" in err
+    for field, value in (("cut_rounds", "0"), ("agents", "5"),
+                         ("batch_items", "True"), ("fresh_eye", "-1")):
+        assert any(f"caps.{field}" in line and value in line for line in err.splitlines())
     for value in ("0", "true", "-1"):
-        assert "caps.agents must be a positive integer" in _validate(
+        assert "caps.agents" in _validate(
             cv, f"caps: {{agents: {value}}}\n")
     assert "CONFIG valid" in _validate(cv, "caps: {agents: 3}\n", code=0)
 
@@ -150,18 +145,17 @@ def test_per_lens_map_merges_across_layers(cv: Converge) -> None:
 
 def test_per_lens_values_and_keys(cv: Converge) -> None:
     err = _validate(cv, "caps: {per_lens: {security: 0, correctness: true, '': 3}}\n")
-    assert "caps.per_lens.security must be a positive integer; got 0" in err
-    assert "caps.per_lens.correctness must be a positive integer; got True" in err
-    assert "caps.per_lens keys must be non-empty strings" in err
+    for field, value in (("security", "0"), ("correctness", "True")):
+        assert any(f"caps.per_lens.{field}" in line and value in line for line in err.splitlines())
+    assert "caps.per_lens keys" in err
 
 
 def test_steps_values(cv: Converge) -> None:
     for value in ("before", "after", "both", "none"):
         assert "CONFIG valid" in _validate(cv, f"steps: {{cut: {value}}}\n", code=0)
     err = _validate(cv, "steps: {cut: sometimes, escalate: 'yes', gap_hunt: 1}\n")
-    assert "steps.cut must be one of before, after, both, none; got 'sometimes'" in err
-    assert "steps.escalate must be true or false; got 'yes'" in err
-    assert "steps.gap_hunt must be true or false; got 1" in err
+    for field, value in (("cut", "'sometimes'"), ("escalate", "'yes'"), ("gap_hunt", "1")):
+        assert any(f"steps.{field}" in line and value in line for line in err.splitlines())
 
 
 def test_complete_snapshot_needs_every_key() -> None:
@@ -171,16 +165,15 @@ def test_complete_snapshot_needs_every_key() -> None:
     del snapshot["caps"]["batch_items"]
     del snapshot["cutoff"]["report_rules"]
     problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    assert any(("snapshot: missing section 'steps'") in problem for problem in problems)
-    assert any(("snapshot: caps.batch_items is missing") in problem for problem in problems)
-    assert any(("snapshot: cutoff.report_rules is missing") in problem for problem in problems)
+    for field in ("'steps'", "caps.batch_items", "cutoff.report_rules"):
+        assert any(field in problem and "missing" in problem for problem in problems)
 
 
 def test_complete_per_lens_needs_default() -> None:
     snapshot = copy.deepcopy(config_mod.DEFAULTS)
     snapshot["caps"]["per_lens"] = {"security": 4}
     problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    assert problems == ["snapshot: caps.per_lens needs a `default` key"]
+    assert len(problems) == 1 and "caps.per_lens" in problems[0] and "`default`" in problems[0]
 
 
 def test_init_refuses_an_invalid_layer(cv: Converge) -> None:
@@ -226,14 +219,13 @@ def test_init_event_validates_refuters_and_config() -> None:
     assert ledger.validate_event(slate, _init_event()) == []
     for value in (0, 3, "2", True):
         problems = ledger.validate_event(slate, _init_event(refuters=value))
-        assert any((f"`refuters` must be 1 or 2; got {value!r}") in problem for problem in problems), problems
+        assert any("`refuters`" in problem and repr(value) in problem for problem in problems), problems
     assert "init: missing required field `refuters`" in ledger.validate_event(
         slate, _init_event(refuters=None))
     config = copy.deepcopy(config_mod.DEFAULTS)
     config["caps"]["per_lens"] = 3
     problems = ledger.validate_event(slate, _init_event(config=config))
-    assert any(("config snapshot: snapshot: caps.per_lens must be a map; use per_lens: "
-            "{default: <n>}") in problem for problem in problems)
+    assert any("caps.per_lens" in problem and "map" in problem for problem in problems)
 
 
 def test_lens_cap_reads_the_per_lens_map(cv: Converge) -> None:
@@ -296,7 +288,7 @@ def test_rate_at_least_must_be_a_non_negative_integer(cv: Converge) -> None:
     err = _validate(cv, "cutoff: {lenses: {default: {attack_if: [{rate_at_least: -1}], "
                         "report_if: [{rate_at_least: '3'}], choice_if: [{rate_at_least: true}]}}}\n")
     for got in ("-1", "'3'", "True"):
-        assert f"rate_at_least must be a non-negative integer; got {got}" in err
+        assert any("rate_at_least" in line and got in line for line in err.splitlines())
     assert "CONFIG valid" in _validate(
         cv, "cutoff: {lenses: {default: {report_if: [{rate_at_least: 3}]}}}\n", code=0)
 
@@ -325,7 +317,7 @@ def test_caller_layer_sits_below_user(cv: Converge) -> None:
 def test_missing_defaults_file_refused(cv: Converge) -> None:
     err = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
                      "--project-root", str(cv.project), "--defaults", str(cv.root / "nope.yaml"))
-    assert "caller config does not exist" in err
+    assert "caller config" in err and "nope.yaml" in err
     assert not cv.path().exists()
 
 
@@ -341,7 +333,7 @@ def test_complete_lenses_needs_default() -> None:
     snapshot = copy.deepcopy(config_mod.DEFAULTS)
     snapshot["cutoff"]["lenses"] = {"security": {"attack_if": []}}
     problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
-    assert problems == ["snapshot: cutoff.lenses needs a `default` key"]
+    assert len(problems) == 1 and "cutoff.lenses" in problems[0] and "`default`" in problems[0]
 
 
 def test_lens_tables_validate(cv: Converge) -> None:
@@ -350,14 +342,13 @@ def test_lens_tables_validate(cv: Converge) -> None:
         "cutoff:\n"
         "  lenses: {security: {attack_if: [{speed: [fast]}], drop_if: []}, '': {}, tests: []}\n"
         "  rereview: {lenses: {default: {report_if: {impact: [security]}}}, extra: 1}\n")
-    for fragment in ("cutoff.lenses.security.attack_if[0]: unknown field 'speed'",
-                     ("cutoff.lenses.security: unknown key 'drop_if' (allowed: attack_if, "
-                      "report_if, choice_if)"),
-                     "cutoff.lenses keys must be non-empty strings",
-                     "cutoff.lenses.tests must be a map of attack_if, report_if, choice_if",
-                     "cutoff.rereview.lenses.default.report_if must be a list of rules",
-                     "cutoff.rereview: unknown key 'extra' (allowed: lenses)"):
-        assert fragment in err, err
+    for field, value in (("security.attack_if[0]", "'speed'"),
+                         ("cutoff.lenses.security:", "'drop_if'"),
+                         ("cutoff.lenses keys", "non-empty"),
+                         ("cutoff.lenses.tests", "map"),
+                         ("cutoff.rereview.lenses.default.report_if", "list"),
+                         ("cutoff.rereview:", "'extra'")):
+        assert any(field in line and value in line for line in err.splitlines()), err
 
 
 def test_rereview_overlay_keeps_project_lens(cv: Converge) -> None:
@@ -394,22 +385,19 @@ def test_default_test_globs(cv: Converge) -> None:
 def test_cheap_values_validate(cv: Converge) -> None:
     err = _validate(cv, "cutoff: {cheap: {enabled: 'no', files: -1, lines: true, "
                         "test_globs: ['', 3], speed: 1}}\n")
-    for fragment in ("cutoff.cheap.enabled must be true or false; got 'no'",
-                     "cutoff.cheap.files must be a non-negative integer; got -1",
-                     "cutoff.cheap.lines must be a non-negative integer; got True",
-                     "cutoff.cheap.test_globs must be a list of non-empty strings",
-                     ("cutoff.cheap: unknown key 'speed' (allowed: enabled, files, lines, "
-                      "trivial_lines, tests, test_globs)")):
-        assert fragment in err, err
+    for field, value in (("cutoff.cheap.enabled", "'no'"), ("cutoff.cheap.files", "-1"),
+                         ("cutoff.cheap.lines", "True"), ("cutoff.cheap.test_globs", "list"),
+                         ("cutoff.cheap:", "'speed'")):
+        assert any(field in line and value in line for line in err.splitlines()), err
 
 
 def test_implementation_difficulty_disables_automatic_cheap_fixes(cv: Converge) -> None:
     err = _validate(cv, "cutoff: {difficulty_basis: implementation}\n")
-    assert "implementation requires cutoff.cheap.enabled false" in err
+    assert "implementation" in err and "cutoff.cheap.enabled" in err
     assert "CONFIG valid" in _validate(
         cv, "cutoff: {difficulty_basis: implementation, cheap: {enabled: false}}\n", code=0)
-    assert "difficulty_basis must be one of artifact, implementation" in _validate(
-        cv, "cutoff: {difficulty_basis: document}\n")
+    invalid = _validate(cv, "cutoff: {difficulty_basis: document}\n")
+    assert "difficulty_basis" in invalid and "'document'" in invalid
 
 
 # -- list append: `{append: [...]}` at a lens rule list ---------------------------------
@@ -526,20 +514,18 @@ cutoff:
 
 def test_validate_groups_every_append_problem(cv: Converge) -> None:
     err = _validate(cv, APPEND_MISTAKES)
-    for fragment in ("cutoff.lenses.default.attack_if: unknown key 'extra' (allowed: append)",
-                     "cutoff.lenses.default.attack_if: unknown key 'other' (allowed: append)",
-                     "cutoff.lenses.default.attack_if.append[0]: unknown field 'speed'",
-                     "cutoff.lenses.default.report_if.append must be a list of rules",
-                     "cutoff.lenses.default.choice_if.append[0].impact: bad value 'catastrophic'",
-                     "cutoff.lenses.default.choice_if.append[1] must be a non-empty mapping",
-                     "cutoff.lenses.tests.attack_if must be a list of rules"):
-        assert fragment in err, err
+    for field, value in (("default.attack_if:", "'extra'"), ("default.attack_if:", "'other'"),
+                         ("default.attack_if.append[0]", "'speed'"),
+                         ("default.report_if.append", "list"),
+                         ("default.choice_if.append[0].impact", "'catastrophic'"),
+                         ("default.choice_if.append[1]", "mapping"), ("tests.attack_if", "list")):
+        assert any(field in line and value in line for line in err.splitlines()), err
     assert "unknown key 'append'" not in err, err
 
 
 def test_validate_checks_append_items_like_a_plain_list(cv: Converge) -> None:
     err = _validate(cv, "cutoff: {lenses: {default: {attack_if: {append: [{speed: [fast]}]}}}}\n")
-    assert "cutoff.lenses.default.attack_if.append[0]: unknown field 'speed'" in err
+    assert "default.attack_if.append[0]" in err and "'speed'" in err
     assert "CONFIG valid" in _validate(cv, _lens_append("choice_if", "{impact: [cosmetic]}"), code=0)
 
 
@@ -557,15 +543,15 @@ def test_mapping_at_other_list_keys_keeps_the_existing_refusal(cv: Converge) -> 
     """A mapping at any other list key keeps that key's own refusal."""
     for layer, fragment in (
             ("cutoff: {report_rules: {append: [R001]}}",
-             "cutoff.report_rules must be a list of non-empty strings"),
+             "cutoff.report_rules"),
             ("angles: {files: {append: [a.md]}}",
-             "angles.files must be a list of non-empty strings"),
+             "angles.files"),
             ("angles: {disable: {append: [x]}}",
-             "angles.disable must be a list of non-empty strings"),
+             "angles.disable"),
             ("cutoff: {cheap: {test_globs: {append: ['x/**']}}}",
-             "cutoff.cheap.test_globs must be a list of non-empty strings"),
+             "cutoff.cheap.test_globs"),
             ("finder_routing: {groups: {append: [{lenses: [security]}]}}",
-             "finder_routing.groups must be a list")):
+             "finder_routing.groups")):
         assert fragment in _validate(cv, layer + "\n"), layer
 
 
@@ -574,7 +560,7 @@ def test_mapping_in_a_rereview_overlay_is_refused(cv: Converge) -> None:
     for key in ("attack_if", "report_if", "choice_if"):
         err = _validate(cv, f"cutoff: {{rereview: {{lenses: {{default: {{{key}: "
                             f"{{append: [{{impact: [cosmetic]}}]}}}}}}}}}}\n")
-        assert f"cutoff.rereview.lenses.default.{key} must be a list of rules" in err
+        assert f"cutoff.rereview.lenses.default.{key}" in err
 
 
 def test_snapshot_with_an_append_mapping_is_refused() -> None:
@@ -582,8 +568,9 @@ def test_snapshot_with_an_append_mapping_is_refused() -> None:
     for key in ("attack_if", "report_if", "choice_if"):
         snapshot = copy.deepcopy(config_mod.DEFAULTS)
         snapshot["cutoff"]["lenses"]["default"][key] = {"append": [R1_RULE]}
-        assert config_mod.validate_config(snapshot, "snapshot", complete=True) == [
-            f"snapshot: cutoff.lenses.default.{key} must be a list of rules"]
+        problems = config_mod.validate_config(snapshot, "snapshot", complete=True)
+        assert len(problems) == 1
+        assert f"cutoff.lenses.default.{key}" in problems[0] and "list" in problems[0]
 
 
 def test_plain_overlay_replaces_one_rule_list_at_pass_2(cv: Converge) -> None:

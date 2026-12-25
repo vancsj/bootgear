@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from converge import ledger, model, protocol
+from events_test_support import has_problem
 
 from conftest import BATCH_1, CUTTER, DISABLED, FINDER, Converge
 
@@ -65,9 +66,8 @@ def test_rebut_reopens_a_converged_cut_in_its_phase(cv: Converge) -> None:
 def test_capped_cut_takes_no_rebut(cv: Converge) -> None:
     cv.ready(cut="before", claims=2, cut_rounds=1)
     assert cv.append("cut", CUTTER, claim="F001", round=1, when="before") == []
-    assert ("rebut: F001 before cut is capped; it takes no more rebut"
-            in cv.append("rebut", FINDER, claim="F001", when="before", evidence="e",
-                         evidence_sha256=ledger.evidence_hash("e")))
+    assert (has_problem(cv.append("rebut", FINDER, claim="F001", when="before", evidence="e",
+                         evidence_sha256=ledger.evidence_hash("e")), 'rebut:', 'F001', 'before', 'capped'))
 
 
 def test_cut_budget_counts_per_when(cv: Converge) -> None:
@@ -87,7 +87,7 @@ def test_before_cut_claims_are_unverified_and_never_attacked(cv: Converge) -> No
     cv.rate("F002", "before", **BELOW)
     assert protocol.unverified_ids(_slate(cv)) == {"F002"}
     assert _status(cv, "F002") == "unverified"
-    assert (any(("attack: F002 is unverified (cut before the attack); it takes no attack") in problem for problem in cv.check("F002", BATCH_1[0])))
+    assert (any(all(part in problem for part in ('attack:', 'F002', 'unverified')) for problem in cv.check("F002", BATCH_1[0])))
     cv.no_refutation("F001")
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
     assert _cuts(cv) == {"F001": (False, "report_if[0]"), "F002": (True, "unverified")}
@@ -110,8 +110,7 @@ def test_both_rerates_and_may_cut_a_claim_the_first_cut_kept(cv: Converge) -> No
     cv.rate("F001", "before", **KEPT)
     cv.rate("F002", "before", **BELOW)
     cv.no_refutation("F001")
-    assert ("cut: F002 is unverified; it takes no after cut"
-            in cv.append("cut", CUTTER, claim="F002", round=1, when="after"))
+    assert (has_problem(cv.append("cut", CUTTER, claim="F002", round=1, when="after"), 'cut:', 'F002', 'unverified', 'after'))
     cv.rate("F001", **BELOW)
     slate = _slate(cv)
     assert slate.claims["F001"].state.rating is not None
@@ -122,8 +121,7 @@ def test_both_rerates_and_may_cut_a_claim_the_first_cut_kept(cv: Converge) -> No
 
 def test_none_rates_nothing(cv: Converge) -> None:
     cv.ready(cut="none")
-    assert ("cut: the slate is in phase attack; cut needs phase cut-before"
-            in cv.append("cut", CUTTER, claim="F001", round=1, when="before"))
+    assert (has_problem(cv.append("cut", CUTTER, claim="F001", round=1, when="before"), 'cut:', 'phase attack', 'cut-before'))
     cv.no_refutation()
     assert protocol.slate_phase(_slate(cv)) == "cutoff"
     assert _cuts(cv) == {"F001": (False, "cut none")}

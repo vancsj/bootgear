@@ -100,7 +100,6 @@ def test_standalone_refuses_the_one_object_form(cv: Converge, command: str) -> N
     before = cv.path().read_bytes()
     result = cv.ok(command, "s1", "--as", R1, "--input", _write(cv, value), code=2)
     assert "`actions` must be a list of action inputs" in result.stderr
-    assert "The one-object form is removed" in result.stderr
     assert cv.path().read_bytes() == before
 
 

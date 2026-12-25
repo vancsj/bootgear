@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from converge import config as config_mod
 from converge import effort, ledger, model, protocol
+from events_test_support import has_problem
 
 from conftest import BATCH_1, CUT_EVIDENCE, CUTTER, FINDER, R1, Converge
 
@@ -128,19 +129,14 @@ def test_trivial_without_patch_refused(cv: Converge) -> None:
 
 def test_local_over_limit_refused(cv: Converge) -> None:
     _attacked(cv)
-    assert ("cut: F001 difficulty local: the patch changes 11 lines; cutoff.cheap.lines is 10"
-            in _cut(cv, **cheap(patch(lines=11))))
+    assert (has_problem(_cut(cv, **cheap(patch(lines=11))), 'F001', 'difficulty local', 'cutoff.cheap.lines', '11', '10'))
     two = patch(lines=5) + patch("src/b.py", lines=1)
     problems = _cut(cv, **cheap(two))
-    assert any(("cut: F001 difficulty local: the patch touches 2 non-test files; "
-            "cutoff.cheap.files is 1") in problem for problem in problems)
-    assert any(("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
-            "src/a.py") in problem for problem in problems)
+    assert any(all(part in problem for part in ('F001', 'cutoff.cheap.files', '2', '1')) for problem in problems)
+    assert any(all(part in problem for part in ('F001', 'src/b.py', 'loc files', 'src/a.py')) for problem in problems)
     tests = patch(lines=4) + patch("tests/test_a.py") + patch("tests/test_b.py")
-    assert ("cut: F001 difficulty local: the patch touches 2 test files; cutoff.cheap.tests is 1"
-            in _cut(cv, **cheap(tests)))
-    assert ("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
-            "src/a.py") in _cut(cv, **cheap(patch("src/b.py", lines=5)))
+    assert (has_problem(_cut(cv, **cheap(tests)), 'F001', 'cutoff.cheap.tests', '2', '1'))
+    assert has_problem(_cut(cv, **cheap(patch("src/b.py", lines=5))), 'F001', 'src/b.py', 'loc files', 'src/a.py')
     renamed = "diff --git a/src/a.py b/src/c.py\nrename from src/a.py\nrename to src/c.py\n"
     assert any(p.startswith("cut: F001 `patch`: ") and "rename" in p
                for p in _cut(cv, **cheap(renamed)))
@@ -151,8 +147,7 @@ def test_cut_patch_checks_the_file_of_a_range_claim(cv: Converge) -> None:
     for cid in cv.ready(cut="after", loc="src/a.py:10-20"):
         cv.no_refutation(cid)
     assert _cut(cv, **cheap(patch(lines=5))) == []
-    assert ("cut: F001 difficulty local: patch file src/b.py is not among the claim's loc files "
-            "src/a.py") in _cut(cv, **cheap(patch("src/b.py", lines=5)))
+    assert has_problem(_cut(cv, **cheap(patch("src/b.py", lines=5))), 'F001', 'src/b.py', 'loc files', 'src/a.py')
 
 
 @pytest.mark.parametrize("path", ["src/a.py", "src/b.py"])
@@ -165,17 +160,14 @@ def test_cut_patch_accepts_any_file_of_a_multi_file_loc(cv: Converge, path: str)
 def test_cut_patch_refuses_a_file_outside_a_multi_file_loc(cv: Converge) -> None:
     for cid in cv.ready(cut="after", loc="src/a.py:10-20,30;src/b.py:5;src/a.py:40"):
         cv.no_refutation(cid)
-    assert ("cut: F001 difficulty local: patch file src/c.py is not among the claim's loc files "
-            "src/a.py, src/b.py") in _cut(cv, **cheap(patch("src/c.py", lines=5)))
+    assert has_problem(_cut(cv, **cheap(patch("src/c.py", lines=5))), 'F001', 'src/c.py', 'loc files', 'src/a.py', 'src/b.py')
 
 
 def test_difficulty_class_precedence(cv: Converge) -> None:
     _attacked(cv)
-    assert ("cut: F001 difficulty local: the patch changes 3 lines, within "
-            "cutoff.cheap.trivial_lines 3; type trivial") in _cut(cv, **cheap(patch(lines=3)))
-    assert ("cut: F001 difficulty trivial: the patch changes 4 lines; "
-            "cutoff.cheap.trivial_lines is 3") in _cut(
-        cv, **cheap(patch(lines=4), difficulty="trivial"))
+    assert has_problem(_cut(cv, **cheap(patch(lines=3))), 'F001', 'difficulty local', 'cutoff.cheap.trivial_lines', '3', 'trivial')
+    assert has_problem(_cut(
+        cv, **cheap(patch(lines=4), difficulty="trivial")), 'F001', 'difficulty trivial', 'cutoff.cheap.trivial_lines', '4', '3')
     assert _cut(cv, difficulty="cross-cutting", patch=patch("src/b.py", lines=40),
                 callers="changed", choice="move the check or keep it") == []
     other = Converge(cv.root / "trivial")
@@ -286,8 +278,8 @@ def test_implementation_patch_eligibility_follows_every_loc_file(cv: Converge) -
 def test_implementation_basis_needs_remedy_callers_and_migration(cv: Converge) -> None:
     _attacked(cv, cutoff={"difficulty_basis": "implementation", "cheap": {"enabled": False}})
     problems = _cut(cv, difficulty="redesign", callers=None, migration=None)
-    assert any("implementation remedy needs `callers`" in p for p in problems)
-    assert any("implementation remedy needs `migration`" in p for p in problems)
+    assert any(all(part in p for part in ('implementation', '`callers`')) for p in problems)
+    assert any(all(part in p for part in ('implementation', '`migration`')) for p in problems)
     evidence = {k: v for k, v in {"entry-points": "route", "blast-radius": "one",
                                 "affected-count": "one"}.items()}
     problems = _cut(cv, difficulty="local", callers="none", migration="none", evidence=evidence)

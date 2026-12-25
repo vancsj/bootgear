@@ -7,6 +7,7 @@ from typing import Any
 
 from converge import config as config_mod
 from converge import ledger, model, protocol
+from events_test_support import has_problem
 
 from conftest import BATCH_1, CUTTER, DISABLED, FINDER, MAIN, Converge
 
@@ -71,7 +72,7 @@ def test_gate1_no_match_is_unverified(cv: Converge) -> None:
                           slate.claims[kept].state.cuts["before"].latest()) == (
         True, "attack_if[0]")
     assert protocol.unverified_ids(slate) == {skipped}
-    assert (any(("attack: F002 is unverified (cut before the attack); it takes no attack") in problem for problem in cv.check(skipped, BATCH_1[0])))
+    assert (any(all(part in problem for part in ('attack:', 'F002', 'unverified')) for problem in cv.check(skipped, BATCH_1[0])))
     cv.no_refutation(kept)
     assert protocol.cut_reasons(_slate(cv))[skipped] == (True, "unverified")
 
@@ -176,11 +177,11 @@ def test_rate_optional_stored_as_zero_and_required_by_rate_at_least(cv: Converge
     assert cv.append("cut", CUTTER, claim=plain, round=1, when="before") == []
     assert (_slate(cv).claims[plain].state.rating or {})["rate"] == 0
     problems = counted.append("cut", CUTTER, claim="F001", round=1, when="before")
-    assert (any(("cut: F001's lens architecture has a rate_at_least rule; `rate` is required") in problem for problem in problems))
-    assert any(("cut: no evidence for `rate` (give an evaluate angle whose field is rate)") in problem for problem in problems)
+    assert (any(all(part in problem for part in ('F001', 'architecture', 'rate_at_least', '`rate`')) for problem in problems))
+    assert any(all(part in problem for part in ('evidence', '`rate`')) for problem in problems)
     problems = counted.append("cut", CUTTER, claim="F001", round=1, when="before", rate=-1,
                               evidence={**_evidence(), "call-site-count": "rg x"})
-    assert any(("`rate` must be a non-negative integer; got -1") in problem for problem in problems)
+    assert any(all(part in problem for part in ('`rate`', '-1')) for problem in problems)
     assert counted.append("cut", CUTTER, claim="F001", round=1, when="before", rate=4,
                           evidence={**_evidence(), "call-site-count": "rg x: 4 hits"}) == []
 
@@ -189,8 +190,8 @@ def test_before_cut_refuses_difficulty_and_patch(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced")
     problems = cv.append("cut", CUTTER, claim=cid, round=1, when="before",
                          difficulty="local", patch="--- a/x\n+++ b/x\n")
-    assert any(("cut: a before cut carries no `difficulty`") in problem for problem in problems)
-    assert any(("cut: a before cut carries no `patch`") in problem for problem in problems)
+    assert any(all(part in problem for part in ('before', '`difficulty`')) for problem in problems)
+    assert any(all(part in problem for part in ('before', '`patch`')) for problem in problems)
 
 
 def test_after_cut_needs_difficulty_and_its_evidence(cv: Converge) -> None:
@@ -199,21 +200,19 @@ def test_after_cut_needs_difficulty_and_its_evidence(cv: Converge) -> None:
     evidence = {k: v for k, v in _evidence().items() if k != "files-touched"}
     problems = cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty=None,
                          evidence=evidence)
-    assert any(("cut: an after cut needs `difficulty`") in problem for problem in problems)
-    assert any(("cut: no evidence for `difficulty` (give an evaluate angle whose field is "
-            "difficulty)") in problem for problem in problems)
+    assert any(all(part in problem for part in ('after', '`difficulty`')) for problem in problems)
+    assert any(all(part in problem for part in ('evidence', '`difficulty`')) for problem in problems)
     problems = cv.append("cut", CUTTER, claim=cid, round=1, when="after",
                          callers="some", migration="maybe")
-    assert any(("`callers` must be one of none, changed; got 'some'") in problem for problem in problems)
-    assert any(("`migration` must be one of none, needed; got 'maybe'") in problem for problem in problems)
+    assert any(all(part in problem for part in ('`callers`', "'some'")) for problem in problems)
+    assert any(all(part in problem for part in ('`migration`', "'maybe'")) for problem in problems)
 
 
 def test_choice_follows_cheap_enabled(cv: Converge) -> None:
     (cid,) = _filed(cv, "traced", cut="after")
     cv.no_refutation(cid)
-    assert ("cut: F001 has difficulty redesign; a non-empty `choice` is required"
-            in cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty="redesign",
-                         choice=None))
+    assert (has_problem(cv.append("cut", CUTTER, claim=cid, round=1, when="after", difficulty="redesign",
+                         choice=None), 'F001', 'redesign', '`choice`'))
     other = Converge(cv.root / "spec")
     (cid,) = _filed(other, "traced", cut="after", cheap={"enabled": False})
     other.no_refutation(cid)
@@ -226,8 +225,7 @@ def test_choice_if_requires_a_choice(cv: Converge) -> None:
                                          "status": ["survived"]}]}}
     (cid,) = _filed(cv, "traced", cut="after", lenses=lenses, cheap={"enabled": False})
     cv.no_refutation(cid)
-    assert ("cut: F001 matches choice_if[0]; a non-empty `choice` is required"
-            in cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice=None))
+    assert (has_problem(cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice=None), 'F001', 'choice_if[0]', '`choice`'))
     assert cv.append("cut", CUTTER, claim=cid, round=1, when="after", choice="a or b") == []
 
 

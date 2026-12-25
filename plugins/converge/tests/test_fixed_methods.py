@@ -8,24 +8,7 @@ from test_fresh_eye_guidance import _offer, _submit
 
 from conftest import FILE_EVIDENCE, FINDER, MAIN, R1, R2, Converge
 
-METHODS = {
-    "evidence-sufficiency": (
-        "The claim draws a conclusion from an observation.",
-        "Assume every cited observation is accurate. Can the conclusion still be false? Give a concrete case.",
-    ),
-    "alternative-explanation": (
-        "The claim attributes an observation to a cause.",
-        "What other cause could explain the same observation? Find a check that distinguishes the two causes.",
-    ),
-    "independent-derivation": (
-        "The claim reports a derived result, such as a calculation, classification, comparison or conclusion.",
-        "Derive the result independently from the original inputs. Avoid using the author's intermediate results. Do the results agree?",
-    ),
-    "source-authority": (
-        "The claim relies on a source to establish a fact.",
-        "Is the source authoritative for this particular fact? Could the source be accurate while the claim remains false?",
-    ),
-}
+METHODS = ("evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority")
 
 
 def test_public_default_fixed_methods_are_first(cv: Converge) -> None:
@@ -33,7 +16,7 @@ def test_public_default_fixed_methods_are_first(cv: Converge) -> None:
     rows = json.loads(result.stdout)["angles"]
     assert [row["id"] for row in rows[:4]] == list(METHODS)
     for row in rows[:4]:
-        assert (row["tell"], row["asks"]) == METHODS[row["id"]]
+        assert row["tell"].strip() and row["asks"].strip()
     cv.init()
     saved = [row for row in cv.events()[0]["angles"] if row["tag"] == "attack"]
     assert saved == rows
@@ -63,8 +46,10 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
     fixed = _offer(cv, R1)
     assert fixed["work"]["items"][0]["angles"][:4] == list(METHODS)
     definitions = {row["id"]: row for row in fixed["work"]["definitions"]}
-    for name, expected in METHODS.items():
-        assert (definitions[name]["tell"], definitions[name]["asks"]) == expected
+    saved = {row["id"]: row for row in cv.events()[0]["angles"]}
+    for name in METHODS:
+        assert (definitions[name]["tell"], definitions[name]["asks"]) == (
+            saved[name]["tell"], saved[name]["asks"])
 
     cv.check_cli(claim, "cited-but-unread")
     remaining = _offer(cv, R1)

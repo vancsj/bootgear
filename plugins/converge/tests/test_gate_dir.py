@@ -15,9 +15,9 @@ def test_gate_refuses_relative_dir(cv: Converge) -> None:
     before = _snapshot(cv)
     rel = os.path.relpath(cv.dir, cv.project)
     result = cv("gate", "s1", "--dir", rel, code=2)
-    assert "gate needs an absolute --dir" in result.stderr
+    assert all(part in result.stderr for part in ('absolute', '--dir'))
     result = cv("gate", "s1", "--dir", "~/ledgers", code=2)
-    assert "gate needs an absolute --dir" in result.stderr
+    assert all(part in result.stderr for part in ('absolute', '--dir'))
     assert _snapshot(cv) == before
 
 

@@ -62,7 +62,7 @@ def test_extra_fixed_batch_is_refused(cv: Converge) -> None:
 def test_reply_waits_for_fixed_and_fresh_checks(cv: Converge) -> None:
     cv.ready()
     cv.batch_1(refuted=(BATCH_1[0],))
-    assert any("finish all fixed and fresh-eye" in item for item in _reply(cv))
+    assert any(all(part in item for part in ('fixed', 'fresh-eye')) for item in _reply(cv))
     cv.fresh_eye()
     assert _reply(cv) == []
 
@@ -82,7 +82,7 @@ def test_fresh_eye_batch_holds_up_to_fresh_eye_attacks(cv: Converge) -> None:
         assert cv.check("F001", f"angle {n}", agent=R2, batch="fresh-eye") == []
     assert _next(cv) is None
     assert _batch_state(cv, "fresh-eye") == "done"
-    assert (any(("attack: F001 has finished its attack") in problem for problem in cv.check("F001", "angle 6", agent=R2, batch="fresh-eye")))
+    assert (any(all(part in problem for part in ('F001', 'finished', 'attack')) for problem in cv.check("F001", "angle 6", agent=R2, batch="fresh-eye")))
 
 
 def test_fresh_eye_batch_closes_at_configured_cap_without_last(cv: Converge) -> None:

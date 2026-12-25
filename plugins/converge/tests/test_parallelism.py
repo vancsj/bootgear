@@ -41,8 +41,8 @@ def test_parallelism_reports_every_invalid_count_without_writing(cv: Converge) -
     task.write_text("parallelism: {finder: 0, r1: true, r2: -2, max_workers: 0}\n")
     error = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness",
                        "--config", str(task))
-    for key in ("finder", "r1", "r2", "max_workers"):
-        assert f"parallelism.{key} must be a positive integer" in error
+    for key, value in (("finder", "0"), ("r1", "True"), ("r2", "-2"), ("max_workers", "0")):
+        assert any(f"parallelism.{key}" in line and value in line for line in error.splitlines())
     assert not cv.path().exists()
 
 

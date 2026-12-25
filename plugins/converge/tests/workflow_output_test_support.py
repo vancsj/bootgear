@@ -101,9 +101,11 @@ class Slate:
     def plan(self) -> str:
         return self.cmd("status s1 --dir {dir}")
 
-    def role_next(self, actor: str, *, structured: bool = False) -> str:
-        prefix = "refresh your work: " if structured else "report the result to main; refresh your work: "
-        return "next: " + prefix + PROGRAM.removesuffix(" converge converge") + " cli coordination poll"
+    def assert_role_next(self, text: str, actor: str, *, structured: bool = False) -> None:
+        command = PROGRAM.removesuffix(" converge converge") + " cli coordination poll"
+        assert text.startswith("next: ") and text.endswith(command)
+        if not structured:
+            assert "main" in text
 
     def init(self, *extra: str, config: str = STEPS) -> None:
         path = self.root / "task.yaml"

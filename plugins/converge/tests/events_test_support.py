@@ -51,3 +51,8 @@ def _rating(cv: Converge) -> dict[str, Any]:
     rating = _state(cv).rating
     assert rating is not None
     return rating
+
+
+def has_problem(problems: list[str], *parts: str) -> bool:
+    """One problem includes every distinguishing field or value."""
+    return any(all(part in problem for part in parts) for problem in problems)

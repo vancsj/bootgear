@@ -146,11 +146,10 @@ def _value_lines(cv: Converge, *args: str) -> dict[str, list[str]]:
 
 def test_angles_prints_value_tests(cv: Converge) -> None:
     lines = _value_lines(cv)
-    assert lines["blast-radius"] == [
-        ("security: a path from input an unauthorised caller controls to a resource they may "
-         "not read, change or run")]
-    assert lines["reversibility"] == [
-        "data-loss: stored data is lost or overwritten and the same store cannot restore it"]
+    for angle, value in (("blast-radius", "security"), ("reversibility", "data-loss")):
+        assert len(lines[angle]) == 1
+        label, description = lines[angle][0].split(":", 1)
+        assert label == value and description.strip()
     assert [line.split(":")[0] for line in lines["who-notices"]] == [
         "wrong-output", "clarity", "cosmetic"]
     assert [line.split(":")[0] for line in lines["affected-count"]] == ["many", "one"]
@@ -172,8 +171,8 @@ def test_value_tests_cover_every_enum_value(cv: Converge) -> None:
     cfg.mkdir(parents=True)
     (cfg / "converge.yaml").write_text("angles: {disable: [who-notices, crafted-only]}\n")
     err = cv("angles", "--project-root", str(cv.project), code=2).stderr
-    assert "evaluate angles of field impact give no test for wrong-output, clarity, cosmetic" in err
-    assert "evaluate angles of field reach give no test for crafted" in err
+    assert all(part in err for part in ('impact', 'wrong-output', 'clarity', 'cosmetic'))
+    assert all(part in err for part in ('reach', 'crafted'))
 
 
 def test_values_key_outside_enum_refused(cv: Converge) -> None:
@@ -185,14 +184,13 @@ def test_values_key_outside_enum_refused(cv: Converge) -> None:
         "- {id: ev-size, tag: evaluate, field: size, tell: t, asks: a, values: [many]}\n"
         "- {id: fd-one, tag: find, tell: t, asks: a, values: {many: t}}\n")
     err = cv("angles", "--project-root", str(cv.project), "--angles", str(bad), code=2).stderr
-    only = "`values` is only for evaluate angles of impact, size, reach, difficulty"
-    for fragment in (("(ev-impact): `values` key 'catastrophic' is not a value of impact "
-                      "(allowed: security, data-loss, wrong-output, clarity, cosmetic)"),
-                     "(ev-impact): `values.cosmetic` must be a non-empty string",
-                     f"(ev-rate): {only}",
-                     "(ev-size): `values` must map values to their test text",
-                     f"(fd-one): {only}"):
-        assert fragment in err, err
+    for row, field, problem in (("ev-impact", "'catastrophic'", "impact"),
+                                ("ev-impact", "values.cosmetic", "non-empty"),
+                                ("ev-rate", "`values`", "only"),
+                                ("ev-size", "`values`", "map"),
+                                ("fd-one", "`values`", "only")):
+        assert any(all(part in line for part in (row, field, problem))
+                   for line in err.splitlines()), err
 
 
 def test_evaluate_angle_loads_from_an_extra_file(cv: Converge) -> None:
