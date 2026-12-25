@@ -1,14 +1,16 @@
 """`lint` SPLIT and ref-state lines: SPLIT after a rival, mainline recognition, REF-GONE next to a mainline sibling.
 
-Every run is a subprocess against temp ledger roots; ref tests need a clone whose origin URL names the repo
-(`widgets`), so they build one and run every `ledger.py` call from inside it.
+Ref checks use a temporary clone whose origin URL names the repo (`widgets`).
+Commands run from that clone.
 """
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
-from rules_test_support import TempLedgerCase
+from rules_test_support import LEDGER, TempLedgerCase, ledger_cli
+
+from quality.cli_test_support import run_cli
 
 Q = "Which colour is the sky?"
 
@@ -31,11 +33,7 @@ class RefLintCase(TempLedgerCase):
 
     def run_in(self, cwd: Path, *args: str, env: dict[str, str] | None = None
                ) -> subprocess.CompletedProcess[str]:
-        import sys
-
-        from rules_test_support import LEDGER
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=cwd,
-                              env=env or self.env(), capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=env or self.env(), cwd=cwd)
 
     def new(self, cwd: Path, slug: str, *extra: str, question: str = Q) -> None:
         result = self.run_in(cwd, "new", slug, "--local", "--q", question, "--claim", "The sky is blue.",

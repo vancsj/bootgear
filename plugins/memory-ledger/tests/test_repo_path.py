@@ -1,16 +1,17 @@
 """A shared ledger's `Repo:` is a repo name, never a path only one machine can resolve.
 
 Covers `machine_path`, the write gates on `new`, `rival` and `set-repo`, and the
-`REPO-PATH` line in `lint`. Every run is a subprocess against temp ledger roots.
+`REPO-PATH` line in `lint`. Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
 import subprocess
-import sys
 import unittest
 from pathlib import Path
 
-from rules_test_support import LEDGER, TempLedgerCase, _git, _git_repo
+from rules_test_support import LEDGER, TempLedgerCase, _git, _git_repo, ledger_cli
+
+from quality.cli_test_support import run_cli
 
 POSIX_PATH = "/srv/checkouts/app"
 WINDOWS_PATH = "C:\\work\\app"
@@ -26,8 +27,7 @@ def lint_prefix(slug: str, aid: str, value: str) -> str:
 
 class RepoPathCase(TempLedgerCase):
     def run_ledger_in(self, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=cwd,
-                              env=self.env(), capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=self.env(), cwd=cwd)
 
     def entry_path(self, kind: str, slug: str) -> Path:
         return (self.shared if kind == "shared" else self.local) / f"{slug}.md"

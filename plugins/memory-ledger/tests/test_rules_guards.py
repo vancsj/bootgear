@@ -4,7 +4,6 @@ import json
 import re
 import shlex
 import subprocess
-import sys
 from pathlib import Path
 
 from rules_test_support import (
@@ -14,7 +13,10 @@ from rules_test_support import (
     _default_text,
     _git,
     clikit,
+    ledger_cli,
 )
+
+from quality.cli_test_support import run_cli
 
 
 class RuleFileGuardTests(TempLedgerCase):
@@ -62,8 +64,7 @@ class RuleFileGuardTests(TempLedgerCase):
 
     def run_mode(self, mode: str, *args: str) -> subprocess.CompletedProcess[str]:
         env = {**self.env(), clikit.ENV_MODE: mode}
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp, env=env,
-                              capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=env, cwd=self.temp)
 
     def test_rules_does_not_read_through_the_path(self) -> None:
         for shape in self.SHAPES:

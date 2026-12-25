@@ -1,6 +1,6 @@
 """The third ledger kind, `deputy`: constants, root resolution and the default open set.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
@@ -13,6 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from rules_test_support import _git_repo, ledger_cli
+
+from quality.cli_test_support import run_cli
+
 PLUGIN = Path(__file__).resolve().parents[1]
 # `new` signs with this Claude id when the host did not set one, also in a Codex shell.
 os.environ.setdefault("CLAUDE_CODE_SESSION_ID", "deputy-kind-test-session")
@@ -24,13 +28,14 @@ from ledgerlib.config import open_ledgers
 LEDGER = PLUGIN / "scripts" / "ledger.py"
 
 
-def run_ledger(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(LEDGER), *args], capture_output=True, text=True, check=False)
+def run_ledger(*args: str, real: bool = False) -> subprocess.CompletedProcess:
+    if real:
+        return subprocess.run([sys.executable, str(LEDGER), *args], capture_output=True, text=True, check=False)
+    return run_cli(ledger_cli.main, [str(LEDGER), *args], env=dict(os.environ), cwd=Path.cwd())
 
 
 def init_root(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "-C", str(path), "init", "-q"], check=True)
+    _git_repo(path)
     return path
 
 
@@ -123,7 +128,7 @@ class DeputySetupTest(unittest.TestCase):
             (deputy / ".gitignore").write_text(".ledger-cache.json\n", encoding="utf-8")
             roots = ["--root", str(shared), "--local-root", str(local),
                      "--deputy-root", str(deputy)]
-            seeded = run_ledger(*roots, "rules", "--init", "--only", "deputy")
+            seeded = run_ledger(*roots, "rules", "--init", "--only", "deputy", real=True)
             self.assertEqual(seeded.returncode, 0, seeded.stderr)
             self.assertTrue((deputy / "WHAT-BELONGS.txt").is_file())
             charter = run_ledger(*roots, "new", "decisions/_about", "--deputy",

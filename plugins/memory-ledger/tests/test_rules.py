@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 import unittest
 
 from rules_test_support import (
@@ -17,7 +16,10 @@ from rules_test_support import (
     _default_text,
     _git,
     clikit,
+    ledger_cli,
 )
+
+from quality.cli_test_support import run_cli
 
 
 class RulesCommandTests(TempLedgerCase):
@@ -190,8 +192,7 @@ class WrapperAndJsonTests(TempLedgerCase):
 
     def run_direct(self, *args: str, mode: str = "prose") -> subprocess.CompletedProcess[str]:
         env = {**self.env(), clikit.ENV_MODE: mode}
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp, env=env,
-                              capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=env, cwd=self.temp)
 
     @staticmethod
     def next_of(result: subprocess.CompletedProcess[str], mode: str) -> str:

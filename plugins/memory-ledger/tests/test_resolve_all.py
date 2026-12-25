@@ -1,6 +1,6 @@
 """`resolve --all`: every match is printed, and the default still applies the score-gap cut.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
@@ -10,6 +10,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from rules_test_support import _git_repo, ledger_cli
+
+from quality.cli_test_support import run_cli
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -36,8 +40,7 @@ class ResolveAllTest(unittest.TestCase):
         cls.roots = []
         for name in ("shared", "local", "deputy"):
             root = base / name
-            root.mkdir()
-            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            _git_repo(root)
             cls.roots.append(str(root))
         for slug, question, claim in ENTRIES:
             r = cls.ledger("new", slug, "--shared", "--q", question, "--claim", claim,
@@ -49,11 +52,12 @@ class ResolveAllTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     @classmethod
-    def ledger(cls, *args: str) -> subprocess.CompletedProcess:
+    def ledger(cls, *args: str, real: bool = False) -> subprocess.CompletedProcess:
         shared, local, deputy = cls.roots
-        return subprocess.run([sys.executable, str(LEDGER), "--root", shared,
-                               "--local-root", local, "--deputy-root", deputy, *args],
-                              capture_output=True, text=True, check=False)
+        argv = [str(LEDGER), "--root", shared, "--local-root", local, "--deputy-root", deputy, *args]
+        if real:
+            return subprocess.run([sys.executable, *argv], capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, argv, env=dict(os.environ), cwd=Path.cwd())
 
     def listed_slugs(self, stdout: str) -> list[str]:
         return [line.split()[2] for line in stdout.splitlines()
@@ -65,7 +69,7 @@ class ResolveAllTest(unittest.TestCase):
                  ("exact", "tools/uv-scripts", ("--all",), True, True))
         for case, query, flags, all_matches, exact in cases:
             with self.subTest(case=case):
-                result = self.ledger("resolve", query, *flags)
+                result = self.ledger("resolve", query, *flags, real=case == "limited")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 if exact:
                     self.assertIn("EXACT    tools/uv-scripts", result.stdout)

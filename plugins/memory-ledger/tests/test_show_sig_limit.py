@@ -1,6 +1,6 @@
 """`show` prints every ✗ and the newest few ✓; `--all-sigs` prints every signature.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ import unittest
 from pathlib import Path
 
 from bootgear_cli.clikit import gear_command
+from rules_test_support import _git_repo, ledger_cli
+
+from quality.cli_test_support import run_cli
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -43,8 +46,7 @@ class ShowSigLimitTest(unittest.TestCase):
         cls.roots = []
         for name in ("shared", "local", "deputy"):
             root = base / name
-            root.mkdir()
-            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            _git_repo(root)
             cls.roots.append(str(root))
         r = cls.ledger("new", SLUG, "--shared", "--q", QUESTION, "--claim", CLAIM,
                        "--because", "Because: test. Context: none.", "--evidence", "true",
@@ -64,12 +66,16 @@ class ShowSigLimitTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     @classmethod
-    def ledger(cls, *args: str, session: str = AUTHOR, host: str = "claude") -> subprocess.CompletedProcess:
+    def ledger(cls, *args: str, session: str = AUTHOR, host: str = "claude",
+               real: bool = False) -> subprocess.CompletedProcess:
         shared, local, deputy = cls.roots
         env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "BOOTGEAR_HOST": "claude"}
-        return subprocess.run([sys.executable, str(LEDGER), "--host", host, "--session-id", session, "--root", shared,
-                               "--local-root", local, "--deputy-root", deputy, *args],
-                              capture_output=True, text=True, check=False, env=env)
+        argv = [str(LEDGER), "--host", host, "--session-id", session, "--root", shared,
+                "--local-root", local, "--deputy-root", deputy, *args]
+        if real:
+            return subprocess.run([sys.executable, *argv], capture_output=True, text=True,
+                                  check=False, env=env)
+        return run_cli(ledger_cli.main, argv, env=env, cwd=Path.cwd())
 
     @staticmethod
     def sig_lines(stdout: str) -> tuple[list[str], list[str]]:
@@ -100,7 +106,7 @@ class ShowSigLimitTest(unittest.TestCase):
         self.assertIn(f"{TOTAL_YES}✓/1✗", r.stdout, r.stdout)
 
     def test_all_sigs_prints_every_signature(self) -> None:
-        r = self.ledger("show", SLUG, "--all-sigs")
+        r = self.ledger("show", SLUG, "--all-sigs", real=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         yes, no = self.sig_lines(r.stdout)
         self.assertEqual(len(yes), TOTAL_YES, r.stdout)

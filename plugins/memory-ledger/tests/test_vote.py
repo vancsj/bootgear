@@ -1,6 +1,6 @@
 """`vote` and `show --json`: a same-claim answer on a similar question gains checks, nothing else.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
@@ -11,6 +11,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from rules_test_support import _git_repo, ledger_cli
+
+from quality.cli_test_support import run_cli
 
 PLUGIN = Path(__file__).resolve().parents[1]
 LEDGER = PLUGIN / "scripts" / "ledger.py"
@@ -29,8 +33,7 @@ class VoteTest(unittest.TestCase):
         self.roots = []
         for name in ("shared", "local", "deputy"):
             root = base / name
-            root.mkdir()
-            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            _git_repo(root)
             self.roots.append(str(root))
         r = self.ledger("new", "decisions/scripts-uv", "--deputy", "--q", QUESTION,
                         "--claim", CLAIM, "--because", "Because: test. Context: none.",
@@ -40,15 +43,16 @@ class VoteTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def ledger(self, *args: str) -> subprocess.CompletedProcess:
+    def ledger(self, *args: str, real: bool = False) -> subprocess.CompletedProcess:
         shared, local, deputy = self.roots
-        return subprocess.run([sys.executable, str(LEDGER), "--root", shared,
-                               "--local-root", local, "--deputy-root", deputy, *args],
-                              capture_output=True, text=True, check=False)
+        argv = [str(LEDGER), "--root", shared, "--local-root", local, "--deputy-root", deputy, *args]
+        if real:
+            return subprocess.run([sys.executable, *argv], capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, argv, env=dict(os.environ), cwd=Path.cwd())
 
-    def vote(self, question: str, claim: str, check: str) -> subprocess.CompletedProcess:
+    def vote(self, question: str, claim: str, check: str, *, real: bool = False) -> subprocess.CompletedProcess:
         return self.ledger("vote", "--question", question, "--claim", claim,
-                           "--evidence", check, "--only", "deputy")
+                           "--evidence", check, "--only", "deputy", real=real)
 
     def show_json(self) -> dict:
         r = self.ledger("show", "decisions/scripts-uv", "--only", "deputy", "--data")
@@ -87,7 +91,7 @@ class VoteTest(unittest.TestCase):
                 self.assertEqual(self.show_json()["answers"][0]["evidence"], expected)
 
     def test_same_check_twice_is_unchanged(self) -> None:
-        self.assertEqual(self.vote(QUESTION, CLAIM, "test -n b").returncode, 0)
+        self.assertEqual(self.vote(QUESTION, CLAIM, "test -n b", real=True).returncode, 0)
         r = self.vote(QUESTION, CLAIM, "test -n b")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("UNCHANGED decisions/scripts-uv a1", r.stdout)

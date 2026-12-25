@@ -1,9 +1,10 @@
 """The per-ledger rule file: `rules`, `save`, `doctor`, `resolve`, `new` and the shipped defaults.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import shlex
 import shutil
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from functools import cache
 from pathlib import Path
 
 # `new` signs with this Claude id when the host did not set one, also in a Codex shell.
@@ -19,6 +21,8 @@ os.environ.setdefault("CLAUDE_CODE_SESSION_ID", "rules-test-session")
 os.environ["BOOTGEAR_HOST"] = "claude"
 
 from bootgear_cli.clikit import gear_command
+
+from quality.cli_test_support import run_cli
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN / "scripts"
@@ -35,9 +39,18 @@ import ledger as ledger_cli
 from bootgear_cli import clikit
 
 
+@cache
+def _empty_git() -> Path:
+    root = Path(tempfile.mkdtemp(prefix="ledger-git-template-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    return root / ".git"
+
+
 def _git_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    if not (path / ".git").exists():
+        shutil.copytree(_empty_git(), path / ".git")
 
 
 def _git(root: Path, *args: str) -> str:
@@ -70,9 +83,11 @@ class TempLedgerCase(unittest.TestCase):
                    GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
         return env
 
-    def run_ledger(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp,
-                              env=self.env(), capture_output=True, text=True, check=False)
+    def run_ledger(self, *args: str, real: bool = False) -> subprocess.CompletedProcess[str]:
+        if real:
+            return subprocess.run([sys.executable, str(LEDGER), *args], cwd=self.temp,
+                                  env=self.env(), capture_output=True, text=True, check=False)
+        return run_cli(ledger_cli.main, [str(LEDGER), *args], env=self.env(), cwd=self.temp)
 
     def ok(self, *args: str) -> str:
         result = self.run_ledger(*args)

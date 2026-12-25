@@ -1,6 +1,6 @@
 """`cleanup`: scope, two-verdict removal, kept entries, folders, restore and ledger setups.
 
-Every run is a subprocess against temp ledger roots; nothing here touches a real ledger.
+Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from rules_test_support import RULES_DIR, RULES_FILE, TempLedgerCase
+from rules_test_support import RULES_DIR, RULES_FILE, TempLedgerCase, _git_repo
 
 TODAY = datetime.datetime.now(datetime.UTC).date().isoformat()
 
@@ -30,8 +30,7 @@ class CleanupCase(TempLedgerCase):
                               capture_output=True, text=True, check=True).stdout
 
     def repo(self, root: Path) -> Path:
-        root.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        _git_repo(root)
         return root
 
     def entry(self, root: Path, slug: str, note: str = "look.", asserted: bool = False) -> Path:
@@ -86,7 +85,9 @@ class ScopeTests(CleanupCase):
     def test_first_run_takes_every_entry_but_the_folder_charters(self) -> None:
         self.seed(self.local, "tech/_about", "tech/one", "tech/two")
         self.seed(self.shared, "tech/team")
-        out = self.start()
+        result = self.run_ledger("cleanup", "start", real=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        out = result.stdout
         self.assertEqual(sorted(self.in_scope(out)),
                          ["local tech/one", "local tech/two", "shared tech/team"])
         self.assertRegex(out, r"(?m)^SCOPE +local +2 of 2 entries, no finished cleanup")
@@ -391,7 +392,10 @@ class SetupTests(CleanupCase):
                  ("deputy", True, "decisions/one", "deputy decisions/one"))
         for case, local_open, slug, expected in cases:
             with self.subTest(case=case):
-                self.extra_env = {} if local_open else {"LEDGER_LOCAL_ROOT": str(self.temp / "absent"), "LEDGER_DEPUTY_ROOT": str(self.temp / "absent")}
+                self.extra_env = {} if local_open else {
+                    "LEDGER_LOCAL_ROOT": str(self.temp / "absent-local"),
+                    "LEDGER_DEPUTY_ROOT": str(self.temp / "absent-deputy"),
+                }
                 if local_open:
                     self.seed(self.local, "tech/a")
                 scope = self.in_scope(self.start())
