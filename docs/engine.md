@@ -33,11 +33,9 @@ start -> clarify --(goal confirmed, settlement written)--> execute
      +--> succeeded | failed  ->  converge prune  ->  final pitch  ->  session close
 ```
 
-- **clarify** assesses the request, chooses a fixed or custom workflow, then validates
-  the state machine (built-in, project override, per-run adjustment), shows its
-  diagram and every `leave_check` command for approval, and drafts `goal` with
-  explicit *succeeded when* and *failed when* conditions. Only after the user
-  confirms `goal` does it call `task session init`, once.
+- **clarify** assesses the request and validates a fixed or custom workflow.
+  It shows the diagram and exit commands for approval.
+  The goal specifies success and failure. After approval, it calls `task session init` once.
 - **execute** first runs `task session validate`; a refusal fails the run. Each
   iteration then recalls, resumes any open debate question, does the current
   node's work, and transitions only when a branch destination is reached.

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import uuid
 from pathlib import Path
 
 import yaml
@@ -166,6 +167,8 @@ def cmd_transition(args: argparse.Namespace) -> None:
                                   args.leave_arg or [], task_folder, str(path.parent))
         operation = _run_machine(text, path)[1].get("operations", {}).get(current, {})
         for check, program in zip(checks, programs):
+            if program == ["task", "test", "gate", "--expect", "passed"]:
+                program = [*program, "--run-id", args.run_id, "--dir", str(path.parent)]
             try:
                 argv = _run_leave_check(current, program, project=operation.get("project_checks", False))
             except LeaveRefused as refused:
@@ -361,7 +364,7 @@ def cmd_amend(args: argparse.Namespace) -> None:
         if current not in new_machine["nodes"]:
             problems.append(("--machine-file", (f"has no '{current}' node — the run's "
                                                 f"current node must stay in the machine")))
-        elif new_machine == old_machine:
+        elif new_machine == {k: v for k, v in old_machine.items() if k != "test_series"}:
             problems.append(("--machine-file", (f"is identical to the machine in force "
                                                 f"(v{from_version}) — nothing to amend")))
         else:
@@ -380,6 +383,8 @@ def cmd_amend(args: argparse.Namespace) -> None:
     edges_changed = [n for n in new_nodes
                      if n in old_nodes and state_machine.edges(new_nodes[n]) != state_machine.edges(old_nodes[n])]
     to_version = from_version + 1
+    if any(node.get("test_record") for node in new_nodes.values()):
+        new_machine["test_series"] = uuid.uuid4().hex
     entry = _machine_entry(to_version, current, reason, new_machine)
     decision = (f"- {_now()} [solo] AMENDMENT state_machine: v{from_version} -> "
                 f"v{to_version} (added: {', '.join(added) or 'none'}; removed: "
@@ -411,7 +416,9 @@ def cmd_show(args: argparse.Namespace) -> None:
     path = _ledger_path(args.run_id, args.dir)
     text = _read_text(path)
     version, machine = _run_machine(text, path)
-    machine.pop("operations", None)
+    if "test_series" not in machine:
+        machine.pop("operations", None)
+    machine.pop("test_series", None)
     source = "settlement" if version == 1 else f"## {MACHINES_SECTION} v{version}"
     current = _current_node(text, path)
     emit(args.output_mode,

@@ -74,6 +74,31 @@ After approval, put the definition in the settlement's literal `state_machine` b
 Init stores the expanded graph. Recall and transitions use the stored version.
 An amendment compares against the active version and preserves the current gate.
 
+### Optional test records
+
+```yaml
+start: run
+nodes:
+  run:
+    uses: test
+    input: change
+    test_record: true
+    test_commands: [[npm, test], [npm, run, lint]]
+    next: {pass: succeeded}
+```
+
+The example requires both commands in the same working directory.
+Each pass or no_suite exit runs `task test gate --expect passed`.
+With no `test_commands` list, all commands attempted on this visit count. At least one must run.
+A retry supersedes the previous result for that command as soon as it starts.
+A new program that cannot start adds no suite. A failed retry invalidates its earlier result.
+The runner uses the caller's environment. It has no default time limit.
+Set `ENGINE_LEAVE_CHECK_TIMEOUT` in seconds to limit both tests and checks. Leave checks default to 120 seconds.
+The gate requires completed zero exits, saved output and unchanged files in the working directory.
+In Git it checks tracked and non-ignored files. Elsewhere it checks regular files under that directory.
+A zero exit cannot establish test coverage.
+No fixed workflow enables this option. Force skips the gate without recording success.
+
 ## Complete graph schema
 
 ```yaml

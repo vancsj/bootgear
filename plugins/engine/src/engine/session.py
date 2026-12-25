@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import sys
 import textwrap
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -130,6 +131,8 @@ def _init(args: argparse.Namespace) -> None:
         refuse(f"session init refused for {path}: {len(problems)} problem(s)", problems)
     if machine and "operations" in machine:
         from .state_views import STATE_MACHINE_FIELD_RE
+        if any(node.get("test_record") for node in machine["nodes"].values()):
+            machine["test_series"] = uuid.uuid4().hex
         block = textwrap.indent(yaml.safe_dump(machine, sort_keys=False, allow_unicode=True), "  ")
         settlement = STATE_MACHINE_FIELD_RE.sub(lambda _: "state_machine: |\n" + block, settlement, count=1)
     settlement, task_folder = _bind_task_folder(settlement)

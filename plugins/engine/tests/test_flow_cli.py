@@ -185,6 +185,7 @@ nodes:
 
 @pytest.mark.parametrize("operation", [
     "uses: review, input: change",
+    "uses: test, input: change, test_record: true",
 ])
 def test_nonstandard_result_warns_about_missing_gate(tmp_path, task, operation):
     path = tmp_path / "flow"

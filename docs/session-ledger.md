@@ -52,7 +52,9 @@ The file always has five sections, in this order: `settlement`, `decisions`, `to
 
 ## Sections
 
-**Settlement.** This is the YAML output of `clarify`. It holds the optional task type, request assessment, approach, principles, per-domain `source_of_truth`, the debate rules and roster, the domain-skill manifest, autonomy scope, `goal`, the resolved `state_machine` (a block scalar) and `session_dir`. The [operations](state-machine.md#operations) can require `work_dir`, `task_folder`, `triage_cutoff` or `artefact_review`. A ticket author can also record `ticket_path` and `owned_artifacts`; see below.
+**Settlement.** This is the YAML output of `clarify`. It records the optional task type, request assessment, approach, principles and sources of truth.
+It includes debate rules, roster, domain skills, permissions and goal.
+The `state_machine` block holds the expanded graph. The `session_dir` field identifies the ledger directory. The [operations](state-machine.md#operations) can require `work_dir`, `task_folder`, `triage_cutoff` or `artefact_review`. A ticket author can also record `ticket_path` and `owned_artifacts`; see below.
 
 - `init` writes the settlement once. It refuses when a ledger for that run already exists, unless `--force` is passed; `--force` overwrites the existing ledger, closed or not. `--force` is refused when the ledger lists `owned_artifacts`. `init` also refuses a settlement that has a line which looks like a section heading.
 - `init` always replaces any `session_dir:` value in the settlement with the directory it resolved itself.

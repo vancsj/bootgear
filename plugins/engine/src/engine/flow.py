@@ -22,6 +22,10 @@ def bind(source: dict) -> dict:
     if any(not isinstance(name, str) or not name for name in nodes):
         raise ValueError("node names must be nonempty strings")
     if not is_definition(source):
+        mixed = [name for name, node in nodes.items() if isinstance(node, dict)
+                 and ("test_record" in node or "test_commands" in node)]
+        if mixed and "operations" not in source:
+            raise ValueError(f"{', '.join(mixed)}: use test_record with uses: test and a pass or no_suite result")
         if "operations" in source:
             records = source["operations"]
             if not isinstance(records, dict) or any(
@@ -31,7 +35,7 @@ def bind(source: dict) -> dict:
         return source
     machine = expand(source)
     machine["operations"] = {
-        name: {key: node[key] for key in ("uses", "input", "next", "rounds") if key in node}
+        name: {key: node[key] for key in ("uses", "input", "next", "rounds", "test_record", "test_commands") if key in node}
         for name, node in nodes.items() if not node.get("terminal")
     }
     for name, record in machine["operations"].items():

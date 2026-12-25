@@ -14,6 +14,8 @@ def changes(machine: dict, baseline: dict | None) -> list[str]:
     warnings = review_routes(machine)[1]
     for name, operation in machine.get("operations", {}).items():
         exits = operation.get("next", {})
+        if operation.get("test_record") and not {"pass", "no_suite"}.intersection(exits):
+            warnings.append(f"{name}: test_record has no pass or no_suite result. No default test gate runs.")
         if operation.get("uses") == "review" and "pass" not in exits:
             warnings.append(f"{name}: review has no pass result. No default review gate runs.")
     if baseline is None:

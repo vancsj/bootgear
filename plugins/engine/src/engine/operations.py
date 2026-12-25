@@ -139,13 +139,28 @@ def _node(name: str, source: dict, errors: list[str]) -> tuple[dict, dict, dict]
             _append(checks, destination, [check])
     node = {key: deepcopy(value) for key, value in source.items()
             if key not in _SOURCE_KEYS | {"next", "reminder"}}
+    if "test_record" in source:
+        if operation != "test" or not isinstance(source["test_record"], bool):
+            errors.append(f"node '{name}': test_record requires a boolean on a test operation")
+        elif source["test_record"]:
+            node["test_record"] = True
+            for result in ("pass", "no_suite"):
+                if result in results:
+                    _append(checks, results[result], [{"argv": ["task", "test", "gate", "--expect", "passed"]}])
+    if "test_commands" in source:
+        commands = source["test_commands"]
+        if (not node.get("test_record") or not isinstance(commands, list) or not commands
+                or any(not isinstance(argv, list) or not argv or
+                       any(not isinstance(part, str) or not part.strip() for part in argv) for argv in commands)):
+            errors.append(f"node '{name}': test_commands needs test_record and a list of command arrays")
     reminder = deepcopy(source.get("reminder", {}))
     if not isinstance(reminder, dict):
         errors.append(f"node '{name}': reminder must be a mapping")
         reminder = {}
     if isinstance(operation, str) and operation in OPERATIONS:
         defaults = OPERATIONS[operation]
-        reminder.setdefault("do", defaults[0])
+        action = "Use task test run -- PROGRAM [ARG ...] for each test. Read the output."
+        reminder.setdefault("do", action if node.get("test_record") else defaults[0])
         reminder.setdefault("leave", defaults[1])
     for key in ("do", "leave", "branches"):
         if key in source:

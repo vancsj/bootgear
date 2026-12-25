@@ -54,6 +54,12 @@ Start a run with `/engine:start <your task>` (Codex: `$engine:start`). It is the
 
 A step can go back, for example from review to a fix. See [all branches](../../docs/state-machine.md#built-in-workflows).
 
+## Record a test
+
+For a custom test step with [test records](../../docs/state-machine.md#optional-test-records), run `task test run -- npm test`.
+Repeat for each required command in the same directory. Read the saved output.
+Keep generated files outside the target or ignore them in Git.
+
 ## Configure
 
 - **Replace a workflow:** add `.bootgear/config/state-machine-<task_type>.yaml`.
