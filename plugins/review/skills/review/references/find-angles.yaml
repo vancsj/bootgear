@@ -178,25 +178,27 @@
   lens: tests
   tell: The change adds, edits, loosens, skips or enables a test, mock, fixture or expected value.
   asks: >-
+    Apply the project's test rules first. Otherwise, require tests only for behavior a user can reach.
+    Exclude test helpers, fixtures, fake servers, quality gates and test runners unless the product is a test tool.
     Name a wrong implementation. Does the test fail with it?
     Does the test check the value and not only the status or the call?
     Does the mock accept any argument? Does the fixture match the data that the code gets in real use?
     Is the expected value independent of the code, and not just a default?
     If the change edits an expected value, is the new value correct, or is it the output of the bug?
     Does a rename of a private helper break the test?
-    Does a skipped or loosened test state a reason that still holds? Does a bypassed check have a recorded follow-up, in a ticket or issue where the project tracks them?
+    Does a skipped or loosened test still guard the user-reachable failure that needs coverage?
     Does an enabled test run now, check the right behavior, and fail on the code before the fix?
 
 - id: untested-path
   tag: find
   lens: tests
-  tell: The change adds or edits a branch, guard, fallback, threshold, response, retry, entry point or public function or method. Or a request or ticket names an acceptance point.
+  tell: The change affects behavior that a user of the software can reach, or a request names such behavior.
   asks: >-
-    Which existing test fails with wrong behavior on this path, directly or through a caller?
-    If there is none, name an input that fails unnoticed.
-    Check these cases: side effects after an early return, the fallback result, and the last retry.
-    Check the limit itself and both neighbors, invalid input, each role or state, and each sibling entry point.
-    Does a test cover each acceptance point, for every variant it names?
+    Apply the project's test rules first. Otherwise, name the user action and wrong result before reporting a missing test.
+    Which existing test catches that result, directly or through a caller?
+    Exclude test helpers, fixtures, fake servers, quality gates and test runners unless the product is a test tool.
+    Do not require tests for wording, removed formats, or cases that normal use never reaches.
+    Preserve coverage of output formats that users or programs depend on.
 
 - id: flaky-or-leaking-test
   tag: find

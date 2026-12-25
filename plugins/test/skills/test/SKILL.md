@@ -32,7 +32,11 @@ Pass active run paths to the override. Require the same report format. Keep an i
 
 Use only the requested sub-tasks.
 
-1. **Write cases.** Cover the requested behavior and edge cases. Use the project's framework and conventions.
+1. **Write cases.** Apply project test rules first. Otherwise, cover behavior a user of the software can reach.
+   Name the user action and wrong result. Reuse a test that already catches it.
+   Skip wording, removed formats, and cases that normal use never reaches.
+   Preserve output formats that users or programs depend on.
+   Use the project's framework and conventions.
    If none apply, choose a simple approach and report it.
    If `.bootgear/config/test-standard.md` exists, cite its applicable rule ID for each case.
 2. **Run tests.** Run the affected suite. Record the exact command and actual output.
@@ -44,7 +48,10 @@ Use only the requested sub-tasks.
 
 ## Rules
 
-Scale coverage to risk. For a small change, write a few cases and run the affected tests.
+Project test rules override these defaults.
+Test helpers, fixtures, fake servers, quality gates and test runners need no tests of their own.
+When the product is a test tool, cover its user-reachable behavior.
+Scale coverage to risk. For a small change, add cases only for an uncovered user-reachable failure and run the affected tests.
 For a large or high-risk change, expand coverage. Run unit tests plus integration or end-to-end tests.
 Triage each failure with evidence.
 

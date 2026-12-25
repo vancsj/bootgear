@@ -5,7 +5,7 @@ Give each finder its selected rows, the diff, and the linked ticket. Record each
 | Lens | Finder brief |
 |---|---|
 | `correctness` | Find changed behavior that fails for a reachable input or event order. Check edge cases, failure paths, and state. |
-| `tests` | Find changed behavior that no test would catch breaking. Find tests that cannot fail. |
+| `tests` | Apply project test rules first. Otherwise, report gaps only for user-reachable behavior and name the wrong result. Exclude test-tool code unless the product is a test tool. Skip wording, removed formats, and unreachable cases. Find tests that cannot reject a real failure. |
 | `security` | Check injection, authorization, authentication, and secrets. Find a path to unauthorized data or effects. |
 | `architecture` | Check fit with surrounding code. Require an angle tell in the diff and a cost scenario in the repo. |
 | `simplicity` | Find abstractions, branches, complexity, or duplicate utilities the change can remove without changing behavior. |
