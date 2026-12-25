@@ -67,6 +67,10 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
         gate that blocks any second nudge with an unchanged activity epoch
         would make this case unreachable."""
         ledger_path, marker_path = self._setup_home_ledger()
+        self.assertEqual(self._run_hook(cwd=str(self.session_dir)), {})
+        marker = json.loads(marker_path.read_text())
+        marker["last_checked_at"] = 0.0
+        marker_path.write_text(json.dumps(marker))
 
         old_ts = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 600))
         self._backdate_started(ledger_path, old_ts)

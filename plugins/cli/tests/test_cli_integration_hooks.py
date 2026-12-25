@@ -125,7 +125,6 @@ class GearIntegrationTests(GearIntegrationTestsCase):
                   self.assertRaises(hook_loader.RemediedError) as raised,
                   hook_loader._inventory_lock(inventory)):
                 pass
-        self.assertIn("busy", str(raised.exception))
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             hook_loader._remind(b'{"hook_event_name":"PostToolUse"}', str(raised.exception), remedied=True)

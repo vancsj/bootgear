@@ -155,6 +155,7 @@ class WorkDirTest(SettlementCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("1 problem(s)", result.stderr)
         self.assertIn("work_dir", result.stderr)
+        self.assertIn("design-doc", result.stderr.splitlines()[-1])
 
     def test_work_dir_accepts_an_absolute_or_home_path(self):
         for value in ("~/notes", str(self.tmp / "notes")):
@@ -168,12 +169,16 @@ class WorkDirTest(SettlementCase):
                 result = self._validate("design-doc", f"work_dir: {value}\n")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("work_dir", result.stderr)
+                problem = result.stderr.splitlines()[-1]
+                self.assertIn("absolute", problem)
+                self.assertNotIn("required", problem)
 
     def test_init_refuses_a_design_doc_run_with_no_work_dir(self):
         result = self._init("design-run", "design-doc")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("1 problem(s)", result.stderr)
         self.assertIn("work_dir", result.stderr)
+        self.assertIn("design-doc", result.stderr.splitlines()[-1])
         self.assertFalse((self.session_dir / "design-run.md").exists())
 
     def test_init_keeps_a_settled_work_dir(self):

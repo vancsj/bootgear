@@ -88,10 +88,12 @@ def _next(cv: Converge, rest: str) -> str:
     return f"{GEAR_COMMAND} {rest.format(dir=shlex.quote(str(cv.dir)))}"
 
 
-def _assert_writer_next(cv: Converge, text: str, actor: str, structured: bool = False) -> None:
+def _assert_writer_next(cv: Converge, text: str, actor: str, batched: bool = False) -> None:
     command = GEAR_COMMAND.removesuffix(" converge converge") + " cli coordination poll"
     assert text.endswith(command)
-    if not structured:
+    if batched:
+        assert "main" not in text
+    else:
         assert "main" in text
 
 

@@ -91,10 +91,10 @@ class LeaveCheckSchemaTest(unittest.TestCase):
 
     def test_invalid_values_are_each_listed(self):
         cases = (
-            ("leave_check: []", ("reminder.leave_check",)),
-            ("leave_check: converge", ("reminder.leave_check",)),
-            ('leave_check: [converge, ""]', ("reminder.leave_check[1]",)),
-            ("leave_check: [converge, 3]", ("reminder.leave_check[1]",)),
+            ("leave_check: []", ("`reminder.leave_check`", "list")),
+            ("leave_check: converge", ("`reminder.leave_check`", "list")),
+            ('leave_check: [converge, ""]', ("reminder.leave_check[1]", "non-empty")),
+            ("leave_check: [converge, 3]", ("reminder.leave_check[1]", "non-empty")),
             ('leave_check: [converge, "{Slate}"]', ("reminder.leave_check[1]", "{Slate}")),
             ('leave_check: [converge, "{a-b}"]', ("reminder.leave_check[1]", "{a-b}")),
             ('leave_check: [converge, "{slate"]', ("reminder.leave_check[1]", "{slate")),

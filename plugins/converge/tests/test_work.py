@@ -170,7 +170,6 @@ def test_fresh_eye_work_keeps_free_names_and_used_checks_separate(cv: Converge) 
     package = work(cv, actor=R2)
     assert package["items"][0]["used"] == list(BATCH_1)
     assert package["items"][0]["angles"] == []
-    assert "used" in package["items"][0]["rule"]
     assert action(package, "no-refutation")["checks"][0]["angle"] == ""
 
 

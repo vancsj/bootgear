@@ -457,9 +457,8 @@ class PrReviewWalkTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"{dest}: {result.stderr}")
         refused = self._to("fix")
         self.assertNotEqual(refused.returncode, 0, refused.stdout)
-        self.assertIn("fix", refused.stderr)
-        self.assertIn("max_visits", refused.stderr)
-        self.assertIn("4", refused.stderr)
+        self.assertIn("'fix'", refused.stderr)
+        self.assertRegex(refused.stderr, r"\bmax_visits:\s*4\b")
         self.assertEqual(self._to("succeeded").returncode, 0)
 
 if __name__ == "__main__":

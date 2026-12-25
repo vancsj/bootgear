@@ -154,16 +154,19 @@ class WriteTicketTest(LedgerCase):
     def test_body_missing_a_heading_is_refused_and_not_written(self):
         ledger = self._ticket_run()
         before = ledger.read_text()
-        body = BODY.replace("## Scope\n", "## Scope of work\n").replace(
-            "## Verification notes\n", "Verification notes\n")
-        result = self._write("tw-run", body)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("  missing heading (2):\n"
-                      "    - no 'Scope' heading\n"
-                      "    - no 'Verification notes' heading", result.stderr)
-        self.assertEqual(self._last_line(result.stderr), "- no 'Verification notes' heading")
-        self.assertFalse(self._ticket("tw-run").exists())
-        self.assertEqual(ledger.read_text(), before)
+        body = BODY.replace("## Verification notes\n", "Verification notes\n")
+        for text, missing in (
+            (body, ["Verification notes"]),
+            (body.replace("## Scope\n", "## Scope of work\n"), ["Scope", "Verification notes"]),
+        ):
+            with self.subTest(missing=missing):
+                result = self._write("tw-run", text)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"missing heading ({len(missing)}):", result.stderr)
+                for name, line in zip(missing, result.stderr.splitlines()[-len(missing):], strict=True):
+                    self.assertIn(f"'{name}'", line)
+                self.assertFalse(self._ticket("tw-run").exists())
+                self.assertEqual(ledger.read_text(), before)
 
     def test_headings_match_any_level_ignoring_case(self):
         self._ticket_run()

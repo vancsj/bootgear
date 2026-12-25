@@ -249,7 +249,9 @@ class SessionIdentityTest(unittest.TestCase):
                 result = self._task(*args, "--dir", str(self.custom_dir), "--prose",
                                     **{SESSION_ENV: "operand-id"})
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn(option, result.stderr.strip().splitlines()[-1])
+                problem = result.stderr.strip().splitlines()[-1]
+                self.assertIn(option, problem)
+                self.assertIn("missing", problem)
 
     def test_text_in_the_run_id_slot_names_the_text_option(self):
         self._init("text-id")

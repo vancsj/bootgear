@@ -57,15 +57,19 @@ def test_advisor_startup_requires_a_choice_and_a_deferred_launcher(case):
             case.assertIn(f"advisor_roles.{field}", result.stderr)
 
 
-@pytest.mark.parametrize("mechanism", (None, "native_subagent"))
-def test_resolved_party_config_with_models_validates_in_settlement(case, mechanism):
+@pytest.mark.parametrize("party,label,mechanism", (
+    ("independent-reviewer", "Independent reviewer", None),
+    ("independent-reviewer", "Independent reviewer", "native_subagent"),
+    ("critic", "Critic", "native_subagent"),
+))
+def test_resolved_party_config_with_models_validates_in_settlement(case, party, label, mechanism):
     with tempfile.TemporaryDirectory(prefix="engine-debate-config-") as tmp:
         root = Path(tmp)
         task = root / "task.yaml"
         settings = (
             "defaults:\n  model: base-model\n"
-            "parties:\n  independent-reviewer:\n    model: party-model\n"
-            "    profile: reviewer\n    label: Independent reviewer\n"
+            f"parties:\n  {party}:\n    model: party-model\n"
+            f"    profile: reviewer\n    label: {label}\n"
             "    enabled: true\n"
         )
         if mechanism:
@@ -81,12 +85,14 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, mechani
         payload = json.loads(result.stdout)
     case.assertEqual(payload["model_report"][1]["model"], "party-model")
     config = payload["debate_party_config"]
-    expected = {"label": "Independent reviewer", "enabled": True}
+    expected = {"label": label, "enabled": True}
     if mechanism:
         expected["mechanism"] = mechanism
-    case.assertEqual(config, {"parties": {"independent-reviewer": expected}})
+    case.assertEqual(config, {"parties": {party: expected}})
+    custom = party == "critic"
     result = case._validate(
-        f"debate_party_config: {json.dumps(config)}\n" + case._party("advisor"))
+        f"debate_party_config: {json.dumps(config)}\n" + case._party(mechanism if custom else "advisor"),
+        "[main-agent, critic]" if custom else ROSTER)
     case.assertEqual(result.returncode, 0, result.stderr)
 
 
@@ -364,7 +370,7 @@ def test_spec_review_settlement_fields_are_optional_and_shaped(case):
     case.assertIn("debate_mode", refused.stderr)
 
 @pytest.mark.parametrize("location", ("debate_parties", "debate_party_config"))
-@pytest.mark.parametrize("mechanism,returncode", (("advisor", 0), ("native_subagent", 0), ("bogus", 1)))
+@pytest.mark.parametrize("mechanism,returncode", (("advisor", 0), ("native_subagent", 0), ("bogus", 1), ("codex", 1)))
 def test_party_mechanisms(case, location, mechanism, returncode):
     if location == "debate_parties":
         extra = "debate_party_config: {}\n" + case._party(mechanism)

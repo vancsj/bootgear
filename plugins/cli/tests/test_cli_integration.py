@@ -226,7 +226,7 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
                         self.assertIn(f"{token} tail -1", result.stderr)
                         self.assertEqual(lines[-2], "  shell syntax (1):")
                         self.assertTrue(lines[-1].startswith("    - "))
-                        self.assertIn(token, lines[-1])
+                        self.assertIn(f"`{token}`", lines[-1])
 
     def test_shell_token_taken_by_an_optional_positional_gets_the_hint(self) -> None:
         for host in HOSTS:

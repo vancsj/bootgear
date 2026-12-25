@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from typing import Any
 
 import pytest
@@ -11,7 +12,7 @@ from converge import ledger, model, protocol
 from converge import work as work_model
 from events_test_support import _reply, _verdict
 
-from conftest import BATCH_1, DISABLED, FINDER, GAP, MAIN, Converge
+from conftest import BATCH_1, DISABLED, FINDER, GAP, HOST, MAIN, Converge
 
 CLAIM_ANGLE = "load-bearing-assertions"
 
@@ -211,9 +212,14 @@ def test_both_mode_files_findings_and_assertions(cv: Converge) -> None:
 def test_gap_hunt_claim_in_claim_mode_must_use_the_claims_lens(cv: Converge) -> None:
     _open(cv, "claim", gap_hunt=True)
     _cover(cv, "claims")
+    package = work_model.package(ledger.read(cv.path(), "s1"), GAP, HOST)
+    [item] = [row for row in package["items"] if row["action"] == "gap-hunt"]
+    mode = re.search(r"\bmode\b.*?\b(claim|both|finding)\b", item["rule"])
+    assert mode and mode[1] == "claim"
+    lens = next(row["lens"] for row in package["definitions"] if row["id"] == CLAIM_ANGLE)
     err = cv.file(agent=GAP, origin="gap-hunt", lens="correctness", angle="a label", code=2)
     assert all(part in err for part in ('file:', 'mode claim', "'correctness'"))
-    assert cv.file(agent=GAP, origin="gap-hunt", lens="claims", angle="a label") == "F001"
+    assert cv.file(agent=GAP, origin="gap-hunt", lens=lens, angle="a label") == "F001"
 
 
 def test_caps_claims_limits_assertions_with_gap_hunt_ones_included(cv: Converge) -> None:
