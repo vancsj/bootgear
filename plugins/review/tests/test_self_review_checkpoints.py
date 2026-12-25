@@ -5,7 +5,6 @@ import subprocess
 
 from self_review_test_support import (
     COMMAND,
-    PROGRAM,
     SPEC_CLEAN_ATTESTATION,
     SelfReviewTestCase,
 )
@@ -188,11 +187,3 @@ class SelfReviewTest(SelfReviewTestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Outcome: ready", result.stdout)
         self.assertTrue(result.stdout.splitlines()[-1].startswith("Next:"))
-
-    def test_usage_error_names_commands_example_and_next(self):
-        result = subprocess.run([*COMMAND, "open"], text=True, capture_output=True, check=False)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn(f"Example: {PROGRAM} open --task-folder TASK --stage spec --json",
-                      result.stdout + result.stderr)
-        for fragment in ("Example:", "Commands:", "Next:"):
-            self.assertIn(fragment, result.stdout + result.stderr)

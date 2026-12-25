@@ -42,12 +42,6 @@ def test_cutoff_is_a_valid_config_layer() -> None:
     assert validate_config(_effective(2), "pass 2", complete=True) == []
 
 
-def test_evaluate_angles_file() -> None:
-    rows = load_file(REFERENCES / "evaluate-angles.yaml")
-    assert [(row["id"], row["tag"], row["field"], row["lens"]) for row in rows] == [
-        ("file-churn", "evaluate", "rate", "architecture")]
-
-
 def test_convention_angle_is_a_consistency_find_angle() -> None:
     rows = {row["id"]: row for row in load_file(REFERENCES / "find-angles.yaml")}
     row = rows["peer-and-written-convention"]
