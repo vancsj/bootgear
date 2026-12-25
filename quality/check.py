@@ -74,7 +74,7 @@ CHECKS = (
     ),
     Check(
         "pytest-cli",
-        ("python", "-m", "pytest", "--confcutdir=.", "plugins/cli/tests"),
+        ("python", "-m", "pytest", "-n", "6", "--confcutdir=.", "plugins/cli/tests"),
     ),
     Check(
         "pytest-quality",
@@ -90,7 +90,7 @@ CHECKS = (
       for host in ("claude", "codex", "pi")),
     Check(
         "pytest-memory-ledger",
-        ("python", "-m", "pytest", "plugins/memory-ledger/tests"),
+        ("python", "-m", "pytest", "-n", "6", "plugins/memory-ledger/tests"),
     ),
     Check(
         "pytest-advisor",
