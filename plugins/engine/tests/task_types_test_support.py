@@ -37,8 +37,6 @@ TRIAGE_MACHINES = {"built-in": MACHINES / "triage.yaml",
                    "override": OVERRIDES / "state-machine-triage.yaml"}
 # The triage nodes after clarify, in walk order.
 TRIAGE_WALK = ("inspect", "triage", "triage-review")
-GATE_CHECK = ["converge", "gate", "{slate}", "--dir", "{converge_dir}", "--kind", "triage",
-              "--base-slate", "{base_slate}", "--report", "{report}"]
 # A task layer that leaves `reproduction-rerun` as the only attack angle and skips cuts.
 RERUN_ONLY = """\
 steps: {cut: none, gap_hunt: false, escalate: false}

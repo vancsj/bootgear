@@ -66,6 +66,7 @@ class StateStartedTest(unittest.TestCase):
         self.assertRegex(initial, r'(?m)^current: clarify\s*$')
         match = _STARTED_RE.search(initial)
         self.assertIsNotNone(match)
+        assert match is not None
         before = match.group(1)
         expected_log = []
         for source, destination, reason in (
@@ -79,6 +80,7 @@ class StateStartedTest(unittest.TestCase):
                 self.assertEqual(lines[0], f'current: {destination}')
                 match = _STARTED_RE.search(state)
                 self.assertIsNotNone(match)
+                assert match is not None
                 self.assertEqual(match.group(1), before)
                 expected_log.append(f'{source} -> {destination} ({reason})')
                 log = [line for line in lines if line.startswith('- ')]

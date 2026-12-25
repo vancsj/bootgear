@@ -151,7 +151,7 @@ class QuestionBoundaryTest(unittest.TestCase):
                 for number in (13, 36):
                     with self.subTest(errno=number), patch.object(Path, 'home', return_value=self.home), patch.object(
                         Path, 'is_file', side_effect=OSError(number, 'stat failed')
-                    ):
+                    ), patch.object(policy, '_ledger_path', return_value=ledger):
                         with self.assertRaises(AdapterError) as caught:
                             policy._question_boundary(event, self._context(event))
                         self.assertIn('ledger', str(caught.exception))

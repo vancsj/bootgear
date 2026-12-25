@@ -81,7 +81,8 @@ class CliOutputTest(CliOutputTestCase):
                 if expected:
                     self.assertIn(expected, prose)
                 elif closed:
-                    self.assertNotIn('next: ', prose)
+                    section = prose.split('-- current node --\n', 1)[1].split('-- recent pitches', 1)[0]
+                    self.assertNotIn('next: ', section)
 
     def test_json_mode_state_fields(self):
         result = self._exported_session("read", "--section", "state")

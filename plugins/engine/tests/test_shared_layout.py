@@ -25,12 +25,12 @@ def test_marketplaces_use_one_source_for_every_plugin() -> None:
         populations.append(set(names))
         for entry in entries:
             assert entry["source"] == f"./plugins/{entry['name']}", entry
-        root = REPO / 'plugins' / entry['name']
-        manifests = [root / host / 'plugin.json' for host in ('.claude-plugin', '.codex-plugin')]
-        for path in manifests:
-            assert path.is_file(), path
-        claude, codex = (json.loads(path.read_text()) for path in manifests)
-        assert claude['version'] == codex['version'], entry['name']
+            root = REPO / 'plugins' / entry['name']
+            manifests = [root / host / 'plugin.json' for host in ('.claude-plugin', '.codex-plugin')]
+            for path in manifests:
+                assert path.is_file(), path
+            claude, codex = (json.loads(path.read_text()) for path in manifests)
+            assert claude['version'] == codex['version'], entry['name']
     assert populations[0] == populations[1]
 
 

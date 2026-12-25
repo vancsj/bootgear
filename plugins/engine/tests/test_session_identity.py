@@ -201,6 +201,10 @@ class SessionIdentityTest(unittest.TestCase):
                     self.assertEqual(run_id in command, not inherited)
                     if not default_dir:
                         self.assertIn(f'--dir {directory}', command)
+                settled = self._task('session', 'record-decision', *identity, *flags, '--mode', 'debate',
+                                     '--question', 'q1', '--summary', 'unanimous_convergence: q1 is settled after round 0',
+                                     '--prose', **env)
+                self.assertEqual(settled.returncode, 0, settled.stderr)
                 closing = commands[1].split(' session close', 1)[1].split()
                 closed = self._task('session', 'close', *closing, '--prose', **env)
                 self.assertEqual(closed.returncode, 0, closed.stderr)

@@ -155,6 +155,7 @@ class GateChecks(Scratch):
             with self.subTest(slate=slate):
                 self.assertEqual(self._slate(slate).returncode, 0)
                 rows = []
+                claim: str | None = None
                 if file_claim:
                     filed = self._file(slate, 'x is None at a.py:10')
                     self.assertEqual(filed.returncode, 0, filed.stderr)
@@ -165,4 +166,5 @@ class GateChecks(Scratch):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(expected, result.stdout)
                 if file_claim:
+                    assert claim is not None
                     self.assertIn(claim, result.stdout)

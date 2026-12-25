@@ -178,17 +178,18 @@ class _Walk(unittest.TestCase):
 
     def test_a_new_excursion_after_impl_allows_two_rounds_and_lands_in_spec_cap(self):
         self._enter_impl_from_the_start()
-        self._file("O1", "O2", "O3", "O4")
-        result = self._refused("spec-review", *self._intake())
-        self.assertIn("store limit not reached", result.stderr)
-        self._file("O5")
-        for entry in ("impl", "fix"):
+        for entry in ('fix', 'impl'):
             with self.subTest(entry=entry):
-                if entry == "fix":
+                if entry == 'fix':
                     self._lock()
-                    self._go(self.validation, "fix")
+                    self._go(self.validation, 'fix')
+                else:
+                    self._file('O1', 'O2', 'O3', 'O4')
+                    result = self._refused('spec-review', *self._intake())
+                    self.assertIn('store limit not reached', result.stderr)
+                    self._file('O5')
                 self._excursion_to_impl(entry, *self._intake())
-        self.assertEqual(self._current(), "impl")
+        self.assertEqual(self._current(), 'impl')
 
     def test_impl_refuses_the_validation_exit_until_the_invariants_match_the_lock(self):
         self._enter_impl_from_the_start()

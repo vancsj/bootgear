@@ -14,15 +14,20 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
         project = self.session_dir / 'project'
         project_session = project / '.bootgear/session'
         project_session.mkdir(parents=True)
+        ledger = self.session_dir / f'{self.run_id}.md'
+        contents = ledger.read_bytes()
         local = project_session / f'{self.run_id}.md'
-        local.write_text((self.session_dir / f'{self.run_id}.md').read_text())
+        local.write_bytes(contents)
         old = time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() - 600))
         self._backdate_started(local, old)
+        marker = self.session_dir / f'.{self.run_id}.state_nudge_state'
+        ledger.unlink()
         for case, home in (('project-decoy', False), ('home-run', True)):
             with self.subTest(case=case):
                 if home:
-                    ledger, marker = self._setup_home_ledger()
+                    ledger.write_bytes(contents)
                     self._backdate_started(ledger, old)
+                    self._force_stale()
                 out = self._run_hook(cwd=str(project))
                 self.assertFalse((project_session / f'.{self.run_id}.state_nudge_state').exists())
                 if home:

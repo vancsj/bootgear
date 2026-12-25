@@ -195,9 +195,9 @@ class WriteTicketNextStepTest(LedgerCase):
         return self._task(*("the body is written" if arg == "<why>" else arg for arg in args))
 
     def test_next_step_runs_on_the_ticket_writing_machine(self):
-        for case, machine, nodes, confirm in (
-            ('ticket-writing', TICKET_WRITING.read_text(), ('inspect', 'ticket'), False),
-            ('leave-gated', LEAVE_MACHINE, ('ticket',), True),
+        for case, machine, nodes, confirm, expected in (
+            ('ticket-writing', TICKET_WRITING.read_text(), ('inspect', 'ticket'), False, 'STATE    current: ticket'),
+            ('leave-gated', LEAVE_MACHINE, ('ticket',), True, 'STATE    ticket -> ticket-review'),
         ):
             with self.subTest(case=case):
                 self.machine = machine
@@ -205,7 +205,7 @@ class WriteTicketNextStepTest(LedgerCase):
                 self.assertEqual('--confirm-leave' in command, confirm)
                 followed = self._run_printed(command)
                 self.assertEqual(followed.returncode, 0, f'{command}\n{followed.stderr}')
-                self.assertIn('ticket -> ticket-review', followed.stdout)
+                self.assertIn(expected, followed.stdout)
 
 
 class OwnedArtifactsTest(LedgerCase):
