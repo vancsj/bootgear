@@ -11,10 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bootgear_cli import clikit, coordination_cli
 from coordination_test_support import assignment_actions
 from test_effort import patch
 
 from conftest import GEAR, REPO_ROOT
+from quality.cli_test_support import run_cli
+from quality.git_test_support import git_repo
 
 CLI = ("cli", "coordination")
 CONVERGE = ("converge", "converge")
@@ -30,11 +33,9 @@ class Run:
     def __init__(self, tmp_path: Path, host: str):
         self.host = host
         self.root = tmp_path / "coordination"
-        self.project = tmp_path / "project"
-        self.project.mkdir()
-        for argv in (("init", "-q"), ("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                                      "--allow-empty", "-m", "base")):
-            subprocess.run(["git", "-C", str(self.project), *argv], check=True)
+        self.project = git_repo(tmp_path / "project")
+        subprocess.run(["git", "-C", str(self.project), "-c", "user.name=t", "-c", "user.email=t@t",
+                        "commit", "-q", "--allow-empty", "-m", "base"], check=True)
         (tmp_path / "angles.yaml").write_text(ANGLES)
         (tmp_path / "converge.yaml").write_text(CONFIG)
         self.tmp = tmp_path
@@ -45,9 +46,14 @@ class Run:
                if key not in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID")}
         env.update(BOOTGEAR_COORDINATION_DIR=str(self.root), BOOTGEAR_COORDINATION_PARTICIPANT=participant)
         env["CODEX_SESSION_ID" if self.host == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
-        result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", self.host, *route, *argv,
-                                 "--prose" if prose else "--json"],
-                                env=env, input=body, text=True, capture_output=True, timeout=60, check=False)
+        mode = "--prose" if prose else "--json"
+        if route == CLI and not code and os.getenv("BOOTGEAR_TEST_REAL_GEAR") != "1":
+            program = clikit.gear_command(*route, host=self.host)
+            env.update(BOOTGEAR_HOST=self.host, BOOTGEAR_PROG=program, GEAR_ROOT=str(REPO_ROOT))
+            result = run_cli(coordination_cli.main, [program, *argv, mode], env=env, cwd=REPO_ROOT, stdin=body)
+        else:
+            result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", self.host, *route, *argv, mode],
+                                    env=env, input=body, text=True, capture_output=True, timeout=60, check=False)
         assert result.returncode == code, (argv, result.stdout, result.stderr)
         return result
 

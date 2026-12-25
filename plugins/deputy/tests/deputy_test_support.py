@@ -1,21 +1,18 @@
 """Isolated repositories and synchronous public Ledger calls for Deputy tests."""
 from __future__ import annotations
 
-import atexit
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import cache
 from pathlib import Path
 from unittest.mock import patch
 
 from bootgear_cli.clikit import gear_command
 
 from quality.cli_test_support import run_cli
+from quality.git_test_support import git_repo
 
 PLUGINS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLUGINS / "deputy/scripts"))
@@ -25,20 +22,8 @@ import deputy
 import ledger
 
 
-@cache
-def _git_template() -> Path:
-    root = Path(tempfile.mkdtemp(prefix="deputy-git-template-"))
-    atexit.register(shutil.rmtree, root, ignore_errors=True)
-    for args in (("init", "-q"), ("config", "user.name", "Deputy Fixture"),
-                 ("config", "user.email", "deputy@example.test")):
-        subprocess.run(["git", "-C", str(root), *args], check=True)
-    return root / ".git"
-
-
 def git_root(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(_git_template(), path / ".git")
-    return path
+    return git_repo(path, identity=("Deputy Fixture", "deputy@example.test"))
 
 
 @contextmanager

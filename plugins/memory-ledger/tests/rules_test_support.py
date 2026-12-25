@@ -4,7 +4,6 @@ Commands use isolated temporary ledger roots.
 """
 from __future__ import annotations
 
-import atexit
 import os
 import shlex
 import shutil
@@ -12,7 +11,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from functools import cache
 from pathlib import Path
 
 # `new` signs with this Claude id when the host did not set one, also in a Codex shell.
@@ -23,6 +21,7 @@ os.environ["BOOTGEAR_HOST"] = "claude"
 from bootgear_cli.clikit import gear_command
 
 from quality.cli_test_support import run_cli
+from quality.git_test_support import git_repo as _git_repo
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN / "scripts"
@@ -37,20 +36,6 @@ CACHE_FILE = ".ledger-cache.json"
 sys.path.insert(0, str(SCRIPTS))
 import ledger as ledger_cli
 from bootgear_cli import clikit
-
-
-@cache
-def _empty_git() -> Path:
-    root = Path(tempfile.mkdtemp(prefix="ledger-git-template-"))
-    atexit.register(shutil.rmtree, root, ignore_errors=True)
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    return root / ".git"
-
-
-def _git_repo(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    if not (path / ".git").exists():
-        shutil.copytree(_empty_git(), path / ".git")
 
 
 def _git(root: Path, *args: str) -> str:

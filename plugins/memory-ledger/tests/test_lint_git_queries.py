@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 from rules_test_support import ledger_cli
 
+from quality.git_test_support import git_repo
+
 
 @pytest.fixture
 def ledger_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -22,9 +24,8 @@ def ledger_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for variable, kind in (("LEDGER_ROOT", "shared"), ("LEDGER_LOCAL_ROOT", "local"),
                            ("LEDGER_DEPUTY_ROOT", "deputy")):
         root = tmp_path / kind
-        root.mkdir()
         monkeypatch.setenv(variable, str(root))
-        git(root, "init", "-q", "-b", "main")
+        git_repo(root, branch="main")
     return tmp_path
 
 
@@ -34,8 +35,7 @@ def git(root: Path, *args: str) -> str:
 
 
 def checkout(root: Path, name: str = "widgets") -> Path:
-    root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    git_repo(root, branch="main")
     git(root, "commit", "-q", "--allow-empty", "-m", "Initial")
     git(root, "branch", "feature")
     git(root, "remote", "add", "origin", f"https://example.invalid/{name}.git")
