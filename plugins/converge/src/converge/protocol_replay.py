@@ -107,7 +107,7 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
 
 def _attack_role(slate: Slate, event: dict[str, Any]) -> str:
     if event.get("batch") == FRESH_EYE:
-        return fresh_eye_role(slate, slate.claims[event["claim"]])
+        return fresh_eye_role(slate)
     return "r1"
 
 

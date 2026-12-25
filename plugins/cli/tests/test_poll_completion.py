@@ -83,7 +83,7 @@ def test_managed_pi_stops_at_done_and_resumes_for_delivery(coordination, monkeyp
     root, call, host = coordination
     monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
     call("main-a", "init")
-    opened = call("main-a", "init", "--refuters", "1", "--lenses", "example", route=CONVERGE)
+    opened = call("main-a", "init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example", route=CONVERGE)
     finder = next(row for row in opened["participants"] if row["seat"] == "finder")
     call("main-a", "join", finder["invitation"], participant="finder")
     assert _close_empty(call)["status"] == "done"
@@ -97,7 +97,7 @@ def test_managed_pi_stops_at_done_and_resumes_for_delivery(coordination, monkeyp
     assert message["kind"] == "message"
     assert call("main-a", "poll", "--ack", message["message_id"])["status"] == "done"
     call("main-a", "finish", route=CONVERGE)
-    call("main-a", "init", "--refuters", "1", "--lenses", "example", route=CONVERGE)
+    call("main-a", "init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example", route=CONVERGE)
     assert _coordination_event(root, host, "UserPromptSubmit")["coordination"]["poll"] is True
 
 

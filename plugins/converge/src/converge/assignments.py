@@ -7,7 +7,7 @@ from .model import Claim, Slate
 
 
 def parallel(slate: Slate) -> bool:
-    return any(slate.parallelism[seat] > 1 for seat in slate.worker_seats)
+    return any(slate.parallelism.get(seat, 1) > 1 for seat in slate.worker_seats)
 
 
 def worker_id(seat: str, index: int) -> str:
@@ -18,7 +18,7 @@ def workers(slate: Slate) -> dict[str, str]:
     result = {actor: "finder" for actor in slate.finder_plan.profiles} if slate.finder_plan is not None else {}
     for seat in slate.worker_seats:
         if seat != "finder" or slate.finder_plan is None:
-            result.update({worker_id(seat, index): seat for index in range(slate.parallelism[seat])})
+            result.update({worker_id(seat, index): seat for index in range(slate.parallelism.get(seat, 1))})
     return result
 
 
@@ -48,4 +48,4 @@ def claim_owner(slate: Slate, claim: Claim, seat: str) -> str:
 
 
 def needs_gap_hunt(slate: Slate) -> bool:
-    return slate.init_refuters == 2 and slate.config["steps"]["gap_hunt"]
+    return slate.gap_hunt

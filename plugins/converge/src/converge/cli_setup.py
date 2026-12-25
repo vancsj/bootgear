@@ -131,12 +131,15 @@ def _snapshot_problems(args: argparse.Namespace) -> list[str]:
 # seats
 
 
-def _slate_seats(refuters: int) -> tuple[str, ...]:
-    """The seats a slate with this refuter count holds."""
-    return tuple(seat for seat in seats.SEATS if refuters == 2 or seat != "r2")
+def _slate_seats(refuters: int, gap_hunt: bool) -> tuple[str, ...]:
+    """The seats a slate with this refuter count and gap hunt switch holds."""
+    absent = set() if refuters == 2 else {"r2"}
+    if not gap_hunt:
+        absent.add(model.GAP_HUNTER)
+    return tuple(seat for seat in seats.SEATS if seat not in absent)
 
 
-def _init_seats(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
+def _init_seats(args: argparse.Namespace, gap_hunt: bool) -> tuple[dict[str, Any], list[str]]:
     """The init event's `seats`/`advisor` fields and the NOTE texts, from
     --settlement; refuses a malformed or mismatched settlement before any write."""
     if args.settlement is None:
@@ -161,7 +164,7 @@ def _init_seats(args: argparse.Namespace) -> tuple[dict[str, Any], list[str]]:
         _refuse_next(args, "settlement seats do not match its advisor roles",
                      [f"{f}: {m}" for f, m in mismatch], fix)
     every = seats.resolved(chosen or {})
-    held = _slate_seats(args.refuters)
+    held = _slate_seats(args.refuters, gap_hunt)
     fields: dict[str, Any] = {"seats": {seat: every[seat] for seat in held}}
     notes = []
     if every[seats.ADVISOR_SEAT] == "advisor":
@@ -240,7 +243,16 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         correction_link = correction.source(args, store, lenses)
     except ledger.LedgerError as error:
         _refuse(error.problems)
-    seat_fields, notes = _init_seats(args)
+    project_root = args.project_root.expanduser().resolve()
+    task_config = args.config
+    try:
+        resolved = config_mod.resolve(project_root, task_config, args.defaults)
+    except config_mod.ConfigError as exc:
+        _refuse(exc.problems, "invalid configuration")
+    effective = resolved["effective"]
+    if args.no_gap_hunt:
+        effective["steps"]["gap_hunt"] = False
+    seat_fields, notes = _init_seats(args, effective["steps"]["gap_hunt"])
     if args.artifact is not None or args.advisor_brief is not None:
         if store is None or args.artifact is None or args.advisor_brief is None:
             _refuse(["use --artifact and --advisor-brief together when opening the active coordination slate"])
@@ -257,13 +269,6 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
             launch_argv = argv_template(launcher, markers)
         except ValueError as error:
             _refuse([f"advisor launcher: {error}"])
-    project_root = args.project_root.expanduser().resolve()
-    task_config = args.config
-    try:
-        resolved = config_mod.resolve(project_root, task_config, args.defaults)
-    except config_mod.ConfigError as exc:
-        _refuse(exc.problems, "invalid configuration")
-    effective = resolved["effective"]
     report_rules = effective["cutoff"]["report_rules"]
     for rule in args.report_rule:
         if rule not in report_rules:
@@ -368,10 +373,11 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
     advisors = [seat for seat, role in roster.items() if slate.mechanism(role) == "advisor"]
     if require_advisor and not advisors:
         _refuse(["this task requires an external advisor seat in its settlement"])
-    if require_advisor and all(
-            (entry := store.state["seats"].get(seat)) and entry["occupant"] and not coordination.linked(store, seat)
-            for seat in advisors):
-        _refuse(["release a seated native refuter before opening a review that requires an external advisor"])
+    native = [seat for seat in advisors if (entry := store.state["seats"].get(seat)) and entry["occupant"]
+              and not coordination.linked(store, seat)]
+    if require_advisor and native:
+        _refuse([f"release a seated native refuter or gap hunter ({', '.join(native)}) before opening "
+                 "a review that requires an external advisor"])
     active.update(advisors=advisors, advisor_launch=launch_argv, advisor_required=require_advisor, advisor_gaps={})
     profiles = native_profiles.profiles(slate)
     participants = []

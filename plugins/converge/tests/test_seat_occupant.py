@@ -78,7 +78,7 @@ def _join_and_finish_first_slate(call, opened):
     call("main-a", "join", finder["invitation"], participant="finder-agent")
     _finish_finder(call, call("main-a", "poll", participant="finder-agent"))
     ready = {row["seat"]: row for row in call("main-a", "status", route=CONVERGE)["ready"]}
-    call("other-a", "join", ready["r2"]["invitation"])
+    call("other-a", "join", ready["gap-hunter"]["invitation"])
     gap = call("other-a", "poll")
     call("other-a", "complete", gap["assignment_id"])
     call("main-a", "cutoff", route=CONVERGE)
@@ -104,19 +104,19 @@ def test_status_names_the_occupant_of_each_ready_seat(seats):
 
     _finish_finder(call, call("main-a", "poll", participant="finder-agent"))
     ready = {row["seat"]: row for row in call("main-a", "status", route=CONVERGE)["ready"]}
-    assert ready["r2"]["occupant"] is None
-    call("other-a", "join", ready["r2"]["invitation"])
+    assert ready["gap-hunter"]["occupant"] is None
+    call("other-a", "join", ready["gap-hunter"]["invitation"])
     ready = {row["seat"]: row for row in call("main-a", "status", route=CONVERGE)["ready"]}
-    assert ready["r2"]["occupant"] == {"host": other_host, "shared_host_id": "other-a", "participant": None}
+    assert ready["gap-hunter"]["occupant"] == {"host": other_host, "shared_host_id": "other-a", "participant": None}
     prose = call("main-a", "status", route=CONVERGE, prose=True)
-    assert _occupant(_lines(prose, "READY")["r2"]) == f"occupant={other_host}/other-a/none"
+    assert _occupant(_lines(prose, "READY")["gap-hunter"]) == f"occupant={other_host}/other-a/none"
 
 
 def test_init_names_an_unjoined_seat_none(seats):
     call, init, _, _ = seats
     call("main-a", "init")
     prose = init(prose=True)
-    assert _seat_occupants(prose) == {seat: "occupant=none" for seat in ("finder", "r1", "r2", "cutter")}
+    assert _seat_occupants(prose) == {seat: "occupant=none" for seat in ("finder", "r1", "r2", "gap-hunter", "cutter")}
 
 
 @pytest.mark.parametrize("prose", [False, True])
@@ -127,11 +127,11 @@ def test_init_names_the_occupant_of_a_joined_seat(seats, prose):
     advisor = f"{other_host}/other-a/none"
     if prose:
         occupants = _seat_occupants(init(prose=True))
-        assert occupants == {"finder": "occupant=none", "r1": "occupant=none",
-                             "r2": f"occupant={advisor}", "cutter": "occupant=none"}
+        assert occupants == {"finder": "occupant=none", "r1": "occupant=none", "r2": "occupant=none",
+                             "gap-hunter": f"occupant={advisor}", "cutter": "occupant=none"}
     else:
         members = {row["seat"]: row for row in init()["participants"]}
         assert members["finder"]["occupant"] is None
-        assert members["r2"]["occupant"] == {"host": other_host, "shared_host_id": "other-a",
+        assert members["gap-hunter"]["occupant"] == {"host": other_host, "shared_host_id": "other-a",
                                              "participant": None}
         assert members["r1"]["occupant"] is None

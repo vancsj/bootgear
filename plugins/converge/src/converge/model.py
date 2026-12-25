@@ -65,7 +65,9 @@ SHA_RE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 CONVERGE_AGENT = "converge"
 NON_AGENT_IDS = (CONVERGE_AGENT,)
 MAX_AGENTS = 5
-WORKER_SEATS = ("finder", "r1", "r2")
+# The seat that owns the gap hunt. It is also the agent id that files gap-hunt claims.
+GAP_HUNTER = "gap-hunter"
+WORKER_SEATS = ("finder", "r1", "r2", GAP_HUNTER)
 DEFAULT_PARALLELISM = {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}
 
 
@@ -178,12 +180,21 @@ class Slate:
         return self.config.get("parallelism", DEFAULT_PARALLELISM)
 
     @property
+    def gap_hunt(self) -> bool:
+        return bool(self.config.get("steps", {}).get("gap_hunt"))
+
+    @property
     def worker_seats(self) -> tuple[str, ...]:
-        return WORKER_SEATS if self.init_refuters == 2 else WORKER_SEATS[:-1]
+        absent = set() if self.init_refuters == 2 else {"r2"}
+        if not self.gap_hunt:
+            absent.add(GAP_HUNTER)
+        return tuple(seat for seat in WORKER_SEATS if seat not in absent)
 
     @property
     def agent_cap(self) -> int:
-        return self.cap("agents") + sum(self.parallelism[seat] - 1 for seat in self.worker_seats)
+        """`caps.agents`, one more slot per extra worker, and one for the gap hunter seat."""
+        extra = sum(self.parallelism.get(seat, 1) - 1 for seat in self.worker_seats)
+        return self.cap("agents") + extra + (GAP_HUNTER in self.worker_seats)
 
     def lens_cap(self, lens: str | None) -> int:
         """The `caps.per_lens` entry for `lens`, else its `default`."""

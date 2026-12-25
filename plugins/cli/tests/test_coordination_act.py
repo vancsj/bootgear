@@ -321,16 +321,16 @@ def test_no_active_slate_names_the_slate_and_not_the_action_context(coordination
 
 @include_pi
 def test_completing_batch_returns_the_next_work_or_idle(coordination):
-    review = Slate(coordination, refuters=2, steps="cut: none, escalate: false", join=("finder", "r2"))
+    review = Slate(coordination, refuters=2, steps="cut: none, escalate: false", join=("finder", "gap-hunter"))
     assignment = review.poll("finder")
     batch = [{**pick(assignment, "find-run"), **RUN, "result": "none"}]
     done = review.act("finder", assignment, *batch)
     assert done["assignment"] == {"assignment_id": assignment["assignment_id"], "status": "complete", "reply": None}
     assert done["next_work"] == {"status": "idle"}
     assert "end this idle turn" in done["next"]
-    gap = review.poll("r2")
+    gap = review.poll("gap-hunter")
     assert gap["work"]["phase"] == "gap-hunt"
-    review.act("r2", gap)
+    review.act("gap-hunter", gap)
     assert review.workflow() == ["find-run", "gap-hunt-done"]
     assert review.act("finder", assignment, *batch) == saved(done)
 

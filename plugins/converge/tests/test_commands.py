@@ -21,6 +21,7 @@ from conftest import (
     R1,
     R2,
     Converge,
+    GAP,
 )
 
 TASK = {"steps": {"cut": "both", "gap_hunt": False, "escalate": True},
@@ -277,9 +278,9 @@ def test_status_requires_gap_hunt_before_escalation(cv: Converge) -> None:
     cv.file()
     cv.cover()
     assert _lines(cv, "status", "s1")[-1] == (
-        "next: give r2 its gap hunt assignment on its executing host, including the completion action")
+        "next: give gap-hunter its gap hunt assignment on its executing host, including the completion action")
     assert "phase gap-hunt" in cv.refused("escalate", "s1", "--as", FINDER, "--claim", "F001")
-    cv.ok("gap-hunt-done", "s1", "--as", R2)
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
     cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001")
     assert _lines(cv, "status", "s1")[-1] == (
         f"next: cut-before: cutter cut-before F001; plan: {_plan(cv)}")
@@ -289,12 +290,12 @@ def test_gap_hunt_file_needs_lens_and_angle(cv: Converge) -> None:
     cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
     cv.file()
     cv.cover()
-    err = cv.ok("file", "s1", "--as", R2, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
+    err = cv.ok("file", "s1", "--as", GAP, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
                 "--trigger", "caller passes None", "--origin", "gap-hunt",
                 "--evidence", FILE_EVIDENCE, "--tier", "traced", code=2).stderr
     assert "`lens` must be a non-empty string" in err
     assert "`angle` must be a non-empty string" in err
-    assert cv.file(agent=R2, origin="gap-hunt", claim="ticket asks for retries") == "F002"
+    assert cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries") == "F002"
 
 
 def _gap_slate(cv: Converge) -> None:
@@ -305,7 +306,7 @@ def _gap_slate(cv: Converge) -> None:
 
 def test_gap_hunt_file_accepts_a_free_angle_label(cv: Converge) -> None:
     _gap_slate(cv)
-    result = cv("file", "s1", "--dir", str(cv.dir), "--as", R2, "--lens", "gap-hunt",
+    result = cv("file", "s1", "--dir", str(cv.dir), "--as", GAP, "--lens", "gap-hunt",
                 "--angle", "retry timing", "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
                 "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS)
     assert result.stdout.split()[1] == "F002"
@@ -316,7 +317,7 @@ def test_gap_hunt_file_accepts_a_free_angle_label(cv: Converge) -> None:
 def test_gap_hunt_file_refuses_a_bad_angle_label(cv: Converge, angle: str) -> None:
     _gap_slate(cv)
     before = cv.path().read_bytes()
-    result = cv("file", "s1", "--dir", str(cv.dir), "--as", R2, "--lens", "gap-hunt",
+    result = cv("file", "s1", "--dir", str(cv.dir), "--as", GAP, "--lens", "gap-hunt",
                 "--angle", angle, "--loc", "src/a.py:10", "--claim", "ticket asks for retries",
                 "--trigger", "caller passes None", "--origin", "gap-hunt", *FILE_ARGS, code=2)
     assert "`angle`" in result.stderr
@@ -374,27 +375,16 @@ def test_find_run_help_names_the_result_forms(cv: Converge) -> None:
 def test_gap_hunt_files_only_between_coverage_and_the_first_escalate(cv: Converge) -> None:
     cv.init(config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
     cv.file()
-    err = cv.file(agent=R2, origin="gap-hunt", claim="ticket asks for retries", code=2)
+    err = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries", code=2)
     assert "file: gap-hunt claims are filed after find coverage is complete" in err
     assert err.splitlines()[-1] == (
-        _role_next(cv, R2, structured=False))
+        _role_next(cv, GAP, structured=False))
     cv.cover()
-    cv.ok("gap-hunt-done", "s1", "--as", R2)
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
     cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F001")
-    err = cv.file(agent=R2, origin="gap-hunt", claim="ticket asks for retries", code=2)
+    err = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries", code=2)
     assert "file: claims are filed before the first escalate, cut or attack event" in err
-    assert err.splitlines()[-1] == _role_next(cv, R2, structured=False)
-
-
-def test_one_refuter_slate_has_no_gap_hunt(cv: Converge) -> None:
-    cv.init("s1", "correctness,security", MAIN, "--refuters", "1",
-            config={**TASK, "steps": {"cut": "both", "gap_hunt": True, "escalate": True}})
-    cv.file()
-    cv.cover()
-    assert _lines(cv, "status", "s1")[-1] == (
-        f"next: escalate: finder escalate F001; plan: {_plan(cv)}")
-    assert "a one-refuter slate has no gap hunt" in cv.file(
-        agent=R2, origin="gap-hunt", claim="ticket asks for retries", code=2)
+    assert err.splitlines()[-1] == _role_next(cv, GAP, structured=False)
 
 
 # -- cut after, cutoff, render, gate, converged -------------------------------------

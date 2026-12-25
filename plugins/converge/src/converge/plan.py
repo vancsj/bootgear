@@ -11,7 +11,7 @@ from typing import Any
 
 from bootgear_cli import clikit
 
-from . import ledger, protocol, work
+from . import ledger, protocol, seats, work
 from .model import Slate
 
 DOMAIN_REFUSAL_CODE = 3
@@ -30,7 +30,7 @@ def plan(request: dict[str, Any]) -> dict[str, Any] | None:
     slate = ledger.read(path, slate_id, workflow=active["workflow"])
     actor, role = request["seat"], request["role"]
     role_host = _role_host(request, actor)
-    if role not in {"main", "finder", "r1", "r2", "cutter"}:
+    if role not in seats.SEATS:
         return None
     if completion := request.get("complete"):
         return completion_events(slate, actor, role, completion, role_host)

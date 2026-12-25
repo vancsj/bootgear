@@ -11,7 +11,7 @@ from converge import ledger, model, protocol
 from converge import work as work_model
 from events_test_support import _reply, _verdict
 
-from conftest import BATCH_1, DISABLED, FINDER, MAIN, R2, Converge
+from conftest import BATCH_1, DISABLED, FINDER, GAP, MAIN, Converge
 
 CLAIM_ANGLE = "load-bearing-assertions"
 
@@ -221,9 +221,9 @@ def test_both_mode_files_findings_and_assertions(cv: Converge) -> None:
 def test_gap_hunt_claim_in_claim_mode_must_use_the_claims_lens(cv: Converge) -> None:
     _open(cv, "claim", gap_hunt=True)
     _cover(cv, "claims")
-    err = cv.file(agent=R2, origin="gap-hunt", lens="correctness", angle="a label", code=2)
+    err = cv.file(agent=GAP, origin="gap-hunt", lens="correctness", angle="a label", code=2)
     assert "file: mode claim takes only lens claims; got 'correctness'" in err
-    assert cv.file(agent=R2, origin="gap-hunt", lens="claims", angle="a label") == "F001"
+    assert cv.file(agent=GAP, origin="gap-hunt", lens="claims", angle="a label") == "F001"
 
 
 def test_caps_claims_limits_assertions_with_gap_hunt_ones_included(cv: Converge) -> None:
@@ -231,12 +231,12 @@ def test_caps_claims_limits_assertions_with_gap_hunt_ones_included(cv: Converge)
     assert cv.file(lens="correctness") == "F001"
     assert _assert(cv, "first") == "F002"
     _cover(cv, "correctness", "claims")
-    assert cv.file(agent=R2, origin="gap-hunt", lens="claims", angle="a label",
+    assert cv.file(agent=GAP, origin="gap-hunt", lens="claims", angle="a label",
                    claim="second") == "F003"
-    err = cv.file(agent=R2, origin="gap-hunt", lens="claims", angle="another label",
+    err = cv.file(agent=GAP, origin="gap-hunt", lens="claims", angle="another label",
                   claim="third", code=2)
     assert "file: caps.claims is 2; 2 assertions are filed" in err
-    assert cv.file(agent=R2, origin="gap-hunt", lens="correctness", angle="a label",
+    assert cv.file(agent=GAP, origin="gap-hunt", lens="correctness", angle="a label",
                    claim="a finding") == "F004"
 
 
@@ -461,7 +461,7 @@ def test_status_names_a_non_finding_mode(cv: Converge) -> None:
 def test_gap_hunt_work_names_the_mode_and_the_claims_lens(cv: Converge) -> None:
     _open(cv, "claim", gap_hunt=True)
     _cover(cv, "claims")
-    package = work_model.package(ledger.read(cv.path(), "s1"), R2, "claude")
+    package = work_model.package(ledger.read(cv.path(), "s1"), GAP, "claude")
     [item] = [item for item in package["items"] if item["action"] == "gap-hunt"]
     assert "mode is claim" in item["rule"]
     assert "lens claims is for the artifact's own assertions" in item["rule"]
@@ -472,7 +472,7 @@ def test_finding_mode_gap_hunt_work_is_unchanged(cv: Converge) -> None:
     cv.init("s1", "correctness", MAIN, config={"steps": {"gap_hunt": True},
                                                  "angles": {"disable": DISABLED}})
     _cover(cv, "correctness")
-    package = work_model.package(ledger.read(cv.path(), "s1"), R2, "claude")
+    package = work_model.package(ledger.read(cv.path(), "s1"), GAP, "claude")
     [item] = [item for item in package["items"] if item["action"] == "gap-hunt"]
     assert item["rule"] == "find what the lenses missed; report when done"
 

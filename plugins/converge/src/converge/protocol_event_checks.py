@@ -155,7 +155,7 @@ def _attack_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: li
 def _refuter_role(slate: Slate, claim: Claim, agent: Any, batch: Any, kind: str,
                   problems: list[str]) -> None:
     """Table batches are attacked by `r1`; the fresh-eye batch by `fresh_eye_role`."""
-    role = fresh_eye_role(slate, claim) if batch == FRESH_EYE else "r1"
+    role = fresh_eye_role(slate) if batch == FRESH_EYE else "r1"
     if assignments.parallel(slate):
         worker = assignments.claim_owner(slate, claim, role)
         if agent != worker:
@@ -200,8 +200,8 @@ def _find_owner(slate: Slate, agent: Any, lens: str, angle: str, kind: str,
 def _validate_gap_hunt_done(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     if slate_phase(slate) != "gap-hunt":
         problems.append("gap-hunt-done: requires an open gap hunt")
-    if event.get("as") != "r2":
-        problems.append("gap-hunt-done: only r2 owns the gap hunt")
+    if event.get("as") != model.GAP_HUNTER:
+        problems.append("gap-hunt-done: only gap-hunter owns the gap hunt")
 
 
 def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
@@ -211,11 +211,8 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     if event.get("id") != expected:
         problems.append(f"file: claim id must be {expected}; got {event.get('id')!r}")
     origin = ledger.enum(event, "origin", model.ORIGIN, problems)
-    if origin == "gap-hunt" and slate.init_refuters != 2:
-        problems.append("file: a one-refuter slate has no gap hunt; r2 files gap-hunt claims "
-                        "and this slate has no r2")
-    if origin == "gap-hunt" and slate.find_open:
-        problems.append("file: gap-hunt claims are filed after find coverage is complete")
+    if origin == "gap-hunt":
+        _gap_owner(slate, event, problems)
     loc = event.get("loc")
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):
         problems.append(f"`loc` is {loc!r}. {LOC_FORMAT}")
@@ -247,11 +244,20 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
         ledger.angle_lens(row, lens, problems)
     if origin == "lens" and lens is not None and lens not in slate.lenses:
         problems.append(f"lens {lens!r} is not an init lens ({', '.join(slate.lenses)})")
-    if (origin == "gap-hunt" and assignments.parallel(slate)
-            and (event.get("as") != "r2" or slate_phase(slate) != "gap-hunt")):
-        problems.append("file: only r2 can file during the open parallel gap hunt")
     if origin == "lens" and lens is not None and row is not None:
         _find_owner(slate, event.get("as"), lens, row["id"], "file", problems)
+
+
+def _gap_owner(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
+    """Who may file a gap-hunt claim, and when."""
+    if not slate.gap_hunt:
+        problems.append("file: this slate has no gap hunt; it takes no gap-hunt claim")
+    if event.get("as") != model.GAP_HUNTER:
+        problems.append("file: only gap-hunter files gap-hunt claims")
+    if slate.find_open:
+        problems.append("file: gap-hunt claims are filed after find coverage is complete")
+    elif assignments.parallel(slate) and slate_phase(slate) != "gap-hunt":
+        problems.append("file: parallel gap-hunt claims are filed during the open gap hunt")
 
 
 def _mode_lens(slate: Slate, lens: str | None, problems: list[str]) -> None:

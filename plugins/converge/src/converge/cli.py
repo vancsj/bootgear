@@ -123,6 +123,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                    help="review instructions for the advisor; use with --artifact")
     p.add_argument("--refuters", type=int, choices=(1, 2), default=2,
                    help="refuter seats on the slate; 1 drops r2")
+    p.add_argument("--no-gap-hunt", action="store_true",
+                   help="turn the gap hunt off for this slate; the default follows steps.gap_hunt")
     p.add_argument("--require-advisor", action="store_true", help="require external advisor coverage")
     p.add_argument("--defaults", type=caller_path, metavar="FILE",
                    help="caller-layer converge.yaml, below the user layer: a skill's cutoff tables")
@@ -131,7 +133,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     config_args(p, root_help="project directory for .bootgear/config layers and git refs/converge/<slate> snapshots")
 
     p = command("file", cmd_file, write=True)
-    p.description = "File a supported claim. Every claim requires lens and angle. origin=lens uses an init lens; gap-hunt belongs to R2."
+    p.description = "File a supported claim. Every claim requires lens and angle. origin=lens uses an init lens; gap-hunt belongs to gap-hunter."
     p.add_argument("--lens")
     p.add_argument("--angle", help="a saved angle id for origin `lens`, a free one-line label for origin `gap-hunt`")
     p.add_argument("--loc", required=True)
@@ -160,7 +162,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                    help="`none` if the find filed no claim, else the claim ids it filed, comma-separated")
 
     p = command("gap-hunt-done", cmd_gap_hunt_done, write=True)
-    p.description = "Record completion from r2 after a parallel gap hunt, including with zero claims."
+    p.description = "Record completion from gap-hunter after the gap hunt, including with zero claims."
 
     p = command("angle-na", cmd_angle_na, write=True)
     p.description = "Record an absent tell. find requires lens; attack requires claim and a current table angle."
@@ -327,7 +329,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
         "loc": "source location as path:line or path:start-end; join ranges with ',' and files with ';', for example a.py:1-5,9;b.py:3",
         "claim": "claim text for file; saved claim id for other commands",
         "trigger": "concrete input or action that reaches the claimed effect",
-        "origin": "lens for the finder; gap-hunt for R2 after find coverage",
+        "origin": "lens for the finder; gap-hunt for gap-hunter after find coverage",
         "depends": "comma-separated earlier claim ids",
         "rule": "report rule id from the effective cutoff policy",
         "wider": "wider claim text; requires evidence; omit both for no widening",

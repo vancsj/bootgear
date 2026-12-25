@@ -45,7 +45,7 @@ EXAMPLES = {
                 '--tell "<tell>" --searches "<searches>" --positive-control "<hit>" --result none',
     "angle-na": "angle-na <slate> --dir <dir> --as r1 --phase attack --claim F001 "
                 '--angle <angle> --reason "<why>"',
-    "gap-hunt-done": "gap-hunt-done <slate> --dir <dir> --as r2",
+    "gap-hunt-done": "gap-hunt-done <slate> --dir <dir> --as gap-hunter",
     "attack": "attack <slate> --dir <dir> --as r1 --claim F001 --batch 1 --angle <angle> "
               '--tell "<tell>" --evidence "<evidence>" --searches "<searches>" '
               '--positive-control "<hit>"',
@@ -243,7 +243,7 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
     step = (_step(args, "cutoff") if phase == "cutoff"
             else f"{phase}: {_plan_text(slate)}; plan: {_step(args, 'status')}")
     if phase == "gap-hunt":
-        step = "give r2 its gap hunt assignment on its executing host, including the completion action"
+        step = "give gap-hunter its gap hunt assignment on its executing host, including the completion action"
     return step
 
 

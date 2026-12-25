@@ -7,7 +7,7 @@ from typing import Any
 
 from converge import ledger, model, protocol
 
-from conftest import BATCH_1, DISABLED, FINDER, GEAR_COMMAND, MAIN, R1, R2, Converge
+from conftest import GAP, BATCH_1, DISABLED, FINDER, GEAR_COMMAND, MAIN, R1, R2, Converge
 
 
 def _slate(cv: Converge) -> model.Slate:
@@ -19,7 +19,8 @@ def _build(cv: Converge, *specs: dict[str, Any], cut: str = "after",
     """One claim per spec, every batch has no refutation, rated after the attack with the spec's values.
 
     A spec may carry `lens`, `origin` and `rule`; the rest are cut values."""
-    task = {"steps": {"cut": cut, "gap_hunt": False, "escalate": False},
+    gap_hunt = any(spec.get("origin") == "gap-hunt" for spec in specs)
+    task = {"steps": {"cut": cut, "gap_hunt": gap_hunt, "escalate": False},
             "angles": {"disable": DISABLED}, **(config or {})}
     cv.init("s1", "correctness,security", MAIN, *extra, config=task)
     rows = [dict(spec) for spec in specs]
@@ -32,14 +33,16 @@ def _build(cv: Converge, *specs: dict[str, Any], cut: str = "after",
     cv.cover()
     for index, spec in enumerate(rows):
         if spec.get("origin") == "gap-hunt":
-            ids[index] = cv.file(agent=R2, origin="gap-hunt", lens=spec.pop("lens", "correctness"),
+            ids[index] = cv.file(agent=GAP, origin="gap-hunt", lens=spec.pop("lens", "correctness"),
                                  claim=f"gap claim {index}")
+    if gap_hunt:
+        cv.ok("gap-hunt-done", "s1", "--as", GAP)
     gaps = [spec.pop("origin", "lens") == "gap-hunt" for spec in rows]
-    for index, gap in enumerate(gaps):
-        cv.no_refutation(ids[index], fresh_eye_agent=R1 if gap else R2)
+    for index in range(len(gaps)):
+        cv.no_refutation(ids[index])
     if cut != "none":
         for index, gap in enumerate(gaps):
-            cv.rate(ids[index], finder=R2 if gap else FINDER, **rows[index])
+            cv.rate(ids[index], finder=GAP if gap else FINDER, **rows[index])
     return [ids[i] for i in range(len(rows))]
 
 

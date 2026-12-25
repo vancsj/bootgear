@@ -37,6 +37,8 @@ def source(args: argparse.Namespace, store: coordination.Store | None, lenses: l
 def recovery(slate: Slate) -> dict[str, Any]:
     argv = ["init", "--corrects", slate.slate_id, "--correction-reason", "<recorded mistake>",
             "--mode", slate.mode, "--refuters", str(slate.init_refuters)]
+    if not slate.gap_hunt:
+        argv.append("--no-gap-hunt")
     lenses = [lens for lens in slate.lenses if lens != "claims"]
     if lenses:
         argv += ["--lenses", ",".join(lenses)]

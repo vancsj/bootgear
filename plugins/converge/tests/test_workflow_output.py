@@ -10,6 +10,7 @@ from workflow_output_test_support import (
     FILE_ARGS,
     FIND_ANGLES,
     FINDER,
+    GAP,
     MAIN,
     PROGRAM,
     R1,
@@ -86,13 +87,13 @@ def test_shared_gap_hunt_files_after_find_coverage(tmp_path: Path) -> None:
     slate.init(config=STEPS.replace("gap_hunt: false", "gap_hunt: true"))
     slate.file()
     gap = ("--origin", "gap-hunt")
-    err = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "broken-caller",
+    err = slate.lines("file", "--as", GAP, "--lens", "correctness", "--angle", "broken-caller",
                       "--loc", "a.py:1", "--claim", "ticket asks for retries",
                       "--trigger", "caller retries", *FILE_ARGS, *gap, code=2)
     assert "  - file: gap-hunt claims are filed after find coverage is complete" in err
-    assert err[-1] == (slate.role_next(R2, structured=False))
+    assert err[-1] == (slate.role_next(GAP, structured=False))
     slate.cover()
-    out = slate.lines("file", "--as", R2, "--lens", "correctness", "--angle", "broken-caller",
+    out = slate.lines("file", "--as", GAP, "--lens", "correctness", "--angle", "broken-caller",
                       "--loc", "a.py:1", "--claim", "ticket asks for retries",
                       "--trigger", "caller retries", *FILE_ARGS, *gap)
     assert out[0] == "FILED F002"

@@ -40,6 +40,7 @@ CUT_EVIDENCE = ("--evidence", "entry-points=POST /x reaches it",
                 "--evidence", "files-touched=a.py")
 
 MAIN, FINDER, R1, R2, CUTTER = "orch", "finder", "r1", "r2", "cutter"
+GAP = "gap-hunter"
 
 
 def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:

@@ -23,6 +23,7 @@ from conftest import (
     R1,
     R2,
     Converge,
+    GAP,
 )
 
 CHECK = {"tell": "t", "evidence": "read a.py:10", "searches": "rg x", "positive_control": "x found"}
@@ -101,7 +102,7 @@ def _workflow(slate: Slate, claims: int) -> Iterator[dict[str, Any]]:
            "searches": "rg x", "positive_control": "x found", "result": ids}
     yield {"event": "angle-na", "as": FINDER, "phase": "find", "lens": "correctness", "angle": "broken-write",
            "reason": "no I/O"}
-    yield {"event": "gap-hunt-done", "as": R2}
+    yield {"event": "gap-hunt-done", "as": GAP}
     for phase in protocol.CLAIM_PHASES:
         if phase == "attack":
             while protocol.slate_phase(slate) == "attack":

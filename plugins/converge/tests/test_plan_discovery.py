@@ -143,13 +143,13 @@ def test_public_ordinary_plan_keeps_launch_and_completion_shapes(cv: Converge, h
     cv.init("s1", "correctness", config={"steps": {"cut": "none", "gap_hunt": True}})
     cv.cover(lenses=("correctness",))
     request = _request(cv)
-    request.update(discover=False, pending_advisors=["r2"])
-    request["slate"]["advisors"] = ["r2"]
+    request.update(discover=False, pending_advisors=["gap-hunter"])
+    request["slate"]["advisors"] = ["gap-hunter"]
     before = cv.path().read_bytes()
     launch = _call(request, host)
     assert launch.returncode == 0, launch.stderr
-    assert json.loads(launch.stdout) == {"launch": "r2"}
-    request.update(seat="r2", role="r2")
+    assert json.loads(launch.stdout) == {"launch": "gap-hunter"}
+    request.update(seat="gap-hunter", role="gap-hunter")
     offer = _call(request, host)
     assert offer.returncode == 0, offer.stderr
     data = json.loads(offer.stdout)

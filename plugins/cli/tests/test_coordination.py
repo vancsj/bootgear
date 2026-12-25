@@ -426,7 +426,7 @@ def test_slow_planner_does_not_block_heartbeat_or_delivery(coordination, monkeyp
     invitation = call("main-a", "reserve", "r2", "refuter")["invitation"]
     call("advisor-a", "join", invitation)
     converge = ("converge", "converge")
-    call("main-a", "init", "--refuters", "1", "--lenses", "example", route=converge)
+    call("main-a", "init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example", route=converge)
     caller = store_api.Caller(root, "main-a", main_host, None)
     argv = [operation]
     if operation == "complete":
@@ -569,7 +569,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
     call("main-a", "init")
-    init = ("init", "--refuters", "1", "--lenses", "example")
+    init = ("init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example")
     one = call("main-a", *init, route=converge)
     call("main-a", "init", "--refuters", "1", route=converge, error="finish the active slate")
     first = call("main-a", "poll")
@@ -663,7 +663,7 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles), route=converge)
     roster = {seat["seat"]: seat for seat in opened["participants"]}
     call("main-a", "join", roster["finder"]["invitation"], participant="native-finder")
-    call("advisor-r2", "join", roster["r2"]["invitation"])
+    call("advisor-gap", "join", roster["gap-hunter"]["invitation"])
     advisor_invite = call("main-a", "reserve", "advisor", "advisor")["invitation"]
     call("advisor-a", "join", advisor_invite)
     request = call.plan("advisor", "Check an unrelated design")
@@ -678,14 +678,14 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     action.update(tell="No issue", searches="Read the sample", positive_control="Read the control", result="none")
     call("main-a", "act", "--input", "-", body=batch_body(finder_work, [action]), route=converge,
          participant="native-finder")
-    gap = call("advisor-r2", "poll")
+    gap = call("advisor-gap", "poll")
     assert gap["work"]["phase"] == "gap-hunt"
     assert "gap-hunt-done" in gap["message"]
     assert "even with zero claims" in gap["message"]
     assert "last: true" in gap["message"]
     assert "--last" not in gap["message"]
     advisor_host = "codex" if main_host == "claude" else "claude"
-    _record_activity(root, advisor_host, "advisor-r2")
+    _record_activity(root, advisor_host, "advisor-gap")
     result = call("main-a", "poll")
     while delivery := result.get("message_id"):
         result = call("main-a", "poll", "--ack", delivery)
@@ -697,13 +697,13 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
         stalled = store_api.poll(main, None)
     assert stalled["status"] == "blocked"
     [owner] = stalled["blocked"]
-    assert owner["seat"] == "r2"
+    assert owner["seat"] == "gap-hunter"
     assert any(gap["assignment_id"] in subject for subject in owner["subjects"])
-    assert call("advisor-r2", "poll")["assignment_id"] == gap["assignment_id"]
-    result = call("advisor-r2", "act", "--input", "-", route=converge, body=batch_body(gap, []))
+    assert call("advisor-gap", "poll")["assignment_id"] == gap["assignment_id"]
+    result = call("advisor-gap", "act", "--input", "-", route=converge, body=batch_body(gap, []))
     assert result["assignment"]["assignment_id"] == gap["assignment_id"]
     assert result["assignment"]["status"] == "complete"
-    assert call("advisor-r2", "act", "--input", "-", route=converge, body=batch_body(gap, [])) == saved(result)
+    assert call("advisor-gap", "act", "--input", "-", route=converge, body=batch_body(gap, [])) == saved(result)
     assert "gap-hunt-done" not in (root / "main-a" / "slates" / f"{opened['slate']}.jsonl").read_text()
     assert call("main-a", "status", route=converge)["phase"] == "cutoff"
     store = store_api.observe(store_api.Caller(root, "main-a", main_host, None))
@@ -978,9 +978,9 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
                   "--config", str(config), "--settlement", str(settlement), *extra, route=converge)
     roster = {row["seat"]: row for row in opened["participants"]}
-    assert "launch" not in roster["r2"]
-    assert "invitation" not in roster["r2"]
-    assert "r2" not in {row["seat"] for row in call("main-a", "status", route=converge)["ready"]}
+    assert "launch" not in roster["gap-hunter"]
+    assert "invitation" not in roster["gap-hunter"]
+    assert "gap-hunter" not in {row["seat"] for row in call("main-a", "status", route=converge)["ready"]}
     call("main-a", "join", roster["finder"]["invitation"], participant="finder")
     finding = call("main-a", "poll", participant="finder")
     coverage = next(row["input"] for row in assignment_actions(finding)
@@ -989,33 +989,33 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     call("main-a", "act", "--input", "-", body=batch_body(finding, [coverage]), participant="finder", route=converge)
     result = call("main-a", "poll")
     launch = call("main-a", "poll", "--ack", result["message_id"])
-    ready = next(row for row in call("main-a", "status", route=converge)["ready"] if row["seat"] == "r2")
-    assert launch == {"kind": "launch", "status": "ready", "seat": "r2", "invitation": ready["invitation"],
-                      "next": f"start-advisor r2 {ready['invitation']}; after success run "
+    ready = next(row for row in call("main-a", "status", route=converge)["ready"] if row["seat"] == "gap-hunter")
+    assert launch == {"kind": "launch", "status": "ready", "seat": "gap-hunter", "invitation": ready["invitation"],
+                      "next": f"start-advisor gap-hunter {ready['invitation']}; after success run "
                               f"{GEAR} --host {main_host} cli coordination launched {ready['invitation']}"}
     call("main-a", "launched", ready["invitation"])
     waiting = call("main-a", "poll", "--wait", "0.01")
     assert waiting["status"] == "joining"
     assert "launch" not in waiting and "start-advisor" not in waiting["next"]
     hook = _coordination_event(root, main_host, "Stop", stop_hook_active=False)
-    assert "joining" in str(hook) and "start the participant reserved for seat r2" not in str(hook)
+    assert "joining" in str(hook) and "start the participant reserved for seat gap-hunter" not in str(hook)
     if required:
-        call("main-a", "fallback", "r2", "launcher exited 1", route=converge,
+        call("main-a", "fallback", "gap-hunter", "launcher exited 1", route=converge,
              error="requires an external advisor")
-        call("main-a", "join", ready["invitation"], participant="native-r2", error="requires an external advisor")
+        call("main-a", "join", ready["invitation"], participant="native-gap", error="requires an external advisor")
         return
-    replacement = call("main-a", "fallback", "r2", "launcher exited 1", route=converge)
+    replacement = call("main-a", "fallback", "gap-hunter", "launcher exited 1", route=converge)
     call("advisor-a", "join", ready["invitation"], error="invitation is no longer valid")
     join_command = shlex.split(replacement["join_command"])
     assert join_command[1:] == ["--host", main_host, "cli", "coordination", "join", replacement["invitation"]]
-    call("main-a", *join_command[-2:], participant="native-r2")
-    gap = call("main-a", "poll", participant="native-r2")
+    call("main-a", *join_command[-2:], participant="native-gap")
+    gap = call("main-a", "poll", participant="native-gap")
     assert gap["work"]["phase"] == "gap-hunt"
     call("main-a", "cutoff", route=converge, error="is in phase gap-hunt")
-    call("main-a", "act", "--input", "-", body=batch_body(gap, []), participant="native-r2", route=converge)
+    call("main-a", "act", "--input", "-", body=batch_body(gap, []), participant="native-gap", route=converge)
     status = call("main-a", "status", route=converge)
     assert status["gap_hunt_done"]
-    assert status["advisor_gaps"] == {"r2": "launcher exited 1"}
+    assert status["advisor_gaps"] == {"gap-hunter": "launcher exited 1"}
     call("main-a", "cutoff", route=converge)
     assert call("main-a", "gate", route=converge)["ok"]
     call("main-a", "finish", route=converge)
@@ -1024,7 +1024,7 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
     reopened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
                     "--config", str(config), "--settlement", str(settlement), "--require-advisor", route=converge)
     assert reopened["task_config"] == str(config)
-    reused = next(row for row in reopened["participants"] if row["seat"] == "r2")
+    reused = next(row for row in reopened["participants"] if row["seat"] == "gap-hunter")
     assert reused["status"] == "reserved"
     assert reused["mechanism"] == "advisor"
     assert reused["occupant"] is None
@@ -1214,7 +1214,7 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         roster = {row["seat"]: row for row in opened["participants"]}
         call("main-a", "join", roster["finder"]["invitation"], participant="finder")
         if visit != 1:
-            assert roster["r2"]["status"] == "joined"
+            assert roster["gap-hunter"]["status"] == "joined"
 
         finding = call("main-a", "poll", participant="finder")
         action = next(row["input"] for row in assignment_actions(finding)
@@ -1230,7 +1230,7 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
             call("advisor-a", "join", next_step["next"].split()[-1])
         else:
             assert next_step["status"] == "blocked", next_step
-            assert any(row["seat"] == "r2" and row["activeness"] == "inactive"
+            assert any(row["seat"] == "gap-hunter" and row["activeness"] == "inactive"
                        for row in next_step["blocked"])
 
         gap = call("advisor-a", "poll")
@@ -1657,7 +1657,7 @@ def test_done_wakes_main_after_result(coordination):
     root, call, host = coordination
     route = ("converge", "converge")
     call("main-a", "init")
-    call("main-a", "init", "--refuters", "1", "--lenses", "example", route=route)
+    call("main-a", "init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example", route=route)
     first = call("main-a", "poll")
     action = batch_body(first, [assignment_actions(first)[0]["input"]])
     call("main-a", "act", "--input", "-", route=route, body=action)

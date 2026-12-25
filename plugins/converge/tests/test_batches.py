@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from converge import ledger, model, protocol
 
-from conftest import BATCH_1, CUTTER, DISABLED, FINDER, R1, R2, Converge
+from conftest import GAP, BATCH_1, CUTTER, DISABLED, FINDER, R1, R2, Converge
 
 BATCH_2 = tuple(DISABLED[:5])
 TWO_BATCHES = {"angles": {"disable": DISABLED[5:]}}
@@ -125,23 +125,19 @@ def test_fresh_eye_attacker_is_r1_with_one_refuter(cv: Converge) -> None:
     assert cv.check("F001", "angle 1", agent=R1, batch="fresh-eye", last=True) == []
 
 
-def test_fresh_eye_attacker_is_r1_on_a_gap_hunt_claim(cv: Converge) -> None:
+def test_fresh_eye_attacker_is_r2_on_a_gap_hunt_claim(cv: Converge) -> None:
     cv.init(config={"steps": {"cut": "none", "gap_hunt": True, "escalate": False},
                     "angles": {"disable": DISABLED}})
     cv.file()
     cv.cover()
-    assert cv.file(agent=R2, origin="gap-hunt") == "F002"
-    cv.ok("gap-hunt-done", "s1", "--as", R2)
+    assert cv.file(agent=GAP, origin="gap-hunt") == "F002"
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
     cv.batch_1("F001")
     cv.batch_1("F002")
-    assert cv.check("F001", "angle 1", agent=R2, batch="fresh-eye", last=True) == []
-    problems = cv.check("F002", "angle 1", agent=R2, batch="fresh-eye")
-    assert any(("attack: r2 filed F002 and may not attack it") in problem for problem in problems)
-    assert any(("attack: the fresh-eye batch of F002 is attacked by r1 (r1), not r2") in problem for problem in problems)
-    assert cv.check("F002", "angle 1", agent=R1, batch="fresh-eye", last=True) == []
-
-
-# -- phase order ------------------------------------------------------------------
+    problems = cv.check("F002", "angle 1", agent=R1, batch="fresh-eye")
+    assert any("attack: the fresh-eye batch of F002 is attacked by r2, not r1 (r1)" in problem for problem in problems)
+    for cid in ("F001", "F002"):
+        assert cv.check(cid, "angle 1", agent=R2, batch="fresh-eye", last=True) == []
 
 
 def _phase(cv: Converge) -> str:

@@ -1,7 +1,7 @@
 """Agent budget: at most caps.agents distinct ids per slate, main included."""
 from __future__ import annotations
 
-from conftest import BATCH_1, CUTTER, DISABLED, FINDER, MAIN, R1, R2, Converge
+from conftest import GAP, BATCH_1, CUTTER, DISABLED, FINDER, MAIN, R1, R2, Converge
 
 
 def test_fifth_agent_allowed_sixth_refused(cv: Converge) -> None:
@@ -39,37 +39,37 @@ def _gate_ok(cv: Converge) -> None:
 
 
 def test_full_depth_allocation_with_gap_hunt(cv: Converge) -> None:
-    """main, F (all lenses), R1, R2, C; the gap-hunt claim is filed by R2 and attacked by R1
-    in every batch."""
+    """main, F (all lenses), R1, R2, gap hunter, C; the gap-hunt claim takes the same path as
+    a finder claim."""
     cv.init(config={"steps": {"cut": "both", "gap_hunt": True, "escalate": True},
                     "angles": {"disable": DISABLED}})
     cv.cover()
     lens_claim = cv.file(agent=FINDER, claim="None crashes the parser")
-    gap = cv.file(agent=R2, origin="gap-hunt", claim="ticket asks for retries")
-    cv.ok("gap-hunt-done", "s1", "--as", R2)
+    gap = cv.file(agent=GAP, origin="gap-hunt", claim="ticket asks for retries")
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
     cv.ok("escalate", "s1", "--as", FINDER, "--claim", lens_claim)
-    cv.ok("escalate", "s1", "--as", R2, "--claim", gap)
+    cv.ok("escalate", "s1", "--as", GAP, "--claim", gap)
     _cut(cv, lens_claim, "before", 1, "wrong-output")
     _cut(cv, gap, "before", 1, "data-loss")
-    assert "only F002's finder r2 may accept" in cv.accept(gap, 1, FINDER, "before",
+    assert "only F002's finder gap-hunter may accept" in cv.accept(gap, 1, FINDER, "before",
                                                            code=2).stderr
     cv.accept(lens_claim, 1, FINDER, "before")
-    cv.accept(gap, 1, R2, "before")
+    cv.accept(gap, 1, GAP, "before")
     for angle in BATCH_1:
         cv.check_cli(lens_claim, angle)
-    assert "r2 filed F002 and may not attack it" in cv.check_cli(
-        gap, BATCH_1[0], agent=R2, code=2).stderr
+    assert "gap-hunter filed F002 and may not attack it" in cv.check_cli(
+        gap, BATCH_1[0], agent=GAP, code=2).stderr
     for angle in BATCH_1:
         cv.check_cli(gap, angle)
     cv.check_cli(lens_claim, "retry timing", "--last", agent=R2, batch="fresh-eye")
-    cv.check_cli(gap, "retry timing", "--last", agent=R1, batch="fresh-eye")
+    cv.check_cli(gap, "retry timing", "--last", agent=R2, batch="fresh-eye")
     _cut(cv, lens_claim, "after", 1, "wrong-output")
     _cut(cv, gap, "after", 1, "data-loss")
     cv.accept(lens_claim, 1, FINDER)
-    cv.rebut_cut(gap, "every retry path is hit on deploy", R2)
+    cv.rebut_cut(gap, "every retry path is hit on deploy", GAP)
     _cut(cv, gap, "after", 2, "data-loss")
     _gate_ok(cv)
-    assert cv.status()["agents"] == [MAIN, FINDER, R2, CUTTER, R1]
+    assert cv.status()["agents"] == [MAIN, FINDER, GAP, CUTTER, R1, R2]
     assert cv.ok("converged", "s1").stdout.startswith("CONVERGED\n")
 
 

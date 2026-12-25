@@ -73,6 +73,7 @@ DISABLED = ["downstream-consumer", "inverse-reading", "intended-or-decided", "gu
 
 # The full-depth allocation: five agent ids per slate, main included.
 MAIN, FINDER, R1, R2, CUTTER = "orch", "finder", "r1", "r2", "cutter"
+GAP = "gap-hunter"
 
 
 class Converge:
@@ -279,7 +280,7 @@ class Converge:
                         assert self.check(claim.id, angle, batch=batch, slate=slate_id,
                                           agent=assignments.claim_owner(slate, claim, "r1")) == []
             if not protocol.batch_complete(slate, claim, protocol.FRESH_EYE):
-                role = protocol.fresh_eye_role(slate, claim)
+                role = protocol.fresh_eye_role(slate)
                 assert self.check(claim.id, "independent control", batch="fresh-eye", slate=slate_id,
                                   agent=assignments.claim_owner(slate, claim, role), last=True) == []
 

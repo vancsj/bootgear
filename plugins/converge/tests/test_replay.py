@@ -6,7 +6,7 @@ from pathlib import Path
 
 from converge import ledger, protocol
 
-from conftest import CUTTER, FINDER, MAIN, R2, Converge
+from conftest import CUTTER, FINDER, GAP, MAIN, Converge
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 REVIEW_CUTOFF = (Path(__file__).resolve().parents[3]
@@ -62,10 +62,10 @@ def _hydrate(cv: Converge, slate: str, review_pass: int, rows: list[dict[str, ob
                 cv.ok("angle-na", slate, "--as", FINDER, "--phase", "find", "--angle", angle,
                       "--lens", lens, "--reason", "not in the diff")
     for row in gap_rows:
-        finders[row["id"]] = R2
-        assert cv.file(slate, R2, str(row["lens"]), origin="gap-hunt", claim=str(row["claim"]),
+        finders[row["id"]] = GAP
+        assert cv.file(slate, GAP, str(row["lens"]), origin="gap-hunt", claim=str(row["claim"]),
                        tier=str(row["tier"])) == row["id"]
-    cv.ok("gap-hunt-done", slate, "--as", R2)
+    cv.ok("gap-hunt-done", slate, "--as", GAP)
     for row in rows:
         cid = str(row["id"])
         cv.cut(cid, 1, CUTTER, "before", str(row["impact"]), str(row["size"]), str(row["reach"]),

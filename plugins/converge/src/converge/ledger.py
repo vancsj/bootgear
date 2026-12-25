@@ -180,9 +180,12 @@ def angle_lens(row: dict[str, Any] | None, lens: Any, problems: list[str]) -> No
 
 
 def roles(slate: Slate, claim: Claim, agent: Any, kind: str, problems: list[str]) -> None:
-    """The finder never judges its own claim, the orchestrator judges none, and a claim's
-    refuters and cutters are disjoint."""
+    """The finder never judges its own claim, the orchestrator and the gap hunter judge none,
+    and a claim's refuters and cutters are disjoint."""
     state = claim.state
+    if agent == model.GAP_HUNTER:
+        problems.append(f"{kind}: {agent} files gap-hunt claims and answers attacks on them; "
+                        f"it never writes {kind}")
     if agent == claim.finder:
         problems.append(f"{kind}: {agent} filed {claim.id} and may not {kind} it")
     if agent == slate.events[0]["as"]:

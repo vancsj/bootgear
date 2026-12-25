@@ -32,7 +32,7 @@ def seat(slate: Slate, actor: str, requested: str | None = None) -> str:
             return assigned
         if requested in model.WORKER_SEATS or actor in model.WORKER_SEATS:
             raise ledger.LedgerError([f"work: {actor} has no configured worker assignment"])
-    if requested in ("r1", "r2", "cutter") and actor != requested and requested in native_profiles.profiles(slate):
+    if requested in ("r1", "r2", model.GAP_HUNTER, "cutter") and actor != requested and requested in native_profiles.profiles(slate):
         raise ledger.LedgerError([f"work: {requested} belongs to native identity {requested}"])
     if requested is not None:
         return requested
@@ -59,7 +59,7 @@ def _check(angle: str) -> dict[str, str]:
 def _claim(slate: Slate, claim: Claim, row: dict[str, Any]) -> dict[str, Any]:
     item = {"kind": decisions.kind(claim), "truth_target": decisions.target(claim),
             "reviewers": {"fixed": assignments.claim_owner(slate, claim, "r1"),
-                          "fresh_eye": assignments.claim_owner(slate, claim, protocol.fresh_eye_role(slate, claim))},
+                          "fresh_eye": assignments.claim_owner(slate, claim, protocol.fresh_eye_role(slate))},
             "id": claim.id, "claim": claim.text, "loc": claim.loc, "trigger": claim.trigger,
             "evidence": claim.evidence, "tier": claim.tier, "lens": claim.lens,
             "status": claim.state.status,
@@ -95,11 +95,11 @@ def _assignment(slate: Slate, actor: str, role: str,
                 continue
             if role == "r1":
                 fixed.append(claim.id)
-            if protocol.fresh_eye_role(slate, claim) == role:
+            if protocol.fresh_eye_role(slate) == role:
                 fresh_eye.append(claim.id)
     return {"find": [list(pair) for pair, owner in find_owners.items() if owner == actor],
             "fixed": fixed, "fresh_eye": fresh_eye,
-            "gap_hunt": actor == "r2" and assignments.needs_gap_hunt(slate)}
+            "gap_hunt": actor == model.GAP_HUNTER and assignments.needs_gap_hunt(slate)}
 
 
 def _workers(slate: Slate, phase: str, plan: list[list[dict[str, Any]]],
@@ -112,7 +112,7 @@ def _workers(slate: Slate, phase: str, plan: list[list[dict[str, Any]]],
         ready.update(find_owners[lens, angle] for lens, coverage in render.coverage(slate).items()
                      for angle in coverage.missing)
     if phase == "gap-hunt":
-        ready.add("r2")
+        ready.add(model.GAP_HUNTER)
     result = []
     profiles = native_profiles.profiles(slate)
     for actor, role in {**assignments.workers(slate), **({"cutter": "cutter"} if "cutter" in profiles else {})}.items():
@@ -158,7 +158,7 @@ def _waiting_replies(slate: Slate, actor: str, role: str,
             if row["action"] != "reply":
                 continue
             claim = slate.claims[row["claim"]]
-            refuter = protocol.fresh_eye_role(slate, claim) if row["batch"] == protocol.FRESH_EYE else "r1"
+            refuter = protocol.fresh_eye_role(slate) if row["batch"] == protocol.FRESH_EYE else "r1"
             if role == refuter and assignments.claim_owner(slate, claim, role) == actor:
                 claims.append(claim.id)
     return claims
@@ -210,7 +210,7 @@ def package(slate: Slate, actor: str, role_host: str,
                 add("angle-na", {"phase": "find", "lens": lens, "angle": angle, "reason": ""},
                     ["reason"], ["use only when the angle's tell does not apply"])
 
-    if actor == "r2" and phase == "gap-hunt":
+    if actor == model.GAP_HUNTER and phase == "gap-hunt":
         rule = "find what the lenses missed; report when done"
         if slate.mode != "finding":
             rule += (f"; this slate's mode is {slate.mode}; lens {model.CLAIM_LENS} is for the "
@@ -240,7 +240,7 @@ def package(slate: Slate, actor: str, role_host: str,
                     protocol_event_checks._refuter_role(slate, claim, actor, row["batch"], "attack", problems)
                 if problems:
                     continue
-            if role in ("finder", "r2") and row["action"] in ("escalate", "accept", "reply") \
+            if role in ("finder", model.GAP_HUNTER) and row["action"] in ("escalate", "accept", "reply") \
                     and claim.finder != actor:
                 continue
             items.append(_claim(slate, claim, row))

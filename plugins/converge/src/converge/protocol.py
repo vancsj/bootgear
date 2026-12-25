@@ -167,14 +167,13 @@ def adhoc_angles(slate: Slate) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda row: row["seq"])
 
 
-def fresh_eye_role(slate: Slate, claim: Claim) -> str:
-    """`r2` runs the fresh-eye batch, `r1` when the slate has one refuter or `r2` filed the
-    claim (a gap-hunt claim)."""
-    return "r2" if slate.init_refuters == 2 and claim.origin != "gap-hunt" else "r1"
+def fresh_eye_role(slate: Slate) -> str:
+    """`r2` runs the fresh-eye batch, `r1` when the slate has one refuter."""
+    return "r2" if slate.init_refuters == 2 else "r1"
 
 
 def finder_role(claim: Claim) -> str:
-    return "r2" if claim.origin == "gap-hunt" else "finder"
+    return model.GAP_HUNTER if claim.origin == "gap-hunt" else "finder"
 
 
 def role_agents(slate: Slate) -> dict[str, str]:
@@ -459,12 +458,12 @@ def _claim_rows(slate: Slate, claim: Claim, phase: str) -> dict[str, Any]:
     state = batch_state(slate, claim, batch)
     if state == "open":
         if batch == FRESH_EYE:
-            return _plan_row(claim, "attack", fresh_eye_role(slate, claim), batch,
+            return _plan_row(claim, "attack", fresh_eye_role(slate), batch,
                              used=used_angles(claim), rule=FRESH_EYE_RULE)
         assert isinstance(batch, int)
         return _plan_row(claim, "attack", "r1", batch, open_angles(slate, claim, batch))
     if state == "awaiting-verdict":
-        role = fresh_eye_role(slate, claim) if batch == FRESH_EYE else "r1"
+        role = fresh_eye_role(slate) if batch == FRESH_EYE else "r1"
         return _plan_row(claim, "verdict", role, batch)
     return _plan_row(claim, "reply", finder_role(claim), batch)
 
@@ -487,7 +486,7 @@ def batch_plan(slate: Slate) -> list[list[dict[str, Any]]]:
                 if state == "awaiting-reply-1":
                     rows.append(_plan_row(claim, "reply", finder_role(claim), batch))
                 elif state == "awaiting-verdict":
-                    role = fresh_eye_role(slate, claim) if batch == FRESH_EYE else "r1"
+                    role = fresh_eye_role(slate) if batch == FRESH_EYE else "r1"
                     rows.append(_plan_row(claim, "verdict", role, batch))
         else:
             rows.append(row)

@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from converge import ledger
 from converge import work as work_model
 
-from conftest import BATCH_1, DISABLED, HOST, MAIN, Converge
+from conftest import GAP, BATCH_1, DISABLED, HOST, MAIN, Converge
 
 
 def test_parallelism_defaults_and_effective_budget_are_saved(cv: Converge) -> None:
@@ -13,13 +13,13 @@ def test_parallelism_defaults_and_effective_budget_are_saved(cv: Converge) -> No
     assert cv.events("serial")[0]["config"]["parallelism"] == {
         "finder": 1, "r1": 1, "r2": 1, "max_workers": 4,
     }
-    assert cv.status("serial")["agent_cap"] == 5
+    assert cv.status("serial")["agent_cap"] == 6
 
     cv.init("parallel", config={"parallelism": {"finder": 4, "r1": 4, "r2": 4}})
     parallelism = {"finder": 4, "r1": 4, "r2": 4, "max_workers": 4}
     assert cv.events("parallel")[0]["config"]["parallelism"] == parallelism
     assert cv.status("parallel")["parallelism"] == parallelism
-    assert cv.status("parallel")["agent_cap"] == 14
+    assert cv.status("parallel")["agent_cap"] == 15
 
 
 def test_parallelism_uses_the_effective_ceiling(cv: Converge) -> None:
@@ -33,7 +33,7 @@ def test_parallelism_uses_the_effective_ceiling(cv: Converge) -> None:
 
     cv.init(config={"parallelism": {"max_workers": 5}})
     assert cv.status()["parallelism"] == {"finder": 1, "r1": 1, "r2": 5, "max_workers": 5}
-    assert cv.status()["agent_cap"] == 9
+    assert cv.status()["agent_cap"] == 10
 
 
 def test_parallelism_reports_every_invalid_count_without_writing(cv: Converge) -> None:
@@ -112,15 +112,15 @@ def test_parallel_gap_hunt_requires_completion_even_without_claims(cv: Converge)
     _find_run(cv, "finder-2", "broken-write", "none")
 
     assert cv.status()["phase"] == "gap-hunt"
-    assert _work(cv, "r2")["assignment"]["gap_hunt"] is True
+    assert _work(cv, GAP)["assignment"]["gap_hunt"] is True
     assert _work(cv, "r2-2")["items"] == []
     before = cv.path().read_bytes()
     err = cv.refused("escalate", "s1", "--as", "finder", "--claim", "F001")
     assert "phase gap-hunt" in err
-    assert "r2" in cv.refused("gap-hunt-done", "s1", "--as", "r2-2")
+    assert "only gap-hunter owns the gap hunt" in cv.refused("gap-hunt-done", "s1", "--as", "r2-2")
     assert cv.path().read_bytes() == before
 
-    cv.ok("gap-hunt-done", "s1", "--as", "r2")
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
     assert cv.events()[-1]["event"] == "gap-hunt-done"
     cv.ok("escalate", "s1", "--as", "finder", "--claim", "F001")
     assert cv.status()["phase"] == "attack"

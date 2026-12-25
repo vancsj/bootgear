@@ -25,6 +25,7 @@ from conftest import (
     R2,
     REPO_ROOT,
     Converge,
+    GAP,
 )
 
 
@@ -219,7 +220,7 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
 def test_gap_work_exposes_the_required_find_coordinates(cv: Converge) -> None:
     cv.init(config={"steps": {"cut": "none", "gap_hunt": True, "escalate": True}})
     cv.cover()
-    package = work(cv, actor=R2)
+    package = work(cv, actor=GAP)
     value = next(row["input"] for row in package["actions"] if row["input"]["action"] == "file")
     assert "lens" in value and "angle" in value
     value.update(lens="gap-hunt", angle="broken-caller", loc="a.py:1", claim="an omitted contract",
@@ -230,14 +231,14 @@ def test_gap_work_exposes_the_required_find_coordinates(cv: Converge) -> None:
 def test_empty_slate_requires_gap_hunt_before_completion(cv: Converge) -> None:
     cv.init(config={"steps": {"cut": "none", "gap_hunt": True, "escalate": True}})
     cv.cover()
-    assert work(cv, actor=R2)["state"] == "ready"
+    assert work(cv, actor=GAP)["state"] == "ready"
     assert cv.status()["phase"] == "gap-hunt"
     assert "gap-hunt" in cv.refused("cutoff", "s1")
-    package = work(cv, actor=R2)
+    package = work(cv, actor=GAP)
     finish = next(row["input"] for row in package["actions"] if row["input"]["action"] == "gap-hunt-done")
     submit(cv, finish)
     cv.ok("cutoff", "s1")
-    package = work(cv, actor=R2)
+    package = work(cv, actor=GAP)
     assert package["phase"] == "done"
     assert package["state"] == "complete"
     assert package["actions"] == []

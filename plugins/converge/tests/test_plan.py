@@ -6,7 +6,7 @@ from typing import Any
 
 from converge import ledger, model, protocol
 
-from conftest import BATCH_1, CUTTER, DISABLED, FINDER, R1, R2, Converge
+from conftest import GAP, BATCH_1, CUTTER, DISABLED, FINDER, R1, R2, Converge
 
 
 def _slate(cv: Converge) -> model.Slate:
@@ -38,9 +38,9 @@ def test_escalate_rows_name_each_claims_finder(cv: Converge) -> None:
     cv.file()
     assert _plan(cv) == []
     cv.cover()
-    cv.file(agent=R2, origin="gap-hunt")
-    cv.ok("gap-hunt-done", "s1", "--as", R2)
-    assert _plan(cv) == [[_row("F001", "escalate", "finder"), _row("F002", "escalate", "r2")]]
+    cv.file(agent=GAP, origin="gap-hunt")
+    cv.ok("gap-hunt-done", "s1", "--as", GAP)
+    assert _plan(cv) == [[_row("F001", "escalate", "finder"), _row("F002", "escalate", GAP)]]
 
 
 def test_rows_are_chunked_by_batch_items(cv: Converge) -> None:
