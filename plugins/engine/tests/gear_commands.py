@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import subprocess
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -22,3 +23,16 @@ TASK = command("engine", "task")
 CONVERGE = command("converge", "converge")
 SELF_REVIEW = command("review", "self-review")
 SPEC_FEEDBACK = command("spec", "spec-feedback")
+
+
+def run_task(*args: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    """Call the task parser for a scratch ledger with an explicit location."""
+    from quality.cli_test_support import run_cli
+
+    program = display("engine", "task")
+    caller = {**env, "BOOTGEAR_HOST": HOST, "BOOTGEAR_PROG": program, "GEAR_CALLER_CWD": str(cwd)}
+    if os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1":
+        return subprocess.run([*TASK, *args], env=env, cwd=cwd, capture_output=True, text=True, check=False)
+    from engine import cli
+
+    return run_cli(cli.main, [program, *args], env=caller, cwd=cwd)

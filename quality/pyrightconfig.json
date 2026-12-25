@@ -13,21 +13,27 @@
     {
       "root": "../plugins/cli",
       "extraPaths": [
-        "../plugins/cli/src"
+        "../plugins/cli/src",
+        "../plugins/cli/tests",
+        ".."
       ]
     },
     {
       "root": "../plugins/engine",
       "extraPaths": [
         "../plugins/engine/src",
-        "../plugins/cli/src"
+        "../plugins/cli/src",
+        "../plugins/engine/tests",
+        ".."
       ]
     },
     {
       "root": "../plugins/converge",
       "extraPaths": [
         "../plugins/converge/src",
-        "../plugins/cli/src"
+        "../plugins/cli/src",
+        "../plugins/converge/tests",
+        ".."
       ]
     },
     {
@@ -43,7 +49,9 @@
       "extraPaths": [
         "../plugins/spec/src",
         "../plugins/converge/src",
-        "../plugins/cli/src"
+        "../plugins/cli/src",
+        "../plugins/spec/tests",
+        ".."
       ]
     },
     {

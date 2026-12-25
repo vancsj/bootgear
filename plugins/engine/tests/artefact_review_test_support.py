@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from gear_commands import CONVERGE as CONVERGE_COMMAND
-from gear_commands import TASK as TASK_COMMAND
+from gear_commands import run_task
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
@@ -44,7 +44,7 @@ class ArtefactProgressionTestCase(unittest.TestCase):
         self.challenge = {'challenger':'fresh-challenger','fresh_context':True,'criteria':{k:{'result':'agreed','reason':'Checked state, applicability and missed defects.','ranges':[{'input':str(self.input),'range':'line 1'}],'searches':['Read all guide text; found no additional defect.']} for k in self.criteria},'findings':{},'positive_control':{'input':str(self.input),'item':'Present control','result':'Present control. The reader can follow the guide.'},'missed_candidates':[],'limits':[]}
 
     def task(self,*args):
-        return subprocess.run([*TASK_COMMAND,*args,'--json'],text=True,capture_output=True,cwd=self.root,env=self.env,check=False)
+        return run_task(*args, '--json', cwd=self.root, env=self.env)
 
     def record(self,stage,value):
         source = self.root/'record.json'

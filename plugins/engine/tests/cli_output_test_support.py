@@ -2,8 +2,7 @@
 `--prose`, runnable refusals (example, sibling commands, frequent examples),
 every ledger problem in one refusal, caller-relative paths, and `next` steps.
 
-Drives the real wrapper as a subprocess; `BOOTGEAR_OUTPUT` is removed from the
-child env so the prose default is what gets tested.
+Clear `BOOTGEAR_OUTPUT` to check the prose default. Use Gear for stream and path checks.
 """
 import json
 import os
@@ -18,7 +17,7 @@ from typing import Any
 
 from bootgear_cli import runtime
 from gear_commands import TASK as TASK_COMMAND
-from gear_commands import display
+from gear_commands import display, run_task
 from settlement_fixture import valid_settlement
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
@@ -107,6 +106,8 @@ class CliOutputTestCase(unittest.TestCase):
         self.ledger = self.session_dir / f"{self.run_id}.md"
 
     def _task(self, *args, stdout: Any = subprocess.PIPE, cwd=None, **env):
+        if stdout == subprocess.PIPE and cwd is None and "--dir" in args and not env:
+            return run_task(*args, env=_env(), cwd=Path.cwd())
         return subprocess.run([*self.task_command, *args], stdout=stdout,
                               stderr=subprocess.PIPE, text=True, check=False,
                               cwd=cwd, env=_env(**env))
