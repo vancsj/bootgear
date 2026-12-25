@@ -59,11 +59,19 @@ class TaskFolderTest(unittest.TestCase):
         return self.command("session", "init", "bound", "--settlement-file", str(path))
 
     def test_authoring_types_require_the_binding_before_any_write(self):
-        for kind in ("ticket-to-pr", "change-review"):
-            with self.subTest(kind=kind):
-                result = self.init(self.settlement(kind))
+        for case, kind, folder, extra, problems in (
+            ('ticket-missing-folder', 'ticket-to-pr', None, '', ('task_folder',)),
+            ('review-missing-folder', 'change-review', None, '', ('task_folder',)),
+            ('invalid-field', 'ticket-to-pr', self.folder, 'debate_mode: invalid\n', ('debate_mode',)),
+            ('grouped', 'ticket-to-pr', 'relative/task', 'debate_mode: invalid\n',
+             ('task_folder', 'debate_mode')),
+        ):
+            with self.subTest(case=case):
+                result = self.init(self.settlement(kind, folder=folder, extra=extra))
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("task_folder", result.stderr)
+                for problem in problems:
+                    self.assertIn(problem, result.stderr)
+                self.assertFalse(self.folder.exists())
                 self.assertFalse(self.ledger.exists())
 
     def test_init_creates_and_canonicalises_the_folder(self):
@@ -75,19 +83,6 @@ class TaskFolderTest(unittest.TestCase):
         body = self.ledger.read_text().split("## settlement\n", 1)[1].split("\n## decisions", 1)[0]
         self.assertEqual(yaml.safe_load(body)["task_folder"], str(self.folder))
         self.assertIn("state_machine: |", body)
-
-    def test_other_invalid_fields_prevent_directory_creation(self):
-        result = self.init(self.settlement(folder=self.folder, extra="debate_mode: invalid\n"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(self.folder.exists())
-        self.assertFalse(self.ledger.exists())
-
-    def test_invalid_folder_and_other_field_are_reported_together(self):
-        result = self.init(self.settlement(folder="relative/task", extra="debate_mode: invalid\n"))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("task_folder", result.stderr)
-        self.assertIn("debate_mode", result.stderr)
-        self.assertFalse(self.ledger.exists())
 
     def test_file_cannot_be_a_task_folder(self):
         self.folder.write_text("keep\n")

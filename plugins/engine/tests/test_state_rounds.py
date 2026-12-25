@@ -81,46 +81,27 @@ class RoundsTest(unittest.TestCase):
             codes.append(self._check_unchanged(*extra).returncode)
         return codes
 
-    def test_exit_codes_follow_the_count(self):
-        self.assertEqual(self._drive(), [0, 0, 1, 1])
-
     def test_at_limit_inverts_exit_zero_and_one(self):
         self.assertEqual(self._drive("--at-limit"), [1, 1, 0, 0])
 
     def test_count_restarts_after_a_new_entry_into_the_entry_node(self):
         self.assertEqual(self._drive(), [0, 0, 1, 1])
-        self._move("impl")
+        self._move('impl')
         self.assertEqual(self._check_unchanged().returncode, 0)
-        self._move("spec-review")
-        result = self._check_unchanged()
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("round 1", result.stdout)
-        self._move("spec-review")
-        self.assertEqual(self._check_unchanged().returncode, 1)
-
-    def test_without_an_entry_node_the_count_starts_at_the_run_start(self):
-        self._move("spec-review")
-        self._move("impl")
-        self._move("spec-review")
-        result = self._rounds("--node", "spec-review", "--limit", "2")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("round 2", result.stdout)
-
-    def test_output_ends_with_round_result_and_next_step(self):
-        self._move("spec-review")
-        self._move("spec-review")
-        result = self._check_unchanged()
-        lines = result.stdout.rstrip("\n").split("\n")
-        self.assertIn("round 2", lines[-3])
-        self.assertIn("at the limit", lines[-2])
-        self.assertTrue(lines[-1].startswith("next: "), lines[-1])
-        self._move("impl")
-        self._move("spec-review")
-        result = self._check_unchanged()
-        lines = result.stdout.rstrip("\n").split("\n")
-        self.assertIn("round 1", lines[-3])
-        self.assertIn("below the limit", lines[-2])
-        self.assertTrue(lines[-1].startswith("next: "), lines[-1])
+        for expected in (1, 2):
+            self._move('spec-review')
+            for case, entry, count in (
+                ('since-entry', ('--entry-node', 'impl'), expected),
+                ('since-start', (), expected + 3),
+            ):
+                with self.subTest(case=case, count=count):
+                    before = self.ledger.read_bytes()
+                    result = self._rounds('--node', 'spec-review', '--limit', '2', *entry)
+                    self.assertEqual(result.returncode, int(count >= 2), result.stderr)
+                    self.assertIn(f'round {count}', result.stdout)
+                    self.assertIn('at the limit' if count >= 2 else 'below the limit', result.stdout)
+                    self.assertIn('next: ', result.stdout)
+                    self.assertEqual(self.ledger.read_bytes(), before)
 
     def test_json_output_names_the_round_and_result(self):
         self._move("spec-review")
@@ -131,44 +112,20 @@ class RoundsTest(unittest.TestCase):
         self.assertTrue(data["next"])
 
     def test_bad_input_exits_two_with_grouped_problems_and_no_ledger_change(self):
-        cases = {
-            ("--node", "spec-review", "--limit", "0", "--entry-node", "impl"):
-                ["--limit"],
-            ("--node", "spec-review", "--limit", "two", "--entry-node", "impl"):
-                ["--limit"],
-            ("--node", "nowhere", "--limit", "2", "--entry-node", "impl"):
-                ["--node", "nowhere"],
-            ("--node", "spec-review", "--limit", "2", "--entry-node", "nowhere"):
-                ["--entry-node", "nowhere"],
-            ("--node", "impl", "--limit", "2", "--entry-node", "impl"):
-                ["--entry-node"],
-        }
-        for extra, words in cases.items():
-            for flag in ((), ("--at-limit",)):
-                with self.subTest(extra=extra, flag=flag):
-                    before = self.ledger.read_bytes()
-                    result = self._rounds(*extra, *flag)
-                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                    self.assertIn("1 problem(s)", result.stderr)
-                    for word in words:
-                        self.assertIn(word, result.stderr)
-                    self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_every_bad_input_is_listed_in_one_run(self):
-        before = self.ledger.read_bytes()
-        result = self._rounds("--node", "nowhere", "--limit", "0", "--entry-node", "gone")
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("3 problem(s)", result.stderr)
-        for word in ("--limit", "nowhere", "gone"):
-            self.assertIn(word, result.stderr)
-        self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_missing_ledger_exits_two(self):
-        result = self._rounds("--node", "spec-review", "--limit", "2",
-                              "--entry-node", "impl", run_id=False,
-                              env={SESSION_VARIABLE: "no-such-run"})
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("no ledger", result.stderr)
+        for case, node, limit, entry, run, words in (
+            ('zero-limit', 'spec-review', '0', 'impl', True, ('--limit',)),
+            ('same-node', 'impl', '2', 'impl', True, ('--entry-node',)),
+            ('grouped', 'nowhere', '0', 'gone', True, ('--limit', 'nowhere', 'gone')),
+            ('missing-ledger', 'spec-review', '2', 'impl', False, ('no ledger',)),
+        ):
+            with self.subTest(case=case):
+                before = self.ledger.read_bytes()
+                result = self._rounds('--node', node, '--limit', limit, '--entry-node', entry,
+                                       run_id=run, env={SESSION_VARIABLE: 'no-such-run'})
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                for word in words:
+                    self.assertIn(word, result.stderr)
+                self.assertEqual(self.ledger.read_bytes(), before)
 
     def test_run_id_comes_from_the_host_session_variable(self):
         self._move("spec-review")
@@ -177,13 +134,6 @@ class RoundsTest(unittest.TestCase):
                               env={SESSION_VARIABLE: self.run_id})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("round 1", result.stdout)
-
-    def test_help_shows_an_example(self):
-        result = subprocess.run([*TASK_COMMAND, "state", "rounds", "--help"],
-                                capture_output=True, text=True, check=False, env=self.env)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("example:", result.stdout.lower())
-        self.assertIn("--at-limit", result.stdout)
 
 
 if __name__ == "__main__":

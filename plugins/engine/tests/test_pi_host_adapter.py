@@ -6,6 +6,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from engine import host_adapter
 from host_adapter_test_support import clean_env
@@ -52,45 +54,29 @@ def test_pi_control_failure_is_explicit(tmp_path):
     assert "boolean" in errors
 
 
-def test_pi_agent_dir_principles_win_and_fall_back_to_home(tmp_path):
-    (tmp_path / ".bootgear/session").mkdir(parents=True)
-    (tmp_path / ".bootgear/session/native-pi.md").write_text("## settlement\ngoal: the goal text\n")
-    (tmp_path / ".pi/agent").mkdir(parents=True)
-    (tmp_path / ".pi/agent/principles.md").write_text("- home rule\n")
-    profile = tmp_path / "pi-profile"
+@pytest.mark.parametrize('case,contents,expected', [
+    pytest.param('missing', None, '- home rule', id='missing-profile'),
+    pytest.param('profile', b'- profile rule\n', '- profile rule', id='profile-wins'),
+    pytest.param('blank', b'  \n', None, id='blank-suppresses-home'),
+    pytest.param('unreadable', b'\xff\xfe', '- home rule', id='unreadable-falls-back'),
+])
+def test_pi_agent_dir_principles_win_and_fall_back_to_home(tmp_path, case, contents, expected):
+    (tmp_path / '.bootgear/session').mkdir(parents=True)
+    (tmp_path / '.bootgear/session/native-pi.md').write_text('## settlement\ngoal: the goal text\n')
+    (tmp_path / '.pi/agent').mkdir(parents=True)
+    (tmp_path / '.pi/agent/principles.md').write_text('- home rule\n')
+    profile = tmp_path / 'pi-profile'
     profile.mkdir()
-    args = (tmp_path, "SessionStart", "session_recall", "^(startup|resume|clear|compact|fork)$")
-    _, output, errors = invoke(*args, extra_env={"PI_CODING_AGENT_DIR": str(profile)}, source="startup")
-    assert "- home rule" in output, errors
-    (profile / "principles.md").write_text("- profile rule\n")
-    _, output, errors = invoke(*args, extra_env={"PI_CODING_AGENT_DIR": str(profile)}, source="startup")
-    assert "- profile rule" in output, errors
-    assert "- home rule" not in output
-
-
-def test_empty_pi_agent_dir_principles_mean_no_user_rules(tmp_path):
-    (tmp_path / ".bootgear/session").mkdir(parents=True)
-    (tmp_path / ".bootgear/session/native-pi.md").write_text("## settlement\ngoal: the goal text\n")
-    (tmp_path / ".pi/agent").mkdir(parents=True)
-    (tmp_path / ".pi/agent/principles.md").write_text("- home rule\n")
-    profile = tmp_path / "pi-profile"
-    profile.mkdir()
-    (profile / "principles.md").write_text("  \n")
-    _, output, errors = invoke(tmp_path, "SessionStart", "session_recall", "^(startup|resume|clear|compact|fork)$",
-                               extra_env={"PI_CODING_AGENT_DIR": str(profile)}, source="startup")
-    assert "the goal text" in output, errors
-    assert "[user]" not in output
-    assert "- home rule" not in output
-
-
-def test_unreadable_pi_agent_dir_principles_use_home(tmp_path):
-    (tmp_path / ".bootgear/session").mkdir(parents=True)
-    (tmp_path / ".bootgear/session/native-pi.md").write_text("## settlement\ngoal: the goal text\n")
-    (tmp_path / ".pi/agent").mkdir(parents=True)
-    (tmp_path / ".pi/agent/principles.md").write_text("- home rule\n")
-    profile = tmp_path / "pi-profile"
-    profile.mkdir()
-    (profile / "principles.md").write_bytes(b"\xff\xfe- profile rule\n")
-    _, output, errors = invoke(tmp_path, "SessionStart", "session_recall", "^(startup|resume|clear|compact|fork)$",
-                               extra_env={"PI_CODING_AGENT_DIR": str(profile)}, source="startup")
-    assert "- home rule" in output, errors
+    if contents is not None:
+        (profile / 'principles.md').write_bytes(contents)
+    _, output, errors = invoke(tmp_path, 'SessionStart', 'session_recall',
+                               '^(startup|resume|clear|compact|fork)$',
+                               extra_env={'PI_CODING_AGENT_DIR': str(profile)}, source='startup')
+    assert not errors
+    assert 'the goal text' in output
+    if expected:
+        assert expected in output
+    else:
+        assert '[user]' not in output
+    if case in ('profile', 'blank'):
+        assert '- home rule' not in output

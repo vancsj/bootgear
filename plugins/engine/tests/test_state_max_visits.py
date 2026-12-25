@@ -60,23 +60,20 @@ class MaxVisitsSchemaTest(unittest.TestCase):
         )
         return _task("state", "validate", str(path))
 
-    def test_positive_integer_is_valid(self):
-        for value in ("1", "5"):
-            with self.subTest(value=value):
-                result = self._validate(clarify_extra=f"    max_visits: {value}\n")
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn(": ok", result.stdout)
-
     def test_invalid_max_visits_are_refused(self):
-        cases = [("clarify", value) for value in ("0", "-1", "'3'", "true", "1.5", "null")]
-        cases.append(("succeeded", "1"))
-        for node, value in cases:
-            with self.subTest(node=node, value=value):
-                result = self._validate(**{f"{node}_extra": f"    max_visits: {value}\n"})
-                self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn("max_visits", result.stdout)
-                self.assertIn(node, result.stdout)
-
+        cases = [('minimum', 'clarify', '1', 0)]
+        cases += [(f'invalid-{value}', 'clarify', value, 1)
+                  for value in ('0', '-1', "'3'", 'true', '1.5', 'null')]
+        cases.append(('terminal', 'succeeded', '1', 1))
+        for case, node, value, status in cases:
+            with self.subTest(case=case):
+                result = self._validate(**{f'{node}_extra': f'    max_visits: {value}\n'})
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                if status:
+                    self.assertIn('max_visits', result.stdout)
+                    self.assertIn(node, result.stdout)
+                else:
+                    self.assertIn(': ok', result.stdout)
 
 
 class ShippedTicketToPrCapsTest(unittest.TestCase):
@@ -120,21 +117,23 @@ class MaxVisitsTransitionTest(unittest.TestCase):
         self.assertEqual(self.ledger.read_bytes(), before)
         return result
 
-    def test_entry_past_the_cap_is_refused_naming_it_and_failed(self):
-        self._move("loop")
-        self._move("loop")
-        result = self._assert_refused_unchanged("loop")
-        self.assertIn("'loop' has max_visits: 2", result.stderr)
-        self.assertIn("already entered it 2 time(s)", result.stderr)
-        self.assertIn("'failed' stays legal", result.stderr)
-
     def test_failed_stays_legal_at_the_cap(self):
-        self._move("loop")
-        self._move("loop")
-        self._assert_refused_unchanged("loop")
-        self._move("failed")
-        state = self.ledger.read_text()
-        self.assertIn("current: failed", state)
+        for destination in ('failed', 'succeeded'):
+            with self.subTest(destination=destination):
+                self.run_id = 'test-run' if destination == 'failed' else 'success-run'
+                self.ledger = self.session_dir / f'{self.run_id}.md'
+                if not self.ledger.exists():
+                    result = self._transition_raw('session', 'init', self.run_id,
+                        '--settlement-file', str(self.session_dir / 'settlement.txt'))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                self._move('loop')
+                self._move('loop')
+                result = self._assert_refused_unchanged('loop')
+                self.assertIn("'loop' has max_visits: 2", result.stderr)
+                self.assertIn('already entered it 2 time(s)', result.stderr)
+                self.assertIn("'failed' stays legal", result.stderr)
+                self._move(destination)
+                self.assertIn(f'current: {destination}', self.ledger.read_text())
 
     def test_start_node_counts_the_implicit_init_entry(self):
         self._move("loop")
@@ -144,12 +143,6 @@ class MaxVisitsTransitionTest(unittest.TestCase):
         self._move("back")
         result = self._assert_refused_unchanged("clarify")
         self.assertIn("'clarify' has max_visits: 2", result.stderr)
-
-    def test_other_destinations_are_unaffected_by_the_cap(self):
-        self._move("loop")
-        self._move("loop")
-        self._move("succeeded")
-        self.assertIn("current: succeeded", self.ledger.read_text())
 
 
 if __name__ == "__main__":

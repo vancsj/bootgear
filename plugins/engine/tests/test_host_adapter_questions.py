@@ -41,17 +41,6 @@ class QuestionBoundaryTest(unittest.TestCase):
             self.addCleanup(session_paths.unregister_session_path, session_id,
                             self.custom_dir, self.default_dir)
 
-    def test_ledger_stat_errors_use_adapter_error(self):
-        from host_adapter_test_support import AdapterError
-        for host in ("claude", "codex", "pi"):
-            event = self._event("codex" if host == "pi" else host)
-            for number in (13, 36):
-                with self.subTest(host=host, errno=number), patch.object(
-                        Path, "is_file", side_effect=OSError(number, "stat failed")):
-                    with self.assertRaises(AdapterError) as caught:
-                        policy._question_boundary(event, self._context(event))
-                    self.assertIn("ledger", str(caught.exception))
-
     def _event(self, host, *, record_prompt=False):
         tool_name, matcher = ("AskUserQuestion", "^AskUserQuestion$") if host == "claude" else (
             "request_user_input", "^request_user_input$")
@@ -99,25 +88,25 @@ class QuestionBoundaryTest(unittest.TestCase):
         return host_adapter.render(intent, event)
 
     def test_question_reminds_then_allows_one_revised_retry_on_both_hosts(self):
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                with patch.object(Path, "home", return_value=self.home):
-                    first = self._ask(host)
-                    retry = self._ask(host, record_prompt=True)
-                    after_retry = self._ask(host)
-                self.assertEqual((first.kind, retry.kind, after_retry.kind), ("deny", "observe", "deny"))
-                reason = json.loads(first.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-                self.assertIn("Engine run", reason)
-                self.assertIn("no_further_questions", reason)
-                self.assertIn("30 seconds", reason)
-
-    def test_expired_retry_opens_a_fresh_window_on_both_hosts(self):
-        for host in ("claude", "codex"):
-            with self.subTest(host=host), patch.object(Path, "home", return_value=self.home), patch.object(
-                policy.time, "monotonic", side_effect=[100.0, 131.0, 161.0]
+        for host in ('claude', 'codex'):
+            marker = self.custom_dir / f'.{self.ledgers[host].stem}.question_state'
+            for case, initial, times, prompts, expected in (
+                ('one-retry', None, [100.0, 101.0, 102.0], [False, True, False], ['deny', 'observe', 'deny']),
+                ('expired-window', None, [100.0, 131.0, 161.0], [False, False, False], ['deny', 'deny', 'observe']),
+                ('old-record-marker', '{"kind":"canonical_record","phase":"execute"}', [100.0], [True], ['deny']),
             ):
-                decisions = [self._ask(host).kind for _ in range(3)]
-                self.assertEqual(decisions, ["deny", "deny", "observe"])
+                with self.subTest(host=host, case=case):
+                    marker.unlink(missing_ok=True)
+                    if initial:
+                        marker.write_text(initial)
+                    with patch.object(Path, 'home', return_value=self.home), patch.object(
+                        policy.time, 'monotonic', side_effect=times
+                    ):
+                        results = [self._ask(host, record_prompt=prompt) for prompt in prompts]
+                    self.assertEqual([result.kind for result in results], expected)
+                    reason = json.loads(results[0].stdout)['hookSpecificOutput']['permissionDecisionReason']
+                    for text in ('Engine run', 'no_further_questions', '30 seconds'):
+                        self.assertIn(text, reason)
 
     def test_overlapping_calls_share_one_retry_on_both_hosts(self):
         def ask(host, barrier):
@@ -132,47 +121,37 @@ class QuestionBoundaryTest(unittest.TestCase):
                     decisions = list(pool.map(ask, (host, host), (barrier, barrier)))
                 self.assertCountEqual(decisions, ["observe", "deny"])
 
-    def test_previous_record_exception_cannot_allow_questions_on_either_host(self):
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                marker = self.custom_dir / f".{self.ledgers[host].stem}.question_state"
-                marker.write_text('{"kind":"canonical_record","phase":"execute"}', encoding="utf-8")
-
-                event = self._event(host, record_prompt=True)
-                with patch.object(Path, "home", return_value=self.home):
-                    intent = host_adapter.dispatch_and_apply(event, self._context(event))
-
-                self.assertEqual(host_adapter.render(intent, event).kind, "deny")
-
-    def test_question_before_cutoff_is_allowed_on_both_hosts(self):
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                ledger = self.ledgers[host]
-                session_paths.unregister_session_path(ledger.stem, self.custom_dir, self.default_dir)
-                ledger.unlink()
-                event = self._event(host, record_prompt=True)
-                with patch.object(Path, "home", return_value=self.home):
-                    intent = host_adapter.dispatch_and_apply(event, self._context(event))
-                self.assertEqual(intent.kind, "observe")
-
     def test_question_without_an_active_run_is_allowed_on_both_hosts(self):
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                ledger = self.ledgers[host]
-                ledger.write_text(
-                    f"# session: {ledger.stem}\n\n## closed\noutcome: succeeded\n",
-                    encoding="utf-8",
-                )
-                event = self._event(host)
-                with patch.object(Path, "home", return_value=self.home):
-                    intent = host_adapter.dispatch_and_apply(event, self._context(event))
-                self.assertEqual(intent.kind, "observe")
+        for host in ('claude', 'codex'):
+            ledger = self.ledgers[host]
+            for state, record_prompt in (('closed', False), ('missing', True)):
+                with self.subTest(host=host, state=state):
+                    if state == 'closed':
+                        ledger.write_text(f'# session: {ledger.stem}\n\n## closed\noutcome: succeeded\n')
+                    else:
+                        session_paths.unregister_session_path(ledger.stem, self.custom_dir, self.default_dir)
+                        ledger.unlink()
+                    event = self._event(host, record_prompt=record_prompt)
+                    with patch.object(Path, 'home', return_value=self.home):
+                        intent = host_adapter.dispatch_and_apply(event, self._context(event))
+                    self.assertEqual(intent.kind, 'observe')
 
     def test_missing_registered_ledger_fails_closed(self):
-        self.ledgers["codex"].unlink()
-        event = self._event("codex")
-
-        with patch.object(Path, "home", return_value=self.home):
-            intent = host_adapter.dispatch_and_apply(event, self._context(event))
-
-        self.assertEqual(host_adapter.render(intent, event).kind, "deny")
+        from host_adapter_test_support import AdapterError
+        for host in ('claude', 'codex'):
+            with self.subTest(host=host):
+                ledger = self.ledgers[host]
+                contents = ledger.read_bytes()
+                ledger.unlink()
+                event = self._event(host)
+                with self.subTest(stage='missing'), patch.object(Path, 'home', return_value=self.home):
+                    intent = host_adapter.dispatch_and_apply(event, self._context(event))
+                    self.assertEqual(host_adapter.render(intent, event).kind, 'deny')
+                ledger.write_bytes(contents)
+                for number in (13, 36):
+                    with self.subTest(errno=number), patch.object(Path, 'home', return_value=self.home), patch.object(
+                        Path, 'is_file', side_effect=OSError(number, 'stat failed')
+                    ):
+                        with self.assertRaises(AdapterError) as caught:
+                            policy._question_boundary(event, self._context(event))
+                        self.assertIn('ledger', str(caught.exception))

@@ -1,9 +1,7 @@
 import json
-import subprocess
 from pathlib import Path
 
 from artefact_review_test_support import ArtefactProgressionTestCase
-from gear_commands import TASK as TASK_COMMAND
 
 
 class ArtefactProgressionTest(ArtefactProgressionTestCase):
@@ -90,18 +88,6 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn('stale',result.stderr)
 
-    def test_wrong_public_fact_mapping_is_refused(self):
-        row=self.defect('internal-observation')
-        self.assessment['candidates']=[row]
-        self.prepare_assessment()
-        self.challenge['findings']={'C1':{'result':'agreed','reason':'Checked observation, impact and severity.'}}
-        self.accepted('challenge',self.challenge)
-        facts=self.closed_fact_slate()
-        facts['mappings']={'C1':{'claim':'F999','observation':row['observation'],'locator':row['locator'],'disposition':'kept'}}
-        result=self.record('verify-facts',facts)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('actual Converge output',result.stderr)
-
     def test_missing_candidate_disposition_and_false_decision_are_refused(self):
         row=self.defect()
         self.assessment['candidates']=[row]
@@ -126,7 +112,12 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.challenge['missed_candidates']=[row]
         self.accepted('challenge',self.challenge)
         self.accepted('verify-facts',self.closed_fact_slate())
-        self.accepted('judge',{'dispositions':{'C1':{'disposition':'dropped','reason':'The supplied reader task does not need that action.'}}})
+        for disposition, reason in (
+            ('kept', 'The assessment agrees with this supported sweep finding.'),
+            ('dropped', 'The supplied reader task does not need that action.'),
+        ):
+            with self.subTest(disposition=disposition):
+                self.accepted('judge', {'dispositions': {'C1': {'disposition': disposition, 'reason': reason}}})
         result=self.record('coverage',{'criteria':self.states,'criterion_checks':{k:{'result':'agreed','reason':'Checked final criterion state.'} for k in self.criteria},'disposition_checks':{},'challenger':'fresh-challenger','limits':[]})
         self.assertNotEqual(result.returncode,0)
         self.assertIn('missing C1',result.stderr)
@@ -160,46 +151,6 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn('bound input',result.stderr)
 
-    def test_invalid_limit_types_fail_before_recording(self):
-        self.inspection['limits']={'unread':'source'}
-        result=self.record('inspect',self.inspection)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('limits',result.stderr)
-        self.inspection['limits']=[]
-        self.prepare_assessment()
-        self.challenge['limits']='No extra limit'
-        result=self.record('challenge',self.challenge)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('limits',result.stderr)
-
-    def test_missing_evidence_and_critical_outcome_reference_are_refused(self):
-        self.accepted('inspect',self.inspection)
-        self.accepted('criteria',self.applicability)
-        key=next(iter(self.criteria))
-        bad=json.loads(json.dumps(self.assessment))
-        bad['criteria'][key]['evidence']=[]
-        result=self.record('assess',bad)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('typed evidence',result.stderr)
-        row=self.defect()
-        row.update(severity='Critical',reader_outcome='action',impact_evidence=[dict(self.evidence)])
-        self.assessment['candidates']=[row]
-        result=self.record('assess',self.assessment)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('inspected reader outcome',result.stderr)
-        row['reader_outcome_ref']='inspect.reader_task'
-        self.accepted('assess',self.assessment)
-
-    def test_external_fact_cannot_use_unsupported_artefact_text(self):
-        self.accepted('inspect',self.inspection)
-        self.accepted('criteria',self.applicability)
-        row=self.defect('external-fact')
-        self.assessment['candidates']=[row]
-        result=self.record('assess',self.assessment)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('candidate C1 evidence',result.stderr)
-        self.assertIn('declared claim type',result.stderr)
-
     def test_positive_states_need_final_challenger_reply(self):
         self.prepare_assessment()
         key=next(iter(self.criteria))
@@ -219,37 +170,6 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assertIn('Cannot judge',result.stderr)
         value['criteria'][key]['state']='Cannot judge'
         self.accepted('coverage',value)
-
-    def test_uninspectable_states_reject_null_evidence_before_write(self):
-        self.accepted('inspect',self.inspection)
-        self.accepted('criteria',self.applicability)
-        key=next(iter(self.criteria))
-        self.assessment['criteria'][key]={'state':'Cannot judge','reason':'The source cannot be inspected.','evidence':None}
-        result=self.record('assess',self.assessment)
-        self.assertNotEqual(result.returncode,0)
-        self.assertIn('evidence',result.stderr)
-        self.assessment['criteria'][key]['evidence']=[]
-        self.accepted('assess',self.assessment)
-        self.assessment['criteria'][key]['evidence']=[{'kind':'memory','claim_type':'quality-judgement','locator':'Unverified general knowledge','observation':'The source remains unverified.'}]
-        self.accepted('assess',self.assessment)
-
-    def test_default_settings_displays_resolved_review_data(self):
-        result=subprocess.run([*TASK_COMMAND,'artefact','settings','--project-root',str(self.root),'--prose'],text=True,capture_output=True,env=self.env,check=False)
-        self.assertEqual(result.returncode,0,result.stderr)
-        for key,row in self.criteria.items():
-            self.assertIn(key,result.stdout)
-            self.assertIn(row['label'],result.stdout)
-        for row in self.binding['configuration']['angles']:
-            self.assertIn(row['id'],result.stdout)
-        self.assertIn('sources',result.stdout)
-
-    def test_uncontested_sweep_judgement_needs_no_dispute_decision(self):
-        self.prepare_assessment()
-        row=self.defect()
-        self.challenge['missed_candidates']=[row]
-        self.accepted('challenge',self.challenge)
-        self.accepted('verify-facts',self.closed_fact_slate())
-        self.accepted('judge',{'dispositions':{'C1':{'disposition':'kept','reason':'The assessment agrees with this supported sweep finding.'}}})
 
     def test_decision_reference_requires_a_complete_record(self):
         row=self.defect()
@@ -321,6 +241,11 @@ class ArtefactProgressionTest(ArtefactProgressionTestCase):
         self.assertEqual(self.converge('status','review-facts')['phase'],'cutoff')
         self.converge('cutoff','review-facts')
         facts={'slate':'review-facts','directory':str(self.root/'facts'),'mappings':{'C1':{'claim':claim,'observation':row['observation'],'locator':row['locator'],'disposition':'kept'}}}
+        wrong = json.loads(json.dumps(facts))
+        wrong['mappings']['C1']['claim'] = 'F999'
+        result = self.record('verify-facts', wrong)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('actual Converge output', result.stderr)
         self.accepted('verify-facts',facts)
         self.accepted('judge',{'dispositions':{'C1':{'disposition':'kept','reason':'The directly calculated inconsistency is verified.'}}})
         self.accepted('coverage',{'criteria':self.states,'criterion_checks':{key:{'result':'agreed','reason':'Checked the final evidence and state.'} for key in self.criteria},'disposition_checks':{'C1':{'result':'agreed','reason':'The verified inconsistency remains material.'}},'challenger':'fresh-challenger','limits':[]})

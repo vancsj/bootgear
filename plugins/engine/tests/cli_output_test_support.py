@@ -53,29 +53,6 @@ nodes:
     terminal: true
 """
 
-# Probe run inside the plugin's own environment: every example parses with
-# the real parser into its own leaf, and the examples cover every leaf.
-PROBE = """
-import json, shlex
-from engine import cli
-from bootgear_cli.clikit import leaf_commands
-parser = cli.build_parser()
-bad = {}
-for leaf, example in cli.EXAMPLES.items():
-    try:
-        args = parser.parse_args(shlex.split(example))
-    except SystemExit as exc:
-        bad[leaf] = f"exit {exc.code}"
-        continue
-    if f"{args.group} {args.cmd}" != leaf:
-        bad[leaf] = f"parsed as {args.group} {args.cmd}"
-    elif any(getattr(args, name, None) is not None for name in ("run_id", "text", "outcome")):
-        bad[leaf] = "passes the run id or a positional operand"
-print(json.dumps({"leaves": sorted(leaf_commands(parser)),
-                  "examples": sorted(cli.EXAMPLES), "bad": bad,
-                  "frequent": list(cli.CATALOG.frequent)}))
-"""
-
 
 def _env(**extra):
     env = {k: v for k, v in os.environ.items()
@@ -221,7 +198,6 @@ class CliOutputTestCase(unittest.TestCase):
                                 check=False, env=_env())
         self.assertEqual(fixed.returncode, 0, fixed.stderr)
         return argv
-
 
     def _exported_session(self, cmd, *args):
         return self._task("session", cmd, self.run_id, "--dir", str(self.session_dir),

@@ -25,15 +25,6 @@ HOST_ROOT_VAR = "CLAUDE_PLUGIN_ROOT" if HOST == "claude" else "PLUGIN_ROOT"
 MACHINES = PLUGIN_DIR / "state-machines"
 REFERENCES = PLUGIN_DIR / "references"
 OVERRIDES = REPO_ROOT / ".bootgear" / "config"
-# Static project override node sets.
-OVERRIDE_NODES = {
-    "change-review": {"clarify", "disposition", "failed", "fix", "inspect", "review",
-                      "review-debate", "spec", "spec-review", "spec-debate", "succeeded"},
-    "triage": {"clarify", "disposition", "failed", "inspect", "succeeded", "triage", "triage-debate",
-               "triage-review"},
-    "ticket-writing": {"clarify", "failed", "inspect", "succeeded", "ticket", "ticket-debate",
-                       "ticket-review"},
-}
 # D3 profiles, with each reach and impact set sorted.
 PRODUCT_RULE = {"reach": ["crafted", "normal"],
                 "impact": ["clarity", "data-loss", "security", "wrong-output"]}

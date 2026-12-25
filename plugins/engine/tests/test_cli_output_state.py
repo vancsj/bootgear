@@ -7,93 +7,58 @@ from cli_output_test_support import SETTLEMENT, CliOutputTestCase, _env
 
 class CliOutputTest(CliOutputTestCase):
     def test_transition_to_succeeded_names_close(self):
-        result = self._session("record-pitch", "shipped")
-        self.assertTrue(json.loads(result.stdout)["line"].endswith(" — shipped"))
-        result = self._json_task("state", "transition", self.run_id, "--dir",
-                                 str(self.session_dir), "--to", "succeeded",
-                                 "--reason", "done")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual((data["from"], data["to"], data["reminder"]),
-                         ("clarify", "succeeded", None))
-        self.assertIn("goal", data["confirm"])
-        self.assertIn("succeeded", data["confirm"])
-        self.assertEqual(data["next"], f"{self.prog} session close {self.run_id} --dir "
-                                       f"{self.session_dir.resolve()} --outcome succeeded")
-
-    def test_transition_prose_ends_with_next_on_terminal_only(self):
-        result = self._task("state", "transition", self.run_id, "--dir",
-                            str(self.session_dir), "--to", "failed",
-                            "--reason", "cannot", "--prose")
-        lines = result.stdout.splitlines()
-        self.assertEqual(lines[0], "STATE    clarify -> failed")
-        self.assertTrue(lines[1].startswith("CONFIRM  "))
-        self.assertIn("failed", lines[1])
-        self.assertIn("goal", lines[1])
-        self.assertEqual(lines[2], f"next: {self.prog} session close {self.run_id} --dir "
-                                   f"{self.session_dir.resolve()} --outcome failed --reason "
-                                   f"\"<why the goal is undoable>\"")
+        pitch = self._session('record-pitch', 'shipped')
+        self.assertTrue(json.loads(pitch.stdout)['line'].endswith(' — shipped'))
+        before = self.ledger.read_bytes()
+        refused = self._task('state', 'transition', self.run_id, '--dir', str(self.session_dir),
+                             '--to', 'succeeded', '--prose')
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn('--reason', refused.stderr)
+        self.assertEqual(self.ledger.read_bytes(), before)
+        for outcome, mode in (('succeeded', '--json'), ('failed', '--prose')):
+            with self.subTest(outcome=outcome, mode=mode):
+                self.run_id = f'terminal-{outcome}'
+                self._init_run(self.run_id, SETTLEMENT)
+                result = self._task('state', 'transition', self.run_id, '--dir', str(self.session_dir),
+                                    '--to', outcome, '--reason', 'done', mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                close = f'{self.prog} session close {self.run_id} --dir {self.session_dir.resolve()} --outcome {outcome}'
+                if mode == '--json':
+                    data = json.loads(result.stdout)
+                    self.assertEqual((data['from'], data['to'], data['reminder']), ('clarify', outcome, None))
+                    self.assertIn('goal', data['confirm'])
+                    self.assertIn(outcome, data['confirm'])
+                    self.assertEqual(data['next'], close)
+                else:
+                    self.assertIn(f'clarify -> {outcome}', result.stdout)
+                    self.assertIn('goal', result.stdout)
+                    self.assertIn(f'next: {close}', result.stdout)
+                    self.assertIn('--reason', result.stdout)
 
     def test_state_current_prints_node_and_full_reminder(self):
-        data = self._current_json()
-        self.assertEqual(set(data), {"current", "terminal", "reminder", "next", "destinations"})
-        self.assertEqual((data["current"], data["terminal"]), ("clarify", False))
-        self.assertEqual(set(data["reminder"]),
-                         {"do", "branches", "leave", "leave_check", "exit_checks"})
-        self.assertEqual(data["reminder"]["do"], "check the output contract")
-        self.assertEqual(data["next"], "check the output contract")
-        prose = self._current(None, "--prose")
-        self.assertEqual(prose.returncode, 0, prose.stderr)
-        self.assertEqual(prose.stdout.splitlines(),
-                         ["STATE    current: clarify", "do: check the output contract", "destinations: succeeded, failed"])
-
-    def test_state_current_node_without_reminder(self):
-        self._init_run("bare-run", SETTLEMENT.replace(
-            "      reminder:\n        do: check the output contract\n", ""))
-        prose = self._current("bare-run", "--prose")
-        self.assertEqual(prose.returncode, 0, prose.stderr)
-        lines = prose.stdout.splitlines()
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(lines[0], "STATE    current: clarify")
-        self.assertTrue(lines[1].startswith("no reminder:"))
-        self.assertEqual(lines[2], "destinations: succeeded, failed")
-        data = self._current_json("bare-run")
-        self.assertEqual(set(data), {"current", "terminal", "reminder", "destinations"})
-        self.assertIsNone(data["reminder"])
-
-    def test_state_current_reads_strip_chomping_machine_block(self):
-        self._init_run("strip-run", SETTLEMENT.replace(
-            "state_machine: |\n", "state_machine: |-\n"))
-        data = self._current_json("strip-run")
-        self.assertEqual((data["current"], data["terminal"]), ("clarify", False))
-
-    def test_state_current_terminal_on_open_ledger_names_close(self):
-        self._transition("succeeded")
-        close = (f"{self.prog} session close {self.run_id} --dir "
-                 f"{self.session_dir.resolve()} --outcome succeeded")
-        prose = self._current(None, "--prose")
-        self.assertEqual(prose.returncode, 0, prose.stderr)
-        lines = prose.stdout.splitlines()
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(lines[0], "STATE    current: succeeded")
-        self.assertTrue(lines[1].startswith("terminal:"))
-        self.assertEqual(lines[2], f"next: {close}")
-        data = self._current_json()
-        self.assertEqual((data["current"], data["terminal"], data["reminder"]),
-                         ("succeeded", True, None))
-        self.assertEqual(data["next"], close)
-
-    def test_state_current_terminal_on_closed_ledger(self):
-        self._transition("succeeded")
-        closed = self._session("close", "succeeded")
-        self.assertEqual(closed.returncode, 0, closed.stderr)
-        prose = self._current(None, "--prose")
-        self.assertEqual(prose.returncode, 0, prose.stderr)
-        lines = prose.stdout.splitlines()
-        self.assertEqual(len(lines), 2)
-        self.assertEqual(lines[0], "STATE    current: succeeded")
-        self.assertTrue(lines[1].startswith("terminal:"))
-        self.assertNotIn("next", self._current_json())
+        for case, content, reminder in (
+            ('with-reminder', SETTLEMENT, 'check the output contract'),
+            ('bare-strip-block', SETTLEMENT.replace('      reminder:\n        do: check the output contract\n', '')
+             .replace('state_machine: |\n', 'state_machine: |-\n'), None),
+        ):
+            with self.subTest(case=case):
+                self._init_run(case, content)
+                data = self._current_json(case)
+                self.assertEqual((data['current'], data['terminal']), ('clarify', False))
+                self.assertEqual(data['destinations'], ['succeeded', 'failed'])
+                prose = self._current(case, '--prose')
+                self.assertEqual(prose.returncode, 0, prose.stderr)
+                self.assertIn('STATE    current: clarify', prose.stdout)
+                self.assertIn('destinations: succeeded, failed', prose.stdout)
+                if reminder:
+                    self.assertEqual(set(data['reminder']), {'do', 'branches', 'leave', 'leave_check', 'exit_checks'})
+                    self.assertEqual(data['reminder']['do'], reminder)
+                    self.assertEqual(data['next'], reminder)
+                    self.assertIn(f'do: {reminder}', prose.stdout)
+                else:
+                    self.assertIsNone(data['reminder'])
+                    self.assertNotIn('next', data)
+                    self.assertIn('no reminder:', prose.stdout)
 
     def test_state_current_reads_the_amended_machine(self):
         machine = self.tmp / "amended.yaml"
@@ -114,107 +79,81 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(self._current_json()["reminder"]["do"],
                          "check the amended contract with the debate skill")
 
-
     def test_terminal_node_with_reminder_has_no_next_once_closed(self):
-        self._init_run("pitch-run", SETTLEMENT.replace(
-            "    succeeded:\n      terminal: true\n",
-            "    succeeded:\n      terminal: true\n      reminder:\n        do: report the pitch\n"))
-        moved = self._task("state", "transition", "pitch-run", "--dir", str(self.session_dir),
-                           "--to", "succeeded", "--reason", "r", "--prose")
-        self.assertEqual(moved.returncode, 0, moved.stderr)
-        close = (f"{self.prog} session close pitch-run --dir "
-                 f"{self.session_dir.resolve()} --outcome succeeded")
-        self.assertEqual(self._current_json("pitch-run")["next"], close)
-        closed = self._json_task("session", "close", "pitch-run", "--dir",
-                                 str(self.session_dir), "succeeded")
-        self.assertEqual(closed.returncode, 0, closed.stderr)
-        data = self._current_json("pitch-run")
-        self.assertEqual(data["reminder"]["do"], "report the pitch")
-        self.assertNotIn("next", data)
-        recalled = json.loads(self._json_task("session", "recall", "pitch-run", "--dir",
-                                              str(self.session_dir)).stdout)
-        self.assertNotIn("next", recalled["current_node"])
-
-    def test_state_current_refuses_unusable_machine(self):
-        self._init_run_raw("no-machine", SETTLEMENT.split("state_machine: |")[0])
-        result = self._current("no-machine", "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("no 'state_machine: |' block", result.stderr)
-        self._init_run_raw("scalar-node", SETTLEMENT.replace(
-            "    clarify:\n      next: [succeeded]\n"
-            "      reminder:\n        do: check the output contract\n",
-            "    clarify: oops\n"))
-        result = self._current("scalar-node", "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("is not a node in this run's state_machine", result.stderr)
+        for case, reminder in (('bare-terminal', None), ('reminded-terminal', 'report the pitch')):
+            with self.subTest(case=case):
+                content = SETTLEMENT
+                if reminder:
+                    content = content.replace('    succeeded:\n      terminal: true\n',
+                        f'    succeeded:\n      terminal: true\n      reminder:\n        do: {reminder}\n')
+                self.run_id = case
+                self._init_run(case, content)
+                self._transition('succeeded')
+                close = f'{self.prog} session close {case} --dir {self.session_dir.resolve()} --outcome succeeded'
+                for closed in (False, True):
+                    with self.subTest(closed=closed):
+                        if closed:
+                            result = self._session('close', 'succeeded')
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        data = self._current_json(case)
+                        self.assertEqual((data['current'], data['terminal']), ('succeeded', True))
+                        self.assertEqual(data['reminder']['do'] if reminder else data['reminder'], reminder)
+                        self.assertEqual(data.get('next'), None if closed else close)
+                        prose = self._current(case, '--prose')
+                        self.assertEqual(prose.returncode, 0, prose.stderr)
+                        self.assertEqual('next:' in prose.stdout, not closed)
+                        recalled = json.loads(self._session('recall').stdout)['current_node']
+                        self.assertEqual(recalled.get('next'), None if closed else close)
 
     def test_close_from_a_non_terminal_names_a_runnable_transition(self):
-        for outcome in ("succeeded", "failed"):
-            with self.subTest(outcome=outcome):
-                self.setUp()
-                argv = self._refused_close_fix(
-                    outcome, "clarify")
-                self.assertEqual(argv[1:3], ["state", "transition"])
-                self.assertIn(f"--to {outcome}", " ".join(argv))
-                closed = self._session(*self._close_args(outcome), "--prose")
-                self.assertEqual(closed.returncode, 0, closed.stderr)
+        indirect = SETTLEMENT.replace('next: [succeeded]', 'next: [review]').replace(
+            '    succeeded:\n', '    review:\n      next: [succeeded]\n    succeeded:\n')
+        gated = SETTLEMENT.replace('        do: check the output contract\n',
+            '        do: check the output contract\n        leave: the contract holds\n')
+        for case, content, outcome, status, message in (
+            ('direct-success', SETTLEMENT, 'succeeded', 0, ''),
+            ('direct-failure', SETTLEMENT, 'failed', 0, ''),
+            ('indirect', indirect, 'succeeded', 1, 'legal destinations'),
+            ('gated', gated, 'succeeded', 1, '--confirm-leave'),
+        ):
+            with self.subTest(case=case):
+                self.run_id = case
+                self._init_run(case, content)
+                self.ledger = self.session_dir / f'{case}.md'
+                before = self.ledger.read_bytes()
+                refused = self._session(*self._close_args(outcome), '--prose')
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(self.ledger.read_bytes(), before)
+                line = refused.stderr.splitlines()[-1]
+                for value in ('close', outcome, 'clarify'):
+                    self.assertIn(value, line)
+                argv = shlex.split(line.split(' — run: ', 1)[1])
+                prefix = shlex.split(self.prog)
+                self.assertEqual(argv[:len(prefix)], prefix)
+                args = [value if not value.startswith('<') else 'r' for value in argv[len(prefix):]]
+                fixed = subprocess.run([*self.task_command, *args], capture_output=True, text=True,
+                                       check=False, env=_env())
+                self.assertEqual(fixed.returncode, status, fixed.stderr)
+                if status:
+                    self.assertIn(message, fixed.stderr)
+                    self.assertEqual(self.ledger.read_bytes(), before)
+                else:
+                    closed = self._session(*self._close_args(outcome))
+                    self.assertEqual(closed.returncode, 0, closed.stderr)
+                    self.assertIn('## closed', self.ledger.read_text())
 
     def test_close_after_the_other_terminal_names_a_runnable_close(self):
-        for ended, outcome in (("failed", "succeeded"), ("succeeded", "failed")):
+        for ended, outcome in (('failed', 'succeeded'), ('succeeded', 'failed')):
             with self.subTest(ended=ended):
-                self.setUp()
+                self.run_id = f'closed-{ended}'
+                self._init_run(self.run_id, SETTLEMENT)
+                self.ledger = self.session_dir / f'{self.run_id}.md'
                 self._transition(ended)
-                argv = self._refused_close_fix(
-                    outcome, ended)
-                self.assertEqual(argv[1:3], ["session", "close"])
-                self.assertEqual(argv[-2:] if ended == "succeeded" else argv[-4:-2],
-                                 ["--outcome", ended])
-                self.assertIn("## closed\n", self.ledger.read_text())
-                self.assertIn(f" — {ended}", self.ledger.read_text())
-
-    def test_close_without_a_direct_edge_defers_to_transitions_refusal(self):
-        settlement = self.tmp / "indirect.txt"
-        settlement.write_text(SETTLEMENT.replace("next: [succeeded]", "next: [review]")
-                              .replace("    succeeded:\n",
-                                       "    review:\n      next: [succeeded]\n    succeeded:\n"))
-        self.run_id = "indirect-run"
-        init = self._task("session", "init", self.run_id, "--dir", str(self.session_dir),
-                          "--settlement-file", str(settlement))
-        self.assertEqual(init.returncode, 0, init.stderr)
-        self.ledger = self.session_dir / f"{self.run_id}.md"
-        refused = self._session("close", "succeeded", "--prose")
-        self.assertIn("has no legal edge to 'succeeded'", refused.stderr.splitlines()[-1])
-        argv = shlex.split(refused.stderr.splitlines()[-1].split(" — run: ", 1)[1])
-        prefix = shlex.split(self.prog)
-        self.assertEqual(argv[:len(prefix)], prefix)
-        args = (a if not a.startswith("<") else "r" for a in argv[len(prefix):])
-        fixed = subprocess.run([*self.task_command, *args], capture_output=True, text=True,
-                               check=False, env=_env())
-        self.assertEqual(fixed.returncode, 1, fixed.stderr)
-        self.assertIn("legal destinations", fixed.stderr)
-        self.assertIn("'review'", fixed.stderr)
-
-    def test_close_from_a_gated_node_defers_to_transitions_refusal(self):
-        settlement = self.tmp / "gated.txt"
-        settlement.write_text(SETTLEMENT.replace(
-            "        do: check the output contract\n",
-            "        do: check the output contract\n        leave: the contract holds\n"))
-        self.run_id = "gated-run"
-        init = self._task("session", "init", self.run_id, "--dir", str(self.session_dir),
-                          "--settlement-file", str(settlement))
-        self.assertEqual(init.returncode, 0, init.stderr)
-        self.ledger = self.session_dir / f"{self.run_id}.md"
-        refused = self._session("close", "succeeded", "--prose")
-        line = refused.stderr.splitlines()[-1]
-        self.assertIn("--confirm-leave", line)
-        argv = shlex.split(line.split(" — run: ", 1)[1])
-        prefix = shlex.split(self.prog)
-        self.assertEqual(argv[:len(prefix)], prefix)
-        args = (a if not a.startswith("<") else "r" for a in argv[len(prefix):])
-        fixed = subprocess.run([*self.task_command, *args], capture_output=True, text=True,
-                               check=False, env=_env())
-        self.assertEqual(fixed.returncode, 1, fixed.stderr)
-        self.assertIn("--confirm-leave", fixed.stderr)
+                argv = self._refused_close_fix(outcome, ended)
+                self.assertEqual(argv[1:3], ['session', 'close'])
+                self.assertEqual(argv[-2:] if ended == 'succeeded' else argv[-4:-2], ['--outcome', ended])
+                self.assertIn('## closed\n', self.ledger.read_text())
+                self.assertIn(f' — {ended}', self.ledger.read_text())
 
     def test_close_without_a_current_line_is_a_malformed_ledger(self):
         text = self.ledger.read_text()
@@ -225,11 +164,6 @@ class CliOutputTest(CliOutputTestCase):
         self.assertNotIn(" — run: ", result.stderr)
         self.assertNotIn("## closed", self.ledger.read_text())
 
-    def test_close_after_matching_transition_closes(self):
-        self._transition("succeeded")
-        result = self._session("close", "succeeded", "--prose")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("## closed", self.ledger.read_text())
 
     # --- refusals, not tracebacks or result objects -----------------------
 

@@ -60,33 +60,28 @@ class SubagentStopGuardTest(unittest.TestCase):
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
     def test_running_subagent_suppresses_stop_without_consuming_the_next_reminder(self):
-        task = {"id": "task-agent", "type": "subagent", "status": "running", "agent_type": "Explore"}
-
-        self.assertEqual(self._claude_stop([task]), {})
-        self.assertFalse((self.session_dir / f".{self.session_id}.stop_reminder_state").exists())
-        self.assertIn("additionalContext", self._claude_stop([])["hookSpecificOutput"])
-
-    def test_background_shell_keeps_the_stop_reminder(self):
-        task = {"id": "task-shell", "type": "shell", "status": "running", "command": "tail -f build.log"}
-
-        self.assertIn("additionalContext", self._claude_stop([task])["hookSpecificOutput"])
-
-    def test_pending_subagent_keeps_the_stop_reminder(self):
-        self.assertIn("additionalContext", self._claude_stop([
-            {"type": "subagent", "status": "pending"},
-        ])["hookSpecificOutput"])
-
-    def test_running_subagent_suppresses_a_mixed_task_list(self):
-        self.assertEqual(self._claude_stop([
-            {"type": "shell", "status": "running"},
-            {"type": "subagent", "status": "running"},
-        ]), {})
-
-    def test_absent_task_list_keeps_the_stop_reminder(self):
-        output = self._hook("claude", "stop_reminder", "", {
-            "hook_event_name": "Stop", "stop_hook_active": False,
-        })
-        self.assertIn("additionalContext", output["hookSpecificOutput"])
+        root = self.home
+        for case, tasks, suppressed in (
+            ('mixed-running', [{'type': 'shell', 'status': 'running'},
+                               {'type': 'subagent', 'status': 'running'}], True),
+            ('shell-only', [{'type': 'shell', 'status': 'running'}], False),
+            ('pending-agent', [{'type': 'subagent', 'status': 'pending'}], False),
+            ('absent-tasks', None, False),
+        ):
+            with self.subTest(case=case):
+                self.home = root / case
+                self.session_dir = self.home / '.bootgear/session'
+                self.session_dir.mkdir(parents=True)
+                (self.session_dir / f'{self.session_id}.md').write_text('## state\ncurrent: inspect\n')
+                fields = {'hook_event_name': 'Stop', 'stop_hook_active': False}
+                if tasks is not None:
+                    fields['background_tasks'] = tasks
+                output = self._hook('claude', 'stop_reminder', '', fields)
+                if suppressed:
+                    self.assertEqual(output, {})
+                    self.assertFalse((self.session_dir / f'.{self.session_id}.stop_reminder_state').exists())
+                    output = self._claude_stop([])
+                self.assertIn('additionalContext', output['hookSpecificOutput'])
 
     def _codex_start(self, source="startup"):
         self._hook("codex", "session_recall", "^(startup|resume|clear|compact|fork)$", {
@@ -123,22 +118,28 @@ class SubagentStopGuardTest(unittest.TestCase):
                 "payload": {"type": kind, "turn_id": "child-turn"},
             }) + "\n")
 
-    def test_empty_codex_home_uses_default_profile(self):
-        from engine.subagent_state import has_running_descendant
-        self._running_codex_child()
-        with patch.dict(os.environ, {"HOME": str(self.home), "CODEX_HOME": ""}):
-            self.assertTrue(has_running_descendant(self.session_id, 0))
-
     def test_codex_stop_suppresses_running_child_and_resumes_after_completion(self):
-        self._codex_start()
-        rollout = self._running_codex_child()
-        marker = self.session_dir / f".{self.session_id}.stop_reminder_state"
-        before = marker.read_bytes() if marker.exists() else None
-
-        self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
-        self.assertEqual(marker.read_bytes() if marker.exists() else None, before)
-        self._write_lifecycle(rollout, "task_complete")
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))
+        from engine.subagent_state import has_running_descendant
+        root = self.home
+        for case, reused in (('new-child', False), ('reused-child', True)):
+            with self.subTest(case=case):
+                self.home = root / case
+                self.session_dir = self.home / '.bootgear/session'
+                self.session_dir.mkdir(parents=True)
+                (self.session_dir / f'{self.session_id}.md').write_text('## state\ncurrent: inspect\n')
+                self._codex_start()
+                rollout = self._running_codex_child()
+                if reused:
+                    self._write_lifecycle(rollout, 'task_complete')
+                    self._write_lifecycle(rollout, 'task_started')
+                with patch.dict(os.environ, {'HOME': str(self.home), 'CODEX_HOME': ''}):
+                    self.assertTrue(has_running_descendant(self.session_id, 0))
+                marker = self.session_dir / f'.{self.session_id}.stop_reminder_state'
+                before = marker.read_bytes() if marker.exists() else None
+                self.assertEqual(self._codex_reminder('Stop', 'parent-turn'), {})
+                self.assertEqual(marker.read_bytes() if marker.exists() else None, before)
+                self._write_lifecycle(rollout, 'task_complete')
+                self.assertTrue(self._codex_reminder('Stop', 'parent-turn'))
 
     def test_codex_fallback_suppresses_running_child_without_consuming_the_reminder(self):
         self._codex_start()
@@ -152,39 +153,20 @@ class SubagentStopGuardTest(unittest.TestCase):
         self._write_lifecycle(rollout, "turn_aborted")
         self.assertTrue(self._codex_reminder("PostToolUse", "parent-second"))
 
-    def test_codex_completed_child_keeps_the_stop_reminder(self):
-        self._codex_start()
-        rollout = self._running_codex_child()
-        self._write_lifecycle(rollout, "task_complete")
-
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))
-
-    def test_codex_reused_running_child_suppresses_stop(self):
-        self._codex_start()
-        rollout = self._running_codex_child()
-        self._write_lifecycle(rollout, "task_complete")
-        self._write_lifecycle(rollout, "task_started")
-
-        self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
-
-    def test_codex_fork_can_start_a_guarded_runtime(self):
-        self._codex_start("fork")
-        self._running_codex_child()
-
-        self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
-
-    def test_codex_clear_can_start_a_guarded_runtime(self):
-        self._codex_start("clear")
-        self._running_codex_child()
-
-        self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
-
     def test_codex_resume_excludes_starts_from_the_previous_runtime(self):
-        self._codex_start()
-        self._running_codex_child()
-        self._codex_start("resume")
-
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))
+        root = self.home
+        for source, restart in (('fork', False), ('clear', False), ('resume', True)):
+            with self.subTest(source=source):
+                self.home = root / source
+                self.session_dir = self.home / '.bootgear/session'
+                self.session_dir.mkdir(parents=True)
+                (self.session_dir / f'{self.session_id}.md').write_text('## state\ncurrent: inspect\n')
+                self._codex_start('startup' if restart else source)
+                self._running_codex_child()
+                if restart:
+                    self._codex_start(source)
+                output = self._codex_reminder('Stop', 'parent-turn')
+                self.assertEqual(bool(output), restart)
 
     def test_codex_compaction_preserves_a_running_child_and_the_runtime_boundary(self):
         self._codex_start()
@@ -196,19 +178,27 @@ class SubagentStopGuardTest(unittest.TestCase):
         self.assertEqual(marker.read_bytes() if marker.exists() else None, before)
         self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
 
-    def test_codex_closed_child_keeps_the_reminder_without_a_terminal_rollout_record(self):
-        self._codex_start()
-        self._running_codex_child()
-        with sqlite3.connect(self.home / ".codex" / "state_5.sqlite") as connection:
-            connection.execute("UPDATE thread_spawn_edges SET status = 'closed'")
-
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))
-
     def test_codex_unrelated_running_child_keeps_the_reminder(self):
-        self._codex_start()
-        self._running_codex_child(parent="unrelated-root")
-
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))
+        root = self.home
+        for case in ('unrelated', 'closed', 'root-only'):
+            with self.subTest(case=case):
+                self.home = root / case
+                self.session_dir = self.home / '.bootgear/session'
+                self.session_dir.mkdir(parents=True)
+                (self.session_dir / f'{self.session_id}.md').write_text('## state\ncurrent: inspect\n')
+                self._codex_start()
+                rollout = self._running_codex_child(parent='unrelated-root' if case == 'unrelated' else None)
+                database = self.home / '.codex/state_5.sqlite'
+                if case == 'closed':
+                    with sqlite3.connect(database) as connection:
+                        connection.execute("UPDATE thread_spawn_edges SET status = 'closed'")
+                elif case == 'root-only':
+                    self._write_lifecycle(rollout, 'task_complete')
+                    root = self.home / '.codex/root.jsonl'
+                    self._write_lifecycle(root, 'task_started')
+                    with sqlite3.connect(database) as connection:
+                        connection.execute('INSERT INTO threads VALUES (?, ?)', (self.session_id, str(root)))
+                self.assertTrue(self._codex_reminder('Stop', 'parent-turn'))
 
     def test_codex_running_grandchild_suppresses_stop_after_its_parent_finishes(self):
         self._codex_start()
@@ -225,14 +215,3 @@ class SubagentStopGuardTest(unittest.TestCase):
             output.write(b'{"type":"event_msg","payload":')
 
         self.assertEqual(self._codex_reminder("Stop", "parent-turn"), {})
-
-    def test_codex_root_activity_does_not_suppress_the_reminder(self):
-        self._codex_start()
-        child_rollout = self._running_codex_child()
-        self._write_lifecycle(child_rollout, "task_complete")
-        root_rollout = self.home / ".codex" / "root.jsonl"
-        self._write_lifecycle(root_rollout, "task_started")
-        with sqlite3.connect(self.home / ".codex" / "state_5.sqlite") as connection:
-            connection.execute("INSERT INTO threads VALUES (?, ?)", (self.session_id, str(root_rollout)))
-
-        self.assertTrue(self._codex_reminder("Stop", "parent-turn"))

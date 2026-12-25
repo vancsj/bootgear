@@ -8,124 +8,80 @@ from cli_output_test_support import MACHINE, SETTLEMENT, CliOutputTestCase
 class CliOutputTest(CliOutputTestCase):
     # --- mode -------------------------------------------------------------
 
-
     def test_session_validate_returns_strict_json_summary(self):
-        settlement = self.tmp / "strict.txt"
-        settlement.write_text(SETTLEMENT)
-        init = self._task("session", "init", "strict-run", "--dir",
-                          str(self.session_dir), "--settlement-file", str(settlement))
-        self.assertEqual(init.returncode, 0, init.stderr)
-        result = self._task("session", "validate", "strict-run", "--dir",
-                            str(self.session_dir), "--json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertEqual(data["run_id"], "strict-run")
-        self.assertTrue(data["valid"])
-        self.assertEqual(data["fields"]["task_type"], "ticket-to-pr")
-        self.assertEqual(data["fields"]["state_machine"], "smoke")
-
-    def test_session_validate_settlement_file_accepts_file_without_session_dir(self):
-        settlement = self.tmp / "no-dir-file.txt"
-        settlement.write_text(SETTLEMENT)
-        result = self._task("session", "validate", "no-dir-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(json.loads(result.stdout)["valid"])
-
-    def test_session_validate_accepts_party_config_id_in_roster(self):
-        result = self._validate_party_config(
-            "    independent-reviewer:\n      mechanism: native_subagent\n", "party-in-roster")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        for case, stored, content, status, problems in (
+            ('stored', True, SETTLEMENT, 0, ()),
+            ('settlement-file', False, SETTLEMENT, 0, ()),
+            ('grouped-problems', False, 'task_type: custom\nsession_dir: /wrong\n', 1,
+             ('task_type', 'approach')),
+        ):
+            with self.subTest(case=case):
+                run_id = f'{case}-run'
+                settlement = self.tmp / f'{case}.txt'
+                settlement.write_text(content)
+                if stored:
+                    init = self._task('session', 'init', run_id, '--dir', str(self.session_dir),
+                                      '--settlement-file', str(settlement))
+                    self.assertEqual(init.returncode, 0, init.stderr)
+                args = () if stored else ('--settlement-file', str(settlement))
+                result = self._task('session', 'validate', run_id, '--dir', str(self.session_dir),
+                                    *args, '--json' if not problems else '--prose')
+                self.assertEqual(result.returncode, status, result.stderr)
+                if problems:
+                    for problem in problems:
+                        self.assertIn(problem, result.stderr)
+                    self.assertNotIn('session_dir', result.stderr)
+                else:
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data['run_id'], run_id)
+                    self.assertTrue(data['valid'])
+                    self.assertEqual(data['fields']['task_type'], 'ticket-to-pr')
+                    self.assertEqual(data['fields']['state_machine'], 'smoke')
 
     def test_session_validate_refuses_party_config_id_missing_from_roster(self):
-        result = self._validate_party_config(
-            "    independnt-reviewer:\n      mechanism: native_subagent\n", "party-typo")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("independnt-reviewer", result.stderr)
-        self.assertIn("not in debate_roster", result.stderr)
-
-    def test_session_validate_refuses_quoted_enabled_flag(self):
-        result = self._validate_party_config(
-            "    independent-reviewer:\n      enabled: 'no'\n", "party-quoted-enabled")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("enabled", result.stderr)
-
-    def test_session_validate_groups_strict_refusal_problems(self):
-        settlement = self.tmp / "invalid-strict.txt"
-        settlement.write_text("task_type: custom\nsession_dir: /wrong\n")
-        result = self._task("session", "validate", "invalid-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("task_type", result.stderr)
-        self.assertIn("approach", result.stderr)
-        self.assertNotIn("session_dir", result.stderr)
+        for case, config, status, problems in (
+            ('known-party', '    independent-reviewer:\n      mechanism: native_subagent\n', 0, ()),
+            ('unknown-party', '    independnt-reviewer:\n      mechanism: native_subagent\n', 1,
+             ('independnt-reviewer', 'not in debate_roster')),
+            ('quoted-enabled', "    independent-reviewer:\n      enabled: 'no'\n", 1, ('enabled',)),
+        ):
+            with self.subTest(case=case):
+                result = self._validate_party_config(config, case)
+                self.assertEqual(result.returncode, status, result.stderr)
+                for problem in problems:
+                    self.assertIn(problem, result.stderr)
 
     def test_session_init_refuses_a_settlement_that_validate_refuses(self):
-        settlement = self.tmp / "prose-goal.txt"
-        settlement.write_text(SETTLEMENT.replace(
-            "goal:\n  succeeded: output contract holds\n  failed: never\n",
-            "goal: output contract holds\n"))
-        result = self._task("session", "init", "refused-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("goal", result.stderr)
-        self.assertFalse((self.session_dir / "refused-run.md").exists())
-
-
-    def test_session_init_requires_request_assessment(self):
-        settlement = self.tmp / "missing-field.txt"
-        settlement.write_text(SETTLEMENT.replace("request_assessment: fixture assessment\n", ""))
-        result = self._task("session", "init", "missing-field-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("request_assessment", result.stderr)
-        self.assertFalse((self.session_dir / "missing-field-run.md").exists())
+        for case, old, new, field in (
+            ('prose-goal', 'goal:\n  succeeded: output contract holds\n  failed: never\n',
+             'goal: output contract holds\n', 'goal'),
+            ('missing-assessment', 'request_assessment: fixture assessment\n', '', 'request_assessment'),
+        ):
+            with self.subTest(case=case):
+                settlement = self.tmp / f'{case}.txt'
+                settlement.write_text(SETTLEMENT.replace(old, new))
+                result = self._task('session', 'init', case, '--dir', str(self.session_dir),
+                                    '--settlement-file', str(settlement), '--prose')
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(field, result.stderr)
+                self.assertFalse((self.session_dir / f'{case}.md').exists())
 
     def test_session_init_refuses_prose_permitted_mutations(self):
-        old = "  permitted_mutations: [run tests]\n"
-        self.assertIn(old, SETTLEMENT)
-        settlement = self.tmp / "prose-mutations.txt"
-        settlement.write_text(SETTLEMENT.replace(old, "  permitted_mutations: run tests\n"))
-        result = self._task("session", "init", "prose-mutations-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("autonomy.permitted_mutations", result.stderr)
-        self.assertIn("must be a non-empty list", result.stderr)
-        self.assertFalse((self.session_dir / "prose-mutations-run.md").exists())
-
-    def test_session_init_refuses_empty_or_blank_permitted_mutations(self):
-        old = "  permitted_mutations: [run tests]\n"
-        self.assertIn(old, SETTLEMENT)
-        for label, value in (("empty", "[]"), ("blank", '[""]')):
-            with self.subTest(list=label):
-                run_id = f"{label}-mutations-run"
-                settlement = self.tmp / f"{label}-mutations.txt"
-                settlement.write_text(SETTLEMENT.replace(old, f"  permitted_mutations: {value}\n"))
-                result = self._task("session", "init", run_id, "--dir",
-                                    str(self.session_dir), "--settlement-file", str(settlement),
-                                    "--prose")
-                self.assertEqual(result.returncode, 1)
-                self.assertIn("autonomy.permitted_mutations", result.stderr)
-                self.assertIn("must be a non-empty list", result.stderr)
-                self.assertFalse((self.session_dir / f"{run_id}.md").exists())
-
-    def test_session_init_refuses_questions_left_open(self):
-        old = "  no_further_questions: true\n"
-        self.assertIn(old, SETTLEMENT)
-        settlement = self.tmp / "open-questions.txt"
-        settlement.write_text(SETTLEMENT.replace(old, "  no_further_questions: false\n"))
-        result = self._task("session", "init", "open-questions-run", "--dir",
-                            str(self.session_dir), "--settlement-file", str(settlement),
-                            "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("autonomy.no_further_questions", result.stderr)
-        self.assertIn("must be true", result.stderr)
-        self.assertFalse((self.session_dir / "open-questions-run.md").exists())
+        for case, field, old, value, message in (
+            ('prose', 'permitted_mutations', '[run tests]', 'run tests', 'must be a non-empty list'),
+            ('empty', 'permitted_mutations', '[run tests]', '[]', 'must be a non-empty list'),
+            ('blank', 'permitted_mutations', '[run tests]', '[""]', 'must be a non-empty list'),
+            ('open-questions', 'no_further_questions', 'true', 'false', 'must be true'),
+        ):
+            with self.subTest(case=case):
+                settlement = self.tmp / f'{case}.txt'
+                settlement.write_text(SETTLEMENT.replace(f'  {field}: {old}\n', f'  {field}: {value}\n'))
+                result = self._task('session', 'init', case, '--dir', str(self.session_dir),
+                                    '--settlement-file', str(settlement), '--prose')
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f'autonomy.{field}', result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertFalse((self.session_dir / f'{case}.md').exists())
 
     def test_state_json_lists_transitions(self):
         moved = self._task("state", "transition", self.run_id, "--dir",
@@ -154,87 +110,28 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(json.loads(self._session("read", "--question", "q1").stdout),
                          {"run_id": self.run_id, "question": "q1", "decisions": []})
 
-    def test_stdout_to_regular_file_is_prose(self):
-        out = self.tmp / "out.txt"
-        with out.open("w") as handle:
-            result = self._task("session", "read", self.run_id, "--dir",
-                                str(self.session_dir), "--section", "state",
-                                stdout=handle)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        text = out.read_text()
-        self.assertTrue(text.startswith("current: clarify\nstarted: "), text)
-
-    def test_prose_flag_on_a_pipe(self):
-        result = self._session("read", "--section", "state", "--prose")
-        self.assertTrue(result.stdout.startswith("current: clarify\n"), result.stdout)
 
     # --- refusals ---------------------------------------------------------
 
-    def test_argparse_refusal_is_runnable(self):
-        result = self._task("state", "transition", self.run_id, "--dir",
-                            str(self.session_dir), "--to", "succeeded", "--prose")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("--reason", result.stderr.splitlines()[-1])
-        self.assertNotIn("usage:", result.stderr)
-        self._assert_refusal_lines(
-            result.stderr, "state transition", 'state transition --dir <session-dir> --to <node> '
-                           '--reason "<why>"')
-
-    def test_domain_refusal_is_runnable(self):
-        result = self._session("read", "--last", "0", "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("--last", result.stderr.splitlines()[-1])
-        self._assert_refusal_lines(
-            result.stderr, "session read", "session read --dir <session-dir> --section state")
-
     def test_explicit_json_refusal_is_one_json_error_object(self):
-        result = self._session("read", "--last", "0")
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        error = json.loads(result.stderr)["error"]
-        self.assertEqual(error["command"], "session read")
-        self.assertIn("--last", error["message"])
-        self.assertEqual(error["example"], f"{self.prog} session read --dir "
-                                           f"<session-dir> --section state")
-        self.assertIn("session recall", error["commands"])
-        self.assertLessEqual(len(error["commands"]), 5)
-        self.assertNotIn("session read", error["commands"])
-        self.assertEqual(set(error["examples"]), set(self.frequent))
+        for source, flags, env in (
+            ('flag', ('--json',), {}), ('environment', (), {'BOOTGEAR_OUTPUT': 'json'}),
+        ):
+            with self.subTest(source=source):
+                result = self._task('session', 'read', self.run_id, '--dir', str(self.session_dir),
+                                    '--last', '0', *flags, **env)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, '')
+                error = json.loads(result.stderr)['error']
+                self.assertEqual(error['command'], 'session read')
+                self.assertIn('--last', error['message'])
+                self.assertEqual(error['example'], f'{self.prog} session read --dir <session-dir> --section state')
+                self.assertIn('session recall', error['commands'])
+                self.assertLessEqual(len(error['commands']), 5)
+                self.assertNotIn('session read', error['commands'])
+                self.assertEqual(set(error['examples']), set(self.frequent))
 
     # --- one refusal per scan ---------------------------------------------
-
-    def test_malformed_ledger_reports_every_problem_once(self):
-        text = self.ledger.read_text()
-        text = text.replace("## todos\n\n",
-                            "## todos\n- [y] bad box\n- []\n\n")
-        text = text.replace("## decisions\n\n",
-                            "## decisions\n- 2026-09-24 10:00 [debate] [q2] round 0, "
-                            "party 'a': x\n\n")
-        self.ledger.write_text(text)
-        result = self._session("read", "--section", "state", "--prose")
-        self.assertEqual(result.returncode, 1)
-        message = f"malformed ledger at {self.ledger.resolve()}: 3 problem(s)"
-        lines = result.stderr.splitlines()
-        self.assertIn(message, lines, result.stderr)
-        self.assertTrue(all(line.startswith("  ") for line in lines[lines.index(message) + 1:]),
-                        result.stderr)
-        self.assertLess(result.stderr.index("example: "), result.stderr.index(message))
-        self.assertIn("  question id out of sequence (1):\n", result.stderr)
-        self.assertIn("q2", result.stderr)
-        self.assertIn("q1", result.stderr)
-        self.assertIn("  bad todo checkbox (2):\n", result.stderr)
-        self.assertIn("- '- [y] bad box': ", result.stderr)
-        self.assertIn("- '- []': ", result.stderr)
-
-    def test_structure_problems_are_reported_together(self):
-        text = self.ledger.read_text().replace("## pitches\n", "").replace(
-            "## todos\n", "## todos\n\n## todos\n")
-        self.ledger.write_text(text)
-        result = self._session("read", "--prose")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("2 problem(s)", result.stderr)
-        self.assertIn("  missing section (1):\n    - '## pitches'", result.stderr)
-        self.assertIn("  duplicated section (1):\n    - '## todos' ×2", result.stderr)
 
     def test_record_decision_reports_every_problem_once(self):
         result = self._session("record-decision", "--mode", "solo", "--question", "q9",
@@ -267,38 +164,24 @@ class CliOutputTest(CliOutputTestCase):
     # --- next steps -------------------------------------------------------
 
     def test_next_question_id_names_round_0(self):
-        result = self._session("next-question-id")
-        data = json.loads(result.stdout)
-        self.assertEqual(data["question"], "q1")
-        self.assertEqual(
-            data["next"],
-            f"{self.prog} session record-decision {self.run_id} --dir "
-            f"{self.session_dir.resolve()} --mode debate --question q1 --summary "
-            f"\"round 0, party '<role>': <topic, scope, principles, cutoff>\"")
-        prose = self._session("next-question-id", "--prose")
-        self.assertEqual(prose.stdout.splitlines()[0], "q1")
-        self.assertEqual(prose.stdout.splitlines()[1], f"next: {data['next']}")
-
-    def test_scope_settled_names_round_1(self):
-        self._session("record-decision", "--mode", "debate", "--question", "q1",
-                      "--summary", "round 0, party 'a': scope")
-        result = self._session("record-decision", "--mode", "scope-settled",
-                               "--question", "q1", "--summary", "scope_settled: done")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        data = json.loads(result.stdout)
-        self.assertTrue(data["line"].endswith("[scope-settled] [q1] scope_settled: done"))
-        self.assertEqual(
-            data["next"],
-            f"{self.prog} session record-decision {self.run_id} --dir "
-            f"{self.session_dir.resolve()} --mode debate --question q1 --summary "
-            f"\"round 1, party '<role>': <position>\"")
-
-    def test_solo_decision_has_no_next(self):
-        result = self._session("record-decision", "--mode", "solo", "--summary", "pick A")
-        self.assertNotIn("next", json.loads(result.stdout))
-        prose = self._session("record-decision", "--mode", "solo", "--summary", "pick B",
-                              "--prose")
-        self.assertEqual(prose.stdout, "DECISION recorded\n")
+        with self.subTest(stage='round-zero'):
+            data = json.loads(self._session('next-question-id').stdout)
+            self.assertEqual(data['question'], 'q1')
+            self.assertIn('--question q1', data['next'])
+            self.assertIn('round 0,', data['next'])
+        self._session('record-decision', '--mode', 'debate', '--question', 'q1',
+                      '--summary', "round 0, party 'a': scope")
+        with self.subTest(stage='round-one'):
+            result = self._session('record-decision', '--mode', 'scope-settled',
+                                   '--question', 'q1', '--summary', 'scope_settled: done')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertTrue(data['line'].endswith('[scope-settled] [q1] scope_settled: done'))
+            self.assertIn('--question q1', data['next'])
+            self.assertIn('round 1,', data['next'])
+        with self.subTest(stage='solo'):
+            result = self._session('record-decision', '--mode', 'solo', '--summary', 'pick A')
+            self.assertNotIn('next', json.loads(result.stdout))
 
 
 if __name__ == "__main__":

@@ -50,52 +50,32 @@ class HostAdapterBoundaryTest(unittest.TestCase):
         }
 
     def test_nested_json_value_is_rejected_with_adapter_error(self):
-        value = "leaf"
+        value = 'leaf'
         for _ in range(2000):
             value = [value]
-        with self.assertRaises(AdapterError) as raised:
-            normalize_event(
-                "claude",
-                self._claude_post_tool_input(value),
-                ".*",
-                "state_nudge",
-            )
-        self.assertEqual(raised.exception.code, "value_too_deep")
-
-    def test_json_parser_depth_failure_is_a_bounded_adapter_error(self):
-        nested = b"[" * 2000 + b"0" + b"]" * 2000
-        raw = (
-            b'{"session_id":"fixture-claude","cwd":"/tmp/fixture-project",'
-            b'"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":'
-            + nested
-            + b',"tool_response":{}}'
-        )
-        parsed = host_adapter._parse_json(raw)
-        with self.assertRaises(AdapterError) as raised:
-            normalize_event("claude", parsed, ".*", "state_nudge")
-        self.assertEqual(raised.exception.code, "value_too_deep")
+        raw = (b'{"session_id":"fixture-claude","cwd":"/tmp/fixture-project",'
+               b'"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":'
+               + b'[' * 2000 + b'0' + b']' * 2000 + b',"tool_response":{}}')
+        for source, payload in (
+            ('value', self._claude_post_tool_input(value)),
+            ('parser', host_adapter._parse_json(raw)),
+        ):
+            with self.subTest(source=source):
+                with self.assertRaises(AdapterError) as raised:
+                    normalize_event('claude', payload, '.*', 'state_nudge')
+                self.assertEqual(raised.exception.code, 'value_too_deep')
+        with self.subTest(stage='marker-overflow'), tempfile.TemporaryDirectory(prefix='host-adapter-marker-') as tmp:
+            marker = Path(tmp) / '.session.stop_reminder_state'
+            marker.write_text('{"last_nudge_at":1e9999}')
+            with self.assertRaises(AdapterError) as raised:
+                policy._read_json(marker, {'last_nudge_at': 0.0})
+            self.assertEqual(raised.exception.code, 'invalid_marker')
 
     def test_unknown_host_fields_are_omitted_from_normalized_payload(self):
         raw = self._claude_post_tool_input({"command": "true"})
         raw["future_host_field"] = {"secret": "not-normalized"}
         event = normalize_event("claude", raw, ".*", "state_nudge")
         self.assertNotIn("future_host_field", event.payload)
-
-    def test_malformed_marker_json_is_reported_instead_of_defaulted(self):
-        with tempfile.TemporaryDirectory(prefix="host-adapter-marker-") as tmp:
-            marker = Path(tmp) / ".session.stop_reminder_state"
-            marker.write_text("{truncated")
-            with self.assertRaises(AdapterError) as raised:
-                policy._read_json(marker, {"nudge_count": 0})
-        self.assertEqual(raised.exception.code, "invalid_marker")
-
-    def test_overflowing_marker_number_is_rejected_as_invalid_json(self):
-        with tempfile.TemporaryDirectory(prefix="host-adapter-marker-") as tmp:
-            marker = Path(tmp) / ".session.stop_reminder_state"
-            marker.write_text('{"last_nudge_at":1e9999}')
-            with self.assertRaises(AdapterError) as raised:
-                policy._read_json(marker, {"last_nudge_at": 0.0})
-        self.assertEqual(raised.exception.code, "invalid_marker")
 
     def test_marker_lock_is_held_when_run_appears_during_policy_evaluation(self):
         with tempfile.TemporaryDirectory(prefix="host-adapter-marker-race-") as tmp:

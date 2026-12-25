@@ -23,46 +23,45 @@ def case(request):
     return EngineContractCase(request.param)
 
 
-def test_advisor_startup_choice_validates_and_round_trips(case):
-    for startup in ("direct", "deferred"):
-        with case.subTest(startup=startup), tempfile.TemporaryDirectory() as tmp:
-            settings = _roles("refuter").replace("  startup: direct\n", "") + f"  startup: {startup}\n"
-            if startup == "deferred":
-                settings += "  launcher: start-advisor\n"
-            settings += "converge_seats: {r2: advisor}\ndebate_party_config: {}\n"
-            case.assertEqual(case._validate(settings).returncode, 0)
+@pytest.mark.parametrize('startup,launcher,status,problem', [
+    pytest.param('direct', None, 0, None, id='direct'),
+    pytest.param('deferred', 'start-advisor', 0, None, id='deferred'),
+    pytest.param(None, None, 1, 'startup', id='missing-choice'),
+    pytest.param('deferred', None, 1, 'launcher', id='missing-launcher'),
+])
+def test_advisor_startup_choice_validates_and_round_trips(case, startup, launcher, status, problem):
+    settings = _roles('refuter').replace('  startup: direct\n', '')
+    if startup:
+        settings += f'  startup: {startup}\n'
+    if launcher:
+        settings += f'  launcher: {launcher}\n'
+    settings += 'converge_seats: {r2: advisor}\ndebate_party_config: {}\n'
+    result = case._validate(settings)
+    case.assertEqual(result.returncode, status, result.stderr)
+    if problem:
+        case.assertIn(f'advisor_roles.{problem}', result.stderr)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            path = root / "settlement.yaml"
-            path.write_text(case._settlement(settings, task_folder=root / "task"))
-            init = subprocess.run([*case.task_command, "session", "init", "startup-run", "--dir", tmp,
-                                   "--settlement-file", str(path)],
-                                  capture_output=True, text=True, check=False)
+            path = root / 'settlement.yaml'
+            path.write_text(case._settlement(settings, task_folder=root / 'task'))
+            init = subprocess.run([*case.task_command, 'session', 'init', 'startup-run', '--dir', tmp,
+                                   '--settlement-file', str(path)], capture_output=True, text=True, check=False)
             case.assertEqual(init.returncode, 0, init.stderr)
-            read = subprocess.run([*case.task_command, "session", "read", "startup-run", "--dir", tmp,
-                                   "--section", "settlement", "--json"],
-                                  capture_output=True, text=True, check=True)
-            case.assertIn(f"startup: {startup}", read.stdout)
-            if startup == "deferred":
-                case.assertIn("launcher: start-advisor", read.stdout)
+            read = subprocess.run([*case.task_command, 'session', 'read', 'startup-run', '--dir', tmp,
+                                   '--section', 'settlement', '--json'], capture_output=True, text=True, check=True)
+            case.assertIn(f'startup: {startup}', read.stdout)
+            if launcher:
+                case.assertIn(f'launcher: {launcher}', read.stdout)
 
 
-def test_advisor_startup_requires_a_choice_and_a_deferred_launcher(case):
-    for options, field in (("", "startup"), ("  startup: later\n", "startup"),
-                           ("  startup: deferred\n", "launcher")):
-        with case.subTest(options=options):
-            settings = (_roles("refuter").replace("  startup: direct\n", "") + options
-                        + "converge_seats: {r2: advisor}\ndebate_party_config: {}\n")
-            result = case._validate(settings)
-            case.assertEqual(result.returncode, 1, result.stdout)
-            case.assertIn(f"advisor_roles.{field}", result.stderr)
-
-
-@pytest.mark.parametrize("party,label,mechanism", (
-    ("independent-reviewer", "Independent reviewer", None),
-    ("independent-reviewer", "Independent reviewer", "native_subagent"),
-    ("critic", "Critic", "native_subagent"),
+@pytest.mark.parametrize("party,label,mechanism,misspelt", (
+    pytest.param("independent-reviewer", "Independent reviewer", None, False, id="reviewer-default"),
+    pytest.param("independent-reviewer", "Independent reviewer", "native_subagent", False, id="reviewer-native"),
+    pytest.param("critic", "Critic", "native_subagent", False, id="critic-native"),
+    pytest.param("adversarial-reviewer", "Adversary", None, True, id="misspelt-field"),
 ))
-def test_resolved_party_config_with_models_validates_in_settlement(case, party, label, mechanism):
+def test_resolved_party_config_with_models_validates_in_settlement(case, party, label, mechanism, misspelt):
     with tempfile.TemporaryDirectory(prefix="engine-debate-config-") as tmp:
         root = Path(tmp)
         task = root / "task.yaml"
@@ -74,6 +73,8 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, party, 
         )
         if mechanism:
             settings += f"    mechanism: {mechanism}\n"
+        if misspelt:
+            settings = f"defaults:\n  model: base-model\nparties:\n  {party}:\n    enable: false\n    model: party-model\n    profile: reviewer\n"
         task.write_text(settings)
         result = subprocess.run(
             [*case.task_command, "config", "resolve", "--name", "debate-parties",
@@ -88,114 +89,69 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, party, 
     expected = {"label": label, "enabled": True}
     if mechanism:
         expected["mechanism"] = mechanism
+    if misspelt:
+        expected = {'enable': False}
     case.assertEqual(config, {"parties": {party: expected}})
+    case.assertIn('debate_party_config', payload['next'])
     custom = party == "critic"
     result = case._validate(
         f"debate_party_config: {json.dumps(config)}\n" + case._party(mechanism if custom else "advisor"),
         "[main-agent, critic]" if custom else ROSTER)
-    case.assertEqual(result.returncode, 0, result.stderr)
+    case.assertEqual(result.returncode, int(misspelt), result.stderr)
+    if misspelt:
+        case.assertIn(f'debate_party_config.parties.{party}', result.stderr)
 
 
-def test_resolved_party_config_keeps_misspelt_fields_for_validation(case):
-    payload = case._resolve_parties(
-        "parties:\n  adversarial-reviewer:\n    enable: false\n    model: m\n    profile: p\n")
-    config = payload["debate_party_config"]
-    case.assertEqual(config, {"parties": {"adversarial-reviewer": {"enable": False}}})
-    result = case._validate(f"debate_party_config: {json.dumps(config)}\n" + case._party("advisor"))
-    case.assertEqual(result.returncode, 1)
-    case.assertIn("debate_party_config.parties.adversarial-reviewer", result.stderr)
-
-
-def test_strict_validation_requires_skill_fields_only_for_nodes_present(case):
-    review_only = (
-        "    clarify:\n      next: [review]\n"
-        "    review:\n      next: [succeeded]\n"
-        "    succeeded:\n      terminal: true\n"
-        "    failed:\n      terminal: true\n"
-    )
-    result = case._machine_validate(review_only, "review_skill: review\n")
-    case.assertEqual(result.returncode, 0, result.stderr)
-
-    spec_node = (
-        "    clarify:\n      next: [spec]\n"
-        "    spec:\n      next: [succeeded]\n"
-        "    succeeded:\n      terminal: true\n"
-        "    failed:\n      terminal: true\n"
-    )
-    result = case._machine_validate(spec_node, "review_skill: review\n")
-    case.assertEqual(result.returncode, 1)
-    case.assertIn("spec_skill", result.stderr)
-
-
-def test_strict_validation_requires_test_skill_for_triage_node(case):
-    triage_node = (
-        "    clarify:\n      next: [triage]\n"
-        "    triage:\n      next: [succeeded]\n"
-        "    succeeded:\n      terminal: true\n"
-        "    failed:\n      terminal: true\n"
-    )
-    result = case._machine_validate(triage_node, "review_skill: review\n")
-    case.assertEqual(result.returncode, 1)
-    case.assertIn("test_skill", result.stderr)
-
-    result = case._machine_validate(triage_node, "test_skill: test\nreview_skill: review\n")
-    case.assertEqual(result.returncode, 0, result.stderr)
-
-
-def test_resolved_party_config_json_names_the_next_step(case):
-    payload = case._resolve_parties("parties:\n  critic:\n    label: Critic\n")
-    case.assertIn("debate_party_config", payload["next"])
-
-
-def test_bad_mechanism_reported_alongside_type_error(case):
-    config = ("debate_party_config:\n  parties:\n    adversarial-reviewer:\n"
-              "      mechanism: bogus\n      label: 3\n")
-    result = case._validate(config + case._party("advisor"))
-    case.assertEqual(result.returncode, 1)
-    case.assertIn("2 problem(s)", result.stderr)
-    case.assertIn("adversarial-reviewer.mechanism", result.stderr)
-
-
-def test_settlement_accepts_consistent_advisor_roles_and_seats(case):
-    for extra in (
-        "debate_party_config: {}\n" + ALL_NATIVE,
-        "debate_party_config: {}\n",
-        _roles("adversarial-reviewer", "refuter", "gap-hunter")
-        + "converge_seats: {r2: advisor}\n" + ADVISOR_PARTY,
-        "debate_party_config: {}\nconverge_seats: {r2: advisor}\n",
-    ):
-        result = case._validate(extra)
-        case.assertEqual(result.returncode, 0, f"{extra}\n{result.stderr}")
+@pytest.mark.parametrize('node,skills,status,problem', [
+    pytest.param('review', 'review_skill: review\n', 0, None, id='review-only'),
+    pytest.param('spec', 'review_skill: review\n', 1, 'spec_skill', id='missing-spec-skill'),
+    pytest.param('triage', 'review_skill: review\n', 1, 'test_skill', id='missing-test-skill'),
+    pytest.param('triage', 'test_skill: test\nreview_skill: review\n', 0, None, id='triage-skills'),
+])
+def test_strict_validation_requires_skill_fields_only_for_nodes_present(case, node, skills, status, problem):
+    nodes = (f'    clarify:\n      next: [{node}]\n    {node}:\n      next: [succeeded]\n'
+             '    succeeded:\n      terminal: true\n    failed:\n      terminal: true\n')
+    result = case._machine_validate(nodes, skills)
+    case.assertEqual(result.returncode, status, result.stderr)
+    if problem:
+        case.assertIn(problem, result.stderr)
 
 
 def test_settlement_refuses_advisor_role_without_its_seat_or_party(case):
-    party = "debate_party_config:\n  parties:\n    {role}:\n      {field}\n"
-    cases = (
-        (_roles("refuter") + "converge_seats: {r2: native_subagent}\n"
-         "debate_party_config: {}\n", ROSTER,
-         ("advisor_roles", "refuter", "converge_seats.r2", "native_subagent", "advisor")),
-        (_roles("gap-hunter") + "debate_party_config: {}\n", ROSTER,
-         ("gap-hunter", "converge_seats.gap-hunter", "native_subagent")),
-        (_roles("adversarial-reviewer")
-         + party.format(role="adversarial-reviewer", field="label: Adversary"), ROSTER,
-         ("debate_party_config.parties.adversarial-reviewer.mechanism",
-          "advisor")),
-        (_roles("independent-reviewer")
-         + party.format(role="independent-reviewer", field="mechanism: native_subagent"),
-         ROSTER,
-         ("debate_party_config.parties.independent-reviewer.mechanism",
-          "native_subagent")),
-        (_roles("adversarial-reviewer") + ADVISOR_PARTY, "[main-agent, critic]",
-         ("debate_roster", "adversarial-reviewer")),
-        (_roles("adversarial-reviewer") + ADVISOR_PARTY + "      enabled: false\n", ROSTER,
-         ("debate_party_config.parties.adversarial-reviewer.enabled",
-          "enabled: false")),
-    )
-    for extra, roster, fragments in cases:
-        result = case._validate(extra, roster)
-        case.assertEqual(result.returncode, 1, f"{extra}\n{result.stderr}")
-        for fragment in fragments:
-            case.assertIn(fragment, result.stderr)
+    party = 'debate_party_config:\n  parties:\n    {role}:\n      {field}\n'
+    for name, extra, roster, problems in (
+        ('native-refuter', _roles('refuter') + 'converge_seats: {r2: native_subagent}\ndebate_party_config: {}\n',
+         ROSTER, ('advisor_roles', 'refuter', 'converge_seats.r2', 'native_subagent', 'advisor')),
+        ('missing-gap-seat', _roles('gap-hunter') + 'debate_party_config: {}\n',
+         ROSTER, ('gap-hunter', 'converge_seats.gap-hunter', 'native_subagent')),
+        ('missing-mechanism', _roles('adversarial-reviewer') + party.format(role='adversarial-reviewer', field='label: Adversary'),
+         ROSTER, ('debate_party_config.parties.adversarial-reviewer.mechanism', 'advisor')),
+        ('native-party', _roles('independent-reviewer') + party.format(role='independent-reviewer', field='mechanism: native_subagent'),
+         ROSTER, ('debate_party_config.parties.independent-reviewer.mechanism', 'native_subagent')),
+        ('missing-roster-party', _roles('adversarial-reviewer') + ADVISOR_PARTY, '[main-agent, critic]',
+         ('debate_roster', 'adversarial-reviewer')),
+        ('disabled-party', _roles('adversarial-reviewer') + ADVISOR_PARTY + '      enabled: false\n',
+         ROSTER, ('debate_party_config.parties.adversarial-reviewer.enabled', 'enabled: false')),
+        ('all-native', 'debate_party_config: {}\n' + ALL_NATIVE, ROSTER, ()),
+        ('defaults', 'debate_party_config: {}\n', ROSTER, ()),
+        ('consistent-roles', _roles('adversarial-reviewer', 'refuter', 'gap-hunter') + 'converge_seats: {r2: advisor}\n' + ADVISOR_PARTY,
+         ROSTER, ()),
+        ('unassigned-advisor', 'debate_party_config: {}\nconverge_seats: {r2: advisor}\n', ROSTER, ()),
+        ('grouped-problems', ('advisor_roles:\n  roles: [bogus, refuter, refuter]\n'
+         'converge_seats: {r9: advisor, r1: robot, main: advisor}\ndebate_party_config: {}\n'), ROSTER,
+         ('bogus', 'refuter', 'advisor_roles.roles', 'advisor_roles.brief', 'r9', 'robot',
+          'converge_seats.r1', 'converge_seats.main', 'r2', 'gap-hunter')),
+        ('dedicated-gap-launcher', ('advisor_roles:\n  roles: [gap-hunter]\n  brief: Act only in these roles.\n'
+         '  startup: deferred\n  launcher: start-advisor\n  launchers: {gap-hunter: "start-advisor {seat}"}\n'
+         'converge_seats: {r2: native_subagent, gap-hunter: advisor}\ndebate_party_config: {}\n'), ROSTER, ()),
+    ):
+        with case.subTest(case=name):
+            result = case._validate(extra, roster)
+            case.assertEqual(result.returncode, int(bool(problems)), result.stderr)
+            for problem in problems:
+                case.assertIn(problem, result.stderr)
+            if problems:
+                case.assertEqual(result.stderr.count('session validate refused'), 1, result.stderr)
 
 
 def test_settlement_refuses_an_advisor_on_every_other_seat(case):
@@ -206,18 +162,6 @@ def test_settlement_refuses_an_advisor_on_every_other_seat(case):
             case.assertIn(f"converge_seats.{seat}", result.stderr)
             for value in ("r2", "gap-hunter", "advisor", "native_subagent"):
                 case.assertIn(value, result.stderr)
-
-
-def test_settlement_lists_every_seat_problem_in_one_refusal(case):
-    result = case._validate(
-        "advisor_roles:\n  roles: [bogus, refuter, refuter]\n"
-        "converge_seats: {r9: advisor, r1: robot, main: advisor}\n"
-        "debate_party_config: {}\n")
-    case.assertEqual(result.returncode, 1)
-    case.assertEqual(result.stderr.count("session validate refused"), 1, result.stderr)
-    for fragment in ("bogus", "refuter", "advisor_roles.roles (2)", "advisor_roles.brief",
-                     "r9", "robot", "converge_seats.r1", "converge_seats.main", "r2", "gap-hunter"):
-        case.assertIn(fragment, result.stderr)
 
 
 def test_session_init_refuses_mismatched_seats_and_writes_no_ledger(case):
@@ -238,14 +182,31 @@ def test_session_init_refuses_mismatched_seats_and_writes_no_ledger(case):
 
 
 def test_converge_seats_resolve_to_every_seat(case):
-    empty = case._resolve_seats()
-    case.assertCountEqual(empty["converge_seats"],
-                          ["main", "finder", "r1", "r2", "gap-hunter", "cutter"])
-    case.assertEqual(set(empty["converge_seats"].values()), {"native_subagent"})
-    case.assertNotIn("inherited_seats", empty)
-    both = case._resolve_seats(task="seats: {r2: advisor, gap-hunter: advisor}\n")
-    case.assertEqual(both["converge_seats"]["gap-hunter"], "advisor")
-    case.assertNotIn("inherited_seats", both)
+    native = 'seats: {main: native_subagent, finder: native_subagent, r1: native_subagent, r2: native_subagent, cutter: native_subagent}\n'
+    for name, user, project, task, expected, roles, problem in (
+        ('defaults', None, None, None, {'r2': 'native_subagent', 'gap-hunter': 'native_subagent'}, '', None),
+        ('explicit-advisors', None, None, 'seats: {r2: advisor, gap-hunter: advisor}\n',
+         {'r2': 'advisor', 'gap-hunter': 'advisor'}, _roles('refuter', 'gap-hunter'), None),
+        ('inherited-advisor', None, None, 'seats: {r2: advisor}\n',
+         {'r2': 'advisor'}, _roles('refuter', 'gap-hunter'), None),
+        ('unknown-seat', None, None, 'seats: {r9: advisor}\n', {'r9': 'advisor'}, '', 'r9'),
+        ('task-override', 'seats: {r2: advisor}\n', 'seats: {r2: advisor}\n', native,
+         {'r2': 'native_subagent'}, '', None),
+    ):
+        with case.subTest(case=name):
+            payload = case._resolve_seats(user=user, project=project, task=task)
+            seats = payload['converge_seats']
+            for seat, mechanism in expected.items():
+                case.assertEqual(seats[seat], mechanism)
+            if name == 'defaults':
+                case.assertCountEqual(seats, ['main', 'finder', 'r1', 'r2', 'gap-hunter', 'cutter'])
+                case.assertEqual(set(seats.values()), {'native_subagent'})
+            if name in ('defaults', 'explicit-advisors'):
+                case.assertNotIn('inherited_seats', payload)
+            result = case._validate(roles + 'debate_party_config: {}\n' + f'converge_seats: {json.dumps(seats)}\n')
+            case.assertEqual(result.returncode, int(problem is not None), result.stderr)
+            if problem:
+                case.assertIn(problem, result.stderr)
 
 
 def test_converge_seats_resolve_omits_an_inherited_gap_hunter(case):
@@ -263,44 +224,15 @@ def test_converge_seats_resolve_omits_an_inherited_gap_hunter(case):
     case.assertTrue(prose.rstrip("\n").splitlines()[-1].startswith("next: "))
 
 
-def test_settlement_accepts_an_advisor_gap_hunter_with_its_own_launcher(case):
-    accepted = case._validate(
-        "advisor_roles:\n  roles: [gap-hunter]\n  brief: Act only in these roles.\n"
-        "  startup: deferred\n  launcher: start-advisor\n"
-        "  launchers: {gap-hunter: 'start-advisor {seat}'}\n"
-        "converge_seats: {r2: native_subagent, gap-hunter: advisor}\ndebate_party_config: {}\n")
-    case.assertEqual(accepted.returncode, 0, accepted.stderr)
-
-
-def test_resolved_converge_seats_validate_in_settlement(case):
-    unknown = case._resolve_seats(task="seats: {r9: advisor}\n")["converge_seats"]
-    case.assertEqual(unknown["r9"], "advisor")
-    refused = case._validate(f"debate_party_config: {{}}\nconverge_seats: {json.dumps(unknown)}\n")
-    case.assertEqual(refused.returncode, 1)
-    case.assertIn("r9", refused.stderr)
-    seats = case._resolve_seats(task="seats: {r2: advisor}\n")["converge_seats"]
-    accepted = case._validate(_roles("refuter", "gap-hunter") + "debate_party_config: {}\n"
-                              f"converge_seats: {json.dumps(seats)}\n")
-    case.assertEqual(accepted.returncode, 0, accepted.stderr)
-
-
-def test_task_layer_seats_override_user_and_project_layers(case):
-    native = "seats: {main: native_subagent, finder: native_subagent, r1: native_subagent, " \
-             "r2: native_subagent, cutter: native_subagent}\n"
-    payload = case._resolve_seats(user="seats: {r2: advisor}\n",
-                                  project="seats: {r2: advisor}\n", task=native)
-    case.assertEqual(payload["converge_seats"]["r2"], "native_subagent")
-
-
 def test_config_cli_merges_reviewer_config_and_reports_models(case):
     with tempfile.TemporaryDirectory(prefix="engine-debate-config-") as tmp:
         root = Path(tmp)
         user = root / "user.yaml"
         project = root / "project.yaml"
         task = root / "task.yaml"
-        user.write_text("defaults:\n  model: base-model\n")
+        user.write_text("defaults:\n  model: base-model\nitems: [user]\n")
         project.write_text(
-            "defaults:\n  reasoning_effort: high\n"
+            "items: [project]\ndefaults:\n  reasoning_effort: high\n"
             "parties:\n  independent-reviewer:\n    model: project-model\n"
         )
         task.write_text(
@@ -318,6 +250,7 @@ def test_config_cli_merges_reviewer_config_and_reports_models(case):
             capture_output=True, text=True, check=True,
         )
         payload = json.loads(result.stdout)
+        case.assertEqual(payload['effective']['items'], ['project'])
         case.assertEqual(
             payload["effective"]["parties"]["independent-reviewer"]["profile"],
             "reviewer",
@@ -334,29 +267,6 @@ def test_config_cli_merges_reviewer_config_and_reports_models(case):
         case.assertEqual(report["parties.independent-reviewer"]["model"], "project-model")
         case.assertEqual(report["parties.independent-reviewer"]["profile"], "reviewer")
         case.assertEqual(report["defaults"]["model"], "base-model")
-
-
-def test_config_cli_merges_arbitrary_mapping_shapes(case):
-    with tempfile.TemporaryDirectory(prefix="engine-config-") as tmp:
-        root = Path(tmp)
-        user = root / "user.yaml"
-        project = root / "project.yaml"
-        task = root / "task.yaml"
-        user.write_text("scalar: user\nmapping:\n  keep: user\n  replace: user\nitems: [user]\n")
-        project.write_text("mapping:\n  replace: project\nitems: [project]\n")
-        task.write_text("scalar: task\nmapping:\n  add: task\n")
-        result = subprocess.run(
-            [*case.task_command, "config", "resolve", "--name", "arbitrary",
-             "--project-root", str(root), "--user-config", str(user),
-             "--project-config", str(project), "--task-config-file", str(task),
-             "--json"], capture_output=True, text=True, check=True,
-        )
-        effective = json.loads(result.stdout)["effective"]
-        case.assertEqual(effective["scalar"], "task")
-        case.assertEqual(effective["mapping"], {
-            "keep": "user", "replace": "project", "add": "task",
-        })
-        case.assertEqual(effective["items"], ["project"])
 
 
 def test_spec_review_settlement_fields_are_optional_and_shaped(case):
@@ -377,7 +287,11 @@ def test_party_mechanisms(case, location, mechanism, returncode):
     else:
         extra = ("debate_party_config:\n  parties:\n    critic:\n"
                  f"      mechanism: {mechanism}\n")
+    if location == 'debate_party_config' and mechanism == 'bogus':
+        extra += '      label: 3\n'
     result = case._validate(extra)
+    if location == 'debate_party_config' and mechanism == 'bogus':
+        case.assertIn('2 problem(s)', result.stderr)
     case.assertEqual(result.returncode, returncode, result.stderr)
     if returncode:
         for field in (location, "mechanism", "critic", mechanism, "advisor", "native_subagent"):

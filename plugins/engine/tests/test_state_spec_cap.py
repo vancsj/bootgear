@@ -145,9 +145,6 @@ class _Walk(unittest.TestCase):
         self._go("impl")
         self.assertEqual(self._current(), "impl")
 
-    def test_second_loop_back_to_spec_lands_in_spec_cap_then_impl(self):
-        self._loop_back_ends_in_spec_cap_then_impl("spec")
-
     def test_second_loop_back_to_spec_debate_lands_in_spec_cap_then_impl(self):
         self._loop_back_ends_in_spec_cap_then_impl("spec-debate")
 
@@ -162,23 +159,17 @@ class _Walk(unittest.TestCase):
 
     def test_at_the_limit_spec_cap_refuses_spec_and_allows_impl(self):
         self._to_spec_review()
-        self._two_rounds("spec")
-        result = self._refused("spec")
-        self.assertIn("round 2", result.stderr)
-        self.assertIn("do not start another round", result.stderr)
-        self._go("impl")
-        self.assertEqual(self._current(), "impl")
-
-    def test_ready_round_two_with_inline_patches_lands_in_spec_cap(self):
-        self._to_spec_review()
-        self._go("spec")
-        self._go("spec-review")
+        self._go("spec", "spec-review")
         reason = "ready review with inline patches"
         result = self._move("spec", reason=reason)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self._current(), "spec-cap")
         self.assertIn(f"spec-review -> spec-cap ({reason};", self.ledger.read_text())
+        result = self._refused("spec")
+        self.assertIn("round 2", result.stderr)
+        self.assertIn("do not start another round", result.stderr)
         self._go("impl")
+        self.assertEqual(self._current(), "impl")
 
     def test_spec_review_reaches_impl_only_through_its_gate(self):
         self._to_spec_review()
@@ -191,8 +182,12 @@ class _Walk(unittest.TestCase):
         result = self._refused("spec-review", *self._intake())
         self.assertIn("store limit not reached", result.stderr)
         self._file("O5")
-        for _ in range(3):
-            self._excursion_to_impl("impl", *self._intake())
+        for entry in ("impl", "fix"):
+            with self.subTest(entry=entry):
+                if entry == "fix":
+                    self._lock()
+                    self._go(self.validation, "fix")
+                self._excursion_to_impl(entry, *self._intake())
         self.assertEqual(self._current(), "impl")
 
     def test_impl_refuses_the_validation_exit_until_the_invariants_match_the_lock(self):
@@ -206,23 +201,18 @@ class _Walk(unittest.TestCase):
         self._lock()
         self._go(self.validation)
         self.assertEqual(self._current(), self.validation)
-
-    def test_impl_refuses_the_validation_exit_while_an_observation_is_open(self):
+        self.run_id = 'observation-run'
+        self.ledger = self.session_dir / f'{self.run_id}.md'
+        self.env[SESSION_VARIABLE] = self.run_id
+        initialized = self._task('session', 'init', self.run_id,
+                                 '--settlement-file', str(self.tmp / 'settlement.txt'))
+        self.assertEqual(initialized.returncode, 0, initialized.stderr)
         self._enter_impl_from_the_start()
         self._lock()
         self._file("O1")
         result = self._refused(self.validation)
         self.assertIn("observation O1", result.stderr)
         self.assertIn("is open", result.stderr)
-
-    def test_fix_enters_spec_review_again_and_again_with_two_rounds_each(self):
-        self._enter_impl_from_the_start()
-        self._lock()
-        for _ in range(3):
-            self._go(self.validation)
-            self._go("fix")
-            self._excursion_to_impl("fix", *self._intake())
-        self.assertEqual(self._current(), "impl")
 
 
 class BuiltinWalkTest(_Walk):

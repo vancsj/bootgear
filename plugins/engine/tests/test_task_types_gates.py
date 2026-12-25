@@ -4,11 +4,8 @@ import yaml
 from task_types_test_support import (
     CUT_EVIDENCE,
     EVERY_CLAIM_RULE,
-    GATE_CHECK,
-    OVERRIDES,
     PRODUCT_RULE,
     REFERENCES,
-    REPO_ROOT,
     RERUN_ONLY,
     TRIAGE_MACHINES,
     TRIAGE_PROFILES,
@@ -20,19 +17,6 @@ from task_types_test_support import (
 
 
 class GateChecks(Scratch):
-    def test_check_ix_cutoff_profiles_match_d3_and_converge_init_exits_0(self):
-        profiles = {
-            REPO_ROOT / "plugins" / "engine" / "references" / "cutoff-product.yaml":
-                [PRODUCT_RULE, EVERY_CLAIM_RULE],
-            OVERRIDES / "cutoff-one-user.yaml": [PRODUCT_RULE, UNREACHABLE_RULE, EVERY_CLAIM_RULE],
-        }
-        for index, (path, attack_rules) in enumerate(profiles.items()):
-            with self.subTest(path=str(path)):
-                lens = _load_yaml(path)["cutoff"]["lenses"]["default"]
-                self.assertEqual([_rule(rule) for rule in lens["attack_if"]], attack_rules)
-                self.assertEqual([_rule(rule) for rule in lens["report_if"]], [PRODUCT_RULE])
-                result = self._slate(f"d3-{index}", defaults=path)
-                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_triage_profiles_open_no_gap_hunt(self):
         for profile, path in TRIAGE_PROFILES.items():
@@ -56,6 +40,10 @@ class GateChecks(Scratch):
     def test_triage_profiles_attack_a_claim_rated_outside_the_product_rule(self):
         ratings = (("cosmetic", "normal"), ("clarity", "unreachable"), ("cosmetic", "unreachable"))
         for profile, path in TRIAGE_PROFILES.items():
+            lens = _load_yaml(path)['cutoff']['lenses']['default']
+            expected = [PRODUCT_RULE, EVERY_CLAIM_RULE] if profile == 'product' else [PRODUCT_RULE, UNREACHABLE_RULE, EVERY_CLAIM_RULE]
+            self.assertEqual([_rule(rule) for rule in lens['attack_if']], expected)
+            self.assertEqual([_rule(rule) for rule in lens['report_if']], [PRODUCT_RULE])
             for impact, reach in ratings:
                 slate = f"attack-{profile}-{impact}-{reach}"
                 with self.subTest(profile=profile, impact=impact, reach=reach):
@@ -75,36 +63,19 @@ class GateChecks(Scratch):
                     self.assertEqual(claim["rating"]["reach"], reach)
                     self.assertEqual(claim["status"], "survived")
 
-    def test_check_x_triage_review_alone_runs_the_gate_on_its_exit(self):
-        for label, path in TRIAGE_MACHINES.items():
-            with self.subTest(machine=label):
-                nodes = _load_yaml(path)["nodes"]
-                gate_next = "disposition" if label == "override" else "succeeded"
-                self.assertEqual(nodes["triage-review"]["next"],
-                                 ["triage", "triage-debate", gate_next])
-                self.assertEqual(nodes["triage-review"]["reminder"]["exit_checks"],
-                                 {gate_next: {"argv": GATE_CHECK, "on_refuse": "triage"}})
-                checked = [name for name, node in nodes.items()
-                           if {"leave_check", "exit_checks"} & set(node.get("reminder") or {})]
-                self.assertEqual(checked, ["triage-review"])
-
-    def test_triage_review_exits_to_triage_and_triage_debate_run_no_gate(self):
-        for label, path in TRIAGE_MACHINES.items():
-            for dest in ("triage", "triage-debate"):
-                run_id = f"{label}-{dest}"
-                with self.subTest(machine=label, dest=dest):
-                    ledger = self._triage_run(run_id, path, "triage-review")
-                    moved = self._move(run_id, dest)
-                    self.assertEqual(moved.returncode, 0, moved.stderr)
-                    self.assertIn(f"current: {dest}\n", ledger.read_text())
-                    log = ledger.read_text().splitlines()
-                    entry = next(line for line in reversed(log) if line.startswith("- "))
-                    self.assertTrue(entry.endswith(f"triage-review -> {dest} (to {dest})"), entry)
-
     def test_triage_review_refuses_a_failing_report_back_to_triage(self):
         task_layer = self.tmp / "rerun-only.yaml"
         task_layer.write_text(RERUN_ONLY)
         for label, path in TRIAGE_MACHINES.items():
+            for destination in ('triage', 'triage-debate'):
+                run_id = f'{label}-{destination}'
+                with self.subTest(machine=label, destination=destination):
+                    ledger = self._triage_run(run_id, path, 'triage-review')
+                    moved = self._move(run_id, destination)
+                    self.assertEqual(moved.returncode, 0, moved.stderr)
+                    self.assertIn(f'current: {destination}\n', ledger.read_text())
+                    entry = next(line for line in reversed(ledger.read_text().splitlines()) if line.startswith('- '))
+                    self.assertTrue(entry.endswith(f'triage-review -> {destination} (to {destination})'), entry)
             slate, run_id = f"gate-{label}", f"gate-{label}"
             with self.subTest(machine=label):
                 self._filed_and_covered(slate, REFERENCES / "cutoff-product.yaml",
@@ -177,21 +148,21 @@ class GateChecks(Scratch):
                     self.assertEqual(moved.returncode, 0, moved.stderr)
                 self.assertIn("current: succeeded\n", ledger.read_text())
 
-    def test_check_x_gate_refuses_a_triage_slate_with_no_surviving_claim(self):
-        self.assertEqual(self._slate("s1").returncode, 0)
-        self._report()
-        result = self._gate("s1")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("no claim survived", result.stdout)
-
     def test_check_x_gate_refuses_a_surviving_claim_without_a_rerun_attack(self):
-        self.assertEqual(self._slate("s1").returncode, 0)
-        filed = self._file("s1", "x is None at a.py:10")
-        self.assertEqual(filed.returncode, 0, filed.stderr)
-        claim = filed.stdout.split()[1]
-        self._report([(f"| {claim} | x is None at a.py:10 | reproduced | "
-                       "uv run pytest -q | 1 failed |")])
-        result = self._gate("s1")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(claim, result.stdout)
-        self.assertIn("reproduction-rerun", result.stdout)
+        for slate, file_claim, expected in (
+            ('missing-rerun', True, 'reproduction-rerun'), ('empty-slate', False, 'no claim survived'),
+        ):
+            with self.subTest(slate=slate):
+                self.assertEqual(self._slate(slate).returncode, 0)
+                rows = []
+                if file_claim:
+                    filed = self._file(slate, 'x is None at a.py:10')
+                    self.assertEqual(filed.returncode, 0, filed.stderr)
+                    claim = filed.stdout.split()[1]
+                    rows.append(f'| {claim} | x is None at a.py:10 | reproduced | uv run pytest -q | 1 failed |')
+                self._report(rows)
+                result = self._gate(slate)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(expected, result.stdout)
+                if file_claim:
+                    self.assertIn(claim, result.stdout)

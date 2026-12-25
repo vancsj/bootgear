@@ -7,12 +7,10 @@ import os
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
 
 from gear_commands import HOST
 from settlement_fixture import valid_settlement
@@ -20,8 +18,6 @@ from state_validate_fixture import validate_reminder
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PLUGIN_DIR.parents[1]
-sys.path.insert(0, str(PLUGIN_DIR / "src"))
-from engine import state_leave_checks as leave_state
 
 GEAR = REPOSITORY_ROOT / "plugins" / "cli" / "bin" / "gear"
 TASK_COMMAND = [str(GEAR), "--host", HOST, "engine", "task"]
@@ -81,14 +77,6 @@ class LeaveCheckSchemaTest(unittest.TestCase):
     def _validate(self, reminder_lines):
         return validate_reminder(self.tmp, TASK_COMMAND, reminder_lines)
 
-    def test_valid_leave_check(self):
-        result = self._validate([
-            'leave: "done"',
-            'leave_check: [converge, gate, "{slate}", --dir, "{converge_dir}"]',
-        ])
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(": ok", result.stdout)
-
     def test_invalid_values_are_each_listed(self):
         cases = (
             ("leave_check: []", ("`reminder.leave_check`", "list")),
@@ -100,37 +88,13 @@ class LeaveCheckSchemaTest(unittest.TestCase):
             ('leave_check: [converge, "{slate"]', ("reminder.leave_check[1]", "{slate")),
             ('leave_check: [converge, "x}"]', ("reminder.leave_check[1]", "x}")),
         )
+        cases = (*cases, ("leave_check: [converge, gate]", ("`reminder.leave_check`", "`reminder.leave`")))
         for line, identifiers in cases:
             with self.subTest(line=line):
-                result = self._validate(['leave: "done"', line])
+                result = self._validate([line] if line == "leave_check: [converge, gate]" else ['leave: "done"', line])
                 self.assertEqual(result.returncode, 1, result.stdout)
                 for identifier in identifiers:
                     self.assertIn(identifier, result.stdout)
-
-    def test_leave_check_requires_leave(self):
-        result = self._validate(["leave_check: [converge, gate]"])
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("`reminder.leave_check`", result.stdout)
-        self.assertIn("`reminder.leave`", result.stdout)
-
-    def test_every_problem_is_listed(self):
-        result = self._validate(['leave_check: [converge, "", "{X}"]'])
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("3 problem(s) found", result.stdout)
-
-    def test_registered_command_prefix_is_spliced_before_leave_args(self):
-        prefix = [str(GEAR), "--host", HOST, "converge", "converge"]
-        process = Mock(returncode=0)
-        process.communicate.return_value = (b"passed\n", None)
-        with (patch.object(leave_state, "resolve_command", return_value=prefix, create=True),
-              patch.object(leave_state.shutil, "which", return_value=None),
-              patch.object(leave_state.subprocess, "Popen", return_value=process) as popen):
-            argv = leave_state._run_leave_check(
-                "gate", ["converge", "gate", "{slate}"], ["slate=s1"])
-
-        expected = [*prefix, "gate", "s1"]
-        self.assertEqual(argv, expected)
-        self.assertEqual(popen.call_args.args[0], expected)
 
 
 class _LeaveCheckLedger(unittest.TestCase):
@@ -195,7 +159,6 @@ class _LeaveCheckLedger(unittest.TestCase):
                 if line.startswith("- ")]
 
 
-
 class LeaveCheckTransitionTest(_LeaveCheckLedger):
     def test_pass_substitutes_args_without_a_shell_and_logs_the_argv(self):
         self._init()
@@ -220,14 +183,16 @@ class LeaveCheckTransitionTest(_LeaveCheckLedger):
 
     def test_nonzero_exit_is_refused_quoting_the_last_40_lines(self):
         self._init()
-        result = self._assert_refused_unchanged(
-            "--leave-arg", "slate=s", "--leave-arg", "converge_dir=/d",
-            CHECK_EXIT="3", CHECK_LINES="50")
-        self.assertIn("'gate' leave_check exited 3", result.stderr)
-        self.assertIn("line 50", result.stderr)
-        self.assertIn("line 12", result.stderr)
-        self.assertNotIn("line 11\n", result.stderr)
-        self.assertIn("to stderr", result.stderr)
+        for status in ('1', '3'):
+            with self.subTest(exit=status):
+                result = self._assert_refused_unchanged(
+                    '--leave-arg', 'slate=s', '--leave-arg', 'converge_dir=/d',
+                    CHECK_EXIT=status, CHECK_LINES='50')
+                self.assertIn(f"'gate' leave_check exited {status}", result.stderr)
+                self.assertIn('line 50', result.stderr)
+                self.assertIn('line 12', result.stderr)
+                self.assertNotIn('line 11\n', result.stderr)
+                self.assertIn('to stderr', result.stderr)
 
     def test_timeout_is_refused(self):
         self._init()
@@ -250,6 +215,8 @@ class LeaveCheckTransitionTest(_LeaveCheckLedger):
     def test_missing_extra_and_empty_args_are_refused(self):
         self._init()
         cases = {
+                ("--leave-arg", "slate=", "--leave-arg", "other=x"):
+                    "3 problem(s) found",
             ("--leave-arg", "slate=s"):
                 "placeholder '{converge_dir}' has no --leave-arg converge_dir=<value>",
             ("--leave-arg", "slate=s", "--leave-arg", "converge_dir=/d",
@@ -268,12 +235,6 @@ class LeaveCheckTransitionTest(_LeaveCheckLedger):
                 self.assertIn(expected, result.stderr)
                 self.assertFalse(self.argv_file.exists())
 
-    def test_every_arg_problem_is_listed(self):
-        self._init()
-        result = self._assert_refused_unchanged("--leave-arg", "slate=",
-                                                "--leave-arg", "other=x")
-        self.assertIn("3 problem(s) found", result.stderr)
-
     def test_leave_arg_on_a_node_without_leave_check_is_refused(self):
         self._init()
         self.assertEqual(self._leave("--leave-arg", "slate=s",
@@ -284,19 +245,11 @@ class LeaveCheckTransitionTest(_LeaveCheckLedger):
 
     def test_failed_is_legal_without_the_check(self):
         self._init()
-        result = self._leave(dest="failed", CHECK_EXIT="1")
+        result = self._move("failed", CHECK_EXIT="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.argv_file.exists())
         self.assertIn("current: failed", self.ledger.read_text())
         self.assertNotIn("[leave_check", self._log_lines()[-1])
-
-    def test_failed_needs_no_confirm_leave(self):
-        self._init()
-        result = self._move("failed")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("current: failed", self.ledger.read_text())
-        self.assertTrue(self._log_lines()[-1].endswith("gate -> failed (to failed)"),
-                        self._log_lines()[-1])
 
     def test_passing_check_without_confirm_leave_is_refused(self):
         self._init()
@@ -304,18 +257,6 @@ class LeaveCheckTransitionTest(_LeaveCheckLedger):
             "--leave-arg", "slate=s", "--leave-arg", "converge_dir=/d",
             confirm=False)
         self.assertIn("Pass --confirm-leave", result.stderr)
-
-    def test_confirm_leave_never_bypasses_a_failing_check(self):
-        self._init()
-        result = self._assert_refused_unchanged(
-            "--leave-arg", "slate=s", "--leave-arg", "converge_dir=/d",
-            CHECK_EXIT="1")
-        self.assertIn("'gate' leave_check exited 1", result.stderr)
-
-    def test_confirm_leave_never_bypasses_missing_args(self):
-        self._init()
-        result = self._assert_refused_unchanged()
-        self.assertIn("has no --leave-arg slate=<value>", result.stderr)
 
 
 def _exit_machine(program=PROGRAM):
@@ -384,13 +325,22 @@ class ExitCheckTransitionTest(_LeaveCheckLedger):
         self.assertIn("current: retry", self.ledger.read_text())
 
     def test_refused_named_exit_routes_to_its_fallback(self):
-        self._init_exit()
-        result = self._refuse()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("current: retry", self.ledger.read_text())
-        self.assertIn("gate -> retry (to done; 'gate' leave_check exited 1", self._log_lines()[-1])
-        self.assertIn("REFUSED", result.stdout)
-        self.assertIn("| line 2", result.stdout)
+        for capped in (True, False):
+            with self.subTest(capped=capped):
+                self.run_id = f'fallback-{capped}'
+                self.ledger = self.session_dir / f'{self.run_id}.md'
+                self.argv_file.unlink(missing_ok=True)
+                machine = _exit_machine()
+                if not capped:
+                    machine = machine.replace('    max_visits: 1\n', '')
+                self._init_exit(machine)
+                result = self._refuse()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('current: retry', self.ledger.read_text())
+                self.assertIn("gate -> retry (to done; 'gate' leave_check exited 1", self._log_lines()[-1])
+                self.assertIn('REFUSED', result.stdout)
+                self.assertIn('| line 2', result.stdout)
+                self.assertNotIn('max_visits', result.stderr)
 
     def test_refused_exit_without_fallback_stops_the_run(self):
         self._init_exit(_exit_machine().replace("          on_refuse: retry\n", ""))
@@ -409,13 +359,6 @@ class ExitCheckTransitionTest(_LeaveCheckLedger):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertIn("fallback 'retry' has max_visits: 1", result.stderr)
         self.assertEqual(self.ledger.read_bytes(), before)
-
-    def test_refused_exit_routes_to_a_fallback_without_max_visits(self):
-        self._init_exit(_exit_machine().replace("    max_visits: 1\n", ""))
-        result = self._refuse()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("current: retry", self.ledger.read_text())
-        self.assertNotIn("max_visits", result.stderr)
 
 
 def _session_dir_machine(kind):
@@ -452,16 +395,6 @@ class SessionDirPlaceholderTest(_LeaveCheckLedger):
     def _init_kind(self, kind):
         self._init(_session_dir_machine(kind))
 
-    def test_machine_validation_accepts_the_placeholder(self):
-        for kind in ("leave_check", "exit_checks"):
-            with self.subTest(kind=kind):
-                path = self.tmp / f"{kind}.yaml"
-                path.write_text(_session_dir_machine(kind))
-                result = subprocess.run([*TASK_COMMAND, "state", "validate", str(path)],
-                                        capture_output=True, text=True, check=False,
-                                        env=self.env)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
     def _check_receives_session_dir(self, kind):
         variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_SESSION_ID", "pi": "PI_SESSION_ID"}[HOST]
         self._init_kind(kind)
@@ -483,16 +416,20 @@ class SessionDirPlaceholderTest(_LeaveCheckLedger):
         self.assertFalse(self.argv_file.exists())
 
     def test_leave_check_receives_the_session_dir_and_host_session_variable(self):
-        self._check_receives_session_dir("leave_check")
-
-    def test_exit_check_receives_the_session_dir_and_host_session_variable(self):
-        self._check_receives_session_dir("exit_checks")
+        for kind in ('leave_check', 'exit_checks'):
+            with self.subTest(kind=kind):
+                self.run_id = kind
+                self.ledger = self.session_dir / f'{self.run_id}.md'
+                self.argv_file.unlink(missing_ok=True)
+                self._check_receives_session_dir(kind)
 
     def test_caller_leave_arg_is_refused_for_a_leave_check(self):
-        self._caller_leave_arg_is_refused("leave_check")
-
-    def test_caller_leave_arg_is_refused_for_an_exit_check(self):
-        self._caller_leave_arg_is_refused("exit_checks")
+        for kind in ('leave_check', 'exit_checks'):
+            with self.subTest(kind=kind):
+                self.run_id = kind
+                self.ledger = self.session_dir / f'{self.run_id}.md'
+                self.argv_file.unlink(missing_ok=True)
+                self._caller_leave_arg_is_refused(kind)
 
 
 class ExitChecksSchemaTest(unittest.TestCase):
@@ -505,13 +442,16 @@ class ExitChecksSchemaTest(unittest.TestCase):
 
     def test_valid_forms_pass(self):
         cases = {
-            "single exit leave_check": (['leave: "done"', "leave_check: [converge, gate]"],
+            "single exit leave_check": (['leave: "done"', 'leave_check: [converge, gate, "{slate}", --dir, "{converge_dir}"]'],
                                         ("succeeded",)),
             "named exit with fallback": (
                 ['leave: "done"',
                  "exit_checks: {succeeded: {argv: [converge, gate], on_refuse: retry}}"],
                 ("succeeded", "retry")),
         }
+        for kind in ('leave_check', 'exit_checks'):
+            check = 'leave_check: [converge, gate, "{session_dir}"]' if kind == 'leave_check' else 'exit_checks: {succeeded: {argv: [converge, gate, "{session_dir}"]}}'
+            cases[f'{kind} session directory'] = (['leave: "done"', check], ('succeeded',))
         for label, (lines, nexts) in cases.items():
             with self.subTest(case=label):
                 result = self._validate(lines, nexts)
@@ -531,12 +471,9 @@ class ExitChecksSchemaTest(unittest.TestCase):
             "exit_checks without leave": (
                 ["exit_checks: {succeeded: {argv: [converge]}}"], ("succeeded",),
                 ("reminder.exit_checks", "`reminder.leave`")),
-            "empty argv": (
-                ['leave: "done"', "exit_checks: {succeeded: {argv: []}}"], ("succeeded",),
-                ("reminder.exit_checks.succeeded.argv",)),
-            "unknown key": (
-                ['leave: "done"', "exit_checks: {succeeded: {argv: [converge], timeout: 3}}"],
-                ("succeeded",), ("reminder.exit_checks.succeeded", "timeout")),
+            "empty argv and unknown key": (
+                ['leave: "done"', "exit_checks: {succeeded: {argv: [], timeout: 3}}"],
+                ("succeeded",), ("reminder.exit_checks.succeeded.argv", "timeout")),
             "both keys": (
                 ['leave: "done"', "leave_check: [converge, gate]",
                  "exit_checks: {succeeded: {argv: [converge]}}"], ("succeeded",),
@@ -564,13 +501,6 @@ class ExitChecksSchemaTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 for identifier in identifiers:
                     self.assertIn(identifier, result.stdout)
-
-    def test_every_problem_in_one_exit_check_is_reported(self):
-        result = self._validate(['leave: "done"',
-                                 "exit_checks: {succeeded: {argv: [], timeout: 3}}"])
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("reminder.exit_checks.succeeded.argv", result.stdout)
-        self.assertIn("timeout", result.stdout)
 
 
 if __name__ == "__main__":

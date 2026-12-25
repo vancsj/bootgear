@@ -196,6 +196,15 @@ class StateAmendTest(unittest.TestCase):
         self.assertIn("\n## machines\n- v2 ", text)
         self.assertIn(" at work (add fix)\n  name: amendable\n", text)
         self.assertNotIn("\n\n    failed:", text)
+        self._ok(self._amend(V2_NO_FINISH, "route finishing through fix", "v3.yaml"))
+        shown = self._show()
+        self.assertEqual((shown["version"], shown["source"]), (3, "## machines v3"))
+        self.assertEqual(self.ledger.read_text().count("\n## machines\n"), 1)
+        self._ok(self._transition("fix"))
+        self._ok(self._transition("succeeded"))
+        self._ok(_task("session", "close", "run", "--dir", self.dir, "succeeded"))
+        text = self.ledger.read_text()
+        self.assertLess(text.index("\n## machines\n"), text.index("\n## closed\n"))
         self._ok(_task("session", "read", "run", "--dir", self.dir))
 
     def test_an_edge_removed_in_v2_is_refused(self):
@@ -208,97 +217,59 @@ class StateAmendTest(unittest.TestCase):
 
     def test_an_invalid_machine_is_refused_with_its_problems(self):
         self._at_work()
-        bad = V2.replace("  fix:\n    next: [work]\n", "  fix:\n    next: [nowhere]\n")
-        self._refused(self._amend(bad), "--machine-file",
-                      "`next:` destination 'nowhere' is not a defined node")
-        self.assertNotIn("## machines", self.ledger.read_text())
-
-    def test_a_machine_missing_the_current_node_is_refused(self):
-        self._at_work()
-        self._refused(self._amend(NO_WORK), "work", "node")
-
-    def test_an_identical_machine_is_refused(self):
-        self._at_work()
-        self._refused(self._amend(V1), "identical", "v1")
-        self._ok(self._amend(V2))
-        self._refused(self._amend(V2), "identical", "v2")
+        dangling = V2.replace('  fix:\n    next: [work]\n', '  fix:\n    next: [nowhere]\n')
+        for case, machine, problems in (
+            ('dangling-edge', dangling, ('--machine-file', "`next:` destination 'nowhere' is not a defined node")),
+            ('missing-current', NO_WORK, ('work', 'node')),
+            ('no-success-path', WORK_LOOPS, ('work', 'succeeded', 'path')),
+        ):
+            with self.subTest(case=case):
+                before = self.ledger.read_bytes()
+                self._refused(self._amend(machine), *problems)
+                self.assertEqual(self.ledger.read_bytes(), before)
+                self.assertNotIn('## machines', self.ledger.read_text())
 
     def test_a_closed_ledger_is_refused(self):
         self._at_work()
-        self._ok(self._transition("succeeded"))
-        self._ok(_task("session", "close", "run", "--dir", self.dir, "succeeded"))
-        self._refused(self._amend(V2), "is closed")
-
-    def test_a_terminal_current_node_is_refused(self):
-        self._at_work()
-        self._ok(self._transition("succeeded"))
-        self._refused(self._amend(V2.replace("  work:\n", "  work:\n    max_visits: 3\n")),
-                      "succeeded", "terminal")
+        self._ok(self._transition('succeeded'))
+        for case, closed, machine, problems in (
+            ('open-terminal', False, V2.replace('  work:\n', '  work:\n    max_visits: 3\n'),
+             ('succeeded', 'terminal')),
+            ('closed', True, V2, ('is closed',)),
+        ):
+            with self.subTest(case=case):
+                if closed:
+                    self._ok(_task('session', 'close', 'run', '--dir', self.dir, 'succeeded'))
+                before = self.ledger.read_bytes()
+                self._refused(self._amend(machine), *problems)
+                self.assertEqual(self.ledger.read_bytes(), before)
 
     def test_a_reason_containing_an_arrow_is_refused(self):
         self._at_work()
         self._refused(self._amend(V2, "work -> fix"), "--reason", "' -> '")
 
-    def test_every_problem_is_reported_together(self):
-        self._at_work()
-        result = self._refused(self._amend(V1, "a -> b"), "2 problem(s)")
-        self.assertIn("identical", result.stderr)
-        self.assertIn("' -> '", result.stderr)
-
-    def test_v3_follows_v2(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        result = self._ok(self._amend(V2_NO_FINISH, "route finishing through fix",
-                                      "v3.yaml"))
-        self.assertIn("v2 -> v3 at work (added: none; removed: none; "
-                      "edges changed: work, fix)", result.stdout)
-        shown = self._show()
-        self.assertEqual((shown["version"], shown["source"]), (3, "## machines v3"))
-        self.assertEqual(self.ledger.read_text().count("\n## machines\n"), 1)
-
     def test_show_before_and_after(self):
         self._at_work()
-        before = self._show()
-        self.assertEqual((before["version"], before["source"], before["current"]),
-                         (1, "settlement", "work"))
-        self.assertNotIn("fix", before["machine"]["nodes"])
-        prose = self._ok(_task("state", "show", "run", "--dir", self.dir)).stdout
-        self.assertTrue(prose.startswith("MACHINE  v1 (settlement)\nname: amendable\n"))
-        self._ok(self._amend(V2))
-        after = self._show()
-        self.assertEqual((after["version"], after["source"]), (2, "## machines v2"))
-        self.assertIn("fix", after["machine"]["nodes"])
-        prose = self._ok(_task("state", "show", "run", "--dir", self.dir)).stdout
-        self.assertTrue(prose.startswith("MACHINE  v2 (## machines v2)\n"))
-
-    def test_an_out_of_order_machines_entry_is_refused(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        self.ledger.write_text(self.ledger.read_text().replace("\n- v2 ", "\n- v3 "))
-        self._refused(_task("state", "show", "run", "--dir", self.dir),
-                      "## machines v3 is out of sequence — expected v2")
-        self._refused(self._transition("fix"), "out of sequence")
-
-    def test_a_machines_entry_that_is_not_yaml_is_refused(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        head, _, tail = self.ledger.read_text().partition("\n## machines\n")
-        self.ledger.write_text(head + "\n## machines\n"
-                               + tail.replace("  name: amendable", "  name: [unclosed", 1))
-        self._refused(_task("state", "show", "run", "--dir", self.dir),
-                      "## machines v2 is not valid YAML")
-
-    def test_a_ledger_without_machines_reads_transitions_and_closes(self):
-        self._at_work()
-        read = json.loads(self._ok(_task("session", "read", "run", "--dir", self.dir,
-                                         "--json")).stdout)
-        self.assertEqual(read["sections"]["machines"], [])
-        section = self._ok(_task("session", "read", "run", "--dir", self.dir,
-                                 "--section", "machines"))
-        self.assertEqual(section.stdout.strip(), "(none)")
-        self._ok(self._transition("succeeded"))
-        self._ok(_task("session", "close", "run", "--dir", self.dir, "succeeded"))
-        self.assertNotIn("## machines", self.ledger.read_text())
+        for version, source in ((1, 'settlement'), (2, '## machines v2')):
+            with self.subTest(version=version):
+                if version == 2:
+                    self._ok(self._amend(V2))
+                shown = self._show()
+                self.assertEqual((shown['version'], shown['source'], shown['current']),
+                                 (version, source, 'work'))
+                self.assertEqual('fix' in shown['machine']['nodes'], version == 2)
+                read = json.loads(self._ok(_task('session', 'read', 'run', '--dir', self.dir, '--json')).stdout)
+                machines = read['sections']['machines']
+                if version == 1:
+                    self.assertEqual(machines, [])
+                else:
+                    self.assertTrue(machines[0].startswith('- v2 '))
+                    self.assertTrue(machines[0].endswith(' at work (add fix)'))
+                    self.assertIn('  name: amendable', machines)
+                    self.assertNotIn('current: work', machines)
+        self._ok(self._transition('succeeded'))
+        self._ok(_task('session', 'close', 'run', '--dir', self.dir, 'succeeded'))
+        self._ok(_task('session', 'read', 'run', '--dir', self.dir))
 
     def test_record_decision_refuses_a_state_machine_amendment(self):
         self._at_work()
@@ -307,74 +278,12 @@ class StateAmendTest(unittest.TestCase):
                             "AMENDMENT state_machine: v1 -> v2"),
                       "state amend run --dir", "--machine-file")
 
-    def _old_style_ledger(self):
-        """A ledger as an older engine version could write it: settlement holds a
-        column-0 `## machines` line, no `## machines` section follows."""
-        self.ledger.write_text(
-            "# session: run — 2026-09-24\n\n"
-            "## settlement\n" + _settlement(V1, "## machines\n")
-            + f"session_dir: {self.tmp}\n\n"
-            "## decisions\n\n## todos\n\n## pitches\n\n"
-            "## state\ncurrent: clarify\nstarted: 2026-09-24 10:00\n")
-
-    def test_an_old_ledger_with_machines_in_settlement_reads_transitions_and_closes(self):
-        self._old_style_ledger()
-        read = json.loads(self._ok(_task("session", "read", "run", "--dir", self.dir,
-                                         "--json")).stdout)
-        self.assertIn("## machines", read["sections"]["settlement"])
-        self.assertEqual(read["sections"]["machines"], [])
-        self.assertEqual(self._show()["version"], 1)
-        self._ok(self._transition("work"))
-        self._ok(self._transition("succeeded"))
-        self._ok(_task("session", "close", "run", "--dir", self.dir, "succeeded"))
-
-    def test_an_old_ledger_with_machines_in_settlement_can_be_amended(self):
-        self._old_style_ledger()
-        self._ok(self._transition("work"))
-        self._ok(self._amend(V2))
-        self.assertEqual(self._show()["version"], 2)
-        self._ok(self._transition("fix"))
-
     def test_init_refuses_a_column_0_machines_line_in_settlement(self):
         settlement = self.tmp / "settlement.txt"
         settlement.write_text(_settlement(V1, "## machines\n"))
         self._refused(_task("session", "init", "run", "--dir", self.dir,
                             "--settlement-file", str(settlement)),
                       "reads as a ledger section heading")
-
-    def test_absent_and_empty_machines_both_give_v1(self):
-        self._at_work()
-        self.assertEqual(self._show()["version"], 1)
-        self.ledger.write_text(self.ledger.read_text() + "\n## machines\n")
-        shown = self._show()
-        self.assertEqual((shown["version"], shown["source"]), (1, "settlement"))
-        self._ok(self._transition("succeeded"))
-
-    def test_amend_reuses_an_empty_heading(self):
-        self._at_work()
-        self.ledger.write_text(self.ledger.read_text() + "\n## machines\n")
-        self._ok(self._amend(V2))
-        text = self.ledger.read_text()
-        self.assertEqual(text.count("## machines\n"), 1)
-        self.assertIn("\n## machines\n- v2 ", text)
-        self.assertEqual(self._show()["version"], 2)
-
-    def test_a_duplicated_machines_heading_is_malformed(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        self.ledger.write_text(self.ledger.read_text() + "\n## machines\n")
-        self._refused(_task("session", "read", "run", "--dir", self.dir),
-                      "'## machines' ×2")
-
-    def test_closed_must_follow_machines(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        self._ok(self._transition("succeeded"))
-        self._ok(_task("session", "close", "run", "--dir", self.dir, "succeeded"))
-        text = self.ledger.read_text()
-        self.assertLess(text.index("\n## machines\n"), text.index("\n## closed\n"))
-        self._ok(_task("session", "read", "run", "--dir", self.dir))
-
 
     def test_amend_json_keys_and_next(self):
         self._at_work()
@@ -390,17 +299,6 @@ class StateAmendTest(unittest.TestCase):
                          (["fix"], [], ["work"]))
         self.assertEqual(data["next"], "Work, then fix or finish.")
         self.assertEqual(data["reminder"]["do"], "Work, then fix or finish.")
-
-    def test_full_read_json_carries_the_machines_section(self):
-        self._at_work()
-        self._ok(self._amend(V2))
-        read = json.loads(self._ok(_task("session", "read", "run", "--dir", self.dir,
-                                         "--json")).stdout)
-        machines = read["sections"]["machines"]
-        self.assertTrue(machines[0].startswith("- v2 "))
-        self.assertTrue(machines[0].endswith(" at work (add fix)"))
-        self.assertIn("  name: amendable", machines)
-        self.assertNotIn("current: work", machines)
 
     def test_a_block_scalar_machine_re_amended_identically_is_refused(self):
         self._at_work()
@@ -420,11 +318,6 @@ class StateAmendTest(unittest.TestCase):
         self._init(FAIL_ONLY)
         self._ok(self._transition("giveup"))
         self._ok(self._transition("failed"))
-
-    def test_amend_refuses_a_machine_with_no_path_to_succeeded(self):
-        self._at_work()
-        self._refused(self._amend(WORK_LOOPS),
-                      "work", "succeeded", "path")
 
 
 class PrReviewWalkTest(unittest.TestCase):

@@ -53,52 +53,66 @@ class StopRecallReminderTest(unittest.TestCase):
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
     def test_home_ledger_found_when_cwd_session_dir_holds_other_runs(self):
-        cwd_session = self.project / ".bootgear" / "session"
+        cwd_session = self.project / '.bootgear/session'
         cwd_session.mkdir(parents=True)
-        (cwd_session / "other-run.md").write_text("## state\ncurrent: impl\n")
-
-        output = self._run_hook("Stop")
-        self.assertEqual(output["decision"], "block")
-        self.assertTrue(self.marker.exists())
-
-    def test_cwd_ledger_is_not_a_run_location(self):
-        cwd_session = self.project / ".bootgear" / "session"
-        cwd_session.mkdir(parents=True)
-        self.ledger.rename(cwd_session / f"{self.run_id}.md")
-
-        self.assertEqual(self._run_hook("Stop"), {})
-        self.assertFalse((cwd_session / f".{self.run_id}.stop_reminder_state").exists())
+        (cwd_session / 'other-run.md').write_text('## state\ncurrent: impl\n')
+        for case, home in (('home-run', True), ('project-decoy', False)):
+            with self.subTest(case=case):
+                if not home:
+                    self.ledger.rename(cwd_session / f'{self.run_id}.md')
+                output = self._run_hook('Stop')
+                if home:
+                    self.assertEqual(output['decision'], 'block')
+                    self.assertTrue(self.marker.exists())
+                else:
+                    self.assertEqual(output, {})
+                    self.assertFalse((cwd_session / f'.{self.run_id}.stop_reminder_state').exists())
 
     def test_stop_blocks_once_with_a_recall_reason(self):
-        output = self._run_hook("Stop")
-
-        self.assertEqual(output["decision"], "block")
-        self.assertIn("call recall", output["reason"])
-        self.assertNotIn("systemMessage", output)
-        self.assertNotIn("hookSpecificOutput", output)
-        self.assertTrue(json.loads(self.marker.read_text())["turns"][0]["stop_seen"])
-
-    def test_active_stop_records_observation_without_output(self):
-        output = self._run_hook("Stop", stop_hook_active=True)
-
-        self.assertEqual(output, {})
-        state = json.loads(self.marker.read_text())
-        self.assertTrue(state["turns"][0]["stop_seen"])
+        contents = self.ledger.read_text()
+        for active in (False, True):
+            with self.subTest(active=active):
+                self.run_id = f'active-{active}'
+                self.ledger = self.ledger_dir / f'{self.run_id}.md'
+                self.ledger.write_text(contents)
+                self.marker = self.ledger_dir / f'.{self.run_id}.stop_reminder_state'
+                output = self._run_hook('Stop', stop_hook_active=active)
+                if active:
+                    self.assertEqual(output, {})
+                else:
+                    self.assertEqual(output['decision'], 'block')
+                    self.assertIn('call recall', output['reason'])
+                    self.assertNotIn('systemMessage', output)
+                    self.assertNotIn('hookSpecificOutput', output)
+                self.assertTrue(json.loads(self.marker.read_text())['turns'][0]['stop_seen'])
+                if not active:
+                    state = json.loads(self.marker.read_text())
+                    state['nudge_count'] = 1
+                    state['last_nudge_at'] = time.time()
+                    self.marker.write_text(json.dumps(state))
+                    self.assertEqual(self._run_hook('Stop', 'turn-2'), {})
 
     def test_missing_stop_falls_back_once_on_next_turn(self):
-        self.assertEqual(self._run_hook("PostToolUse", "turn-1"), {})
-        self.assertEqual(self._run_hook("PostToolUse", "turn-1"), {})
-
-        fallback = self._run_hook("PostToolUse", "turn-2")
-        self.assertEqual(fallback["hookSpecificOutput"]["hookEventName"], "PostToolUse")
-        self.assertEqual(self._run_hook("PostToolUse", "turn-2"), {})
-        state = json.loads(self.marker.read_text())
-        self.assertTrue(state["turns"][0]["fallback_reminded"])
-
-    def test_stop_prevents_fallback_on_next_turn(self):
-        self.assertEqual(self._run_hook("Stop", "turn-1")["decision"], "block")
-
-        self.assertEqual(self._run_hook("PostToolUse", "turn-2"), {})
+        contents = self.ledger.read_text()
+        for stopped in (False, True):
+            with self.subTest(stopped=stopped):
+                self.run_id = f'fallback-{stopped}'
+                self.ledger = self.ledger_dir / f'{self.run_id}.md'
+                self.ledger.write_text(contents)
+                self.marker = self.ledger_dir / f'.{self.run_id}.stop_reminder_state'
+                if stopped:
+                    self.assertEqual(self._run_hook('Stop', 'turn-1')['decision'], 'block')
+                else:
+                    self.assertEqual(self._run_hook('PostToolUse', 'turn-1'), {})
+                    self.assertEqual(self._run_hook('PostToolUse', 'turn-1'), {})
+                fallback = self._run_hook('PostToolUse', 'turn-2')
+                if stopped:
+                    self.assertEqual(fallback, {})
+                else:
+                    self.assertEqual(fallback['hookSpecificOutput']['hookEventName'], 'PostToolUse')
+                    state = json.loads(self.marker.read_text())
+                    self.assertTrue(state['turns'][0]['fallback_reminded'])
+                self.assertEqual(self._run_hook('PostToolUse', 'turn-2'), {})
 
     def test_missing_closed_and_malformed_inputs_are_silent(self):
         self.ledger.unlink()
@@ -109,15 +123,6 @@ class StopRecallReminderTest(unittest.TestCase):
         self.assertEqual(self._run_hook("Other", "turn-3"), {})
         self.assertEqual(self._run_hook("Stop", ""), {})
         self.assertFalse(self.marker.exists())
-
-    def test_repeated_rapid_stop_is_bounded(self):
-        self.assertIn("decision", self._run_hook("Stop"))
-        state = json.loads(self.marker.read_text())
-        state["nudge_count"] = 1
-        state["last_nudge_at"] = time.time()
-        self.marker.write_text(json.dumps(state))
-
-        self.assertEqual(self._run_hook("Stop", "turn-2"), {})
 
     def test_sessions_have_separate_markers(self):
         other_run = "other-run"

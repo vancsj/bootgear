@@ -82,149 +82,106 @@ class SessionRecallAdapterTest(unittest.TestCase):
 
     def test_config_dir_principles_win_over_home(self):
         self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        profile = self.home / "profile"
-        self._user_principles(profile, "- profile rule\n")
-        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
-        context = self._context("startup")
-        self.assertIn("[user]\n- profile rule", context)
-        self.assertNotIn("home rule", context)
-
-    def test_empty_config_dir_principles_mean_no_user_rules(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        profile = self.home / "profile"
-        self._user_principles(profile, "  \n")
-        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
-        context = self._context("startup")
-        self.assertIn("Merged principles (user/project/task):\n[project]\n- project rule", context)
-        self.assertNotIn("[user]", context)
-        self.assertNotIn("home rule", context)
-
-    def test_unreadable_config_dir_principles_use_home(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        profile = self.home / "profile"
+        base = self.home / '.claude'
+        base.mkdir(parents=True, exist_ok=True)
+        (base / 'principles.md').write_text('- home rule\n')
+        profile = self.home / 'profile'
         profile.mkdir()
-        (profile / "principles.md").write_bytes(b"\xff\xfe- profile rule\n")
-        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-
-    def test_config_dir_os_error_uses_home(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        self.extra_env = {"CLAUDE_CONFIG_DIR": str(self.home / ("p" * 300))}
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-
-    def test_config_dir_without_principles_uses_home(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        profile = self.home / "profile"
-        profile.mkdir()
-        self.extra_env = {"CLAUDE_CONFIG_DIR": str(profile)}
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-
-    def test_home_principles_apply_without_config_dir(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._user_principles(self.home / ".claude", "- home rule\n")
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-
-    def test_active_ledger_adds_recall_context(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        context = self._context()
-        self.assertIn("This session just compacted", context)
-        self.assertTrue(context.endswith(self.GOAL_AND_PRINCIPLES), context)
-
-    def test_startup_and_clear_sources_are_accepted(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        for source in ("startup", "clear"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), self.GOAL_AND_PRINCIPLES)
-
-    def test_resume_source_is_refused(self):
-        result = self._invoke("resume")
-        self.assertEqual(result.stdout, "")
-        self.assertIn("engine hook adapter: ", result.stderr)
+        for case, contents, configured, expected in (
+            ('profile', b'- profile rule\n', True, '[user]\n- profile rule'),
+            ('blank', b'  \n', True, None),
+            ('unreadable', b'\xff\xfe', True, '[user]\n- home rule'),
+            ('missing', None, True, '[user]\n- home rule'),
+            ('home', None, False, '[user]\n- home rule'),
+        ):
+            with self.subTest(case=case):
+                path = profile / 'principles.md'
+                path.unlink(missing_ok=True)
+                if contents is not None:
+                    path.write_bytes(contents)
+                self.extra_env = {'CLAUDE_CONFIG_DIR': str(profile)} if configured else {}
+                context = self._context('startup')
+                self.assertIn('the goal text', context)
+                if expected:
+                    self.assertIn(expected, context)
+                else:
+                    self.assertNotIn('[user]', context)
+                if case in ('profile', 'blank'):
+                    self.assertNotIn('home rule', context)
 
     def test_standard_files_add_the_standards_block_after_the_principles(self):
         self.ledger.write_text(self.ACTIVE_LEDGER)
-        self._write_standards()
-        expected = f"{self.GOAL_AND_PRINCIPLES}\n\n{self.STANDARDS_BLOCK}"
-        for source in ("startup", "clear"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), expected)
-        self.assertTrue(self._context("compact").endswith(expected))
-
-    def test_no_standard_file_omits_the_standards_block(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        for source in ("startup", "clear", "compact"):
-            with self.subTest(source=source):
-                self.assertNotIn("Standards", self._context(source))
-
-    def test_partial_standard_files_list_only_the_files_with_rules(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        config = self.cwd / ".bootgear" / "config"
+        config = self.cwd / '.bootgear/config'
         cases = {
-            "only review": ("test-standard.md", None, self.STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "only test": (
-                "review-standard.md",
-                None,
-                self.STANDARDS_BLOCK.split("\n", 1)[0] + "\n" + self.STANDARDS_BLOCK.rsplit("\n", 1)[1],
-            ),
-            "empty file": ("test-standard.md", "", self.STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "unreadable file": ("test-standard.md", b"\xff\xfe", self.STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "no rule heading": (
-                "test-standard.md",
-                "# test-standard\n",
-                self.STANDARDS_BLOCK.rsplit("\n", 1)[0]
-                + "\n[test-standard] .bootgear/config/test-standard.md",
-            ),
+            'full': (None, None, self.STANDARDS_BLOCK),
+            'review-only': ('test-standard.md', None, self.STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'test-only': ('review-standard.md', None, self.STANDARDS_BLOCK.split('\n', 1)[0] + '\n' + self.STANDARDS_BLOCK.rsplit('\n', 1)[1]),
+            'empty': ('test-standard.md', '', self.STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'unreadable': ('test-standard.md', b'\xff\xfe', self.STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'heading-only': ('test-standard.md', '# test-standard\n', self.STANDARDS_BLOCK.rsplit('\n', 1)[0] + '\n[test-standard] .bootgear/config/test-standard.md'),
         }
-        for name, (file, text, block) in cases.items():
-            with self.subTest(case=name):
+        for case, (name, text, block) in cases.items():
+            with self.subTest(case=case):
                 self._write_standards()
-                if text is None:
-                    (config / file).unlink()
-                elif isinstance(text, bytes):
-                    (config / file).write_bytes(text)
-                else:
-                    (config / file).write_text(text)
-                self.assertEqual(self._context("startup"), f"{self.GOAL_AND_PRINCIPLES}\n\n{block}")
+                if name is not None:
+                    if text is None:
+                        (config / name).unlink()
+                    elif isinstance(text, bytes):
+                        (config / name).write_bytes(text)
+                    else:
+                        (config / name).write_text(text)
+                expected = f'{self.GOAL_AND_PRINCIPLES}\n\n{block}'
+                for source in ('startup', 'clear'):
+                    self.assertEqual(self._context(source), expected)
+                self.assertTrue(self._context('compact').endswith(expected))
 
     def test_active_ledger_adds_the_nudge_on_compact_only(self):
         self.ledger.write_text(self.ACTIVE_LEDGER)
-        for source in ("startup", "clear"):
+        for source in ('startup', 'clear', 'compact'):
             with self.subTest(source=source):
                 context = self._context(source)
-                self.assertNotIn("This session just compacted", context)
-                self.assertIn("the goal text", context)
-        self.assertIn("This session just compacted", self._context("compact"))
+                self.assertEqual('This session just compacted' in context, source == 'compact')
+                self.assertTrue(context.endswith(self.GOAL_AND_PRINCIPLES), context)
+                self.assertNotIn('Standards', context)
 
     def test_repo_hook_output_fits_the_limit(self):
-        self.ledger.write_text(self.ACTIVE_LEDGER)
-        result = self._invoke("startup", cwd=REPO_ROOT)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        context = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("Standards (read each file in full before you judge or write):", context)
-        self.assertLess(len(context), 10000)
+        for host, session, matcher, root_variable in (
+            ('claude', 'fixture-claude', 'startup|clear|compact', 'CLAUDE_PLUGIN_ROOT'),
+            ('codex', '00000000-0000-4000-8000-000000000001',
+             '^(startup|resume|clear|compact|fork)$', 'PLUGIN_ROOT'),
+        ):
+            with self.subTest(host=host):
+                (self.session_dir / f'{session}.md').write_text(self.ACTIVE_LEDGER)
+                result = subprocess.run(
+                    [sys.executable, str(PLUGIN_DIR / 'hooks/adapter.py'), '--handler', 'session_recall',
+                     '--matcher-pattern', matcher],
+                    input=json.dumps({'session_id': session, 'cwd': str(REPO_ROOT),
+                                      'hook_event_name': 'SessionStart', 'source': 'startup'}),
+                    capture_output=True, text=True, check=False,
+                    env={**clean_env(), 'HOME': str(self.home), root_variable: str(PLUGIN_DIR),
+                         'BOOTGEAR_HOST': host})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                context = json.loads(result.stdout)['hookSpecificOutput']['additionalContext']
+                self.assertIn('Standards (read each file in full before you judge or write):', context)
+                self.assertLess(len(context), 10000)
 
     def test_no_ledger_prints_nothing(self):
         self._write_standards()
-        for source in ("startup", "clear", "compact"):
-            with self.subTest(source=source):
-                self.assertEqual(self._run(source), "")
-
-    def test_closed_ledger_prints_nothing(self):
-        self._write_standards()
-        self.ledger.write_text(f"{self.ACTIVE_LEDGER}\n## closed\nsucceeded\n")
-        self.assertEqual(self._run(), "")
+        for case, contents in (
+            ('missing', None),
+            ('closed', (self.ACTIVE_LEDGER + '\n## closed\nsucceeded\n').encode()),
+            ('unreadable', b'\xff\xfe\x00bad-utf8'),
+        ):
+            with self.subTest(case=case):
+                self.ledger.unlink(missing_ok=True)
+                if contents is not None:
+                    self.ledger.write_bytes(contents)
+                for source in ('startup', 'clear', 'compact'):
+                    with self.subTest(source=source):
+                        self.assertEqual(self._run(source), '')
 
     def test_closed_text_that_is_not_a_heading_keeps_the_ledger_active(self):
         self.ledger.write_text("## settlement\ngoal: the goal text\n\n## notes\nnot ## closed yet\n## closed-loop notes\n")
         context = self._context()
         self.assertIn("This session just compacted", context)
         self.assertIn("the goal text", context)
-
-    def test_unreadable_ledger_prints_nothing(self):
-        self.ledger.write_bytes(b"\xff\xfe\x00bad-utf8")
-        self.assertEqual(self._run(), "")

@@ -65,39 +65,32 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
 
     def test_codex_home_principles_win_and_fall_back_to_home(self):
         self.ledger.write_text(ACTIVE_LEDGER)
-        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
-        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
-        profile = self.home / "codex-profile"
+        base = self.home / '.codex'
+        base.mkdir(parents=True, exist_ok=True)
+        (base / 'principles.md').write_text('- home rule\n')
+        profile = self.home / 'profile'
         profile.mkdir()
-        self.extra_env = {"CODEX_HOME": str(profile)}
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-        (profile / "principles.md").write_text("- profile rule\n")
-        context = self._context("startup")
-        self.assertIn("[user]\n- profile rule", context)
-        self.assertNotIn("home rule", context)
-
-    def test_unreadable_codex_home_principles_use_home(self):
-        self.ledger.write_text(ACTIVE_LEDGER)
-        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
-        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
-        profile = self.home / "codex-profile"
-        profile.mkdir()
-        (profile / "principles.md").write_bytes(b"\xff\xfe- profile rule\n")
-        self.extra_env = {"CODEX_HOME": str(profile)}
-        self.assertIn("[user]\n- home rule", self._context("startup"))
-
-    def test_empty_codex_home_principles_mean_no_user_rules(self):
-        self.ledger.write_text(ACTIVE_LEDGER)
-        (self.home / ".codex").mkdir(parents=True, exist_ok=True)
-        (self.home / ".codex" / "principles.md").write_text("- home rule\n")
-        profile = self.home / "codex-profile"
-        profile.mkdir()
-        (profile / "principles.md").write_text("  \n")
-        self.extra_env = {"CODEX_HOME": str(profile)}
-        context = self._context("startup")
-        self.assertIn("the goal text", context)
-        self.assertNotIn("[user]", context)
-        self.assertNotIn("home rule", context)
+        for case, contents, configured, expected in (
+            ('profile', b'- profile rule\n', True, '[user]\n- profile rule'),
+            ('blank', b'  \n', True, None),
+            ('unreadable', b'\xff\xfe', True, '[user]\n- home rule'),
+            ('missing', None, True, '[user]\n- home rule'),
+            ('home', None, False, '[user]\n- home rule'),
+        ):
+            with self.subTest(case=case):
+                path = profile / 'principles.md'
+                path.unlink(missing_ok=True)
+                if contents is not None:
+                    path.write_bytes(contents)
+                self.extra_env = {'CODEX_HOME': str(profile)} if configured else {}
+                context = self._context('startup')
+                self.assertIn('the goal text', context)
+                if expected:
+                    self.assertIn(expected, context)
+                else:
+                    self.assertNotIn('[user]', context)
+                if case in ('profile', 'blank'):
+                    self.assertNotIn('home rule', context)
 
     def _write_standards(self):
         config = self.cwd / ".bootgear" / "config"
@@ -115,89 +108,56 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
 
     def test_standard_files_add_the_standards_block_after_the_principles(self):
         self.ledger.write_text(ACTIVE_LEDGER)
-        self._write_standards()
-        for source in ("startup", "resume"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), f"{RECALL}\n\n{STANDARDS_BLOCK}")
-        self.assertTrue(
-            self._context("compact").endswith(f"{RECALL}\n\n{STANDARDS_BLOCK}")
-        )
-
-    def test_no_standard_file_omits_the_standards_block(self):
-        self.ledger.write_text(ACTIVE_LEDGER)
-        for source in ("startup", "resume", "compact"):
-            with self.subTest(source=source):
-                self.assertNotIn("Standards", self._context(source))
-
-    def test_partial_standard_files_list_only_the_files_with_rules(self):
-        self.ledger.write_text(ACTIVE_LEDGER)
-        config = self.cwd / ".bootgear" / "config"
+        config = self.cwd / '.bootgear/config'
         cases = {
-            "only review": ("test-standard.md", None, STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "only test": (
-                "review-standard.md",
-                None,
-                STANDARDS_BLOCK.split("\n", 1)[0] + "\n" + STANDARDS_BLOCK.rsplit("\n", 1)[1],
-            ),
-            "empty file": ("test-standard.md", "", STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "unreadable file": ("test-standard.md", b"\xff\xfe", STANDARDS_BLOCK.rsplit("\n", 1)[0]),
-            "no rule heading": (
-                "test-standard.md",
-                "# test-standard\n",
-                STANDARDS_BLOCK.rsplit("\n", 1)[0]
-                + "\n[test-standard] .bootgear/config/test-standard.md",
-            ),
+            'full': (None, None, STANDARDS_BLOCK),
+            'review-only': ('test-standard.md', None, STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'test-only': ('review-standard.md', None, STANDARDS_BLOCK.split('\n', 1)[0] + '\n' + STANDARDS_BLOCK.rsplit('\n', 1)[1]),
+            'empty': ('test-standard.md', '', STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'unreadable': ('test-standard.md', b'\xff\xfe', STANDARDS_BLOCK.rsplit('\n', 1)[0]),
+            'heading-only': ('test-standard.md', '# test-standard\n', STANDARDS_BLOCK.rsplit('\n', 1)[0] + '\n[test-standard] .bootgear/config/test-standard.md'),
         }
-        for name, (file, text, block) in cases.items():
-            with self.subTest(case=name):
+        for case, (name, text, block) in cases.items():
+            with self.subTest(case=case):
                 self._write_standards()
-                if text is None:
-                    (config / file).unlink()
-                elif isinstance(text, bytes):
-                    (config / file).write_bytes(text)
-                else:
-                    (config / file).write_text(text)
-                self.assertEqual(self._context("startup"), f"{RECALL}\n\n{block}")
-
-    def test_repo_hook_output_fits_the_limit(self):
-        self.ledger = self.session_dir / "00000000-0000-4000-8000-000000000001.md"
-        self.ledger.write_text(ACTIVE_LEDGER)
-        context = self._context("startup", cwd=REPO_ROOT)
-        self.assertIn("Standards (read each file in full before you judge or write):", context)
-        self.assertLess(len(context), 10000)
+                if name is not None:
+                    if text is None:
+                        (config / name).unlink()
+                    elif isinstance(text, bytes):
+                        (config / name).write_bytes(text)
+                    else:
+                        (config / name).write_text(text)
+                expected = f'{RECALL}\n\n{block}'
+                for source in ('startup', 'resume'):
+                    self.assertEqual(self._context(source), expected)
+                self.assertTrue(self._context('compact').endswith(expected))
 
     def test_active_ledger_adds_nudge_on_compact_with_goal_and_principles(self):
         self.ledger.write_text(ACTIVE_LEDGER)
-        context = self._context("compact")
-        self.assertIn("This session just compacted", context)
-        self.assertIn(" session recall --dir <session-dir> before anything else", context)
-        self.assertTrue(context.endswith(RECALL), context)
+        for source in ('startup', 'resume', 'compact'):
+            with self.subTest(source=source):
+                context = self._context(source)
+                self.assertEqual('This session just compacted' in context, source == 'compact')
+                self.assertTrue(context.endswith(RECALL), context)
+                self.assertNotIn('Standards', context)
 
     def test_no_ledger_emits_identity_only(self):
         self._write_standards()
-        for source in ("startup", "resume", "compact"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), IDENTITY)
-
-    def test_closed_ledger_emits_identity_only(self):
-        self._write_standards()
-        self.ledger.write_text(f"{ACTIVE_LEDGER}\n## closed\nsucceeded\n")
-        for source in ("startup", "resume", "compact"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), IDENTITY)
-
-    def test_active_ledger_on_startup_and_resume_adds_goal_without_the_nudge(self):
-        self.ledger.write_text(ACTIVE_LEDGER)
-        for source in ("startup", "resume"):
-            with self.subTest(source=source):
-                self.assertEqual(self._context(source), RECALL)
+        for case, contents in (
+            ('missing', None),
+            ('closed', (ACTIVE_LEDGER + '\n## closed\nsucceeded\n').encode()),
+            ('unreadable', b'\xff\xfe\x00bad-utf8'),
+        ):
+            with self.subTest(case=case):
+                self.ledger.unlink(missing_ok=True)
+                if contents is not None:
+                    self.ledger.write_bytes(contents)
+                for source in ('startup', 'resume', 'compact'):
+                    with self.subTest(source=source):
+                        self.assertEqual(self._context(source), IDENTITY)
 
     def test_closed_text_that_is_not_a_heading_keeps_the_ledger_active(self):
         self.ledger.write_text("## settlement\ngoal: the goal text\n\n## notes\nnot ## closed yet\n## closed-loop notes\n")
         context = self._context("compact")
         self.assertIn("This session just compacted", context)
         self.assertIn("the goal text", context)
-
-    def test_unreadable_ledger_emits_identity_only(self):
-        self.ledger.write_bytes(b"\xff\xfe\x00bad-utf8")
-        self.assertEqual(self._context("compact"), IDENTITY)

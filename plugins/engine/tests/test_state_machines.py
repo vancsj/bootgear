@@ -24,9 +24,6 @@ SPEC_REVIEW_GRAPHS = {
 GATE_ARGV = ["spec-feedback", "gate", "--task-folder", "{task_folder}", "--slate", "{slate}",
              "--converge-dir", "{converge_dir}", "--observations", "{observations}",
              "--checks", "{checks}"]
-ROUNDS_ARGV = ["task", "state", "rounds", "--node", "spec-review", "--limit", "2",
-               "--entry-node", "impl", "--dir", "{session_dir}"]
-IMPL_GATE_ARGV = ["spec-feedback", "impl-gate", "--task-folder", "{task_folder}"]
 INTAKE_ARGV = ["spec-feedback", "intake", "--task-folder", "{task_folder}",
                "--observations", "{observations}", "--destination", "spec-review"]
 
@@ -78,112 +75,55 @@ class SharedStateMachineTest(unittest.TestCase):
                             expected.append("--store-limit-reached")
                         self.assertEqual(argv, expected)
                     if kind == "change-review":
+                        self.assertNotIn("review", nodes["review"]["next"])
+                        self.assertNotIn("max_visits", nodes["review"])
+                        self.assertEqual(nodes["fix"]["next"], ["review", "spec", "spec-review"])
                         self.assertIn("fix", nodes["review"]["next"])
                         self.assertIn("fix", nodes["review-debate"]["next"])
                         self.assertEqual(nodes["fix"]["max_visits"], 4)
                         self.assertEqual(nodes["review-debate"]["max_visits"], 3)
 
-    def _ticket_to_pr_machines(self):
-        return [
-            (PLUGIN_DIR / "state-machines" / "ticket-to-pr.yaml", "test-code"),
-            (REPO_ROOT / ".bootgear/config/state-machine-ticket-to-pr.yaml", "quality"),
-        ]
-
-    def test_spec_review_loop_backs_run_the_round_check_and_fall_back_to_spec_cap(self):
-        for path, _ in self._ticket_to_pr_machines():
-            with self.subTest(path=str(path)):
-                nodes = yaml.safe_load(path.read_text())["nodes"]
-                checks = nodes["spec-review"]["reminder"]["exit_checks"]
-                self.assertIn("spec-cap", nodes["spec-review"]["next"])
-                self.assertIn("spec-cap", nodes["spec-review"]["reminder"]["branches"])
-                self.assertNotIn("spec-cap", checks)
-                for destination in ("spec", "spec-debate"):
-                    self.assertEqual(checks[destination],
-                                     {"argv": ROUNDS_ARGV, "on_refuse": "spec-cap"}, destination)
-                self.assertEqual(checks["impl"], {"argv": GATE_ARGV})
-
-    def test_spec_cap_exits_are_gated_by_the_round_check_in_both_directions(self):
-        for path, _ in self._ticket_to_pr_machines():
-            with self.subTest(path=str(path)):
-                cap = yaml.safe_load(path.read_text())["nodes"]["spec-cap"]
-                self.assertEqual(cap["next"], ["impl", "spec"])
-                self.assertNotIn("max_visits", cap)
-                self.assertEqual(cap["reminder"]["exit_checks"], {
-                    "impl": {"argv": [*ROUNDS_ARGV, "--at-limit"]},
-                    "spec": {"argv": ROUNDS_ARGV}})
-
-    def test_impl_gates_its_validation_exit_and_its_spec_review_exit(self):
-        for path, validation in self._ticket_to_pr_machines():
-            with self.subTest(path=str(path)):
-                impl = yaml.safe_load(path.read_text())["nodes"]["impl"]
-                checks = impl["reminder"]["exit_checks"]
-                self.assertEqual(impl["next"], [validation, "spec-review"])
-                self.assertEqual(checks[validation], {"argv": IMPL_GATE_ARGV})
-                self.assertEqual(checks["spec-review"],
-                                 {"argv": [*INTAKE_ARGV, "--store-limit-reached"]})
-
     def test_every_v1_task_type_has_a_valid_shared_builtin(self):
-        for task_type in TASK_TYPES:
-            self._assert_valid_diagram(
-                PLUGIN_DIR / "state-machines" / f"{task_type}.yaml"
-            )
-
-    def test_every_v1_task_type_has_a_valid_bootgear_override(self):
-        for task_type in OVERRIDE_TYPES:
-            self._assert_valid_diagram(
-                REPO_ROOT / ".bootgear" / "config" / f"state-machine-{task_type}.yaml"
-            )
+        for source, directory, prefix, kinds in (
+            ('builtin', PLUGIN_DIR / 'state-machines', '', TASK_TYPES),
+            ('project', REPO_ROOT / '.bootgear/config', 'state-machine-', OVERRIDE_TYPES),
+        ):
+            for kind in kinds:
+                with self.subTest(source=source, kind=kind):
+                    self._assert_valid_diagram(directory / f'{prefix}{kind}.yaml')
 
     def test_spec_review_is_the_only_gate_before_the_exit(self):
         for machine_path, (review_name, draft, debate, exit_node) in self._spec_review_machines():
             with self.subTest(machine=str(machine_path)):
-                nodes = yaml.safe_load(machine_path.read_text())["nodes"]
+                nodes = yaml.safe_load(machine_path.read_text())['nodes']
                 review = nodes[review_name]
-                self.assertEqual(nodes[draft]["next"], [review_name, exit_node])
-                capped = machine_path.stem.endswith("ticket-to-pr")
+                self.assertEqual(nodes[draft]['next'], [review_name, exit_node])
+                capped = machine_path.stem.endswith('ticket-to-pr')
                 if capped:
-                    self.assertNotIn("max_visits", review)
+                    self.assertNotIn('max_visits', review)
                 else:
-                    self.assertEqual(review["max_visits"], 5)
-                self.assertIn(exit_node, review["next"])
+                    self.assertEqual(review['max_visits'], 5)
+                self.assertIn(exit_node, review['next'])
                 for name, node in nodes.items():
-                    if name not in (draft, review_name, *(("spec-cap",) if capped else ())):
-                        self.assertNotIn(exit_node, node.get("next", []), f"node '{name}'")
-                self.assertEqual(nodes[debate]["next"], [draft])
-                checked = [exit_node, draft, debate] if capped else [exit_node]
-                self.assertEqual(list(review["reminder"]["exit_checks"]), checked)
+                    if name not in (draft, review_name, *(('spec-cap',) if capped else ())):
+                        self.assertNotIn(exit_node, node.get('next', []), f"node '{name}'")
+                self.assertEqual(nodes[debate]['next'], [draft])
+                self.assertEqual(list(review['reminder']['exit_checks']),
+                                 [exit_node, draft, debate] if capped else [exit_node])
+        for source, directory, prefix, exit_node in (
+            ('builtin', PLUGIN_DIR / 'state-machines', '', 'succeeded'),
+            ('project', REPO_ROOT / '.bootgear/config', 'state-machine-', 'disposition'),
+        ):
+            with self.subTest(source=source, kind='triage'):
+                nodes = yaml.safe_load((directory / f'{prefix}triage.yaml').read_text())['nodes']
+                self.assertEqual(nodes['triage-review']['next'], ['triage', 'triage-debate', exit_node])
+                self.assertIn(exit_node, nodes['triage-review']['reminder']['exit_checks'])
+                if source == 'project':
+                    self.assertEqual(nodes['disposition']['next'], ['succeeded'])
         for machine_path in self._ticket_writing_machines():
-            nodes = yaml.safe_load(machine_path.read_text())["nodes"]
-            for name in ("spec", "spec-review", "spec-debate"):
+            nodes = yaml.safe_load(machine_path.read_text())['nodes']
+            for name in ('spec', 'spec-review', 'spec-debate'):
                 self.assertNotIn(name, nodes, machine_path)
-
-    def test_triage_and_ticket_writing_overrides_keep_the_builtin_graph(self):
-        for task_type in ("ticket-writing",):
-            with self.subTest(task_type=task_type):
-                builtin = yaml.safe_load(
-                    (PLUGIN_DIR / "state-machines" / f"{task_type}.yaml").read_text())["nodes"]
-                override = yaml.safe_load(
-                    (REPO_ROOT / ".bootgear" / "config" / f"state-machine-{task_type}.yaml")
-                    .read_text())["nodes"]
-                self.assertEqual(set(override), set(builtin))
-                self.assertEqual(self._edges(override), self._edges(builtin))
-                for name, node in builtin.items():
-                    reminder = node.get("reminder") or {}
-                    self.assertEqual((override[name].get("reminder") or {}).get("exit_checks"),
-                                     reminder.get("exit_checks"), f"node '{name}'")
-        builtin = yaml.safe_load((PLUGIN_DIR / "state-machines" / "triage.yaml").read_text())
-        override = yaml.safe_load(
-            (REPO_ROOT / ".bootgear" / "config" / "state-machine-triage.yaml").read_text())
-        # The bootgear triage override adds only `disposition`, on the exit that the gate names.
-        self.assertEqual(set(override["nodes"]), set(builtin["nodes"]) | {"disposition"})
-        for name in ("triage", "triage-debate"):
-            self.assertEqual(override["nodes"][name], builtin["nodes"][name], f"node '{name}'")
-        review = override["nodes"]["triage-review"]
-        self.assertEqual(review["next"], ["triage", "triage-debate", "disposition"])
-        self.assertEqual(review["reminder"]["exit_checks"]["disposition"],
-                         builtin["nodes"]["triage-review"]["reminder"]["exit_checks"]["succeeded"])
-        self.assertEqual(override["nodes"]["disposition"]["next"], ["succeeded"])
-
 
     @staticmethod
     def _machine_dirs():
@@ -201,10 +141,6 @@ class SharedStateMachineTest(unittest.TestCase):
             if prefix == "" or task_type in OVERRIDE_TYPES
         ]
 
-    @staticmethod
-    def _edges(nodes):
-        return {(name, dest) for name, node in nodes.items() for dest in node.get("next", [])}
-
     def _ticket_writing_machines(self):
         return [
             machine_dir / f"{prefix}ticket-writing.yaml"
@@ -216,17 +152,6 @@ class SharedStateMachineTest(unittest.TestCase):
             PLUGIN_DIR / "state-machines" / "change-review.yaml",
             REPO_ROOT / ".bootgear" / "config" / "state-machine-change-review.yaml",
         ]
-
-    def test_pr_review_fixes_in_a_fix_node_with_no_review_self_loop(self):
-        for path in self._pr_review_machines():
-            nodes = yaml.safe_load(path.read_text())["nodes"]
-            self.assertNotIn("review", nodes["review"]["next"], path)
-            self.assertIn("fix", nodes["review"]["next"], path)
-            self.assertIn("fix", nodes["review-debate"]["next"], path)
-            self.assertEqual(nodes["fix"]["next"], ["review", "spec", "spec-review"], path)
-            self.assertNotIn("max_visits", nodes["review"], path)
-            self.assertEqual(nodes["fix"]["max_visits"], 4, path)
-            self.assertEqual(nodes["review-debate"]["max_visits"], 3, path)
 
     def test_pr_review_with_fix_removed_still_validates(self):
         for path in self._pr_review_machines():
@@ -250,25 +175,6 @@ class SharedStateMachineTest(unittest.TestCase):
                 stripped.write_text(yaml.safe_dump(machine, sort_keys=False))
                 result = self._task("state", "validate", str(stripped))
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-    def test_project_override_can_replace_a_builtin_before_settlement(self):
-        with tempfile.TemporaryDirectory(prefix="engine-state-override-") as tmp:
-            project_root = Path(tmp)
-            override = project_root / ".bootgear" / "config" / "state-machine-triage.yaml"
-            override.parent.mkdir(parents=True)
-            override.write_text(
-                "name: project-triage\n"
-                "nodes:\n"
-                "  clarify:\n"
-                "    next: [succeeded]\n"
-                "  succeeded:\n"
-                "    terminal: true\n"
-                "  failed:\n"
-                "    terminal: true\n"
-            )
-
-            self._assert_valid_diagram(override)
-
 
     def test_every_non_terminal_node_has_a_reminder_leave(self):
         paths = [

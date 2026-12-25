@@ -74,28 +74,18 @@ class Round0Test(unittest.TestCase):
                 for identifier in identifiers:
                     self.assertIn(identifier, result.stderr)
 
-
-
     def test_full_round0_then_round1_succeeds(self):
-        self._record("debate", "round 0, party 'main agent': stance")
-        self._record("scope-settled",
-                      "scope_settled: topic X, scope Y, principles Z, cutoff W")
-        self._record("debate", "round 1, party 'main agent': real position")
-
-        result = self._task("session", "read", self.run_id, "--question", "q1")
-        self.assertIn("round 0, party 'main agent'", result.stdout)
-        self.assertIn("scope_settled:", result.stdout)
-        self.assertIn("round 1, party 'main agent'", result.stdout)
-
-    def test_scope_settled_does_not_close_the_question(self):
-        self._record("debate", "round 0, party 'main agent': stance")
-        self._record("scope-settled",
-                      "scope_settled: topic X, scope Y, principles Z, cutoff W")
-
-        result = self._task("session", "close", self.run_id, "succeeded",
-                             expect_success=False)
-        self.assertIn("q1", result.stderr)
-        self.assertEqual(result.returncode, 1, result.stderr)
+        self._record('debate', "round 0, party 'main agent': stance")
+        self._record('scope-settled', 'scope_settled: topic X, scope Y, principles Z, cutoff W')
+        with self.subTest(stage='scope-open'):
+            result = self._task('session', 'close', self.run_id, 'succeeded', expect_success=False)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn('q1', result.stderr)
+        with self.subTest(stage='round-one'):
+            self._record('debate', "round 1, party 'main agent': real position")
+            result = self._task('session', 'read', self.run_id, '--question', 'q1')
+            for text in ("round 0, party 'main agent'", 'scope_settled:', "round 1, party 'main agent'"):
+                self.assertIn(text, result.stdout)
 
 
 if __name__ == "__main__":

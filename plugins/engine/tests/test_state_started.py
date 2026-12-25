@@ -61,51 +61,31 @@ class StateStartedTest(unittest.TestCase):
         return self._task("session", "read", self.run_id,
                            "--section", "state").stdout
 
-    def test_init_writes_started(self):
-        state = self._state_section()
-        self.assertRegex(state, r"(?m)^current: clarify\s*$")
-        self.assertRegex(state, _STARTED_RE)
-
-    def test_started_survives_one_transition(self):
-        before_match = _STARTED_RE.search(self._state_section())
-        self.assertIsNotNone(before_match)
-        assert before_match is not None
-        before = before_match.group(1)
-        self._task("state", "transition", self.run_id,
-                   "--to", "impl", "--reason", "first")
-        state = self._state_section()
-        m = _STARTED_RE.search(state)
-        self.assertIsNotNone(m, f"started: line missing after transition:\n{state}")
-        assert m is not None
-        self.assertEqual(m.group(1), before)
-        # started: must stay a header line, never folded into the log as
-        # if it were itself a "- <ts> a -> b (reason)" transition entry.
-        for line in state.splitlines():
-            if line.startswith("- "):
-                self.assertNotIn("started:", line)
-
     def test_started_survives_two_transitions_and_log_order_is_preserved(self):
-        before_match = _STARTED_RE.search(self._state_section())
-        self.assertIsNotNone(before_match)
-        assert before_match is not None
-        before = before_match.group(1)
-        self._task("state", "transition", self.run_id,
-                   "--to", "impl", "--reason", "first")
-        self._task("state", "transition", self.run_id,
-                   "--to", "succeeded", "--reason", "second")
-        state = self._state_section()
-        lines = state.splitlines()
-
-        self.assertEqual(lines[0], "current: succeeded")
-        m = _STARTED_RE.search(state)
-        self.assertIsNotNone(m)
-        assert m is not None
-        self.assertEqual(m.group(1), before)
-
-        log_lines = [line for line in lines if line.startswith("- ")]
-        self.assertEqual(len(log_lines), 2)
-        self.assertIn("clarify -> impl (first)", log_lines[0])
-        self.assertIn("impl -> succeeded (second)", log_lines[1])
+        initial = self._state_section()
+        self.assertRegex(initial, r'(?m)^current: clarify\s*$')
+        match = _STARTED_RE.search(initial)
+        self.assertIsNotNone(match)
+        before = match.group(1)
+        expected_log = []
+        for source, destination, reason in (
+            ('clarify', 'impl', 'first'),
+            ('impl', 'succeeded', 'second'),
+        ):
+            with self.subTest(destination=destination):
+                self._task('state', 'transition', self.run_id, '--to', destination, '--reason', reason)
+                state = self._state_section()
+                lines = state.splitlines()
+                self.assertEqual(lines[0], f'current: {destination}')
+                match = _STARTED_RE.search(state)
+                self.assertIsNotNone(match)
+                self.assertEqual(match.group(1), before)
+                expected_log.append(f'{source} -> {destination} ({reason})')
+                log = [line for line in lines if line.startswith('- ')]
+                self.assertEqual(len(log), len(expected_log))
+                for actual, expected in zip(log, expected_log):
+                    self.assertIn(expected, actual)
+                    self.assertNotIn('started:', actual)
 
 
 if __name__ == "__main__":

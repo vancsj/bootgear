@@ -31,6 +31,9 @@ def _run(case: dict, home: Path) -> None:
         target.relative_to(home.resolve())
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(item["text"], encoding="utf-8")
+    payload = dict(case.get("input", {}))
+    if "cwd" in case.get("setup", {}):
+        payload["cwd"] = str(home / case["setup"]["cwd"])
     with tempfile.TemporaryDirectory(prefix="host-adapter-trace-") as trace_dir:
         trace_path = Path(trace_dir) / "trace.jsonl"
         env["BOOTGEAR_HOST_ADAPTER_TRACE_FILE"] = str(trace_path)
@@ -43,7 +46,7 @@ def _run(case: dict, home: Path) -> None:
                 "--matcher-pattern",
                 case["matcher_pattern"],
             ],
-            input=case.get("input_json", json.dumps(case.get("input", {}))),
+            input=case.get("input_json", json.dumps(payload)),
             capture_output=True,
             text=True,
             env=env,
@@ -66,6 +69,9 @@ def _run(case: dict, home: Path) -> None:
         actual = json.loads((home / marker["path"]).read_text())
         for key, value in marker["contains"].items():
             assert actual.get(key) == value, (case["name"], key, actual)
+
+    for relative in expected.get("absent_files", []):
+        assert not (home / relative).exists(), (case["name"], relative)
 
 
 def main() -> int:

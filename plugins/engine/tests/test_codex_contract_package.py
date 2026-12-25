@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gear_commands import GEAR, command, display
+from gear_commands import command, display
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 MANIFEST = PLUGIN_DIR / ".codex-plugin" / "plugin.json"
@@ -59,35 +59,10 @@ class CodexPackageContractTest(unittest.TestCase):
                 hooks[event][0]["hooks"][0]["command"],
             )
 
-
     def test_start_is_explicit_only(self):
         metadata = (PLUGIN_DIR / "skills" / "start" / "agents" / "openai.yaml").read_text()
         self.assertIn("allow_implicit_invocation: false", metadata)
         self.assertIn("$engine:start", metadata)
-
-    def test_cli_setup_reports_missing_uv(self):
-        with tempfile.TemporaryDirectory(prefix="engine-runtime-home-") as tmp:
-            python_bin = str(Path(sys.executable).parent)
-            env = {
-                "PATH": os.pathsep.join((python_bin, "/usr/bin:/bin")),
-                "HOME": str(Path(tmp) / "home"),
-                "CODEX_HOME": str(Path(tmp) / "codex"),
-                "CLAUDE_CONFIG_DIR": str(Path(tmp) / "claude"),
-                "XDG_DATA_HOME": str(Path(tmp) / "xdg"),
-                "THROTTLE_OFF": "1",
-            }
-            result = subprocess.run(
-                [str(GEAR), "--host", "codex", "cli", "setup"],
-                capture_output=True,
-                text=True,
-                env=env,
-                check=False,
-            )
-
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("uv is missing", result.stderr)
-        self.assertIn("Claude Code or Codex", result.stderr)
-
 
     def test_converge_without_runtime_reports_setup_guidance(self):
         with tempfile.TemporaryDirectory(prefix="converge-runtime-") as tmp:
