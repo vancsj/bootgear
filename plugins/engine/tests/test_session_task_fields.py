@@ -85,13 +85,20 @@ class TriageCutoffTest(SettlementCase):
         self.assertIn("must be one of: product, one-user", result.stderr)
 
     def test_other_types_refuse_a_cutoff_and_every_problem_is_in_one_message(self):
-        result = self._validate("ticket-to-pr", "triage_cutoff: strict\ndebate_mode: sometimes\n")
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("3 problem(s)", result.stderr)
-        self.assertIn("  triage_cutoff (2):\n", result.stderr)
-        self.assertIn("only a triage run has one, not 'ticket-to-pr'", result.stderr)
-        self.assertIn("must be one of: product, one-user", result.stderr)
-        self.assertIn("  debate_mode (1):\n", result.stderr)
+        for cutoff, mode, count in (("product", None, 1), ("strict", "sometimes", 3)):
+            with self.subTest(cutoff=cutoff):
+                extra = f"triage_cutoff: {cutoff}\n"
+                if mode:
+                    extra += f"debate_mode: {mode}\n"
+                result = self._validate("ticket-to-pr", extra)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{count} problem(s)", result.stderr)
+                self.assertIn("triage_cutoff", result.stderr)
+                self.assertIn("only a triage run has one, not 'ticket-to-pr'", result.stderr)
+                if mode:
+                    self.assertIn("  triage_cutoff (2):\n", result.stderr)
+                    self.assertIn("must be one of: product, one-user", result.stderr)
+                    self.assertIn("  debate_mode (1):\n", result.stderr)
 
     def test_one_user_needs_the_file_under_the_project_root(self):
         result = self._validate("triage", "triage_cutoff: one-user\n")

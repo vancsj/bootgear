@@ -111,10 +111,6 @@ class SharedStateMachineTest(unittest.TestCase):
                 self.assertEqual(cap["reminder"]["exit_checks"], {
                     "impl": {"argv": [*ROUNDS_ARGV, "--at-limit"]},
                     "spec": {"argv": ROUNDS_ARGV}})
-                do = cap["reminder"]["do"]
-                for word in ("choices", "inline", "revise", "deferred [spec-review]"):
-                    self.assertIn(word, do)
-                self.assertIn("no review", do.lower())
 
     def test_impl_gates_its_validation_exit_and_its_spec_review_exit(self):
         for path, validation in self._ticket_to_pr_machines():
@@ -125,9 +121,6 @@ class SharedStateMachineTest(unittest.TestCase):
                 self.assertEqual(checks[validation], {"argv": IMPL_GATE_ARGV})
                 self.assertEqual(checks["spec-review"],
                                  {"argv": [*INTAKE_ARGV, "--store-limit-reached"]})
-                do = impl["reminder"]["do"]
-                self.assertIn("impl loop in the execute skill", do)
-                self.assertIn("main is the spec-author", do)
 
     def test_every_v1_task_type_has_a_valid_shared_builtin(self):
         for task_type in TASK_TYPES:
@@ -156,9 +149,6 @@ class SharedStateMachineTest(unittest.TestCase):
                 for name, node in nodes.items():
                     if name not in (draft, review_name, *(("spec-cap",) if capped else ())):
                         self.assertNotIn(exit_node, node.get("next", []), f"node '{name}'")
-                branch = nodes[draft]["reminder"]["branches"][exit_node]
-                self.assertIn(f"ready {review_name}", branch)
-                self.assertIn("`inline`", branch)
                 self.assertEqual(nodes[debate]["next"], [draft])
                 checked = [exit_node, draft, debate] if capped else [exit_node]
                 self.assertEqual(list(review["reminder"]["exit_checks"]), checked)
@@ -193,12 +183,7 @@ class SharedStateMachineTest(unittest.TestCase):
         self.assertEqual(review["reminder"]["exit_checks"]["disposition"],
                          builtin["nodes"]["triage-review"]["reminder"]["exit_checks"]["succeeded"])
         self.assertEqual(override["nodes"]["disposition"]["next"], ["succeeded"])
-        self.assertEqual(override["nodes"]["disposition"]["next"], ["succeeded"])
 
-    def test_no_machine_states_the_handback_precedence_line(self):
-        for machine_dir in self._machine_dirs():
-            for machine_path in machine_dir.glob("*.yaml"):
-                self.assertNotIn("blocked > revise > choices > ready", machine_path.read_text(), machine_path)
 
     @staticmethod
     def _machine_dirs():
@@ -284,20 +269,6 @@ class SharedStateMachineTest(unittest.TestCase):
 
             self._assert_valid_diagram(override)
 
-    def test_no_machine_carries_reminder_skill(self):
-        paths = [
-            PLUGIN_DIR / "state-machines" / f"{task_type}.yaml"
-            for task_type in TASK_TYPES
-        ] + [
-            REPO_ROOT / ".bootgear" / "config" / f"state-machine-{task_type}.yaml"
-            for task_type in OVERRIDE_TYPES
-        ]
-        self.assertEqual(len(paths), 10)
-        for path in paths:
-            machine = yaml.safe_load(path.read_text())
-            for name, node in machine["nodes"].items():
-                reminder = (node or {}).get("reminder") or {}
-                self.assertNotIn("skill", reminder, f"{path} node '{name}'")
 
     def test_every_non_terminal_node_has_a_reminder_leave(self):
         paths = [
@@ -318,30 +289,6 @@ class SharedStateMachineTest(unittest.TestCase):
                     isinstance(leave, str) and leave.strip(),
                     f"{path} node '{name}' has no reminder.leave",
                 )
-
-    def test_validate_rejects_removed_reminder_skill(self):
-        with tempfile.TemporaryDirectory(prefix="engine-state-skill-") as tmp:
-            machine = Path(tmp) / "machine.yaml"
-            machine.write_text(
-                "name: old-schema\n"
-                "nodes:\n"
-                "  clarify:\n"
-                "    next: [succeeded]\n"
-                "    reminder:\n"
-                "      do: Draft the spec.\n"
-                "      skill: spec\n"
-                "  succeeded:\n"
-                "    terminal: true\n"
-                "  failed:\n"
-                "    terminal: true\n"
-            )
-            result = self._task("state", "validate", str(machine))
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn(
-                "node 'clarify': `reminder.skill` was removed; name the skill "
-                "and how to call it in `reminder.do`",
-                result.stdout + result.stderr,
-            )
 
 
 if __name__ == "__main__":

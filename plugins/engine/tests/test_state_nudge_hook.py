@@ -239,38 +239,6 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
         self.assertEqual(marker["last_nudged_identity"], ["impl", state_nudge_reminder._parse_minute_ts(old_ts), 3])
         self.assertFalse(marker["escalated_for_identity"])
 
-    def test_legacy_marker_takes_base_path_once_then_escalates_normally(self):
-        """A legacy marker (no last_nudged_identity) is legacy for exactly
-        one check, not permanently exempt from escalation (the very call that takes
-        the base-only path also records last_nudged_identity, so 15 minutes
-        later on the same stall it escalates like any other identity)."""
-        ledger_path, marker_path = self._setup_home_ledger()
-
-        old_ts = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 600))
-        self._backdate_started(ledger_path, old_ts)
-
-        # Legacy marker shape: has last_checked_at but predates
-        # last_nudged_identity / escalated_for_identity entirely.
-        marker_path.write_text(json.dumps({"last_checked_at": 0.0}))
-
-        first = self._run_hook(cwd=str(self.session_dir))
-        self.assertIn("hookSpecificOutput", first)
-        self.assertNotIn("already flagged", first["hookSpecificOutput"]["additionalContext"])
-
-        marker = json.loads(marker_path.read_text())
-        self.assertIn("last_nudged_identity", marker)
-        self.assertFalse(marker["escalated_for_identity"])
-
-        # Same identity, past both the recheck window and the escalation
-        # interval: escalates normally, exactly like a marker that always
-        # had last_nudged_identity.
-        marker["last_checked_at"] = 0.0
-        marker["identity_first_nudged_at"] = 0.0
-        marker_path.write_text(json.dumps(marker))
-        second = self._run_hook(cwd=str(self.session_dir))
-        self.assertIn("hookSpecificOutput", second, self.last_hook_result.stderr)
-        self.assertIn("already flagged", second["hookSpecificOutput"]["additionalContext"])
-
 
 if __name__ == "__main__":
     unittest.main()

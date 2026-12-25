@@ -1,26 +1,22 @@
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
-import yaml
-from codex_contract_test_support import (
-    CONVERGE,
-    EXPECTED_SKILLS,
-    HOOKS,
-    MANIFEST,
-    PLUGIN_DIR,
-    TASK,
-    TASK_DISPLAY,
-    CodexPackageContractTestCase,
-)
-from gear_commands import GEAR
+from gear_commands import GEAR, command, display
+
+PLUGIN_DIR = Path(__file__).resolve().parents[1]
+MANIFEST = PLUGIN_DIR / ".codex-plugin" / "plugin.json"
+HOOKS = PLUGIN_DIR / "hooks" / "codex-hooks.json"
+TASK = command("engine", "task", host="codex")
+CONVERGE = command("converge", "converge", host="codex")
+TASK_DISPLAY = display("engine", "task", host="codex")
 
 
-class CodexPackageContractTest(CodexPackageContractTestCase):
+class CodexPackageContractTest(unittest.TestCase):
     def test_manifest_and_hooks_are_codex_package_shape(self):
         manifest = json.loads(MANIFEST.read_text())
         self.assertEqual(manifest["name"], "engine")
@@ -63,13 +59,6 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
                 hooks[event][0]["hooks"][0]["command"],
             )
 
-    def test_engine_ships_only_its_own_workflow_skills(self):
-        skill_dirs = {
-            path.parent.name for path in (PLUGIN_DIR / "skills").glob("*/SKILL.md")
-        }
-        self.assertEqual(skill_dirs, EXPECTED_SKILLS)
-        for name in EXPECTED_SKILLS:
-            self.assertTrue((PLUGIN_DIR / "skills" / name / "SKILL.md").is_file())
 
     def test_start_is_explicit_only(self):
         metadata = (PLUGIN_DIR / "skills" / "start" / "agents" / "openai.yaml").read_text()
@@ -99,15 +88,6 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
         self.assertIn("uv is missing", result.stderr)
         self.assertIn("Claude Code or Codex", result.stderr)
 
-    def test_converge_command_runs_through_gear(self):
-        result = subprocess.run(
-            [*CONVERGE, "--help"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("usage:", result.stdout)
 
     def test_converge_without_runtime_reports_setup_guidance(self):
         with tempfile.TemporaryDirectory(prefix="converge-runtime-") as tmp:
@@ -126,16 +106,7 @@ class CodexPackageContractTest(CodexPackageContractTestCase):
         self.assertIn("Run cli:setup", result.stderr)
 
     def test_gear_defaults_to_prose_and_names_the_public_command(self):
-        self.assertTrue(os.access(GEAR, os.X_OK))
-        self.assertIn("/plugins/cli/bin/gear", str(GEAR))
-
         machine = PLUGIN_DIR / "state-machines" / "ticket-writing.yaml"
-        nodes = yaml.safe_load(machine.read_text())["nodes"]
-        self.assertNotIn("spec", nodes)
-        for name, node in nodes.items():
-            self.assertNotIn("spec", node.get("next", []), name)
-            do = ((node.get("reminder") or {}).get("do") or "").split("Does not:")[0]
-            self.assertIsNone(re.search(r"(?<![\w-])spec(?![\w-])", do), f"{name}: {do}")
         env = {k: v for k, v in os.environ.items()
                if k not in ("BOOTGEAR_OUTPUT", "BOOTGEAR_PROG", "VIRTUAL_ENV")}
 

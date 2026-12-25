@@ -5,33 +5,23 @@ import unittest
 from pathlib import Path
 
 from gear_commands import command as gear_command
-from gear_commands import display as shared_display
 
-
-def display(plugin: str, name: str) -> str:
-    return shared_display(plugin, name, host="codex")
-
-
-TASK = gear_command("engine", "task", host="codex")
-CONVERGE = gear_command("converge", "converge", host="codex")
-
-PLUGIN_DIR = Path(__file__).resolve().parents[1]
-MANIFEST = PLUGIN_DIR / ".codex-plugin" / "plugin.json"
-HOOKS = PLUGIN_DIR / "hooks" / "codex-hooks.json"
-TASK_DISPLAY = display("engine", "task")
 ROSTER = "[main-agent, independent-reviewer, adversarial-reviewer, critic]"
 ADVISOR_PARTY = ("debate_party_config:\n  parties:\n    adversarial-reviewer:\n"
                  "      mechanism: advisor\n")
 ALL_NATIVE = ("converge_seats: {main: native_subagent, finder: native_subagent, "
               "r1: native_subagent, r2: native_subagent, cutter: native_subagent}\n")
-EXPECTED_SKILLS = {"clarify", "debate", "execute", "recall", "resolve", "start"}
 
 
 def _roles(*roles: str) -> str:
     return f"advisor_roles:\n  roles: [{', '.join(roles)}]\n  brief: Act only in these roles.\n  startup: direct\n"
 
 
-class CodexPackageContractTestCase(unittest.TestCase):
+class EngineContractCase(unittest.TestCase):
+    def __init__(self, host, methodName="runTest"):
+        super().__init__(methodName)
+        self.host = host
+        self.task_command = gear_command("engine", "task", host)
 
     def _settlement(self, extra: str, roster: str = ROSTER, *, task_folder: Path) -> str:
         return (
@@ -57,10 +47,28 @@ class CodexPackageContractTestCase(unittest.TestCase):
             settlement = self._settlement(extra, roster, task_folder=Path(tmp) / "task")
             path.write_text(f"{settlement}session_dir: {Path(tmp).resolve()}\n")
             return subprocess.run(
-                [*TASK, "session", "validate", "mech-run", "--dir", tmp,
+                [*self.task_command, "session", "validate", "mech-run", "--dir", tmp,
                  "--settlement-file", str(path), "--prose"],
                 capture_output=True, text=True, check=False,
             )
+
+    def _party(self, mechanism: str) -> str:
+        return ("debate_parties:\n  - id: critic\n    label: Critic\n"
+                f"    prompt: Find counterexamples.\n    mechanism: {mechanism}\n")
+
+    def _resolve_parties(self, parties_yaml: str) -> dict:
+        with tempfile.TemporaryDirectory(prefix="engine-debate-config-") as tmp:
+            root = Path(tmp)
+            task = root / "task.yaml"
+            task.write_text(parties_yaml)
+            result = subprocess.run(
+                [*self.task_command, "config", "resolve", "--name", "debate-parties",
+                 "--project-root", str(root), "--user-config", str(root / "none.yaml"),
+                 "--project-config", str(root / "none.yaml"),
+                 "--task-config-file", str(task), "--json"],
+                capture_output=True, text=True, check=True,
+            )
+        return json.loads(result.stdout)
 
     def _machine_validate(self, nodes: str, skills: str):
         settlement = (
@@ -81,7 +89,7 @@ class CodexPackageContractTestCase(unittest.TestCase):
             path.write_text(f"{settlement}session_dir: {Path(tmp).resolve()}\n"
                             f"task_folder: {(Path(tmp) / 'task').resolve()}\n")
             return subprocess.run(
-                [*TASK, "session", "validate", "skill-run", "--dir", tmp,
+                [*self.task_command, "session", "validate", "skill-run", "--dir", tmp,
                  "--settlement-file", str(path), "--prose"],
                 capture_output=True, text=True, check=False,
             )
@@ -90,7 +98,7 @@ class CodexPackageContractTestCase(unittest.TestCase):
                               task: str | None, *extra: str) -> str:
         with tempfile.TemporaryDirectory(prefix="engine-seat-config-") as tmp:
             root = Path(tmp)
-            args = [*TASK, "config", "resolve", "--name", "converge-seats",
+            args = [*self.task_command, "config", "resolve", "--name", "converge-seats",
                     "--project-root", str(root)]
             for flag, text in (("--user-config", user), ("--project-config", project),
                                ("--task-config-file", task)):

@@ -3,10 +3,8 @@
 Host paths use registered Gear commands for task and Converge, and
 the bootgear overrides in `.bootgear/config/`. Shared configuration is read from the repo root. Subprocesses run in scratch dirs, never in the repo.
 """
-import importlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -24,11 +22,9 @@ from settlement_fixture import valid_settlement
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HOST_ROOT_VAR = "CLAUDE_PLUGIN_ROOT" if HOST == "claude" else "PLUGIN_ROOT"
-ENGINE_SRC = PLUGIN_DIR / "src"
 MACHINES = PLUGIN_DIR / "state-machines"
 REFERENCES = PLUGIN_DIR / "references"
 OVERRIDES = REPO_ROOT / ".bootgear" / "config"
-TASK_TYPES = ("ticket-writing", "ticket-to-pr", "triage", "change-review", "design-doc", "artefact-review")
 # Static project override node sets.
 OVERRIDE_NODES = {
     "change-review": {"clarify", "disposition", "failed", "fix", "inspect", "review",
@@ -65,50 +61,8 @@ CUT_EVIDENCE = ("--evidence", "entry-points=no caller reaches it",
                 "--evidence", "blast-radius=one row per call",
                 "--evidence", "affected-count=one record",
                 "--evidence", "files-touched=a.py")
-# The docs/engine.md overview writes the types in prose.
-PROSE_NAMES = {
-    "ticket writing": "ticket-writing",
-    "ticket-to-pr": "ticket-to-pr",
-    "triage": "triage",
-    "change review": "change-review",
-    "design docs": "design-doc",
-    "artefact review": "artefact-review",
-}
-# A reminder that names `spec` as the skill to draft with. A "does not: call `spec`" clause
-# does not match.
-DRAFT_WITH_SPEC = re.compile(r"\b(?:with|using|via|by)\s+(?:the\s+)?`?(?:/|\$)?spec`?(?![\w-])")
 SCRUBBED = ("BOOTGEAR_OUTPUT", "BOOTGEAR_PROG", "GEAR_CALLER_CWD", "VIRTUAL_ENV",
             "BOOTGEAR_HOST", "CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT")
-SETTLEMENT_MACHINE = """\
-name: fixture
-nodes:
-  clarify:
-    next: [ticket]
-  ticket:
-    next: [ticket-review]
-  ticket-review:
-    next: [succeeded]
-  succeeded:
-    terminal: true
-  failed:
-    terminal: true
-"""
-BODY = """\
-## Problem
-The export drops rows.
-
-## Outcome
-Every row exports.
-
-## Acceptance criteria
-- An export of 3 rows has 3 rows.
-
-## Scope
-The export command only.
-
-## Verification notes
-Run the export on the fixture.
-"""
 
 
 def _uv_dirs() -> dict[str, str]:
@@ -148,12 +102,6 @@ def _load_yaml(path: Path):
     return yaml.safe_load(path.read_text())
 
 
-def _session_module():
-    if str(ENGINE_SRC) not in sys.path:
-        sys.path.insert(0, str(ENGINE_SRC))
-    return importlib.import_module("engine.session")
-
-
 def _rule(rule: dict) -> dict:
     """A cutoff rule's sorted reach and impact sets. `status` is a report filter, not a D3 criterion."""
     return {key: sorted(value) for key, value in rule.items() if key != "status"}
@@ -187,50 +135,6 @@ class Scratch(unittest.TestCase):
         return subprocess.run([*CONVERGE_COMMAND, *args], capture_output=True, text=True,
                               check=False, cwd=self.project, env=_env(self.home, self.data))
 
-    # -- settlements and ledgers -------------------------------------------------------
-
-    def _settlement(self, task_type, extra=""):
-        text = valid_settlement(SETTLEMENT_MACHINE, extra=extra)
-        return text.replace("task_type: ticket-to-pr\n", f"task_type: {task_type}\n", 1)
-
-    def _validate(self, task_type, extra=""):
-        path = self.tmp / f"settlement-{task_type}.txt"
-        path.write_text(self._settlement(task_type, extra) + f"session_dir: {self.session_dir}\n")
-        return self._task("session", "validate", "run-1", "--dir", str(self.session_dir),
-                          "--settlement-file", str(path), "--prose")
-
-    def _init(self, run_id, task_type, extra="", *flags):
-        path = self.tmp / f"init-{run_id}.txt"
-        path.write_text(self._settlement(task_type, extra))
-        return self._task("session", "init", run_id, "--dir", str(self.session_dir),
-                          "--settlement-file", str(path), "--prose", *flags)
-
-    def _ledger(self, run_id, task_type, stored=""):
-        """An initialized ledger; `stored` lines are added to its stored settlement."""
-        result = self._init(run_id, task_type)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        path = self.session_dir / f"{run_id}.md"
-        if stored:
-            text = path.read_text()
-            path.write_text(text.replace("\n\n## decisions\n",
-                                         f"\n{stored.rstrip()}\n\n## decisions\n", 1))
-        return path
-
-    def _ticket(self, run_id):
-        return self.session_dir / f"{run_id}.artifacts" / "issue.md"
-
-    def _ticket_run(self, run_id="tw-run"):
-        ledger = self._ledger(run_id, "ticket-writing")
-        moved = self._task("state", "transition", run_id, "--dir", str(self.session_dir),
-                           "--to", "ticket", "--reason", "draft the body", "--prose")
-        self.assertEqual(moved.returncode, 0, moved.stderr)
-        return ledger
-
-    def _write(self, run_id, body):
-        body_file = self.tmp / f"body-{run_id}.md"
-        body_file.write_text(body)
-        return self._task("session", "write-ticket", run_id, "--dir", str(self.session_dir),
-                          "--body-file", str(body_file), "--prose")
 
     # -- converge slates ---------------------------------------------------------------
 

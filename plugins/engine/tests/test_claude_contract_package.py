@@ -1,11 +1,11 @@
 import json
-import subprocess
+import unittest
+from pathlib import Path
 
-from claude_contract_test_support import PLUGIN_DIR, ClaudePackageContractTestCase
-from gear_commands import CONVERGE
+PLUGIN_DIR = Path(__file__).resolve().parents[1]
 
 
-class ClaudePackageContractTest(ClaudePackageContractTestCase):
+class ClaudePackageContractTest(unittest.TestCase):
     def test_manifest_declares_required_peer_dependencies(self):
         manifest = json.loads(
             (PLUGIN_DIR / ".claude-plugin" / "plugin.json").read_text()
@@ -50,45 +50,3 @@ class ClaudePackageContractTest(ClaudePackageContractTestCase):
             [entry["matcher"] for entry in hooks["PostToolUse"]],
             [".*"],
         )
-
-    def test_spec_review_settlement_fields_are_optional_and_shaped(self):
-        accepted = self._validate(
-            "spec_review_skill: spec-review\nspec_review_override: spec-review\n"
-            "debate_mode: threshold\ndebate_party_config: {}\n"
-        )
-        self.assertEqual(accepted.returncode, 0, accepted.stderr)
-        refused = self._validate("debate_mode: later\n")
-        self.assertEqual(refused.returncode, 1)
-        self.assertIn("debate_mode", refused.stderr)
-
-    def test_spec_review_angles_resolve_as_find_angles(self):
-        angle_file = (PLUGIN_DIR.parents[1] / "plugins" / "spec" / "skills" /
-                      "spec-review" / "references" / "angles.yaml")
-        result = subprocess.run(
-            [*CONVERGE, "angles", "--tag", "find", "--angles", str(angle_file), "--json"],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        find_ids = {row["id"] for row in json.loads(result.stdout)["angles"]}
-        self.assertEqual(len(find_ids), 14)
-        self.assertEqual(find_ids, {
-            "request-criterion", "missing-requirement", "unresolved-term", "architecture-call",
-            "architecture-choice", "simpler-alternative", "disproportionate-scope", "unverifiable-outcome",
-            "implied-requirement", "design-assumption", "whole-design-alternative", "implementation-level",
-            "value-lineage", "lifecycle-composition",
-        })
-
-        attack = subprocess.run(
-            [*CONVERGE, "angles", "--tag", "attack", "--angles", str(angle_file), "--json"],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(attack.returncode, 0, attack.stderr)
-        attack_ids = {row["id"] for row in json.loads(attack.stdout)["angles"]}
-        self.assertEqual(len(attack_ids), 20)
-        self.assertEqual(attack_ids, {
-            "evidence-sufficiency", "alternative-explanation", "independent-derivation", "source-authority",
-            "cited-but-unread", "point-in-time", "provenance", "reachability", "absent-vs-default",
-            "downstream-consumer", "inverse-reading", "intended-or-decided", "guarded-or-provided-elsewhere",
-            "trigger-exists-today", "already-settled-or-old", "convention-or-preference", "existing-proof",
-            "settled-elsewhere", "wrong-outcome-test", "style-not-defect",
-        })

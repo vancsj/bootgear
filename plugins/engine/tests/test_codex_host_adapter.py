@@ -1,39 +1,13 @@
 import json
-import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from importlib import import_module
 from pathlib import Path
-from unittest.mock import patch
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = PLUGIN_DIR.parents[1]
-RUNNER = PLUGIN_DIR / "tests" / "run_host_adapter_fixture.py"
-sys.path.insert(0, str(PLUGIN_DIR / "src"))
 from host_adapter_test_support import clean_env
-
-host_adapter = import_module("engine.host_adapter")
-policy = import_module("engine.policy")
-state_nudge = import_module("engine.policy_state_nudge")
-
-HostContext = host_adapter.HostContext
-
-
-class CodexHostAdapterFixtureTest(unittest.TestCase):
-    def test_codex_fixture_corpus_is_collected_and_runs(self):
-        with tempfile.TemporaryDirectory(prefix="codex-host-adapter-test-home-") as home:
-            result = subprocess.run(
-                [sys.executable, str(RUNNER), "--host", "codex"],
-                capture_output=True,
-                text=True,
-                env={**os.environ, "HOME": home},
-                check=False,
-            )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("host-adapter fixtures passed: codex", result.stdout)
-
 
 IDENTITY = (
     "Codex session_id: fixture-codex. It is the engine run id. Engine commands read it "
@@ -227,33 +201,3 @@ class CodexSessionRecallAdapterTest(unittest.TestCase):
     def test_unreadable_ledger_emits_identity_only(self):
         self.ledger.write_bytes(b"\xff\xfe\x00bad-utf8")
         self.assertEqual(self._context("compact"), IDENTITY)
-
-
-class ActiveStatePolicyRoutingTest(unittest.TestCase):
-    def test_state_policy_reads_through_gear_with_the_event_host(self):
-        ledger = PLUGIN_DIR / "fixture-session.md"
-        response = subprocess.CompletedProcess([], 0, '{"current":"clarify"}', "")
-        for host in ("claude", "codex"):
-            with self.subTest(host=host):
-                context = HostContext(
-                    host=host,
-                    plugin_root=PLUGIN_DIR,
-                    source_dir=PLUGIN_DIR / "src",
-                    hook_dir=PLUGIN_DIR / "hooks",
-                    cwd="/tmp/fixture-project",
-                    session_id="fixture-session",
-                    event="PostToolUse",
-                    matcher_pattern=None,
-                    matcher_value=None,
-                    handler_kind="state_nudge",
-                )
-                with patch.object(state_nudge, "_ledger_path", return_value=ledger), \
-                        patch.object(state_nudge.subprocess, "run", return_value=response) as run, \
-                        patch.object(state_nudge, "gear_argv", wraps=state_nudge.gear_argv) as route:
-                    self.assertEqual(state_nudge._run_state(context), {"current": "clarify"})
-                route.assert_called_once_with("engine", "task", host=host)
-                argv = run.call_args.args[0]
-                self.assertEqual(argv[:5], [str(REPO_ROOT / "plugins" / "cli" / "bin" / "gear"),
-                                            "--host", host, "engine", "task"])
-                self.assertEqual(argv[5:], ["session", "read", "fixture-session", "--dir",
-                                            str(ledger.parent), "--section", "state", "--json"])

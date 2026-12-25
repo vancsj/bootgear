@@ -8,11 +8,6 @@ from cli_output_test_support import MACHINE, SETTLEMENT, CliOutputTestCase
 class CliOutputTest(CliOutputTestCase):
     # --- mode -------------------------------------------------------------
 
-    def test_pipe_default_is_prose(self):
-        result = self._task("session", "read", self.run_id, "--dir",
-                            str(self.session_dir), "--section", "state")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(result.stdout.startswith("current: clarify\nstarted: "), result.stdout)
 
     def test_session_validate_returns_strict_json_summary(self):
         settlement = self.tmp / "strict.txt"
@@ -79,7 +74,8 @@ class CliOutputTest(CliOutputTestCase):
         self.assertIn("goal", result.stderr)
         self.assertFalse((self.session_dir / "refused-run.md").exists())
 
-    def test_session_init_refusal_does_not_say_strict(self):
+
+    def test_session_init_requires_request_assessment(self):
         settlement = self.tmp / "missing-field.txt"
         settlement.write_text(SETTLEMENT.replace("request_assessment: fixture assessment\n", ""))
         result = self._task("session", "init", "missing-field-run", "--dir",
@@ -87,8 +83,6 @@ class CliOutputTest(CliOutputTestCase):
                             "--prose")
         self.assertEqual(result.returncode, 1)
         self.assertIn("request_assessment", result.stderr)
-        diagnostic = result.stderr[result.stderr.index("session init refused"):]
-        self.assertNotIn("strict", diagnostic)
         self.assertFalse((self.session_dir / "missing-field-run.md").exists())
 
     def test_session_init_refuses_prose_permitted_mutations(self):

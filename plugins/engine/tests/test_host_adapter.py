@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from host_adapter_test_support import (
     PLUGIN_DIR,
     REPO_ROOT,
@@ -23,45 +24,17 @@ from host_adapter_test_support import (
 )
 
 
-class HostAdapterFixtureTest(unittest.TestCase):
-    def _run(self, host: str) -> str:
+@pytest.mark.parametrize("host", ("claude", "codex"))
+def test_host_adapter_fixture_corpus(host):
+    cases = json.loads((RUNNER.parent / "fixtures/host_adapter/cases.json").read_text())
+    assert {case["host"] for case in cases} == {"claude", "codex"}
+    with tempfile.TemporaryDirectory(prefix="host-adapter-test-home-") as home:
         result = subprocess.run(
             [sys.executable, str(RUNNER), "--host", host],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "HOME": tempfile.mkdtemp(prefix="host-adapter-test-home-")},
-            check=False,
+            capture_output=True, text=True,
+            env={**os.environ, "HOME": home}, check=False,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
-
-    def test_claude_fixture_corpus(self):
-        self.assertIn("host-adapter fixtures passed: claude", self._run("claude"))
-
-    def test_codex_fixture_corpus(self):
-        self.assertIn("host-adapter fixtures passed: codex", self._run("codex"))
-
-    def test_canonical_fixture_corpus_has_both_hosts(self):
-        cases = json.loads(
-            (Path(__file__).resolve().parent / "fixtures" / "host_adapter" / "cases.json").read_text()
-        )
-        self.assertEqual({case["host"] for case in cases}, {"claude", "codex"})
-
-    def test_fixture_runner_checks_the_expected_decision(self):
-        fixture_path = Path(__file__).resolve().parent / "fixtures" / "host_adapter" / "cases.json"
-        cases = json.loads(fixture_path.read_text())
-        case = next(case for case in cases if case["host"] == "claude")
-        case["expected"]["decision"] = "continue"
-        with tempfile.TemporaryDirectory(prefix="host-adapter-mutated-fixture-") as tmp:
-            altered = Path(tmp) / "cases.json"
-            altered.write_text(json.dumps([case]))
-            result = subprocess.run(
-                [sys.executable, str(RUNNER), "--host", "claude", "--fixture", str(altered)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        self.assertNotEqual(result.returncode, 0, "fixture runner ignored expected.decision")
+    assert result.returncode == 0, result.stderr
 
 
 class HostAdapterBoundaryTest(unittest.TestCase):

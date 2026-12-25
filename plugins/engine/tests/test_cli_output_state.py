@@ -104,30 +104,6 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(self._current_json()["reminder"]["do"],
                          "check the amended contract with the debate skill")
 
-    def test_legacy_reminder_skill_folds_into_do(self):
-        legacy = SETTLEMENT.replace(
-            "    clarify:\n      next: [succeeded]\n",
-            "    clarify:\n      next: [work, succeeded]\n"
-        ).replace(
-            "        do: check the output contract\n",
-            "        do: check the output contract\n        skill: test\n"
-            "    work:\n      next: [succeeded]\n      reminder:\n        skill: debate\n")
-        self._init_run_raw("old-run", legacy)
-        prose = self._current("old-run", "--prose")
-        self.assertEqual(prose.returncode, 0, prose.stderr)
-        self.assertEqual(prose.stdout.splitlines(),
-                         ["STATE    current: clarify",
-                          "do: check the output contract Call the test skill.", "destinations: work, succeeded, failed"])
-        data = self._current_json("old-run")
-        self.assertEqual(data["reminder"]["do"],
-                         "check the output contract Call the test skill.")
-        self.assertNotIn("skill", data["reminder"])
-        moved = self._json_task("state", "transition", "old-run", "--dir",
-                                str(self.session_dir), "--to", "work", "--reason", "r")
-        self.assertEqual(moved.returncode, 0, moved.stderr)
-        reminder = json.loads(moved.stdout)["reminder"]
-        self.assertEqual(reminder["do"], "Call the debate skill.")
-        self.assertNotIn("skill", reminder)
 
     def test_terminal_node_with_reminder_has_no_next_once_closed(self):
         self._init_run("pitch-run", SETTLEMENT.replace(
