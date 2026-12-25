@@ -16,12 +16,12 @@ from conftest import (
     FILE_ARGS,
     FILE_EVIDENCE,
     FINDER,
+    GAP,
     GEAR_COMMAND,
     MAIN,
     R1,
     R2,
     Converge,
-    GAP,
 )
 
 TASK = {"steps": {"cut": "both", "gap_hunt": False, "escalate": True},

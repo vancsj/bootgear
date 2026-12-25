@@ -19,6 +19,10 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
+GAP_RULE = ("find what the lenses missed; a finding is only a defect in behavior, interface, security "
+            f"or data; file at most {model.GAP_TEST_CLAIMS} claims about missing tests, with lens "
+            f"{model.TEST_LENS}; file nothing about style, wording or preference; "
+            "do not repeat a claim in `filed`; report when done")
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
 
@@ -211,12 +215,15 @@ def package(slate: Slate, actor: str, role_host: str,
                     ["reason"], ["use only when the angle's tell does not apply"])
 
     if actor == model.GAP_HUNTER and phase == "gap-hunt":
-        rule = "find what the lenses missed; report when done"
+        rule = GAP_RULE
         if slate.mode != "finding":
             rule += (f"; this slate's mode is {slate.mode}; lens {model.CLAIM_LENS} is for the "
                      "artifact's own assertions"
                      + ("; file every claim with lens claims" if slate.mode == "claim" else ""))
-        items.append({"action": "gap-hunt", "rule": rule})
+        # Only these fields: the gap hunter reads the source itself, not another seat's evidence.
+        filed = [{"id": claim.id, "lens": claim.lens, "loc": claim.loc, "claim": claim.text}
+                 for claim in slate.claims.values()]
+        items.append({"action": "gap-hunt", "rule": rule, "filed": filed})
         definitions.update(("find", angle["id"]) for angle in slate.angles if angle["tag"] == "find")
         add("file", {"origin": "gap-hunt", "lens": "", "angle": "", "loc": "", "claim": "",
                      "trigger": "", "evidence": "", "tier": ""},

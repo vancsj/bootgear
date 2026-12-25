@@ -2,7 +2,7 @@
 per claim, the orchestrator writes neither."""
 from __future__ import annotations
 
-from conftest import GAP, BATCH_1, CUTTER, FINDER, MAIN, R1, R2, Converge
+from conftest import BATCH_1, CUTTER, FINDER, GAP, MAIN, R1, R2, Converge
 
 
 def test_finder_cannot_cut_own_claim(cv: Converge) -> None:

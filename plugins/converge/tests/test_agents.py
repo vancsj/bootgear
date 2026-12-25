@@ -1,7 +1,7 @@
 """Agent budget: at most caps.agents distinct ids per slate, main included."""
 from __future__ import annotations
 
-from conftest import GAP, BATCH_1, CUTTER, DISABLED, FINDER, MAIN, R1, R2, Converge
+from conftest import BATCH_1, CUTTER, DISABLED, FINDER, GAP, MAIN, R1, R2, Converge
 
 
 def test_fifth_agent_allowed_sixth_refused(cv: Converge) -> None:

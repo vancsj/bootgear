@@ -19,11 +19,11 @@ from conftest import (
     CUT_EVIDENCE_MAP,
     CUTTER,
     FINDER,
+    GAP,
     MAIN,
     R1,
     R2,
     Converge,
-    GAP,
 )
 
 CHECK = {"tell": "t", "evidence": "read a.py:10", "searches": "rg x", "positive_control": "x found"}

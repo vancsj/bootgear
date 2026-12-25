@@ -376,8 +376,8 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
     native = [seat for seat in advisors if (entry := store.state["seats"].get(seat)) and entry["occupant"]
               and not coordination.linked(store, seat)]
     if require_advisor and native:
-        _refuse([f"release a seated native refuter or gap hunter ({', '.join(native)}) before opening "
-                 "a review that requires an external advisor"])
+        _refuse([(f"release a seated native refuter or gap hunter ({', '.join(native)}) before opening "
+                  "a review that requires an external advisor")])
     active.update(advisors=advisors, advisor_launch=launch_argv, advisor_required=require_advisor, advisor_gaps={})
     profiles = native_profiles.profiles(slate)
     participants = []

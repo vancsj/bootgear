@@ -7,7 +7,16 @@ from typing import Any
 
 from converge import ledger, model, protocol
 
-from conftest import GAP, BATCH_1, DISABLED, FINDER, GEAR_COMMAND, MAIN, R1, R2, Converge
+from conftest import (
+    BATCH_1,
+    DISABLED,
+    FINDER,
+    GAP,
+    GEAR_COMMAND,
+    MAIN,
+    R1,
+    Converge,
+)
 
 
 def _slate(cv: Converge) -> model.Slate:

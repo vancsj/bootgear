@@ -213,6 +213,7 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     origin = ledger.enum(event, "origin", model.ORIGIN, problems)
     if origin == "gap-hunt":
         _gap_owner(slate, event, problems)
+        _gap_test_cap(slate, event, problems)
     loc = event.get("loc")
     if not isinstance(loc, str) or not model.LOC_RE.match(loc):
         problems.append(f"`loc` is {loc!r}. {LOC_FORMAT}")
@@ -258,6 +259,16 @@ def _gap_owner(slate: Slate, event: dict[str, Any], problems: list[str]) -> None
         problems.append("file: gap-hunt claims are filed after find coverage is complete")
     elif assignments.parallel(slate) and slate_phase(slate) != "gap-hunt":
         problems.append("file: parallel gap-hunt claims are filed during the open gap hunt")
+
+
+def _gap_test_cap(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
+    if event.get("lens") != model.TEST_LENS:
+        return
+    filed = sum(claim.origin == "gap-hunt" and claim.lens == model.TEST_LENS
+                for claim in slate.claims.values())
+    if filed >= model.GAP_TEST_CLAIMS:
+        problems.append(f"file: the gap hunt takes at most {model.GAP_TEST_CLAIMS} claims with lens "
+                        f"{model.TEST_LENS}; {filed} are filed")
 
 
 def _mode_lens(slate: Slate, lens: str | None, problems: list[str]) -> None:

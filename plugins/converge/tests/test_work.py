@@ -17,6 +17,7 @@ from conftest import (
     BATCH_1,
     CUT_EVIDENCE_MAP,
     DISABLED,
+    GAP,
     GEAR,
     GEAR_ARGS,
     HOST,
@@ -25,7 +26,6 @@ from conftest import (
     R2,
     REPO_ROOT,
     Converge,
-    GAP,
 )
 
 

@@ -1,6 +1,7 @@
 """The gap hunter seat: ownership of the gap hunt, role refusals and the claim path."""
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -8,7 +9,18 @@ from converge import assignments, correction, ledger
 from converge import work as work_model
 from test_plan_discovery import _call, _request
 
-from conftest import BATCH_1, CUTTER, DISABLED, FINDER, GAP, HOST, MAIN, R1, R2, Converge
+from conftest import (
+    BATCH_1,
+    CUTTER,
+    DISABLED,
+    FINDER,
+    GAP,
+    HOST,
+    MAIN,
+    R1,
+    R2,
+    Converge,
+)
 
 ONE_BATCH = {"angles": {"disable": DISABLED}}
 
@@ -153,3 +165,63 @@ def test_correction_command_keeps_the_gap_hunt_when_the_source_has_one(cv: Conve
     _open(cv)
     command = correction.recovery(ledger.read(cv.path(), "s1"))["command"]
     assert "--no-gap-hunt" not in command.split()
+
+
+RULES = ("a finding is only a defect in behavior, interface, security or data",
+         "at most 3 claims about missing tests, with lens tests",
+         "file nothing about style, wording or preference",
+         "do not repeat a claim in `filed`")
+
+
+def _private_slate(cv: Converge) -> None:
+    """One claim of the finder, whose evidence and trigger the gap hunter must not get."""
+    cv.init("s1", "correctness,security", MAIN, config=ONE_BATCH)
+    cv.file(agent=FINDER, claim="None crashes the parser", evidence="private-evidence", loc="src/a.py:7")
+    cv.cover()
+
+
+def test_gap_hunt_item_carries_the_rule_and_only_the_filed_claim_fields(cv: Converge) -> None:
+    _private_slate(cv)
+    package = _work(cv, GAP, GAP)
+    [item] = package["items"]
+    assert set(item) == {"action", "rule", "filed"}
+    assert item["filed"] == [{"id": "F001", "lens": "correctness", "loc": "src/a.py:7",
+                              "claim": "None crashes the parser"}]
+    for text in RULES:
+        assert text in item["rule"]
+    everything = json.dumps(package)
+    assert "private-evidence" not in everything
+    assert "caller passes None" not in everything
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+def test_planned_gap_hunt_work_holds_no_evidence_of_another_seat(cv: Converge, host: str) -> None:
+    _private_slate(cv)
+    request = _request(cv)
+    request.update(discover=False, seat=GAP, role=GAP)
+    result = _call(request, host)
+    assert result.returncode == 0, result.stderr
+    [item] = json.loads(result.stdout)["work"]["items"]
+    assert [row["claim"] for row in item["filed"]] == ["None crashes the parser"]
+    assert "private-evidence" not in result.stdout
+    assert "caller passes None" not in result.stdout
+
+
+def test_a_fourth_gap_hunt_claim_about_tests_is_refused(cv: Converge) -> None:
+    _open(cv)
+    for n in range(3):
+        _gap_claim(cv, f"missing test {n}", lens="tests", angle="a label")
+    before = cv.path().read_bytes()
+    refusal = _gap_claim(cv, "missing test 3", lens="tests", angle="a label", code=2)
+    assert "file: the gap hunt takes at most 3 claims with lens tests; 3 are filed" in refusal
+    assert cv.path().read_bytes() == before
+    assert _gap_claim(cv, "a lost write") == "F004"
+    assert "at most 3 claims with lens tests" in " ".join(cv("file", "--help").stdout.split())
+
+
+def test_the_test_cap_counts_gap_hunt_claims_only(cv: Converge) -> None:
+    cv.init("s1", "tests", MAIN, config=ONE_BATCH)
+    for n in range(3):
+        cv.file(lens="tests", claim=f"lens claim {n}")
+    cv.cover(lenses=("tests",))
+    assert _gap_claim(cv, "a missing test", lens="tests", angle="a label") == "F004"

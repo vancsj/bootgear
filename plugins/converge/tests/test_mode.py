@@ -474,7 +474,7 @@ def test_finding_mode_gap_hunt_work_is_unchanged(cv: Converge) -> None:
     _cover(cv, "correctness")
     package = work_model.package(ledger.read(cv.path(), "s1"), GAP, "claude")
     [item] = [item for item in package["items"] if item["action"] == "gap-hunt"]
-    assert item["rule"] == "find what the lenses missed; report when done"
+    assert item["rule"] == work_model.GAP_RULE
 
 
 def test_find_work_for_the_claims_lens_names_its_cap(cv: Converge) -> None:

@@ -133,7 +133,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     config_args(p, root_help="project directory for .bootgear/config layers and git refs/converge/<slate> snapshots")
 
     p = command("file", cmd_file, write=True)
-    p.description = "File a supported claim. Every claim requires lens and angle. origin=lens uses an init lens; gap-hunt belongs to gap-hunter."
+    p.description = ("File a supported claim. Every claim requires lens and angle. origin=lens uses an init lens; "
+                     "gap-hunt belongs to gap-hunter, which files at most 3 claims with lens tests.")
     p.add_argument("--lens")
     p.add_argument("--angle", help="a saved angle id for origin `lens`, a free one-line label for origin `gap-hunt`")
     p.add_argument("--loc", required=True)

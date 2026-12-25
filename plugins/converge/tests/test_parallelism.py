@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from converge import ledger
 from converge import work as work_model
 
-from conftest import GAP, BATCH_1, DISABLED, HOST, MAIN, Converge
+from conftest import BATCH_1, DISABLED, GAP, HOST, MAIN, Converge
 
 
 def test_parallelism_defaults_and_effective_budget_are_saved(cv: Converge) -> None:
