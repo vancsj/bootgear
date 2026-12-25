@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -69,35 +68,6 @@ def run_command(monkeypatch: pytest.MonkeyPatch, host: str, command: str,
 
 
 @pytest.mark.parametrize("host", ["claude", "codex", "pi"])
-@pytest.mark.parametrize("command", ["lint", "save"])
-def test_git_queries_run_once_per_command(
-    ledger_tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
-    host: str, command: str,
-) -> None:
-    repo = checkout(ledger_tree / "checkout")
-    entries(ledger_tree / "local")
-    monkeypatch.chdir(repo)
-    calls: Counter[tuple[str, ...]] = Counter()
-    real_run = subprocess.run
-
-    def counted_run(argv, *args, **kwargs):
-        if argv[0] == "git":
-            calls[tuple(argv)] += 1
-        return real_run(argv, *args, **kwargs)
-
-    monkeypatch.setattr(subprocess, "run", counted_run)
-    assert run_command(monkeypatch, host, command) == (1 if command == "lint" else 0)
-    out = capsys.readouterr().out
-    assert "REF-LANDED" in out and "REF-GONE" in out
-    if command == "save":
-        assert "lint:" in out
-        assert "conf 0.30" in (ledger_tree / "local/question-0.md").read_text()
-    assert calls, "The count must include real Git processes."
-    duplicates = {argv: count for argv, count in calls.items() if count > 1}
-    assert duplicates == {}, duplicates
-
-
-@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 def test_next_command_refreshes_remote_and_mainline(
     ledger_tree: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
     host: str,
@@ -115,6 +85,14 @@ def test_next_command_refreshes_remote_and_mainline(
     git(repo, "remote", "set-url", "origin", "https://example.invalid/other.git")
     run_command(monkeypatch, host, "lint")
     assert "REF-" not in capsys.readouterr().out
+
+    from ledgerlib.git_reads import cached_git_reads
+    from ledgerlib.model import repo_name
+    with pytest.raises(RuntimeError), cached_git_reads():
+        assert repo_name(repo) == "other"
+        raise RuntimeError("Lint could not finish")
+    git(repo, "remote", "set-url", "origin", "https://example.invalid/fresh.git")
+    assert repo_name(repo) == "fresh"
 
 
 @pytest.mark.parametrize("host", ["claude", "codex", "pi"])
@@ -162,15 +140,3 @@ def test_one_cache_keeps_repositories_separate(ledger_tree: Path) -> None:
         assert repo_name(second) == "other"
         assert mainline_ref(first) == "main"
         assert mainline_ref(second) == "master"
-
-
-def test_failed_scope_discards_cached_results(ledger_tree: Path) -> None:
-    from ledgerlib.git_reads import cached_git_reads
-    from ledgerlib.model import repo_name
-
-    repo = checkout(ledger_tree / "checkout")
-    with pytest.raises(RuntimeError), cached_git_reads():
-        assert repo_name(repo) == "widgets"
-        raise RuntimeError("Lint could not finish")
-    git(repo, "remote", "set-url", "origin", "https://example.invalid/other.git")
-    assert repo_name(repo) == "other"

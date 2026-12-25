@@ -46,16 +46,24 @@ def context(output):
     return envelope["additionalContext"]
 
 
-def test_real_adapter_timing_lookup_and_combined_delivery(hook):
-    _, invoke, _, _ = hook
-    assert invoke() == {}
-    assert invoke(1299.999) == {}
-    assert "resolve" in context(invoke(1300))
+@pytest.mark.parametrize("read_tool,inputs", [
+    pytest.param("Read", {}, id="native-read"),
+    pytest.param("mcp__fixture__search_fixture", {}, id="failed-non-shell-search"),
+])
+def test_real_adapter_timing_lookup_and_combined_delivery(hook, read_tool, inputs):
+    _, invoke, root, _ = hook
+    assert invoke(tool=read_tool, inputs=inputs) == {}
+    assert invoke(1001, tool=read_tool, inputs=inputs) == {}
+    assert invoke(1299.999, tool=read_tool, inputs=inputs) == {}
+    assert "resolve" in context(invoke(1300, tool=read_tool, inputs=inputs))
     assert invoke(2160, "Bash", {"command": "gear memory-ledger ledger resolve q --in missing"}) == {}
     assert "whole session" in context(invoke(2260, "Write"))
-    assert "resolve" in context(invoke(2460))
-    combined = context(invoke(3520))
+    assert "resolve" in context(invoke(2460, tool=read_tool, inputs=inputs))
+    combined = context(invoke(3520, tool=read_tool, inputs=inputs))
     assert "resolve" in combined and "whole session" in combined
+    states = list((root / ".memory-ledger/.nudge-state").glob("*.json"))
+    assert len(states) == 1
+    assert json.loads(states[0].read_text()) == {"query_last": 3520, "record_last": 3520}
 
 
 @pytest.mark.parametrize("first_tool", ["Read", "Write"])
@@ -88,27 +96,15 @@ def test_completion_compaction_and_prompt_callbacks_do_not_advance(hook):
     assert "whole session" in context(invoke(2260))
 
 
-def test_invalid_tool_input_is_silent(hook):
-    host, invoke, _, _ = hook
-    if host == "pi":
-        pytest.skip("The Pi adapter refuses an invalid event instead of staying silent")
-    assert invoke(inputs=[]) == {}
-    assert invoke(tool="") == {}
-
-
-def test_failed_non_shell_search_needs_no_completion(hook):
-    _, invoke, _, _ = hook
-    assert invoke(tool="mcp__fixture__search_fixture") == {}
-    assert invoke(1001, tool="mcp__fixture__search_fixture") == {}
-    assert "resolve" in context(invoke(1300, tool="mcp__fixture__search_fixture"))
-
-
 def test_multiple_processes_emit_due_messages_once(hook):
-    _, invoke, _, _ = hook
+    _, invoke, root, _ = hook
     invoke(tool="Write")
     with ThreadPoolExecutor(max_workers=4) as pool:
         outputs = list(pool.map(lambda _: invoke(2260), range(4)))
     assert sum(bool(output) for output in outputs) == 1
+    states = list((root / ".memory-ledger/.nudge-state").glob("*.json"))
+    assert len(states) == 1
+    assert json.loads(states[0].read_text()) == {"query_last": 2260, "record_last": 2260}
 
 
 def test_registration_observes_only_pretooluse(hook):

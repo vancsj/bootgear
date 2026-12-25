@@ -75,10 +75,16 @@ class VoteTest(unittest.TestCase):
         self.assertEqual(answer["evidence"], ["true"])
 
     def test_same_claim_on_a_similar_question_adds_a_vote(self) -> None:
-        r = self.vote("Should I run scripts with uv?", CLAIM, "test -n a")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("VOTED decisions/scripts-uv a1 n=2", r.stdout)
-        self.assertEqual(self.show_json()["answers"][0]["evidence"], ["true", "test -n a"])
+        cases = (("paraphrase", "Should I run scripts with uv?", CLAIM, "test -n a"),
+                 ("punctuation", QUESTION, "scripts run with uv, run --script.", "test -n d"))
+        expected = ["true"]
+        for case, question, claim, check in cases:
+            with self.subTest(case=case):
+                result = self.vote(question, claim, check)
+                expected.append(check)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"VOTED decisions/scripts-uv a1 n={len(expected)}", result.stdout)
+                self.assertEqual(self.show_json()["answers"][0]["evidence"], expected)
 
     def test_same_check_twice_is_unchanged(self) -> None:
         self.assertEqual(self.vote(QUESTION, CLAIM, "test -n b").returncode, 0)
@@ -93,11 +99,6 @@ class VoteTest(unittest.TestCase):
         self.assertIn("SAME-QUESTION decisions/scripts-uv", r.stdout)
         self.assertIn("NO-VOTE", r.stdout)
         self.assertEqual(self.show_json()["answers"][0]["evidence"], ["true"])
-
-    def test_claim_matching_ignores_case_and_punctuation(self) -> None:
-        r = self.vote(QUESTION, "scripts run with uv, run --script.", "test -n d")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("VOTED", r.stdout)
 
 
 if __name__ == "__main__":

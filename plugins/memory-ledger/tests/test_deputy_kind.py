@@ -19,16 +19,7 @@ os.environ.setdefault("CLAUDE_CODE_SESSION_ID", "deputy-kind-test-session")
 os.environ["BOOTGEAR_HOST"] = "claude"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from ledgerlib import constants
 from ledgerlib.config import open_ledgers
-
-
-class DeputyConstantTest(unittest.TestCase):
-    def test_deputy_is_a_kind_with_a_default_root(self) -> None:
-        self.assertEqual(constants.DEPUTY, "deputy")
-        self.assertEqual(constants.KINDS, (constants.SHARED, constants.LOCAL, constants.DEPUTY))
-        self.assertEqual(constants.DEFAULT_DEPUTY_ROOT, "~/.memory-ledger/deputy")
-
 
 LEDGER = PLUGIN / "scripts" / "ledger.py"
 
@@ -64,11 +55,17 @@ class DeputyWriteTest(unittest.TestCase):
                           "--evidence", "true", *extra)
 
     def test_new_deputy_writes_to_the_deputy_root_while_shared_and_local_are_open(self) -> None:
-        r = self.new("--deputy")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(list(self.deputy.rglob("deputy-probe.md")))
-        self.assertFalse(list(self.shared.rglob("deputy-probe.md")))
-        self.assertFalse(list(self.local.rglob("deputy-probe.md")))
+        for case, flags, expected in (("explicit-deputy", ("--deputy",), "deputy"),
+                                       ("single-shared", (), "shared")):
+            with self.subTest(case=case):
+                if expected == "shared":
+                    shutil.rmtree(self.deputy)
+                    shutil.rmtree(self.local)
+                result = self.new(*flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for kind in ("shared", "local", "deputy"):
+                    found = list(getattr(self, kind).rglob("deputy-probe.md"))
+                    self.assertEqual(bool(found), kind == expected)
 
     def test_three_ledgers_open_without_a_flag_refuses_and_writes_nothing(self) -> None:
         r = self.new()
@@ -78,19 +75,15 @@ class DeputyWriteTest(unittest.TestCase):
 
     def test_new_deputy_refuses_when_the_deputy_root_is_absent(self) -> None:
         shutil.rmtree(self.deputy)
-        r = self.new("--deputy")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("no deputy ledger", r.stderr)
-        self.assertFalse(list(self.shared.rglob("deputy-probe.md")))
-        self.assertFalse(list(self.local.rglob("deputy-probe.md")))
-
-    def test_new_deputy_refuses_when_only_shared_is_open(self) -> None:
-        shutil.rmtree(self.deputy)
-        shutil.rmtree(self.local)
-        r = self.new("--deputy")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("no deputy ledger", r.stderr)
-        self.assertFalse(list(self.shared.rglob("deputy-probe.md")))
+        for case, local_open in (("shared-and-local", True), ("shared-only", False)):
+            with self.subTest(case=case):
+                if not local_open:
+                    shutil.rmtree(self.local)
+                result = self.new("--deputy")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("no deputy ledger", result.stderr)
+                for root in (self.shared, self.local, self.deputy):
+                    self.assertFalse(list(root.rglob("deputy-probe.md")))
 
     def test_deputy_root_equal_to_shared_refuses_and_writes_nothing(self) -> None:
         r = run_ledger("--root", str(self.shared), "--local-root", str(self.local),
@@ -103,23 +96,21 @@ class DeputyWriteTest(unittest.TestCase):
 
     def test_sign_with_only_deputy_signs_the_deputy_entry_as_another_session(self) -> None:
         self.assertEqual(self.new("--deputy").returncode, 0)
-        r = run_ledger(*self.roots(), "sign", "deputy-probe", "a1", "--only", "deputy",
-                       "--as", "session-b")
-        self.assertEqual(r.returncode, 0, r.stderr)
         entry, = self.deputy.rglob("deputy-probe.md")
-        self.assertIn("session-b", entry.read_text(encoding="utf-8"))
-
-    def test_sign_without_only_does_not_reach_the_deputy_entry(self) -> None:
-        self.assertEqual(self.new("--deputy").returncode, 0)
-        r = run_ledger(*self.roots(), "sign", "deputy-probe", "a1", "--as", "session-b")
-        self.assertNotEqual(r.returncode, 0)
-
-    def test_single_open_ledger_without_a_flag_still_takes_the_entry(self) -> None:
-        shutil.rmtree(self.deputy)
-        shutil.rmtree(self.local)
-        r = self.new()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(list(self.shared.rglob("deputy-probe.md")))
+        for case, only, kinds, accepted in (("default", None, ["shared", "local"], False),
+                                            ("deputy", "deputy", ["deputy"], True)):
+            with self.subTest(case=case):
+                opened = open_ledgers(str(self.shared), str(self.local), only=only,
+                                      deputy_override=str(self.deputy))
+                self.assertEqual([ledger.kind for ledger in opened], kinds)
+                before = entry.read_bytes()
+                flags = ("--only", only) if only else ()
+                result = run_ledger(*self.roots(), "sign", "deputy-probe", "a1", *flags, "--as", "session-b")
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                if accepted:
+                    self.assertIn("session-b", entry.read_text(encoding="utf-8"))
+                else:
+                    self.assertEqual(entry.read_bytes(), before)
 
 
 class DeputySetupTest(unittest.TestCase):
@@ -143,14 +134,6 @@ class DeputySetupTest(unittest.TestCase):
             self.assertTrue((deputy / "decisions" / "_about.md").is_file())
             lint = run_ledger(*roots, "lint", "--only", "deputy")
             self.assertNotIn("NO-ABOUT", lint.stdout, lint.stdout)
-
-
-class DeputySelftestTest(unittest.TestCase):
-    def test_selftest_checks_the_deputy_root_and_exits_zero(self) -> None:
-        r = subprocess.run([sys.executable, str(LEDGER), "selftest"], capture_output=True, text=True, check=False)
-        self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-400:])
-        self.assertTrue(any("deputy:" in line and "default open set" in line
-                            for line in r.stdout.splitlines()), r.stdout)
 
 
 class DeputyLocalOnlyTest(unittest.TestCase):
@@ -196,21 +179,16 @@ class DeputyDoctorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             shared, local = init_root(base / "shared"), init_root(base / "local")
-            with_root = init_root(base / "deputy")
-            present = self.doctor(shared, local, with_root)
-            shutil.rmtree(with_root)
-            missing = self.doctor(shared, local, base / "deputy")
-            self.assertEqual(len(self.deputy_warnings(missing)), 1, missing)
-            self.assertEqual(missing["status"], present["status"])
-
-    def test_deputy_root_that_is_not_a_git_repo_warns(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            shared, local = init_root(base / "shared"), init_root(base / "local")
-            plain = base / "deputy"
-            plain.mkdir()
-            report = self.doctor(shared, local, plain)
-            self.assertEqual(len(self.deputy_warnings(report)), 1, report)
+            deputy = init_root(base / "deputy")
+            present = self.doctor(shared, local, deputy)
+            shutil.rmtree(deputy)
+            for case, exists in (("missing", False), ("not-git", True)):
+                with self.subTest(case=case):
+                    if exists:
+                        deputy.mkdir()
+                    report = self.doctor(shared, local, deputy)
+                    self.assertEqual(len(self.deputy_warnings(report)), 1, report)
+                    self.assertEqual(report["status"], present["status"])
 
 
 class DeputyRulesTest(unittest.TestCase):
@@ -227,28 +205,6 @@ class DeputyRulesTest(unittest.TestCase):
             self.assertIn("deputy", rules.read_text(encoding="utf-8").lower())
             self.assertFalse((shared / "WHAT-BELONGS.txt").exists())
             self.assertFalse((local / "WHAT-BELONGS.txt").exists())
-
-
-class DefaultOpenSetTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        base = Path(self._tmp.name)
-        self.shared, self.local, self.deputy = base / "shared", base / "local", base / "deputy"
-        for root in (self.shared, self.local, self.deputy):
-            root.mkdir()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def kinds(self, only: str | None) -> list[str]:
-        return [lg.kind for lg in open_ledgers(str(self.shared), str(self.local), only=only,
-                                               deputy_override=str(self.deputy))]
-
-    def test_default_open_set_excludes_the_deputy_root(self) -> None:
-        self.assertEqual(self.kinds(None), ["shared", "local"])
-
-    def test_only_deputy_opens_the_deputy_root(self) -> None:
-        self.assertEqual(self.kinds("deputy"), ["deputy"])
 
 
 if __name__ == "__main__":

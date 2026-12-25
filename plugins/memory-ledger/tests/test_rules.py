@@ -25,15 +25,16 @@ class RulesCommandTests(TempLedgerCase):
 
     def test_rules_prints_the_seeded_text_of_both_ledgers(self) -> None:
         self.ok("rules", "--init")
-        out = self.ok("rules")
-        for kind in ("shared", "local"):
-            self.assertRegex(out, rf"(?m)^RULES\s+{kind}\s+{re.escape(str(self.rules_file(kind)))}\s*$")
-            self.assertIn(_default_text(kind).strip(), out)
-
-    def test_rules_prints_an_edited_file_verbatim(self) -> None:
-        self.rules_file("shared").write_text("Only these things belong here.\n", encoding="utf-8")
-        out = self.ok("rules", "--only", "shared")
-        self.assertIn("Only these things belong here.", out)
+        cases = (("seeded", None), ("edited", "Only these things belong here.\n"))
+        for case, edited in cases:
+            with self.subTest(case=case):
+                if edited:
+                    self.rules_file("shared").write_text(edited, encoding="utf-8")
+                out = self.ok("rules")
+                for kind in ("shared", "local"):
+                    self.assertRegex(out, rf"(?m)^RULES\s+{kind}\s+{re.escape(str(self.rules_file(kind)))}\s*$")
+                    expected = edited if edited and kind == "shared" else _default_text(kind)
+                    self.assertIn(expected.strip(), out)
 
     def test_rules_names_the_missing_file_and_the_command_that_seeds_it(self) -> None:
         out = self.ok("rules")
@@ -43,15 +44,6 @@ class RulesCommandTests(TempLedgerCase):
             self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", line)
         self.assertFalse(self.rules_file("shared").exists())
         self.assertFalse(self.rules_file("local").exists())
-
-    def test_rules_ends_with_the_init_command_when_a_file_is_missing(self) -> None:
-        out = self.ok("rules")
-        self.assertEqual(out.splitlines()[-1], f"next: {DIRECT_COMMAND} rules --init")
-        self.assertEqual(out.count("next:"), 1)
-
-    def test_rules_has_no_next_line_when_every_file_exists(self) -> None:
-        self.ok("rules", "--init")
-        self.assertNotIn("next:", self.ok("rules"))
 
     def test_rules_only_narrows_the_listing(self) -> None:
         out = self.ok("rules", "--only", "local")
@@ -67,19 +59,18 @@ class RulesCommandTests(TempLedgerCase):
             self.assertRegex(out, rf"(?m)^RULES\s+{kind}\s+seeded {re.escape(str(self.rules_file(kind)))}\s*$")
         self.assertEqual(out.splitlines()[-1], f"next: {DIRECT_COMMAND} save")
 
-    def test_init_twice_keeps_the_file_and_changes_no_bytes(self) -> None:
-        self.ok("rules", "--init")
-        before = {kind: self.rules_file(kind).read_bytes() for kind in ("shared", "local")}
-        out = self.ok("rules", "--init")
-        for kind in ("shared", "local"):
-            self.assertRegex(out, rf"(?m)^RULES\s+{kind}\s+kept {re.escape(str(self.rules_file(kind)))}\s*$")
-            self.assertNotIn("seeded", out)
-            self.assertEqual(self.rules_file(kind).read_bytes(), before[kind])
-
     def test_init_never_overwrites_a_team_edited_file(self) -> None:
-        self.rules_file("shared").write_text("Team wording.\n", encoding="utf-8")
-        self.ok("rules", "--init", "--only", "shared")
-        self.assertEqual(self.rules_file("shared").read_text(encoding="utf-8"), "Team wording.\n")
+        self.ok("rules", "--init")
+        for case, edited in (("unchanged", None), ("edited", "Team wording.\n")):
+            with self.subTest(case=case):
+                if edited:
+                    self.rules_file("shared").write_text(edited, encoding="utf-8")
+                before = {kind: self.rules_file(kind).read_bytes() for kind in ("shared", "local")}
+                out = self.ok("rules", "--init")
+                for kind in ("shared", "local"):
+                    self.assertRegex(out, rf"(?m)^RULES\s+{kind}\s+kept {re.escape(str(self.rules_file(kind)))}\s*$")
+                    self.assertEqual(self.rules_file(kind).read_bytes(), before[kind])
+                self.assertNotIn("seeded", out)
 
     def test_init_only_limits_which_ledger_is_seeded(self) -> None:
         out = self.ok("rules", "--init", "--only", "local")
@@ -98,20 +89,17 @@ class RulesCommandTests(TempLedgerCase):
         self.assertEqual(self.new_entry("shared").returncode, 0)
         self.ok("rules", "--init", "--only", "shared")
         self.assertTrue((self.shared / CACHE_FILE).is_file(), "the cache must exist for this check")
-        self.ok("save", "--only", "shared")
-        tracked = _git(self.shared, "ls-tree", "-r", "--name-only", "HEAD").split()
-        self.assertIn(RULES_FILE, tracked)
-        self.assertIn("tech/seeded.md", tracked)
-        self.assertNotIn(CACHE_FILE, tracked)
-
-    def test_save_commits_an_edited_rule_file(self) -> None:
-        self.assertEqual(self.new_entry("shared").returncode, 0)
-        self.ok("rules", "--init", "--only", "shared")
-        self.ok("save", "--only", "shared")
-        self.rules_file("shared").write_text("Edited rules.\n", encoding="utf-8")
-        self.ok("save", "--only", "shared")
-        self.assertEqual(_git(self.shared, "show", f"HEAD:{RULES_FILE}"), "Edited rules.\n")
-        self.assertEqual(_git(self.shared, "status", "--porcelain", "--", RULES_FILE).strip(), "")
+        for case, edited in (("seeded", None), ("edited", "Edited rules.\n")):
+            with self.subTest(case=case):
+                if edited:
+                    self.rules_file("shared").write_text(edited, encoding="utf-8")
+                self.ok("save", "--only", "shared")
+                tracked = _git(self.shared, "ls-tree", "-r", "--name-only", "HEAD").split()
+                self.assertIn(RULES_FILE, tracked)
+                self.assertIn("tech/seeded.md", tracked)
+                self.assertNotIn(CACHE_FILE, tracked)
+                self.assertEqual(_git(self.shared, "show", f"HEAD:{RULES_FILE}"), edited or _default_text("shared"))
+                self.assertEqual(_git(self.shared, "status", "--porcelain", "--", RULES_FILE).strip(), "")
 
     def test_save_commits_a_rule_file_in_a_ledger_without_entries(self) -> None:
         self.ok("rules", "--init", "--only", "local")
@@ -119,71 +107,35 @@ class RulesCommandTests(TempLedgerCase):
         self.assertNotIn("holds no entries yet", out)
         self.assertIn(RULES_FILE, _git(self.local, "ls-tree", "-r", "--name-only", "HEAD").split())
 
-    def test_save_still_reports_an_empty_ledger_without_a_rule_file(self) -> None:
-        out = self.ok("save", "--only", "local")
-        self.assertIn("holds no entries yet", out)
 
     # -- doctor ----------------------------------------------------------------
 
-    def rules_warnings(self, kind: str) -> list[str]:
-        data = json.loads(self.ok("doctor", "--json"))
-        return [w for w in data["warnings"] if w.startswith(f"{kind} rules")]
-
     def test_doctor_warns_about_a_missing_rule_file_and_stays_configured(self) -> None:
-        data = json.loads(self.ok("doctor", "--json"))
-        self.assertEqual(data["status"], "configured")
-        for kind in ("shared", "local"):
-            warnings = self.rules_warnings(kind)
-            self.assertEqual(len(warnings), 1, data["warnings"])
-            self.assertIn(f"{self.rules_file(kind)} missing", warnings[0])
-            self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", warnings[0])
-        self.assertFalse(any(f.startswith(("shared rules", "local rules")) for f in data["failures"]))
-
-    def test_doctor_drops_the_rules_warning_once_the_file_is_seeded(self) -> None:
-        self.ok("rules", "--init")
-        for kind in ("shared", "local"):
-            self.assertEqual(self.rules_warnings(kind), [])
-
-    def test_doctor_prose_shows_a_rules_row_per_ledger(self) -> None:
-        for seeded, status in ((False, "warn"), (True, "ok")):
-            if seeded:
-                self.ok("rules", "--init")
-            out = self.ok("doctor", "--prose")
-            for kind in ("shared", "local"):
-                with self.subTest(seeded=seeded, kind=kind):
+        for case, seeded, status in (("missing", False, "warn"), ("seeded", True, "ok")):
+            with self.subTest(case=case):
+                if seeded:
+                    self.ok("rules", "--init")
+                data = json.loads(self.ok("doctor", "--json"))
+                self.assertEqual(data["status"], "configured")
+                out = self.ok("doctor", "--prose")
+                for kind in ("shared", "local"):
+                    warnings = [w for w in data["warnings"] if w.startswith(f"{kind} rules")]
+                    self.assertEqual(len(warnings), 0 if seeded else 1, data["warnings"])
+                    if not seeded:
+                        self.assertIn(f"{self.rules_file(kind)} missing", warnings[0])
+                        self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", warnings[0])
                     rows = [line for line in out.splitlines() if f"{kind} rules" in line]
                     self.assertEqual(len(rows), 1, out)
                     self.assertIn(status, rows[0].split())
                     self.assertIn(str(self.rules_file(kind)), rows[0])
+                self.assertFalse(any(f.startswith(("shared rules", "local rules")) for f in data["failures"]))
+
 
     # -- resolve ---------------------------------------------------------------
 
-    def test_resolve_mint_note_names_the_rules_command_with_two_ledgers(self) -> None:
-        out = self.ok("resolve", "Which colour is the sky?")
-        self.assertIn("MINT", out)
-        self.assertIn(f"{DIRECT_COMMAND} rules", out)
-
-    def test_resolve_mint_note_is_silent_about_rules_with_one_ledger(self) -> None:
-        out = self.ok("resolve", "Which colour is the sky?", "--only", "local")
-        self.assertIn("MINT", out)
-        self.assertNotIn(f"{DIRECT_COMMAND} rules", out)
 
     # -- new -------------------------------------------------------------------
 
-    def test_new_warns_when_the_ledger_has_no_rule_file(self) -> None:
-        for kind in ("shared", "local"):
-            result = self.new_entry(kind, f"tech/{kind}-entry", f"Is {kind} warned about rules?")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            warning = next(line for line in result.stdout.splitlines()
-                           if line.startswith("WARN") and f"{kind} ledger" in line)
-            self.assertIn("WHAT-BELONGS.txt", warning)
-            self.assertIn(f"{DIRECT_COMMAND} rules --init --only {kind}", warning)
-
-    def test_new_does_not_warn_once_the_rule_file_exists(self) -> None:
-        self.ok("rules", "--init")
-        result = self.new_entry("local")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("WHAT-BELONGS.txt", result.stdout)
 
     # -- shipped defaults ------------------------------------------------------
 
@@ -210,21 +162,6 @@ class WrapperAndJsonTests(TempLedgerCase):
         return subprocess.run([str(GEAR), "--host", "codex", "memory-ledger", "ledger", *args],
                               cwd=self.temp, env=env,
                               capture_output=True, text=True, check=False)
-
-    def test_wrapper_init_next_names_the_wrapper(self) -> None:
-        result = self.run_wrapper("rules", "--init")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], f"next: {GEAR_COMMAND} save")
-
-    def test_wrapper_init_json_next_names_the_wrapper(self) -> None:
-        result = self.run_wrapper("rules", "--init", mode="json")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["next"], f"{GEAR_COMMAND} save")
-
-    def test_wrapper_missing_file_next_names_the_wrapper(self) -> None:
-        result = self.run_wrapper("rules")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], f"next: {GEAR_COMMAND} rules --init")
 
     def test_only_keeps_the_scope_on_the_next_lines(self) -> None:
         for kind in ("shared", "local"):

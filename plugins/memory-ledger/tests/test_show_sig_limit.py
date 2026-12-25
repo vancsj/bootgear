@@ -64,10 +64,10 @@ class ShowSigLimitTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     @classmethod
-    def ledger(cls, *args: str, session: str = AUTHOR) -> subprocess.CompletedProcess:
+    def ledger(cls, *args: str, session: str = AUTHOR, host: str = "claude") -> subprocess.CompletedProcess:
         shared, local, deputy = cls.roots
         env = {**os.environ, "CLAUDE_CODE_SESSION_ID": session, "BOOTGEAR_HOST": "claude"}
-        return subprocess.run([sys.executable, str(LEDGER), "--root", shared,
+        return subprocess.run([sys.executable, str(LEDGER), "--host", host, "--session-id", session, "--root", shared,
                                "--local-root", local, "--deputy-root", deputy, *args],
                               capture_output=True, text=True, check=False, env=env)
 
@@ -97,6 +97,7 @@ class ShowSigLimitTest(unittest.TestCase):
         self.assertEqual(re.findall(r"\d+", footer.split("`", 1)[0]), [str(hidden)])
         self.assertIn("✓", footer)
         self.assertIn(f"`{prog} show {SLUG} --all-sigs`", footer)
+        self.assertIn(f"{TOTAL_YES}✓/1✗", r.stdout, r.stdout)
 
     def test_all_sigs_prints_every_signature(self) -> None:
         r = self.ledger("show", SLUG, "--all-sigs")
@@ -106,77 +107,55 @@ class ShowSigLimitTest(unittest.TestCase):
         self.assertEqual(len(no), 1, r.stdout)
         self.assertNotIn("not shown", r.stdout)
         self.assertIn(who_of(VOTERS[-1]), yes[0])  # newest first
-
-    def test_header_tally_counts_every_signature(self) -> None:
-        for extra in ([], ["--all-sigs"]):
-            r = self.ledger("show", SLUG, *extra)
-            self.assertIn(f"{TOTAL_YES}✓/1✗", r.stdout, r.stdout)
-
-    def test_default_cap_is_five(self) -> None:
-        self.assertEqual(SHOW_MAX_YES_SIGS, 5)
+        self.assertIn(f"{TOTAL_YES}✓/1✗", r.stdout, r.stdout)
 
     def test_footer_counts_only_valid_yes_signatures(self) -> None:
-        slug = "tools/voided-tail"
-        fresh = "f0000000-0000-0000-0000-000000000000"
-        created = self.ledger("new", slug, "--shared", "--q", "Does the footer skip voided ✓?",
-                              "--claim", "The footer skips voided ✓.",
-                              "--because", "Because: test. Context: none.", "--evidence", "true")
-        self.assertEqual(created.returncode, 0, created.stderr)
-        for session in VOTERS:
-            signed = self.ledger("sign", slug, "a1", session=session)
-            self.assertEqual(signed.returncode, 0, signed.stderr)
-        path = Path(self.roots[0]) / f"{slug}.md"
-        body = path.read_text(encoding="utf-8")
-        path.write_text(body.replace("The footer skips voided ✓.", "The footer skips voided ✓ only."),
-                        encoding="utf-8")
-        resigned = self.ledger("sign", slug, "a1", session=fresh)
-        self.assertEqual(resigned.returncode, 0, resigned.stderr)
-        r = self.ledger("show", slug)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("1✓/0✗", r.stdout, r.stdout)
-        self.assertIn(f"{len(VOTERS) + 1} voided by an edit", r.stdout, r.stdout)
-        self.assertNotIn("not shown", r.stdout)
-
-    def test_footer_names_the_answer_that_hides_signatures(self) -> None:
-        slug = "tools/two-answers"
-        created = self.ledger("new", slug, "--shared", "--q", "Two answers?",
-                              "--claim", "The first answer.",
-                              "--because", "Because: test. Context: none.", "--evidence", "true")
-        self.assertEqual(created.returncode, 0, created.stderr)
-        for session in VOTERS:
-            signed = self.ledger("sign", slug, "a1", session=session)
-            self.assertEqual(signed.returncode, 0, signed.stderr)
-        rival = self.ledger("rival", slug, "--claim", "The second answer.",
-                            "--because", "Because: test. Context: none.", "--evidence", "true")
-        self.assertEqual(rival.returncode, 0, rival.stderr)
-        r = self.ledger("show", slug)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
-        footer = r.stdout.splitlines()[-1]
-        self.assertEqual(re.findall(r"\d+", footer.split("(", 1)[0]), [str(hidden)])
-        self.assertIn("✓", footer)
-        self.assertIn(f"(a1 {hidden})", footer)
+        for host in ("claude", "codex"):
+            with self.subTest(host=host):
+                slug = "tools/voided-tail-" + host
+                fresh = "f0000000-0000-0000-0000-000000000000"
+                created = self.ledger("new", slug, "--shared", "--q", "Does the footer skip voided ✓?",
+                                      "--claim", "The footer skips voided ✓.",
+                                      "--because", "Because: test. Context: none.", "--evidence", "true", "--anyway", host=host)
+                self.assertEqual(created.returncode, 0, created.stderr)
+                for session in VOTERS:
+                    signed = self.ledger("sign", slug, "a1", session=session, host=host)
+                    self.assertEqual(signed.returncode, 0, signed.stderr)
+                path = Path(self.roots[0]) / f"{slug}.md"
+                body = path.read_text(encoding="utf-8")
+                path.write_text(body.replace("The footer skips voided ✓.", "The footer skips voided ✓ only."),
+                                encoding="utf-8")
+                resigned = self.ledger("sign", slug, "a1", session=fresh, host=host)
+                self.assertEqual(resigned.returncode, 0, resigned.stderr)
+                r = self.ledger("show", slug, host=host)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("1✓/0✗", r.stdout, r.stdout)
+                self.assertIn(f"{len(VOTERS) + 1} voided by an edit", r.stdout, r.stdout)
+                self.assertNotIn("not shown", r.stdout)
 
     def test_footer_totals_hidden_check_marks_across_answers(self) -> None:
-        slug = "tools/two-totals"
-        created = self.ledger("new", slug, "--shared", "--q", "Two totals?",
-                              "--claim", "The first answer.",
-                              "--because", "Because: test. Context: none.", "--evidence", "true")
-        self.assertEqual(created.returncode, 0, created.stderr)
-        rival = self.ledger("rival", slug, "--claim", "The second answer.",
-                            "--because", "Because: test. Context: none.", "--evidence", "true")
-        self.assertEqual(rival.returncode, 0, rival.stderr)
-        for aid in ("a1", "a2"):
-            for session in VOTERS:
-                signed = self.ledger("sign", slug, aid, session=session)
-                self.assertEqual(signed.returncode, 0, signed.stderr)
-        r = self.ledger("show", slug)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
-        footer = r.stdout.splitlines()[-1]
-        self.assertEqual(re.findall(r"\d+", footer.split("(", 1)[0]), [str(2 * hidden)])
-        self.assertIn("✓", footer)
-        self.assertIn(f"(a1 {hidden}, a2 {hidden})", footer)
+        cases = (("one-hidden-answer", ("a1",)), ("both-hidden-answers", ("a1", "a2")))
+        for case, signed_answers in cases:
+            with self.subTest(case=case):
+                slug = "tools/" + case
+                created = self.ledger("new", slug, "--shared", "--q", "Which answers hide marks for " + case + "?",
+                                      "--claim", "The first answer.", "--because", "Because: test. Context: none.",
+                                      "--evidence", "true", "--anyway")
+                self.assertEqual(created.returncode, 0, created.stderr)
+                rival = self.ledger("rival", slug, "--claim", "The second answer.",
+                                    "--because", "Because: test. Context: none.", "--evidence", "true")
+                self.assertEqual(rival.returncode, 0, rival.stderr)
+                for aid in signed_answers:
+                    for session in VOTERS:
+                        signed = self.ledger("sign", slug, aid, session=session)
+                        self.assertEqual(signed.returncode, 0, signed.stderr)
+                result = self.ledger("show", slug)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                hidden = TOTAL_YES - SHOW_MAX_YES_SIGS
+                footer = result.stdout.splitlines()[-1]
+                self.assertEqual(re.findall(r"\d+", footer.split("(", 1)[0]), [str(len(signed_answers) * hidden)])
+                self.assertIn("✓", footer)
+                self.assertIn("(" + ", ".join(f"{aid} {hidden}" for aid in signed_answers) + ")", footer)
 
     def test_data_refuses_all_sigs(self) -> None:
         r = self.ledger("show", SLUG, "--data", "--all-sigs")

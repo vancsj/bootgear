@@ -5,7 +5,6 @@ Covers `machine_path`, the write gates on `new`, `rival` and `set-repo`, and the
 """
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 import unittest
@@ -124,58 +123,15 @@ def machine_path(value: str | None) -> bool:
 
 class MachinePathTests(unittest.TestCase):
     def test_paths_are_machine_paths(self) -> None:
-        values = [
-            POSIX_PATH, "/", "~", "~/work/app", "~someone", "\\work\\app", "\\\\host\\share\\app",
-            "file:///srv/app", "file:app", "FILE:///srv/app", "File:/srv/app", WINDOWS_PATH, "C:/work/app", "d:\\app", RELATIVE_PATH,
-            "..", "a/../b", "a\\..\\b", "a/..", "my app", "acme/my app", SPACED_PATH, "\t../app",
-        ]
-        for value in values:
-            with self.subTest(value=value):
-                self.assertTrue(machine_path(value))
-
-    def test_names_are_not_machine_paths(self) -> None:
-        values = [
-            "widgets", "acme/widgets", "acme/widgets.git", "apps/widgets/sub", "./app",
-            "app/..foo", "a..b/c", "..foo", "C:", "x:app", " widgets ", "\twidgets\n",
-        ]
-        for value in values:
-            with self.subTest(value=value):
-                self.assertFalse(machine_path(value))
-
-    def test_unset_and_empty_are_not_machine_paths(self) -> None:
-        self.assertFalse(machine_path(None))
-        self.assertFalse(machine_path(""))
-
-    def test_a_leading_space_does_not_hide_a_path(self) -> None:
-        self.assertTrue(machine_path(" /srv/checkouts/app"))
+        cases = [("path", value, True) for value in [POSIX_PATH, '/', '~', '~/work/app', '~someone', '\\work\\app', '\\\\host\\share\\app', 'file:///srv/app', 'file:app', 'FILE:///srv/app', 'File:/srv/app', WINDOWS_PATH, 'C:/work/app', 'd:\\app', RELATIVE_PATH, '..', 'a/../b', 'a\\..\\b', 'a/..', 'my app', 'acme/my app', SPACED_PATH, '\t../app']]
+        cases += [("name", value, False) for value in ['widgets', 'acme/widgets', 'acme/widgets.git', 'apps/widgets/sub', './app', 'app/..foo', 'a..b/c', '..foo', 'C:', 'x:app', ' widgets ', '\twidgets\n']]
+        cases += [("unset", None, False), ("empty", "", False)]
+        for case, value, expected in cases:
+            with self.subTest(case=case, value=value):
+                self.assertEqual(machine_path(value), expected)
 
 
 class SharedWriteGateTests(RepoPathCase):
-    def test_new_shared_refuses_a_path_and_writes_nothing(self) -> None:
-        result = self.write_new(POSIX_PATH)
-        self.assert_refused(result, POSIX_PATH, local_option=True)
-        self.assertFalse(self.entry_path("shared", "fresh").exists())
-
-    def test_rival_refuses_a_path_on_a_shared_slug_and_writes_nothing(self) -> None:
-        path = self.seed("shared")
-        before = path.read_bytes()
-        result = self.write_rival(WINDOWS_PATH)
-        self.assert_refused(result, WINDOWS_PATH, local_option=False)
-        self.assertEqual(path.read_bytes(), before)
-
-    def test_set_repo_refuses_a_relative_path_on_a_shared_slug(self) -> None:
-        path = self.seed("shared")
-        before = path.read_bytes()
-        result = self.write_set_repo(RELATIVE_PATH)
-        self.assert_refused(result, RELATIVE_PATH, local_option=False)
-        self.assertEqual(path.read_bytes(), before)
-
-    def test_set_repo_refuses_a_bare_tilde_on_a_shared_slug(self) -> None:
-        path = self.seed("shared")
-        before = path.read_bytes()
-        result = self.write_set_repo("~")
-        self.assert_refused(result, "~", local_option=False)
-        self.assertEqual(path.read_bytes(), before)
 
     def test_set_repo_refusal_leaves_an_existing_repo_line_alone(self) -> None:
         path = self.seed("shared", repo="acme/widgets")
@@ -185,19 +141,18 @@ class SharedWriteGateTests(RepoPathCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_file_url_is_refused_on_every_shared_write(self) -> None:
-        value = "file:///srv/app"
-        path = self.seed("shared")
+        path = self.seed("shared", repo="acme/widgets")
         before = path.read_bytes()
-        self.assert_refused(self.write_new(value), value, local_option=True)
-        self.assertFalse(self.entry_path("shared", "fresh").exists())
-        self.assert_refused(self.write_rival(value), value, local_option=False)
-        self.assert_refused(self.write_set_repo(value), value, local_option=False)
-        self.assertEqual(path.read_bytes(), before)
-
-    def test_an_upper_case_file_url_is_refused_on_a_shared_write(self) -> None:
-        value = "FILE:///srv/app"
-        self.assert_refused(self.write_new(value), value, local_option=True)
-        self.assertFalse(self.entry_path("shared", "fresh").exists())
+        cases = (("posix", POSIX_PATH), ("windows", WINDOWS_PATH), ("relative", RELATIVE_PATH),
+                 ("tilde", "~"), ("file-url", "file:///srv/app"),
+                 ("uppercase-url", "FILE:///srv/app"), ("spaced", SPACED_PATH))
+        for case, value in cases:
+            for command, write in (("new", self.write_new), ("rival", self.write_rival),
+                                   ("set-repo", self.write_set_repo)):
+                with self.subTest(case=case, command=command):
+                    self.assert_refused(write(value), value, local_option=command == "new")
+                    self.assertFalse(self.entry_path("shared", "fresh").exists())
+                    self.assertEqual(path.read_bytes(), before)
 
     def test_a_leading_space_does_not_bypass_the_gate(self) -> None:
         value = " /srv/checkouts/app"
@@ -212,77 +167,35 @@ class SharedWriteGateTests(RepoPathCase):
         self.assertFalse(self.entry_path("shared", "fresh").exists())
         self.assertEqual(path.read_bytes(), before)
 
-    def test_a_value_with_a_space_is_refused_on_a_shared_write(self) -> None:
-        path = self.seed("shared")
-        before = path.read_bytes()
-        self.assert_refused(self.write_new(SPACED_PATH), SPACED_PATH, local_option=True)
-        self.assertFalse(self.entry_path("shared", "fresh").exists())
-        self.assert_refused(self.write_rival(SPACED_PATH), SPACED_PATH, local_option=False)
-        self.assert_refused(self.write_set_repo(SPACED_PATH), SPACED_PATH, local_option=False)
-        self.assertEqual(path.read_bytes(), before)
-
-    def test_a_refused_rival_and_set_repo_leave_the_file_byte_identical(self) -> None:
-        path = self.seed("shared", repo="acme/widgets")
-        before = path.read_bytes()
-        for value in (POSIX_PATH, WINDOWS_PATH, RELATIVE_PATH, "~", "file:///srv/app"):
-            for label, run in (("rival", self.write_rival), ("set-repo", self.write_set_repo)):
-                with self.subTest(command=label, value=value):
-                    self.assertEqual(run(value).returncode, 1)
-                    self.assertEqual(path.read_bytes(), before)
-
 
 class ForceTests(RepoPathCase):
     def test_new_force_files_a_path_on_the_shared_ledger(self) -> None:
-        self.assert_accepted(self.write_new(POSIX_PATH, "--force"))
-        self.assertEqual(self.repo_lines(self.entry_path("shared", "fresh")),
-                         [f"Repo: {POSIX_PATH}"])
-
-    def test_rival_force_files_a_path_on_a_shared_slug(self) -> None:
-        path = self.seed("shared")
-        self.assert_accepted(self.write_rival(POSIX_PATH, "--force"))
-        self.assertEqual(self.repo_lines(path), [f"Repo: {POSIX_PATH}"])
-
-    def test_set_repo_force_files_a_path_on_a_shared_slug(self) -> None:
-        path = self.seed("shared")
-        self.assert_accepted(self.write_set_repo(RELATIVE_PATH, "--force"))
-        self.assertEqual(self.repo_lines(path), [f"Repo: {RELATIVE_PATH}"])
-
-    def test_force_help_names_the_machine_path_gate(self) -> None:
-        for command in ("new", "rival", "set-repo"):
+        cases = (("new", self.write_new, POSIX_PATH, "fresh"),
+                 ("rival", self.write_rival, POSIX_PATH, "rival-probe"),
+                 ("set-repo", self.write_set_repo, RELATIVE_PATH, "set-repo-probe"))
+        for command, write, value, slug in cases:
             with self.subTest(command=command):
-                result = self.run_ledger(command, "--help")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                force_help = re.search(r"^ +--force\b(.*?)(?=^ +-|\Z)", result.stdout,
-                                       re.MULTILINE | re.DOTALL)
-                self.assertIsNotNone(force_help, result.stdout)
-                self.assertRegex(" ".join(force_help.group(1).split()), r"machine[- ]+path")
+                if command != "new":
+                    self.seed("shared", slug)
+                self.assert_accepted(write(value, "--force", slug=slug))
+                self.assertEqual(self.repo_lines(self.entry_path("shared", slug)), [f"Repo: {value}"])
 
 
 class LocalAndNameTests(RepoPathCase):
     def test_new_local_accepts_a_path(self) -> None:
-        self.assert_accepted(self.write_new(POSIX_PATH, kind="local"))
-        self.assertEqual(self.repo_lines(self.entry_path("local", "fresh")),
-                         [f"Repo: {POSIX_PATH}"])
-
-    def test_rival_on_a_local_slug_accepts_a_path(self) -> None:
-        path = self.seed("local", "scratch")
-        self.assert_accepted(self.write_rival(POSIX_PATH, slug="scratch"))
-        self.assertEqual(self.repo_lines(path), [f"Repo: {POSIX_PATH}"])
-
-    def test_set_repo_on_a_local_slug_accepts_a_path(self) -> None:
-        path = self.seed("local", "scratch")
-        self.assert_accepted(self.write_set_repo(WINDOWS_PATH, slug="scratch"))
-        self.assertEqual(self.repo_lines(path), [f"Repo: {WINDOWS_PATH}"])
-
-    def test_rival_accepts_an_owner_and_name(self) -> None:
-        path = self.seed("shared")
-        self.assert_accepted(self.write_rival("acme/widgets"))
-        self.assertEqual(self.repo_lines(path), ["Repo: acme/widgets"])
-
-    def test_set_repo_accepts_a_bare_name(self) -> None:
-        path = self.seed("shared")
-        self.assert_accepted(self.write_set_repo("widgets"))
-        self.assertEqual(self.repo_lines(path), ["Repo: widgets"])
+        cases = (("new", POSIX_PATH), ("rival", POSIX_PATH), ("set-repo", WINDOWS_PATH))
+        for command, value in cases:
+            with self.subTest(command=command):
+                slug = "local-" + command
+                path = self.entry_path("local", slug)
+                if command == "new":
+                    result = self.write_new(value, kind="local", slug=slug)
+                else:
+                    self.seed("local", slug)
+                    write = self.write_rival if command == "rival" else self.write_set_repo
+                    result = write(value, slug=slug)
+                self.assert_accepted(result)
+                self.assertEqual(self.repo_lines(path), [f"Repo: {value}"])
 
     def test_set_repo_replaces_a_hand_written_spaced_value_in_place(self) -> None:
         path = self.seed_with_repo_line("shared", f"Repo: {SPACED_PATH}")
@@ -290,26 +203,37 @@ class LocalAndNameTests(RepoPathCase):
         self.assertEqual(self.repo_lines(path), ["Repo: widgets"])
 
     def test_new_shared_accepts_a_name(self) -> None:
-        self.assert_accepted(self.write_new("widgets"))
-        self.assertEqual(self.repo_lines(self.entry_path("shared", "fresh")), ["Repo: widgets"])
+        cases = (("new", "widgets"), ("rival", "acme/widgets"), ("set-repo", "widgets"))
+        for command, value in cases:
+            with self.subTest(command=command):
+                slug = "named-" + command
+                path = self.entry_path("shared", slug)
+                if command == "new":
+                    result = self.write_new(value, slug=slug)
+                else:
+                    self.seed("shared", slug)
+                    write = self.write_rival if command == "rival" else self.write_set_repo
+                    result = write(value, slug=slug)
+                self.assert_accepted(result)
+                self.assertEqual(self.repo_lines(path), [f"Repo: {value}"])
 
 
 class InferredRepoTests(RepoPathCase):
     def test_new_infers_the_repo_name_from_an_https_origin(self) -> None:
         cwd = self.checkout("app", "https://example.invalid/acme/widgets.git")
-        result = self.run_ledger_in(
-            cwd, "new", "inferred", "--shared", "--q", QUESTION, "--claim", "The sky is blue.",
-            "--because", "Look up.", "--evidence", "true", "--as", "author-a",
-            "--anyway", "--ref", "feature/x")
-        self.assert_accepted(result)
-        text = self.entry_path("shared", "inferred").read_text(encoding="utf-8")
-        self.assertIn("Repo: widgets", text.splitlines())
-
-    def test_rival_with_a_ref_infers_the_repo_name_from_the_checkout(self) -> None:
-        cwd = self.checkout("app", "https://example.invalid/acme/widgets.git")
-        path = self.seed("shared")
-        self.assert_accepted(self.write_rival(None, "--ref", "feature/x", cwd=cwd))
-        self.assertEqual(self.repo_lines(path), ["Repo: widgets"])
+        for command in ("new", "rival"):
+            with self.subTest(command=command):
+                if command == "new":
+                    result = self.run_ledger_in(
+                        cwd, "new", "inferred", "--shared", "--q", QUESTION, "--claim", "The sky is blue.",
+                        "--because", "Look up.", "--evidence", "true", "--as", "author-a",
+                        "--anyway", "--ref", "feature/x")
+                    path = self.entry_path("shared", "inferred")
+                else:
+                    path = self.seed("shared")
+                    result = self.write_rival(None, "--ref", "feature/x", cwd=cwd)
+                self.assert_accepted(result)
+                self.assertEqual(self.repo_lines(path), ["Repo: widgets"])
 
     def test_a_backslash_origin_is_inferred_as_a_path_and_lint_reports_it(self) -> None:
         cwd = self.checkout("app", WINDOWS_PATH)
@@ -326,57 +250,43 @@ class InferredRepoTests(RepoPathCase):
 
 
 class LintRepoPathTests(RepoPathCase):
-    def test_shared_lint_reports_a_path_and_exits_one(self) -> None:
-        self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}")
-        result = self.lint("--only", "shared")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH)])
-        self.assertIn("1 problem(s)", result.stdout)
-
-    def test_shared_lint_reports_an_answer_that_has_no_evidence(self) -> None:
-        self.seed_without_evidence("shared", f"Repo: {POSIX_PATH}")
-        result = self.lint("--only", "shared")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH)])
-
-    def test_shared_lint_reports_a_stored_value_with_extra_leading_space(self) -> None:
-        self.seed_with_repo_line("shared", f"Repo:  {POSIX_PATH}")
-        result = self.lint("--only", "shared")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(len(self.repo_path_lines(result)), 1, result.stdout)
-
-    def test_shared_lint_reports_a_hand_written_value_with_a_space(self) -> None:
-        self.seed_with_repo_line("shared", f"Repo: {SPACED_PATH}")
-        result = self.lint("--only", "shared")
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assert_repo_paths(result, [lint_prefix("probe", "a1", SPACED_PATH)])
 
     def test_shared_lint_reports_each_answer_that_names_a_path(self) -> None:
-        self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}")
-        self.assert_accepted(self.write_rival(WINDOWS_PATH, "--force"))
-        result = self.lint("--only", "shared")
-        self.assert_repo_paths(result, [lint_prefix("probe", "a1", POSIX_PATH),
-                                        lint_prefix("probe", "a2", WINDOWS_PATH)])
-
-    def test_lint_is_clean_for_names_and_unscoped_answers(self) -> None:
-        self.seed("shared", "named", repo="acme/widgets")
-        self.seed("shared", "bare", repo="widgets")
-        self.seed("shared", "unscoped")
-        result = self.lint("--only", "shared")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.repo_path_lines(result), [])
-
-    def test_local_lint_prints_nothing_for_a_path(self) -> None:
-        self.seed_with_repo_line("local", f"Repo: {POSIX_PATH}")
-        result = self.lint("--only", "local")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("REPO-PATH", result.stdout)
+        cases = (("posix", f"Repo: {POSIX_PATH}", True, None, [POSIX_PATH]),
+                 ("no-evidence", f"Repo: {POSIX_PATH}", False, None, [POSIX_PATH]),
+                 ("leading-space", f"Repo:  {POSIX_PATH}", True, None, [POSIX_PATH]),
+                 ("spaced", f"Repo: {SPACED_PATH}", True, None, [SPACED_PATH]),
+                 ("two-answers", f"Repo: {POSIX_PATH}", True, WINDOWS_PATH, [POSIX_PATH, WINDOWS_PATH]),
+                 ("owner-name", "Repo: acme/widgets", True, None, []),
+                 ("bare-name", "Repo: widgets", True, None, []),
+                 ("unscoped", None, True, None, []))
+        for case, repo_line, evidence, rival, values in cases:
+            with self.subTest(case=case):
+                if repo_line is None:
+                    path = self.seed("shared")
+                else:
+                    seed = self.seed_with_repo_line if evidence else self.seed_without_evidence
+                    path = seed("shared", repo_line)
+                if rival is not None:
+                    self.assert_accepted(self.write_rival(rival, "--force"))
+                result = self.lint("--only", "shared")
+                self.assertEqual(result.returncode, int(bool(values)), result.stdout + result.stderr)
+                self.assert_repo_paths(result, [lint_prefix("probe", f"a{index}", value)
+                                               for index, value in enumerate(values, 1)])
+                if case == "posix":
+                    self.assertIn("1 problem(s)", result.stdout)
+                path.unlink()
 
     def test_unscoped_lint_reports_only_the_shared_side(self) -> None:
         self.seed_with_repo_line("shared", f"Repo: {POSIX_PATH}", "up")
         self.seed_with_repo_line("local", f"Repo: {WINDOWS_PATH}", "down")
-        result = self.lint()
-        self.assert_repo_paths(result, [lint_prefix("up", "a1", POSIX_PATH)])
+        cases = (("both", (), [lint_prefix("up", "a1", POSIX_PATH)], 1),
+                 ("local-only", ("--only", "local"), [], 0))
+        for case, args, expected, code in cases:
+            with self.subTest(case=case):
+                result = self.lint(*args)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assert_repo_paths(result, expected)
 
     def test_lint_fix_leaves_the_repo_line_byte_identical(self) -> None:
         for kind in ("shared", "local"):

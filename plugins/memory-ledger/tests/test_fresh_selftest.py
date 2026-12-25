@@ -23,24 +23,6 @@ def _environment(home: Path) -> dict[str, str]:
     }
 
 
-@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
-@pytest.mark.parametrize("launcher_host", ["claude", "codex"])
-def test_selftest_without_ledgers_or_user_config(
-    tmp_path: Path, host: str, launcher_host: str, shared_runtimes: Path,
-) -> None:
-    env = _environment(tmp_path)
-    result = subprocess.run(
-        [str(GEAR), "--host", launcher_host, "--root", str(REPO),
-         "memory-ledger", "ledger", "--host", host, "selftest"],
-        cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=30,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "all anchors hold" in result.stdout
-    if host == "pi":
-        assert "pi:mine-0000-0000" in result.stdout
-    assert not (tmp_path / ".memory-ledger").exists()
-
-
 @pytest.mark.parametrize("host", ["claude", "codex"])
 def test_doctor_reports_missing_first_install_roots(tmp_path: Path, host: str) -> None:
     env = _environment(tmp_path)
@@ -56,11 +38,24 @@ def test_doctor_reports_missing_first_install_roots(tmp_path: Path, host: str) -
     assert not (tmp_path / ".memory-ledger").exists()
 
 
-@pytest.mark.parametrize("host", ["claude", "codex"])
+@pytest.mark.parametrize("installation", ["checkout", "cache"], ids=["clean-checkout", "installed-cache"])
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 @pytest.mark.parametrize("launcher_host", ["claude", "codex"])
 def test_selftest_from_installed_cache_keeps_inventory_session(
-    tmp_path: Path, host: str, launcher_host: str,
+    tmp_path: Path, host: str, launcher_host: str, installation: str, shared_runtimes: Path,
 ) -> None:
+    if installation == "checkout":
+        env = _environment(tmp_path)
+        result = subprocess.run(
+            [str(GEAR), "--host", launcher_host, "--root", str(REPO),
+             "memory-ledger", "ledger", "--host", host, "selftest"],
+            cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "all anchors hold" in result.stdout
+        if host == "pi":
+            assert "pi:mine-0000-0000" in result.stdout
+        assert not (tmp_path / ".memory-ledger").exists()
+        return
     profile = tmp_path / "profile"
     records = []
     roots = {}

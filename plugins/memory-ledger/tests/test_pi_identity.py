@@ -7,18 +7,18 @@ from ledgerlib.identity import resolve_identity
 from ledgerlib.nudge_activity import classify
 
 
-def test_pi_signer_uses_the_full_native_session():
-    assert resolve_identity(InvocationContext(Path.cwd(), "pi", "full-native-id")) == "pi:full-native-id"
-
-
-def test_pi_refuses_a_conflicting_signer():
-    with pytest.raises(SystemExit, match="conflicts"):
-        resolve_identity(InvocationContext(Path.cwd(), "pi", "full-native-id"), "other")
-
-
-def test_pi_rejects_unsafe_session_with_host_diagnostic():
-    with pytest.raises(SystemExit, match="Pi session_id"):
-        resolve_identity(InvocationContext(Path.cwd(), "pi", "unsafe/id"))
+@pytest.mark.parametrize("session,signer,problem", [
+    pytest.param("full-native-id", None, None, id="full-native-session"),
+    pytest.param("full-native-id", "other", "conflicts", id="conflicting-signer"),
+    pytest.param("unsafe/id", None, "Pi session_id", id="unsafe-session"),
+])
+def test_pi_signer_uses_the_full_native_session(session, signer, problem):
+    context = InvocationContext(Path.cwd(), "pi", session)
+    if problem:
+        with pytest.raises(SystemExit, match=problem):
+            resolve_identity(context, signer)
+    else:
+        assert resolve_identity(context, signer) == "pi:full-native-id"
 
 
 def test_pi_search_and_worker_lookup_count_as_native_activity():

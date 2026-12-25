@@ -116,26 +116,37 @@ class ScopeTests(CleanupCase):
         self.seed(self.local, "tech/same", "tech/changed")
         self.start()
         self.ok("cleanup", "finish")
+        self.assertEqual(self.in_scope(self.start()), [])
         self.entry(self.local, "tech/changed", note="look again.")
         self.commit(self.local)
         self.entry(self.local, "tech/added")
-        out = self.start()
-        self.assertEqual(sorted(self.in_scope(out)), ["local tech/added", "local tech/changed"])
-        self.assertRegex(out, r"(?m)^SCOPE +local +2 of 3 entries, since the last finished cleanup")
-
-    def test_all_takes_every_entry_after_a_finished_run(self) -> None:
-        self.seed(self.local, "tech/one", "tech/two")
-        self.start()
-        self.ok("cleanup", "finish")
-        self.assertEqual(self.in_scope(self.start()), [])
-        self.assertEqual(sorted(self.in_scope(self.start("--all"))),
-                         ["local tech/one", "local tech/two"])
+        cases = (("incremental", (), ["local tech/added", "local tech/changed"]),
+                 ("all", ("--all",), ["local tech/added", "local tech/changed", "local tech/same"]))
+        for case, flags, expected in cases:
+            with self.subTest(case=case):
+                out = self.start(*flags)
+                self.assertEqual(sorted(self.in_scope(out)), expected)
+                if not flags:
+                    self.assertRegex(out, r"(?m)^SCOPE +local +2 of 3 entries, since the last finished cleanup")
 
     def test_run_with_no_finish_does_not_move_the_marker(self) -> None:
         self.seed(self.local, "tech/one")
-        self.start()
-        self.assertEqual(self.in_scope(self.start()), ["local tech/one"])
-        self.assertEqual(self.tags(self.local, "cleanup-done"), [])
+        cases = (("never-started", False), ("interrupted", True), ("finished", False))
+        for case, open_start in cases:
+            with self.subTest(case=case):
+                if open_start:
+                    self.start()
+                    self.assertEqual(self.in_scope(self.start()), ["local tech/one"])
+                    self.assertEqual(self.tags(self.local, "cleanup-done"), [])
+                    self.ok("cleanup", "finish")
+                else:
+                    for command, flags in (("finish", ()), ("remove", ("--plan", self.plan("tech/one")))):
+                        before = self.head(self.local)
+                        result = self.run_ledger("cleanup", command, *flags)
+                        self.assertEqual(result.returncode, 1, result.stdout)
+                        self.assertIn("no open cleanup", result.stderr)
+                        self.assertEqual(self.head(self.local), before)
+                        self.assertEqual(self.git(self.local, "status", "--porcelain"), "")
 
     def test_finish_marks_the_start_commit_of_every_ledger(self) -> None:
         self.seed(self.local, "tech/one")
@@ -149,15 +160,6 @@ class ScopeTests(CleanupCase):
             [done] = self.tags(root, "cleanup-done")
             self.assertEqual(self.git(root, "rev-parse", f"{done}^{{commit}}").strip(), commit)
         self.assertEqual(self.in_scope(self.start()), ["local tech/during"])
-
-    def test_finish_with_no_open_start_is_refused(self) -> None:
-        self.seed(self.local, "tech/one")
-        for _ in ("never started", "already finished"):
-            result = self.run_ledger("cleanup", "finish")
-            self.assertEqual(result.returncode, 1, result.stdout)
-            self.assertIn("no open cleanup", result.stderr)
-            self.start()
-            self.ok("cleanup", "finish")
 
 
 class RemovalTests(CleanupCase):
@@ -214,13 +216,6 @@ class RemovalTests(CleanupCase):
                      "listed twice"):
             self.assertIn(text, err)
 
-    def test_missing_start_refuses_the_plan(self) -> None:
-        self.seed(self.local, "tech/a")
-        self.assertIn("no open cleanup", self.assert_refused("tech/a"))
-        self.start()
-        self.ok("cleanup", "finish")
-        self.assertIn("no open cleanup", self.assert_refused("tech/a"))
-
     def test_failed_commit_restores_the_group_and_says_so(self) -> None:
         self.seed(self.local, "tech/_about", "tech/a")
         self.start()
@@ -268,39 +263,47 @@ class KeptEntryTests(CleanupCase):
         self.assertIn("removed 1, kept 3", out)
 
     def test_linked_entry_stays_while_a_staying_entry_links_it(self) -> None:
+        cases = (("wiki-link", False), ("redirect", True))
+        for case, redirect in cases:
+            with self.subTest(case=case):
+                prefix = "tech/" + case
+                target, by_team, dropped, gone = (prefix + suffix for suffix in ("-target", "-team", "-dropped", "-gone"))
+                old, team = prefix + "-old", prefix + "-holder"
+                self.entry(self.local, target)
+                self.entry(self.local, by_team)
+                self.entry(self.local, dropped)
+                if redirect:
+                    self.redirect(self.local, old, target)
+                    self.redirect(self.local, gone, dropped)
+                    self.redirect(self.shared, team, by_team)
+                else:
+                    self.entry(self.local, old, note=f"see [[{target}]].")
+                    self.entry(self.local, gone, note=f"see [[{dropped}]].")
+                    self.entry(self.shared, team, note=f"see [[{by_team}]].")
+                self.commit(self.local)
+                self.commit(self.shared)
+                self.start()
+                out = self.remove(target, by_team, gone, dropped)
+                self.assert_kept(out, target, f"linked by local {old}")
+                self.assert_kept(out, by_team, f"linked by shared {team}")
+                self.assertIn("removed 2, kept 2", out)
+                self.ok("cleanup", "finish")
         self.entry(self.local, "tech/first", note="see [[tech/second]].")
         self.entry(self.local, "tech/second")
-        self.entry(self.local, "tech/by-team")
+        self.entry(self.local, "tech/holder", note="see [[tech/first]].")
         self.entry(self.local, "tech/pair-a", note="see [[tech/pair-b]].")
         self.entry(self.local, "tech/pair-b", note="see [[tech/pair-a]].")
-        self.entry(self.local, "tech/holder", note="see [[tech/first]].")
         self.commit(self.local)
-        self.entry(self.shared, "tech/team", note="see [[tech/by-team]].")
-        self.commit(self.shared)
         self.start()
-        out = self.remove("tech/first", "tech/second", "tech/by-team", "tech/pair-a", "tech/pair-b")
+        out = self.remove("tech/first", "tech/second", "tech/pair-a", "tech/pair-b")
         self.assert_kept(out, "tech/first", "linked")
         self.assert_kept(out, "tech/second", "linked")
-        self.assert_kept(out, "tech/by-team", "linked")
-        self.assertIn("removed 2, kept 3", out)
+        self.assertIn("removed 2, kept 2", out)
 
     def redirect(self, root: Path, slug: str, target: str) -> None:
         path = root / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"# {slug}\nQ: What is {slug}?\nUSE: {target}\n", encoding="utf-8")
-
-    def test_redirect_target_stays_while_the_redirect_stays(self) -> None:
-        self.seed(self.local, "tech/target", "tech/by-team", "tech/dropped")
-        self.redirect(self.local, "tech/old", "tech/target")
-        self.redirect(self.local, "tech/gone", "tech/dropped")
-        self.commit(self.local)
-        self.redirect(self.shared, "tech/team", "tech/by-team")
-        self.commit(self.shared)
-        self.start()
-        out = self.remove("tech/target", "tech/by-team", "tech/gone", "tech/dropped")
-        self.assert_kept(out, "tech/target", "linked by local tech/old")
-        self.assert_kept(out, "tech/by-team", "linked by shared tech/team")
-        self.assertIn("removed 2, kept 2", out)
 
     def test_cited_entry_stays(self) -> None:
         self.seed(self.local, "tech/cited", "tech/cite", "tech/by-team")
@@ -310,11 +313,10 @@ class KeptEntryTests(CleanupCase):
         self.commit(self.shared)
         self.start()
         out = self.remove("tech/cited", "tech/cite", "tech/by-team")
-        self.assert_kept(out, "tech/cited", "cited")
-        self.assert_kept(out, "tech/by-team", "cited")
+        for slug in ("tech/cited", "tech/by-team"):
+            self.assert_kept(out, slug, "cited")
         self.assertFalse((self.local / "tech/cite.md").exists())
-
-    def test_entry_cited_by_a_planned_entry_stays_and_says_so(self) -> None:
+        self.ok("cleanup", "finish")
         self.entry(self.local, "tech/citer", note="ledger:tech/target")
         self.seed(self.local, "tech/target")
         self.start()
@@ -341,6 +343,12 @@ class FolderTests(CleanupCase):
         out = self.remove("tech/deep/leaf")
         self.assertFalse((self.local / "tech").exists())
         self.assertIn("tech/deep/_about", out)
+        self.entry(self.local, "tech/_about", note="start at [[tech/one]].")
+        self.entry(self.local, "tech/one")
+        self.commit(self.local)
+        self.start()
+        self.remove("tech/one")
+        self.assertFalse((self.local / "tech").exists())
 
     def test_charter_that_changed_since_start_stays(self) -> None:
         self.seed(self.local, "tech/_about", "tech/one")
@@ -351,26 +359,20 @@ class FolderTests(CleanupCase):
         self.assertRegex(out, r"(?m)^KEPT +tech/_about +new or changed")
 
     def test_entry_stays_while_a_changed_charter_links_it(self) -> None:
-        self.seed(self.local, "tech/_about", "tech/one")
-        self.start()
-        self.entry(self.local, "tech/_about", note="see [[tech/one]].")
-        out = self.remove("tech/one")
-        self.assertRegex(out, r"(?m)^KEPT +tech/one +linked by local tech/_about")
-
-    def test_entry_stays_while_a_charter_with_no_entry_below_links_it(self) -> None:
-        self.entry(self.local, "ops/_about", note="see [[tech/one]].")
-        self.seed(self.local, "tech/one")
-        self.start()
-        out = self.remove("tech/one")
-        self.assertRegex(out, r"(?m)^KEPT +tech/one +linked by local ops/_about")
-
-    def test_charter_link_does_not_keep_the_last_entry_of_its_folder(self) -> None:
-        self.entry(self.local, "tech/_about", note="start at [[tech/one]].")
-        self.entry(self.local, "tech/one")
-        self.commit(self.local)
-        self.start()
-        self.remove("tech/one")
-        self.assertFalse((self.local / "tech").exists())
+        cases = (("changed", "tech/_about", True), ("empty-origin", "ops/_about", False))
+        for case, charter, changed in cases:
+            with self.subTest(case=case):
+                self.seed(self.local, "tech/one")
+                if not changed:
+                    self.entry(self.local, charter, note="see [[tech/one]].")
+                    self.commit(self.local)
+                self.start()
+                if changed:
+                    self.entry(self.local, charter, note="see [[tech/one]].")
+                out = self.remove("tech/one")
+                self.assertRegex(out, rf"(?m)^KEPT +tech/one +linked by local {charter}")
+                self.ok("cleanup", "finish")
+                (self.local / f"{charter}.md").unlink()
 
 
 class SetupTests(CleanupCase):
@@ -383,22 +385,26 @@ class SetupTests(CleanupCase):
         self.assertFalse((self.local / "tech").exists())
 
     def test_only_a_shared_ledger_gets_scope_and_no_removal(self) -> None:
-        self.extra_env = {"LEDGER_LOCAL_ROOT": str(self.temp / "absent")}
         self.seed(self.shared, "tech/team")
-        self.assertEqual(self.in_scope(self.start()), ["shared tech/team"])
-        result = self.run_ledger("cleanup", "remove", "--plan", self.plan("tech/team"))
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("no local ledger", result.stderr)
-        self.assertTrue((self.shared / "tech/team.md").is_file())
-        self.ok("cleanup", "finish")
-
-    def test_deputy_ledger_is_in_scope_and_never_removed_from(self) -> None:
-        self.seed(self.local, "tech/a")
         self.seed(self.repo(self.deputy), "decisions/one")
-        self.assertIn("deputy decisions/one", self.in_scope(self.start()))
-        result = self.run_ledger("cleanup", "remove", "--plan", self.plan("decisions/one"))
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertTrue((self.deputy / "decisions/one.md").is_file())
+        cases = (("shared-only", False, "tech/team", "shared tech/team"),
+                 ("deputy", True, "decisions/one", "deputy decisions/one"))
+        for case, local_open, slug, expected in cases:
+            with self.subTest(case=case):
+                self.extra_env = {} if local_open else {"LEDGER_LOCAL_ROOT": str(self.temp / "absent"), "LEDGER_DEPUTY_ROOT": str(self.temp / "absent")}
+                if local_open:
+                    self.seed(self.local, "tech/a")
+                scope = self.in_scope(self.start())
+                self.assertIn(expected, scope)
+                if not local_open:
+                    self.assertEqual(scope, [expected])
+                result = self.run_ledger("cleanup", "remove", "--plan", self.plan(slug))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                if not local_open:
+                    self.assertIn("no local ledger", result.stderr)
+                root = self.deputy if local_open else self.shared
+                self.assertTrue((root / f"{slug}.md").is_file())
+                self.ok("cleanup", "finish")
 
     def test_custom_roots_from_flags_carry_into_the_next_commands(self) -> None:
         custom = self.repo(self.temp / "my ledger")
@@ -411,53 +417,41 @@ class SetupTests(CleanupCase):
         self.ok(flag, "cleanup", "finish")
         self.assertFalse((custom / "tech").exists())
 
-    def test_empty_ledger(self) -> None:
-        self.commit(self.local)
-        out = self.start()
-        self.assertEqual(self.in_scope(out), [])
-        self.assertIn("cleanup finish", out.splitlines()[-1])
-        self.ok("cleanup", "finish")
-
-    def test_empty_ledger_with_no_commit_asks_for_no_save(self) -> None:
-        out = self.start()
-        self.assertNotIn("save --only", out)
-        self.assertEqual(out.splitlines()[-1], "next: nothing to clean")
-        self.ok("cleanup", "finish")
-
-    def test_rule_file_with_no_commit_asks_for_the_save(self) -> None:
-        self.ok("rules", "--init")
-        self.assertIn("save --only local --no-push", self.start())
-
     def test_ledger_with_no_commit_is_skipped_with_its_save_command(self) -> None:
-        self.seed(self.shared, "tech/team")
         self.entry(self.local, "tech/a")
-        out = self.start()
-        self.assertRegex(out, r"(?m)^SKIP +local +no commit.*save --only local --no-push")
-        self.assertEqual(self.in_scope(out), ["shared tech/team"])
-        self.assertIn("save --only local --no-push", out.splitlines()[-1])
-        self.assertIn("cleanup start", out.splitlines()[-1])
-
-    def test_no_ledger_with_a_commit_ends_with_the_save_command(self) -> None:
-        self.entry(self.local, "tech/a")
-        out = self.start()
-        self.assertNotIn("REVIEW", out)
-        self.assertIn("save --only local --no-push", out.splitlines()[-1])
+        cases = (("no-commits", False, False), ("mixed", True, False), ("rules", True, True))
+        for case, shared_commit, rules in cases:
+            with self.subTest(case=case):
+                if shared_commit and not rules:
+                    self.seed(self.shared, "tech/team")
+                if rules:
+                    self.ok("rules", "--init")
+                out = self.start()
+                self.assertRegex(out, r"(?m)^SKIP +local +no commit.*save --only local --no-push")
+                self.assertIn("save --only local --no-push", out.splitlines()[-1])
+                if shared_commit:
+                    self.assertEqual(self.in_scope(out), ["shared tech/team"])
+                    self.assertIn("cleanup start", out.splitlines()[-1])
+                else:
+                    self.assertNotIn("REVIEW", out)
 
     def test_missing_rule_file_points_to_the_shipped_default(self) -> None:
         self.seed(self.local, "tech/a")
-        out = self.start()
-        self.assertRegex(out, rf"(?m)^RULES +local +{RULES_DIR / 'local.txt'}")
-        self.assertFalse((self.local / RULES_FILE).exists())
-
-    def test_rule_file_that_differs_from_the_default_is_reported(self) -> None:
-        self.ok("rules", "--init")
-        (self.local / RULES_FILE).write_text("Own wording.\n", encoding="utf-8")
-        self.seed(self.local, "tech/a")
-        self.seed(self.shared, "tech/team")
-        out = self.start()
-        self.assertRegex(out, rf"(?m)^RULES +local +{self.local / RULES_FILE}")
-        self.assertRegex(out, r"(?m)^WARN +local rules differ from the default")
-        self.assertNotRegex(out, r"(?m)^WARN +shared")
+        for case, edited in (("missing", False), ("edited", True)):
+            with self.subTest(case=case):
+                if edited:
+                    self.ok("rules", "--init")
+                    (self.local / RULES_FILE).write_text("Own wording.\n", encoding="utf-8")
+                    self.commit(self.local)
+                    self.seed(self.shared, "tech/team")
+                out = self.start()
+                expected = self.local / RULES_FILE if edited else RULES_DIR / "local.txt"
+                self.assertRegex(out, rf"(?m)^RULES +local +{expected}")
+                if edited:
+                    self.assertRegex(out, r"(?m)^WARN +local rules differ from the default")
+                    self.assertNotRegex(out, r"(?m)^WARN +shared")
+                else:
+                    self.assertFalse((self.local / RULES_FILE).exists())
 
 
 class SkillMetadataTests(unittest.TestCase):

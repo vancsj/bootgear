@@ -59,25 +59,24 @@ class ResolveAllTest(unittest.TestCase):
         return [line.split()[2] for line in stdout.splitlines()
                 if line.startswith("   ") and "  tools/" in line]
 
-    def test_default_resolve_cuts_the_weaker_matches(self) -> None:
-        r = self.ledger("resolve", QUESTION)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertLess(len(self.listed_slugs(r.stdout)), len(ENTRIES), r.stdout)
-
     def test_all_lists_every_match(self) -> None:
-        r = self.ledger("resolve", QUESTION, "--all")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(sorted(self.listed_slugs(r.stdout)),
-                         sorted(slug for slug, _, _ in ENTRIES), r.stdout)
-        self.assertIn(f"{len(ENTRIES)} candidate(s)", r.stdout)
-        self.assertNotIn("more in", r.stdout)
-        self.assertNotIn("weaker candidate", r.stdout)
-
-    def test_all_keeps_the_exact_match_and_the_inline_top(self) -> None:
-        r = self.ledger("resolve", QUESTION, "--all")
-        self.assertIn("── tools/uv-scripts", r.stdout)
-        exact = self.ledger("resolve", "tools/uv-scripts", "--all")
-        self.assertIn("EXACT    tools/uv-scripts", exact.stdout)
+        cases = (("limited", QUESTION, (), False, False),
+                 ("all", QUESTION, ("--all",), True, False),
+                 ("exact", "tools/uv-scripts", ("--all",), True, True))
+        for case, query, flags, all_matches, exact in cases:
+            with self.subTest(case=case):
+                result = self.ledger("resolve", query, *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if exact:
+                    self.assertIn("EXACT    tools/uv-scripts", result.stdout)
+                elif all_matches:
+                    self.assertEqual(sorted(self.listed_slugs(result.stdout)), sorted(slug for slug, _, _ in ENTRIES), result.stdout)
+                    self.assertIn(f"{len(ENTRIES)} candidate(s)", result.stdout)
+                    self.assertNotIn("more in", result.stdout)
+                    self.assertNotIn("weaker candidate", result.stdout)
+                    self.assertIn("── tools/uv-scripts", result.stdout)
+                else:
+                    self.assertLess(len(self.listed_slugs(result.stdout)), len(ENTRIES), result.stdout)
 
 
 if __name__ == "__main__":

@@ -14,10 +14,12 @@ Q = "Which colour is the sky?"
 
 
 class RefLintCase(TempLedgerCase):
-    def make_clone(self, branch: str) -> Path:
+    def make_clone(self, branch: str, name: str = "") -> Path:
         """A clone of `widgets.git` with one commit pushed to `origin/<branch>`."""
-        bare = self.temp / "widgets.git"
-        clone = self.temp / "widgets"
+        base = self.temp / name
+        base.mkdir(parents=True, exist_ok=True)
+        bare = base / "widgets.git"
+        clone = base / "widgets"
         subprocess.run(["git", "init", "--bare", "-q", "-b", branch, str(bare)], check=True)
         subprocess.run(["git", "clone", "-q", str(bare), str(clone)], check=True,
                        capture_output=True)
@@ -56,31 +58,27 @@ class SplitLintTests(RefLintCase):
 
     def test_a_split_answer_stops_reporting_once_a_rival_exists(self) -> None:
         self.new(self.temp, "tech/seed")
-        self.split(self.temp, "tech/seed", "a1")
-        self.assertRegex(self.lint(self.temp), r"SPLIT\s+tech/seed a1")
-        self.rival(self.temp, "tech/seed", "The sky is grey.")
-        self.assertNotIn("SPLIT", self.lint(self.temp))
-
-    def test_the_last_answer_of_an_entry_still_reports_a_split(self) -> None:
-        self.new(self.temp, "tech/two")
-        self.rival(self.temp, "tech/two", "The sky is grey.")
-        self.split(self.temp, "tech/two", "a2")
-        out = self.lint(self.temp)
-        self.assertRegex(out, r"SPLIT\s+tech/two a2")
-        self.assertNotRegex(out, r"SPLIT\s+tech/two a1")
+        cases = (("first-answer", "a1", "The sky is grey."),
+                 ("last-answer", "a2", "The sky is clear."))
+        for case, aid, rival in cases:
+            with self.subTest(case=case):
+                self.split(self.temp, "tech/seed", aid)
+                out = self.lint(self.temp)
+                self.assertRegex(out, rf"SPLIT\s+tech/seed {aid}")
+                if aid == "a2":
+                    self.assertNotRegex(out, r"SPLIT\s+tech/seed a1")
+                self.rival(self.temp, "tech/seed", rival)
+                self.assertNotIn("SPLIT", self.lint(self.temp))
 
 
 class MainlineRecognitionTests(RefLintCase):
-    def test_a_short_mainline_name_is_not_ref_checked(self) -> None:
-        clone = self.make_clone("master")
-        self.new(clone, "tech/short", "--ref", "master", "--repo", "widgets")
-        self.assertNotIn("REF-", self.lint(clone))
 
     def test_a_remote_mainline_name_is_not_ref_checked_under_a_configured_short_one(self) -> None:
         clone = self.make_clone("master")
-        self.new(clone, "tech/remote", "--ref", "origin/master", "--repo", "widgets")
-        env = {**self.env(), "LEDGER_REF": "master"}
-        self.assertNotIn("REF-", self.lint(clone, env))
+        for case, ref in (("short", "master"), ("remote", "origin/master")):
+            with self.subTest(case=case):
+                self.new(clone, "tech/" + case, "--ref", ref, "--repo", "widgets", "--anyway")
+                self.assertNotIn("REF-", self.lint(clone, {**self.env(), "LEDGER_REF": "master"}))
 
 
 class RefLandedTests(RefLintCase):
@@ -95,27 +93,23 @@ class RefLandedTests(RefLintCase):
 
 class RefGoneTests(RefLintCase):
     def test_a_mainline_sibling_silences_ref_gone_by_path_and_by_name(self) -> None:
-        clone = self.make_clone("main")
-        self.new(clone, "tech/by-path", "--ref", "ghost")
-        self.assertRegex(self.lint(clone), r"REF-GONE\s+tech/by-path a1")
-        self.rival(clone, "tech/by-path", "The sky is grey.", "--ref", "main", "--repo", str(clone))
-        self.assertNotIn("REF-", self.lint(clone))
-        self.new(clone, "tech/by-name", "--ref", "ghost", question="How tall is the old tower?")
-        self.rival(clone, "tech/by-name", "The sky is grey.", "--ref", "main", "--repo", "widgets")
-        self.assertNotIn("REF-", self.lint(clone))
-
-    def test_a_mainline_sibling_in_another_repo_keeps_ref_gone(self) -> None:
-        clone = self.make_clone("main")
-        self.new(clone, "tech/other", "--ref", "ghost")
-        self.rival(clone, "tech/other", "The sky is grey.", "--ref", "main", "--repo", "otherrepo")
-        self.assertRegex(self.lint(clone), r"REF-GONE\s+tech/other a1")
-
-    def test_without_a_detectable_mainline_a_refless_sibling_keeps_ref_gone(self) -> None:
-        """A sibling without a `Ref:` is not a mainline sibling when no mainline can be found."""
-        clone = self.make_clone("trunk")
-        self.new(clone, "tech/none", "--ref", "ghost")
-        self.rival(clone, "tech/none", "The sky is grey.", "--repo", "widgets")
-        self.assertRegex(self.lint(clone), r"REF-GONE\s+tech/none a1")
+        cases = (("by-path", "main", "path", "main", False),
+                 ("by-name", "main", "widgets", "main", False),
+                 ("other-repo", "main", "otherrepo", "main", True),
+                 ("no-mainline", "trunk", "widgets", None, True))
+        for case, branch, repo, ref, gone in cases:
+            with self.subTest(case=case):
+                clone = self.make_clone(branch, name=case)
+                slug = "tech/" + case
+                self.new(clone, slug, "--ref", "ghost", "--anyway")
+                self.assertRegex(self.lint(clone), rf"REF-GONE\s+{slug} a1")
+                extra = ("--ref", ref) if ref else ()
+                self.rival(clone, slug, "The sky is grey.", "--repo", str(clone) if repo == "path" else repo, *extra)
+                out = self.lint(clone)
+                if gone:
+                    self.assertRegex(out, rf"REF-GONE\s+{slug} a1")
+                else:
+                    self.assertNotRegex(out, rf"REF-\S+\s+{slug} a1")
 
     def test_a_ref_without_a_repo_still_reports_ref_unscoped(self) -> None:
         """A `Ref:` with no `Repo:` is still reported as unscoped."""

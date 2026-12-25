@@ -125,27 +125,24 @@ class RuleFileGuardTests(TempLedgerCase):
                 self.assertRegex(prose.stdout, rf"(?m)^warn\s+shared rules\s+.*{problem}")
 
     def test_save_does_not_stage_the_path(self) -> None:
-        for shape in self.SHAPES:
-            with self.subTest(shape=shape):
+        cases = [(shape, True) for shape in self.SHAPES] + [("outside_link", False)]
+        for shape, entries in cases:
+            with self.subTest(shape=shape, entries=entries):
                 self.setUp()
-                self.assertEqual(self.new_entry("shared").returncode, 0)
+                if entries:
+                    self.assertEqual(self.new_entry("shared").returncode, 0)
                 self.make(shape)
                 result = self.run_ledger("save", "--only", "shared", "--no-push")
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
                 self.assert_clean(result)
                 self.assertRegex(result.stdout, rf"(?m)^WARN\s+.*{re.escape(RULES_FILE)}.*not staged")
-                tracked = _git(self.shared, "ls-tree", "-r", "--name-only", "HEAD").split()
-                self.assertIn("tech/seeded.md", tracked)
-                self.assertNotIn(RULES_FILE, tracked)
+                if entries:
+                    tracked = _git(self.shared, "ls-tree", "-r", "--name-only", "HEAD").split()
+                    self.assertIn("tech/seeded.md", tracked)
+                    self.assertNotIn(RULES_FILE, tracked)
+                else:
+                    self.assertIn("holds no entries yet", result.stdout)
                 self.assert_outside_untouched(shape)
-
-    def test_save_with_no_entries_still_warns(self) -> None:
-        self.outside_link("local")
-        result = self.run_ledger("save", "--only", "local", "--no-push")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_clean(result)
-        self.assertRegex(result.stdout, r"(?m)^WARN\s+.*not staged")
-        self.assertIn("holds no entries yet", result.stdout)
 
     def stage_rules(self, root: Path) -> None:
         _git(root, "add", "-f", "--", RULES_FILE)
