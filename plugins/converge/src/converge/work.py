@@ -266,11 +266,12 @@ def package(slate: Slate, actor: str, role_host: str,
             elif kind == "attack":
                 names = row["angles"] if batch != protocol.FRESH_EYE else [""]
                 definitions.update(("attack", name) for name in row["angles"])
+                conditions = ["include only checks with no refutation; record refutations separately"]
+                if batch == protocol.FRESH_EYE:
+                    conditions.append("Use unused names. Set last=true per claim. Use checks=[] to close saved checks.")
                 add("no-refutation", {**base, "checks": [_check(name) for name in names]},
                     ["checks[].angle", "checks[].tell", "checks[].evidence", "checks[].searches",
-                     "checks[].positive_control"],
-                    ["include only checks with no refutation; record refutations separately",
-                     "fresh-eye: choose unused names; last=true closes below the cap"])
+                     "checks[].positive_control"], conditions)
                 add("attack", {**base, **_check("")}, list(protocol_event_checks.CHECK_FIELDS),
                     ["choose one angle from the current item; fresh-eye uses a new name",
                      "records one refuted angle; fresh-eye permits last=true"])

@@ -84,11 +84,11 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
             expanded.append(value)
         batch.actions = expanded
 
-    def finish(slate: Slate) -> list[dict[str, Any]]:
-        return plan.completion_events(slate, store.seat, role, offered, host)["workflow"]
+    def finish(slate: Slate, saved: Slate) -> list[dict[str, Any]]:
+        return plan.completion_events(slate, store.seat, role, offered, host, saved)["workflow"]
 
     closing = assignment is not None and batch.complete and assignment["status"] == "open"
-    completion: Callable[[Slate], list[dict[str, Any]]] | None = finish if closing else None
+    completion: Callable[[Slate, Slate], list[dict[str, Any]]] | None = finish if closing else None
 
     path = ledger.slate_path(store.path / "slates", active["id"])
     applied = act_batch.execute(path, active["id"], batch, actor=store.seat, workflow=active["workflow"],

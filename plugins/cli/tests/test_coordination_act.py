@@ -81,6 +81,82 @@ def pick(assignment, action, angle=None):
                 if row["input"]["action"] == action and (angle is None or row["input"].get("angle") == angle))
 
 
+def fresh_claims(coordination):
+    review = Slate(coordination, refuters=2, join=("finder", "r1", "r2"))
+    finding = review.poll("finder")
+    claims = [{**pick(finding, "file"), **FILE, "loc": f"example.py:{index}"} for index in range(1, 4)]
+    review.act("finder", finding, *claims,
+               {**pick(finding, "find-run"), **RUN, "result": [f"actions[{index}]" for index in range(3)]})
+    while (fixed := review.poll("r1")).get("kind") == "assignment":
+        actions = [{**row["input"], "checks": [{**check, **RUN, "evidence": "Read the caller."}
+                                               for check in row["input"]["checks"]]}
+                   for row in assignment_actions(fixed) if row["input"]["action"] == "no-refutation"]
+        review.act("r1", fixed, *actions)
+    fresh = review.poll("r2")
+    clean = {row["input"]["claim"]: row["input"] for row in assignment_actions(fresh)
+             if row["input"]["action"] == "no-refutation"}
+    assert set(clean) == {"F001", "F002", "F003"}
+    return review, fresh, clean
+
+
+@include_pi
+def test_fresh_completion_groups_missing_closures_and_keeps_missing_checks(coordination):
+    review, fresh, clean = fresh_claims(coordination)
+    review.act("r2", fresh, {**clean["F002"], "checks": [{**RUN, "angle": "saved caller",
+                                                       "evidence": "Read the saved control."}]}, complete=False)
+    actions = [{**clean[claim], "checks": [{**RUN, "angle": "new caller", "evidence": "Read the control."}]}
+               for claim in ("F001", "F002")]
+    actions[0]["last"] = True
+    before = review.snapshot()
+    detail = review.refuse("r2", batch_body(fresh, actions), "F002")
+    assert "last" in detail
+    assert "attack claim F002" not in detail and "no-refutation claim F002" not in detail
+    assert "F003" in detail and "check" in detail
+    assert '"checks": []' not in detail.replace('\\"', '"')
+    assert review.snapshot() == before
+    done = review.act("r2", fresh, *[{**action, "last": True} for action in actions],
+                      {**clean["F003"], "last": True, "checks": [{**RUN, "angle": "new caller",
+                                                                  "evidence": "Read the control."}]})
+    assert done["assignment"]["status"] == "complete"
+    records = [json.loads(line) for line in review.ledger.read_text().splitlines()]
+    assert [check["angle"] for event in records if event.get("claim") == "F002"
+            and event.get("batch") == "fresh-eye" for check in event["checks"]] == ["saved caller", "new caller"]
+
+
+@include_pi
+def test_saved_fresh_checks_close_without_rewriting_evidence_and_replay(coordination):
+    review, fresh, clean = fresh_claims(coordination)
+    before = review.snapshot()
+    close = [{"at": clean[claim]["at"], "checks": [], "last": True} for claim in clean]
+    review.refuse("r2", batch_body(fresh, close), "checks")
+    assert review.snapshot() == before
+    checks = [{**clean[claim], "checks": [{**RUN, "angle": "new caller", "evidence": "Read the control."}]}
+              for claim in clean]
+    attack = next(row["input"] for row in assignment_actions(fresh)
+                  if row["input"]["action"] == "attack" and row["input"]["claim"] == "F001")
+    checks[0] = {**attack, **RUN, "angle": "new caller", "evidence": "The control refutes the claim."}
+    review.act("r2", fresh, *checks, complete=False)
+    source = review.ledger.read_bytes()
+    before = review.snapshot()
+    replay = review.refuse("r2", batch_body(fresh, [{**checks[0], "last": True}]), "actions[0]")
+    assert "last" in replay and "checks" in replay
+    assert "unchanged" not in json.loads(replay)["error"]["next"]
+    detail = review.call("main-a", "complete", fresh["assignment_id"], participant="r2", error=True)
+    assert "last" in detail
+    assert "checks" in detail and "[]" in detail
+    for action in clean.values():
+        assert f'"at": {action["at"]}' in detail.replace('\\"', '"')
+    assert review.snapshot() == before
+    retry = review.poll("r2")
+    done = review.act("r2", retry, *close)
+    assert done["assignment"]["status"] == "complete"
+    assert review.ledger.read_bytes().startswith(source)
+    assert len(done["events"]) == 3 and all(event["checks"] == [] for event in done["events"])
+    after = review.snapshot()
+    assert review.act("r2", retry, *close) == saved(done)
+    assert review.snapshot() == after
+
+
 @include_pi
 def test_fixed_retries_show_counts_then_only_unfinished_angles(coordination):
     review = Slate(coordination, join=("finder", "r1"))

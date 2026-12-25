@@ -405,6 +405,14 @@ CHECK_FIELDS = ("angle", "tell", "evidence", "searches", "positive_control")
 
 def _validate_no_refutation(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     rows = event.get("checks")
+    if rows == [] and event.get("batch") == FRESH_EYE and event.get("last") is True:
+        claim = _live(ledger.known_claim(slate, event, problems), problems)
+        if claim is not None:
+            ledger.roles(slate, claim, event.get("as"), "attack", problems)
+            _refuter_role(slate, claim, event.get("as"), FRESH_EYE, "no-refutation", problems)
+            if not claim.state.attacks.get(FRESH_EYE):
+                problems.append("no-refutation: empty `checks` with last: true requires prior fresh-eye checks")
+        return
     if not isinstance(rows, list) or not rows:
         problems.append("no-refutation: `checks` must be a non-empty list")
         return

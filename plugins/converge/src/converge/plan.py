@@ -91,7 +91,7 @@ def fixed_angles(slate: Slate, offer: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def completion_events(slate: Slate, actor: str, role: str, completion: dict[str, Any],
-                      role_host: str) -> dict[str, Any]:
+                      role_host: str, saved: Slate | None = None) -> dict[str, Any]:
     """The workflow events that complete an assignment, or a `DomainRefusal` that names the remaining subjects."""
     if completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
         event = {"event": "gap-hunt-done", "as": actor, "seq": len(slate.events) + 1, "ts": ledger.now()}
@@ -102,21 +102,41 @@ def completion_events(slate: Slate, actor: str, role: str, completion: dict[str,
     if fixed:
         if any(fixed.values()):
             # A refused batch commits nothing. Report the same checks as the next poll.
-            saved = completion.get("remaining_angles", {row["id"]: row["angles"] for row in completion["work"]["items"]})
+            angles = completion.get("remaining_angles", {row["id"]: row["angles"] for row in completion["work"]["items"]})
             raise DomainRefusal([f"{claim}: {len(names)} fixed angles left"
-                                 for claim, names in saved.items() if names])
+                                 for claim, names in angles.items() if names])
         return {"workflow": []}
     current = _offer(slate, actor, role, role_host)
     remaining = _focus(current["work"]) & _focus(completion["work"]) if current else set()
     if remaining:
         subjects = set()
+        closing = set()
         for item in sorted(remaining):
             value = json.loads(item)
-            if value.get("context", {}).get("phase") == "find" and value["action"] in {"file", "find-run", "angle-na"}:
+            claim = slate.claims.get(value.get("claim"))
+            if (value["action"] in {"attack", "no-refutation"} and value.get("batch") == protocol.FRESH_EYE
+                    and claim and claim.state.attacks.get(protocol.FRESH_EYE)):
+                closing.add(claim.id)
+            elif value.get("context", {}).get("phase") == "find" and value["action"] in {"file", "find-run", "angle-na"}:
                 if value["action"] != "file":
                     subjects.add(f"find-run or angle-na lens {value['lens']} angle {value['angle']}")
             else:
                 subjects.add(_subject(value))
+        if closing:
+            for index, row in enumerate(completion["work"]["actions"]):
+                value = row["input"]
+                if (value["action"] != "no-refutation" or value.get("batch") != protocol.FRESH_EYE
+                        or value.get("claim") not in closing):
+                    continue
+                cid = value["claim"]
+                checks = slate.claims[cid].state.attacks[protocol.FRESH_EYE]
+                if saved is None or checks == saved.claims[cid].state.attacks.get(protocol.FRESH_EYE):
+                    action = json.dumps({"at": index, "checks": [], "last": True})
+                    subjects.add(f"{cid}: checks saved. Close with {action} without resubmitting evidence.")
+                    closing.remove(cid)
+            if closing:
+                subjects.add(f"{', '.join(sorted(closing))}: put last: true on the final fresh-eye action of each claim")
+            raise DomainRefusal(sorted(subjects))
         raise DomainRefusal(["finish the assignment's evidence before completing it", *sorted(subjects)])
     return {"workflow": []}
 
@@ -173,7 +193,8 @@ def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
             "Use no-refutation for checks that do not refute the claim. Use attack only for a refutation. "
             f"The cap is {cap} checks. Each attack and each no-refutation check row counts once. "
             "The batch closes automatically at the cap. "
-            "Put last: true on the final fresh-eye action to close the batch below its cap. "
+            "Put last: true on the final fresh-eye action of each claim to close its batch below the cap. "
+            "For a claim with saved checks, use its no-refutation coordinate with checks: [] and last: true to close it. "
             "last: true does not close a gap hunt. "
             "Send all actions in one act call. The call completes this assignment.")
 

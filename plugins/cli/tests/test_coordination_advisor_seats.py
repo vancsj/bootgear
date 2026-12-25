@@ -22,10 +22,11 @@ STRONG = "start-strong {seat} {invitation}"
 class Review:
     """A coordinated review with one attack angle, its finder and r1 joined."""
 
-    def __init__(self, fixture, seats: str, launchers: str, *extra: str):
+    def __init__(self, fixture, seats: str, launchers: str, *extra: str, refuters=1):
         self.root, self.call, self.host = fixture
         config = self.root.parent / "seats-config.yaml"
         config.write_text("steps: {cut: none, escalate: false}\n"
+                          f"parallelism: {{r2: {refuters}, max_workers: 5}}\n"
                           "angles: {disable: [downstream-consumer, inverse-reading, intended-or-decided, "
                           "guarded-or-provided-elsewhere, trigger-exists-today, already-settled-or-old, "
                           "convention-or-preference, existing-proof, evidence-sufficiency, "
@@ -54,7 +55,7 @@ class Review:
     def action(self, assignment, kind):
         return next(row["input"] for row in assignment_actions(assignment) if row["input"]["action"] == kind)
 
-    def find(self, claim: bool):
+    def find(self, claim: bool, count=1):
         assignment = self.call("main-a", "poll", participant="finder")
         run = {**self.action(assignment, "find-run"), **CHECK}
         if not claim:
@@ -62,14 +63,16 @@ class Review:
             return
         filed = {**self.action(assignment, "file"), "loc": "example.py:1", "claim": "The caller returns",
                  "trigger": "Call the route", "evidence": "Read the return", "tier": "traced"}
-        self.act("finder", assignment, filed, {**run, "result": ["actions[0]"]})
+        claims = [{**filed, "loc": f"example.py:{index + 1}"} for index in range(count)]
+        self.act("finder", assignment, *claims,
+                 {**run, "result": [f"actions[{index}]" for index in range(count)]})
 
     def launch(self):
         """The next launch that main's poll gives, after it acknowledges earlier results."""
         result = self.call("main-a", "poll")
         while message := result.get("message_id"):
             result = self.call("main-a", "poll", "--ack", message)
-        assert result["kind"] == "launch", result
+        assert result.get("kind") == "launch", result
         return result
 
     def ready(self):
@@ -78,6 +81,41 @@ class Review:
 
 def _command(launch):
     return launch["next"].split("; after success run ")[0].split()
+
+
+@include_pi
+def test_numbered_advisors_launch_with_role_templates_and_keep_separate_coverage(coordination):
+    review = Review(coordination, "{r2: advisor}", "{r2: 'start-r2 {seat} {invitation}'}",
+                    "--require-advisor", refuters=2)
+    review.find(claim=True, count=2)
+    gap_launch = review.launch()
+    review.call("advisor-gap", "join", gap_launch["invitation"])
+    review.act("gap-hunter", review.call("advisor-gap", "poll"), session="advisor-gap")
+    fixed = review.call("main-a", "poll", participant="r1")
+    review.act("r1", fixed, *[{**row["input"], "checks": [
+        {"angle": "cited-but-unread", "evidence": "Read the caller", **CHECK}]}
+        for row in assignment_actions(fixed) if row["input"]["action"] == "no-refutation"])
+    invitations = []
+    for seat in ("r2", "r2-2"):
+        launch = review.launch()
+        assert launch["seat"] == seat
+        assert _command(launch) == ["start-r2", seat, launch["invitation"]]
+        invitations.append(launch["invitation"])
+        review.call("main-a", "launched", launch["invitation"])
+        if seat == "r2-2":
+            review.call("main-a", "fallback", seat, "launcher exited 1", route=CONVERGE,
+                        error="requires an external advisor")
+        review.call(f"advisor-{seat}", "join", launch["invitation"])
+    assert len(set(invitations)) == 2
+    for seat in ("r2", "r2-2"):
+        fresh = review.call(f"advisor-{seat}", "poll")
+        review.act(seat, fresh, {**review.action(fresh, "no-refutation"), "last": True, "checks": [
+            {"angle": "second source", "evidence": "Read the control", **CHECK}]}, session=f"advisor-{seat}")
+    review.call("main-a", "cutoff", route=CONVERGE)
+    assert review.call("main-a", "gate", route=CONVERGE)["ok"]
+    review.call("main-a", "finish", route=CONVERGE)
+    for seat in ("r2", "r2-2"):
+        assert review.call("main-a", "release", seat)["seat"] == seat
 
 
 @pytest.mark.parametrize("inherited", [False, True], ids=["explicit-gap", "inherited-gap"])

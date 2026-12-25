@@ -64,6 +64,8 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
             claim.text = event["wider"]
     elif kind in ("no-refutation", "attack"):
         rows = event["checks"] if kind == "no-refutation" else [{}]
+        if event["batch"] == FRESH_EYE and event.get("last") is True:
+            state.fresh_eye_closed = True
         for index, row in enumerate(rows):
             check = {key: value for key, value in event.items() if key not in ("checks", "last")}
             check.update(row, outcome="no-refutation" if kind == "no-refutation" else "refuted")

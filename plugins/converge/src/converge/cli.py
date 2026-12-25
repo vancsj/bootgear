@@ -211,7 +211,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     action_help = ("Each action has slate, source_seq, role, and action. "
                    "A no-refutation action also has claim, batch, and checks. "
                    "Each check has angle, tell, evidence, searches, and positive_control. "
-                   "Put last: true in a fresh-eye action to close the batch below its cap. "
+                   "Put last: true on the final fresh-eye action of each claim to close its batch below the cap. "
+                   "With saved fresh-eye checks, no-refutation accepts checks: [] and last: true to close the batch. "
                    "Replace example context with current work and supply your own checked evidence.\n"
                    'JSON example: {"actions":[{"slate":"s1","source_seq":1,"role":"r1","action":"no-refutation",'
                    '"claim":"F001","batch":1,"checks":[{"angle":"cited-but-unread",'

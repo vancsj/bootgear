@@ -60,12 +60,13 @@ class BatchRefused(Exception):
     """The batch has problems; nothing was written. `stale` and `recorded` pick the `next` step."""
 
     def __init__(self, problems: list[Problem], *, stale: bool = False, recorded: bool = False,
-                 incomplete_fixed: bool = False):
+                 incomplete_fixed: bool = False, incomplete_fresh: bool = False):
         super().__init__("; ".join(item for _, item in problems))
         self.problems = problems
         self.stale = stale
         self.recorded = recorded
         self.incomplete_fixed = incomplete_fixed
+        self.incomplete_fresh = incomplete_fresh
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +182,7 @@ def _is_workflow(value: Any) -> bool:
 def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
             workflow: list[dict[str, Any]] | None = None,
             assignment: dict[str, Any] | None = None, coordinated: bool = False,
-            completion: Callable[[Slate], list[dict[str, Any]]] | None = None,
+            completion: Callable[[Slate, Slate], list[dict[str, Any]]] | None = None,
             problems: list[Problem] | tuple[Problem, ...] = (), stale: bool = False,
             guard: Callable[[Slate], None] | None = None) -> Applied:
     """Validate the whole batch under the slate lock, then write it, or raise `BatchRefused`.
@@ -193,7 +194,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
     `problems` are the problems found before the lock (`parse`, the assignment); they join the
     one refusal. `stale` marks the assignment unusable. `assignment` is the store's assignment
     record when it is usable: it enables the offered-action match and the dedupe. With
-    `coordinated`, each action gets the slate and `role` of `actor`. `completion(slate)` runs
+    `coordinated`, each action gets the slate and `role` of `actor`. `completion(slate, basis)` runs
     on the post-batch slate; it returns workflow events or raises `ledger.LedgerError`.
     `guard(slate)` runs first and may refuse the whole call.
     """
@@ -225,7 +226,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
         complete_problems: list[Problem] = []
         if completion is not None:
             try:
-                completion_events = completion(slate)
+                completion_events = completion(slate, basis)
             except ledger.LedgerError as error:
                 complete_problems = [("complete", item) for item in error.problems]
         every = [*problems, *((f"actions[{index}]", item) for index in sorted(found) for item in found[index]),
@@ -234,7 +235,11 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
             fixed = bool(complete_problems and assignment and any(
                 item.get("action") == "attack" and isinstance(item.get("batch"), int)
                 for item in assignment["work"]["items"]))
-            raise BatchRefused(every, stale=flags["stale"], recorded=flags["recorded"], incomplete_fixed=fixed)
+            fresh = bool(not found and not problems and complete_problems and assignment and any(
+                item.get("action") == "attack" and item.get("batch") == protocol.FRESH_EYE
+                for item in assignment["work"]["items"]))
+            raise BatchRefused(every, stale=flags["stale"], recorded=flags["recorded"],
+                               incomplete_fixed=fixed, incomplete_fresh=fresh)
         outcome["applied"] = Applied([results[index] for index in sorted(results)], slate, completion_events,
                                      bool(file_events or workflow_events))
         return file_events, workflow_events
@@ -341,6 +346,9 @@ def refusal_step(refusal: BatchRefused, *, act_step: str, stale_step: str, recor
         return stale_step
     if refusal.incomplete_fixed:
         return clikit.gear_command("cli", "coordination") + " poll"
+    if refusal.incomplete_fresh:
+        return ("this call wrote nothing; keep submitted checks unchanged and apply the listed recovery for each claim; "
+                f"supply missing checks, then run {act_step} again")
     if all(kind == "complete" for kind, _ in refusal.problems):
         return f"add the remaining actions to the batch, or set complete to false, then run {act_step} again"
     return f"correct each listed problem and run {act_step} again with the whole batch"

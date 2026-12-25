@@ -151,7 +151,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments.
   `attacks` lists prior checks for this claim and batch, including attack and no-refutation rows.
   Each attack and each no-refutation row counts toward the cap.
-  Put `last: true` on the final fresh-eye action to close the batch below its cap.
+  Put `last: true` on the final fresh-eye action of each claim to close its batch below the cap.
   `last: true` does not close a gap hunt.
   Group checks with no refutation for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for claims about intent, or about a guard or capability elsewhere.

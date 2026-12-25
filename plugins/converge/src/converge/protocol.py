@@ -62,6 +62,7 @@ class CutTrack:
 class ClaimState:
     # Per batch (a positive integer or `fresh-eye`), in write order.
     attacks: dict[int | str, list[dict[str, Any]]] = field(default_factory=dict)
+    fresh_eye_closed: bool = False
     replies: dict[int | str, list[dict[str, Any]]] = field(default_factory=dict)
     verdicts: dict[int | str, list[dict[str, Any]]] = field(default_factory=dict)
     status: str = "survived"
@@ -107,8 +108,7 @@ def batch_complete(slate: Slate, claim: Claim, batch: int | str) -> bool:
     fresh-eye batch after `caps.fresh_eye` attacks or one with `last: true`."""
     attacks = claim.state.attacks.get(batch, [])
     if batch == FRESH_EYE:
-        return (len(attacks) >= slate.cap("fresh_eye")
-                or any(e.get("last") is True for e in attacks))
+        return claim.state.fresh_eye_closed or len(attacks) >= slate.cap("fresh_eye")
     assert isinstance(batch, int)
     attacked = {e["angle"] for e in attacks}
     return all(a in attacked or a in claim.na_reasons for a in table_batches(slate)[batch - 1])
