@@ -192,9 +192,17 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
         submit("finder", answer, pick(answer, "accept"))
         if when == "before":
             fixed = page("r1")
+            fixed_retry = page("r1")["work"]
             clean = pick(fixed, "no-refutation")
             submit("r1", fixed, {**clean, "checks": [{**row, **CHECK} for row in clean["checks"]]})
             fresh = page("r2")
+            fresh_retry = page("r2")["work"]
+            for work in (fresh["work"], fresh_retry):
+                assert work["items"][0].get("progress") == "No checks recorded yet."
+            assert "Definitions were sent earlier." in fixed_retry["note"]
+            for work in (fixed_retry, fresh_retry):
+                assert "templates" not in work
+                assert "Templates were sent earlier." in work.get("note", "")
             submit("r2", fresh, {**pick(fresh, "attack"), **CHECK, "angle": "independent caller", "last": True})
             reply = page("finder")
             submit("finder", reply, {**pick(reply, "reply"), "stance": "rebut", "evidence": "Read the second path."})

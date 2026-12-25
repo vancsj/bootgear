@@ -90,8 +90,7 @@ def project(store, result):
                 continue
             if (field in COORDINATES and field != "claim") or _delta(history, f"claim:{identifier}:{field}", value):
                 item[field] = value
-        if (row.get("action") == "attack" and row.get("batch") == "fresh-eye"
-                and not row.get("attacks") and not assignment.get("presentations")):
+        if row.get("action") == "attack" and row.get("batch") == "fresh-eye" and not row.get("attacks"):
             item["progress"] = "No checks recorded yet."
         work["items"].append(item)
     templates = {}
@@ -132,8 +131,14 @@ def project(store, result):
                  if name not in {"work", "progress_at", "batch", "presentations", "responses", "remaining_angles"}}
     if left is not None and not coordinates:
         projected["message"] = "All fixed checks are recorded. Complete the assignment with no further actions."
-    elif offer.get("definitions") and not work["definitions"]:
-        work["note"] = "Definitions were sent earlier."
+    else:
+        notes = []
+        if offer.get("definitions") and not work["definitions"]:
+            notes.append("Definitions were sent earlier.")
+        if templates and not work["templates"]:
+            notes.append("Templates were sent earlier.")
+        if notes:
+            work["note"] = " ".join(notes)
     projected["work"] = _compact(work)
     # Retain each presentation so pages stay stable after later polls and actions.
     presentations = assignment.setdefault("presentations", {}).setdefault(key, [])
