@@ -1,13 +1,11 @@
 """The deputy's round trip: record, then find the entry again, verbatim and by paraphrase.
 
-Runs against a temporary deputy root through the gear route. The judgement is not run here;
-only the candidate list is checked.
+Commands use an isolated temporary Deputy root. The test checks the candidate list.
 """
 from __future__ import annotations
 
 import io
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +16,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
 import deputy
+from deputy_test_support import git_root, in_process_ledger
 
 QUESTION = "Should new scripts run with uv?"
 PARAPHRASE = "Should I run scripts with uv?"
@@ -28,11 +27,10 @@ CANDIDATE = re.compile(r"^CANDIDATE (\S+)$", re.MULTILINE)
 class RoundTripTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name) / "deputy"
-        self.root.mkdir()
-        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
-        subprocess.run(["git", "-C", str(self.root), "config", "user.name", "Deputy Fixture"], check=True)
-        subprocess.run(["git", "-C", str(self.root), "config", "user.email", "deputy@example.test"], check=True)
+        self.root = git_root(Path(self._tmp.name) / "deputy")
+        self.ledger_calls = in_process_ledger()
+        self.ledger_calls.__enter__()
+        self.addCleanup(self.ledger_calls.__exit__, None, None, None)
         out = io.StringIO()
         with redirect_stdout(out):
             code = deputy.main(["--deputy-root", str(self.root), "record",

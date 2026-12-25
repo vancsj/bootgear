@@ -6,6 +6,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from deputy_test_support import deputy as deputy_cli
+from deputy_test_support import git_root, in_process_ledger
+from deputy_test_support import ledger as ledger_cli
+
+from quality.cli_test_support import run_cli
 
 REPO = Path(__file__).resolve().parents[3]
 GEAR = REPO / "plugins/cli/bin/gear"
@@ -20,11 +25,7 @@ def git(root: Path, *argv: str) -> str:
 
 @pytest.fixture(params=("claude", "codex", "pi"))
 def deputy(request, tmp_path):
-    root = tmp_path / "deputy"
-    root.mkdir()
-    git(root, "init", "-q")
-    git(root, "config", "user.name", "Deputy Fixture")
-    git(root, "config", "user.email", "deputy@example.test")
+    root = git_root(tmp_path / "deputy")
     with (root / ".git" / "info" / "exclude").open("a") as ignore:
         ignore.write("\n.ledger-cache.json\n")
     env = {key: val for key, val in os.environ.items() if key not in {
@@ -34,11 +35,20 @@ def deputy(request, tmp_path):
     env["BOOTGEAR_OUTPUT"] = "prose"
 
     def command(route, *args):
-        return subprocess.run(
-            [str(GEAR), "--host", request.param, "--root", str(REPO),
-             *route, "--deputy-root", str(root), *args],
-            cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=60,
-        )
+        if request.node.get_closest_marker("real_gear"):
+            return subprocess.run(
+                [str(GEAR), "--host", request.param, "--root", str(REPO),
+                 *route, "--deputy-root", str(root), *args],
+                cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=60,
+            )
+        owner, command = route[-2:]
+        flags = route[:-2]
+        main = deputy_cli.main if owner == "deputy" else ledger_cli.main
+        context = dict(env, BOOTGEAR_HOST=request.param, GEAR_ROOT=str(REPO),
+                       BOOTGEAR_PROG=f"{GEAR} --host {request.param} {owner} {command}")
+        with in_process_ledger():
+            return run_cli(main, [command, "--deputy-root", str(root), *args, *flags],
+                           env=context, cwd=tmp_path)
     def call(*args, mode=None):
         flags = (mode,) if mode else ()
         return command((*flags, "deputy", "deputy"), *args)
@@ -55,7 +65,7 @@ def record(call, claim=CLAIM, *args, confirmed=True):
 
 
 @pytest.mark.parametrize("question,claim", [
-    pytest.param(QUESTION, CLAIM, id="advisor"),
+    pytest.param(QUESTION, CLAIM, id="advisor", marks=pytest.mark.real_gear),
     pytest.param("Which date should legacy records use by default?", "Use 1970-01-01.", id="default-date"),
     pytest.param("When should scheduled backups stop?", "Stop at 17:00 each weekday.", id="daily-backup"),
     pytest.param("When should contributors update ticket status?", "Update the current ticket before handing off.", id="ticket-status"),

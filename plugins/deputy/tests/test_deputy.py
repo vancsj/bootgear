@@ -1,6 +1,6 @@
 """The deputy's ledger commands against a temporary deputy root.
 
-Each run goes through the gear route to memory-ledger; nothing here touches a real ledger.
+Commands use an isolated temporary Deputy root.
 """
 from __future__ import annotations
 
@@ -22,19 +22,12 @@ sys.path.insert(0, str(PLUGIN / "scripts"))
 
 import deputy
 from bootgear_cli import runtime
+from deputy_test_support import git_root, in_process_ledger
 
 QUESTION = "Should new scripts run with uv?"
 CLAIM = "Scripts run with uv run --script"
 WHY = "uv pins dependencies per script"
 FIXED_BECAUSE = "The user confirmed this canonical decision."
-
-
-def git_root(path: Path) -> Path:
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "-C", str(path), "init", "-q"], check=True)
-    subprocess.run(["git", "-C", str(path), "config", "user.name", "Deputy Fixture"], check=True)
-    subprocess.run(["git", "-C", str(path), "config", "user.email", "deputy@example.test"], check=True)
-    return path
 
 
 class DeputyTest(unittest.TestCase):
@@ -46,10 +39,14 @@ class DeputyTest(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def run_deputy(self, *argv: str) -> tuple[int, str, str]:
+    def run_deputy(self, *argv: str, real_ledger: bool = False) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            code = deputy.main(["--deputy-root", str(self.root), *argv])
+            if real_ledger:
+                code = deputy.main(["--deputy-root", str(self.root), *argv])
+            else:
+                with in_process_ledger():
+                    code = deputy.main(["--deputy-root", str(self.root), *argv])
         return code, out.getvalue(), err.getvalue()
 
     def record(self, claim: str = CLAIM, question: str = QUESTION) -> tuple[int, str, str]:
@@ -70,7 +67,8 @@ class DeputyTest(unittest.TestCase):
 
     def test_record_does_not_run_shell_text_from_the_answer(self) -> None:
         target = self.base / "pwned"
-        self.record(claim=f'x"; touch {target}; echo "')
+        self.run_deputy("record", "--question", QUESTION, "--claim",
+                        f'x"; touch {target}; echo "', "--confirmed-by-user", real_ledger=True)
         self.assertFalse(target.exists())
 
     def test_matching_slugs_sorts_by_score_and_puts_the_exact_slug_first(self) -> None:
