@@ -169,20 +169,6 @@ exec = [{json.dumps(sys.executable)}, "probe.py"]
                         f"{prefix} demo probe --help",
                     ])
 
-    def test_plugin_flag_in_command_position_is_refused_with_the_commands(self) -> None:
-        for host in HOSTS:
-            with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                self._router_root(root)
-
-                result = subprocess.run([str(GEAR), "--host", host, "--root", str(root), "demo", "--other"],
-                                        capture_output=True, text=True, check=False)
-
-                self.assertEqual(result.returncode, 2, result.stdout)
-                self.assertEqual(result.stdout, "")
-                self.assertEqual(result.stderr.splitlines()[-1],
-                                 "gear: expected a command after demo, got flag --other; available: other, probe")
-
     def test_plugin_command_routes_are_unchanged(self) -> None:
         for host in HOSTS:
             with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
@@ -192,14 +178,19 @@ exec = [{json.dumps(sys.executable)}, "probe.py"]
 
                 passthrough = subprocess.run([*base, "demo", "probe", "--help"],
                                              capture_output=True, text=True, check=False)
-                unknown = subprocess.run([*base, "demo", "nope"],
-                                         capture_output=True, text=True, check=False)
-
                 self.assertEqual(passthrough.returncode, 0, passthrough.stderr)
                 self.assertEqual(passthrough.stdout, "ran --help\n")
-                self.assertEqual(unknown.returncode, 2)
-                self.assertEqual(unknown.stderr.splitlines()[-1],
-                                 "gear: unknown command demo 'nope'; available: other, probe")
+                for token, kind in (("--other", "flag"), ("nope", "unknown")):
+                    with self.subTest(command=token):
+                        refused = subprocess.run([*base, "demo", token],
+                                                 capture_output=True, text=True, check=False)
+                        self.assertEqual(refused.returncode, 2)
+                        self.assertEqual(refused.stdout, "")
+                        last = refused.stderr.splitlines()[-1]
+                        self.assertTrue(last.startswith("gear:"))
+                        for value in ("demo", token, kind):
+                            self.assertIn(value, last)
+                        self.assertTrue(last.endswith("available: other, probe"))
 
     def test_routes_provider_commands_through_gear(self) -> None:
         commands = (("cli", "coordination"), ("deputy", "deputy"),

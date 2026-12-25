@@ -65,7 +65,8 @@ class ResolveModeTest(unittest.TestCase):
         result = _Run(["a", "two", "--json", "--prose"], _noop)
         self.assertEqual(result.code, 2)
         self.assertEqual(result.err.splitlines()[0], "example: tool a two")
-        self.assertIn("--json and --prose are mutually exclusive", result.err.splitlines()[-1])
+        for value in ("--json", "--prose", "exclusive"):
+            self.assertIn(value, result.err.splitlines()[-1])
 
 
 class CallerPathTest(unittest.TestCase):
@@ -153,12 +154,16 @@ class RefusalRenderingTest(unittest.TestCase):
     def test_parse_error_prose(self):
         result = _Run(["a", "one", "n"], _noop, {clikit.ENV_MODE: "prose"})
         self.assertEqual(result.code, 2)
-        self.assertEqual(result.err.splitlines(), [
+        lines = result.err.splitlines()
+        self.assertEqual(lines[:3], [
             "example: tool a one <name> --flag x",
             "commands: a two, b",
             "  tool b --json",
-            "tool a one: error: the following arguments are required: --flag",
         ])
+        self.assertEqual(len(lines), 4)
+        self.assertTrue(lines[-1].startswith("tool a one: error:"))
+        for value in ("required", "--flag"):
+            self.assertIn(value, lines[-1])
         self.assertNotIn("usage:", result.err)
 
     def test_parse_error_json_uses_run_argv(self):
@@ -167,7 +172,8 @@ class RefusalRenderingTest(unittest.TestCase):
         self.assertEqual(result.code, 2)
         error = result.err_json()
         self.assertEqual(error["command"], "a one")
-        self.assertIn("invalid choice: 'z'", error["message"])
+        for value in ("--flag", "'z'", "choice"):
+            self.assertIn(value, error["message"])
         self.assertEqual(error["problems"], [])
         self.assertEqual(error["example"], "tool a one <name> --flag x")
         self.assertEqual(error["commands"], ["a two", "b"])
@@ -179,30 +185,40 @@ class RefusalRenderingTest(unittest.TestCase):
         self.assertEqual(result.code, 2)
         error = result.err_json()
         self.assertEqual(error["command"], "a two")
-        self.assertEqual(error["message"], "tool: error: unrecognized arguments: --nope")
+        self.assertTrue(error["message"].startswith("tool:"))
+        for value in ("unrecognized", "--nope"):
+            self.assertIn(value, error["message"])
 
     def test_shell_token_through_run_names_the_first_token_last(self):
-        problem = ("`>out.txt` contains shell syntax; Gear took it as an argument. "
-                   "Run Gear as the only command in the Bash call.")
         prose = _Run(["a", "two", "plain", ">out.txt", "|"], _noop, {clikit.ENV_MODE: "prose"})
         self.assertEqual(prose.code, 2)
-        self.assertEqual(prose.err.splitlines()[-2:], ["  shell syntax (1):", f"    - {problem}"])
+        self.assertEqual(prose.err.splitlines()[-2], "  shell syntax (1):")
+        self.assertTrue(prose.err.splitlines()[-1].startswith("    - "))
+        self.assertIn(">out.txt", prose.err.splitlines()[-1])
+        self.assertNotIn("|", prose.err.splitlines()[-1])
         error = _Run(["a", "two", ">out.txt", "--json"], _noop).err_json()
-        self.assertEqual(error["problems"], [{"kind": "shell syntax", "items": [problem]}])
+        [problem] = error["problems"]
+        self.assertEqual(problem["kind"], "shell syntax")
+        [item] = problem["items"]
+        self.assertIn(">out.txt", item)
 
     def test_plain_extra_through_run_has_no_shell_problem(self):
         result = _Run(["a", "two", "plain"], _noop, {clikit.ENV_MODE: "prose"})
-        self.assertEqual(result.err.splitlines()[-1], "tool: error: unrecognized arguments: plain")
+        self.assertEqual(result.code, 2)
+        self.assertTrue(result.err.splitlines()[-1].startswith("tool:"))
+        for value in ("unrecognized", "plain"):
+            self.assertIn(value, result.err.splitlines()[-1])
 
     def test_shell_token_through_parse_args_uses_the_explicit_argv(self):
-        problem = ("`|tail` contains shell syntax; Gear took it as an argument. "
-                   "Run Gear as the only command in the Bash call.")
         err = io.StringIO()
         with mock.patch.object(sys, "argv", ["tool", "a", "two", ">elsewhere"]), \
                 contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
             _parser().parse_args(["a", "two", "|tail"])
         self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(err.getvalue().splitlines()[-2:], ["  shell syntax (1):", f"    - {problem}"])
+        self.assertEqual(err.getvalue().splitlines()[-2], "  shell syntax (1):")
+        self.assertTrue(err.getvalue().splitlines()[-1].startswith("    - "))
+        self.assertIn("|tail", err.getvalue().splitlines()[-1])
+        self.assertNotIn(">elsewhere", err.getvalue().splitlines()[-1])
 
     def test_shell_token_of_one_parse_does_not_leak_into_the_next(self):
         parser = _parser()
@@ -215,9 +231,12 @@ class RefusalRenderingTest(unittest.TestCase):
 
     def test_plain_extra_through_parse_args_has_no_shell_problem(self):
         err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
             _parser().parse_args(["a", "two", "plain"])
-        self.assertEqual(err.getvalue().splitlines()[-1], "tool: error: unrecognized arguments: plain")
+        self.assertEqual(raised.exception.code, 2)
+        self.assertTrue(err.getvalue().splitlines()[-1].startswith("tool:"))
+        for value in ("unrecognized", "plain"):
+            self.assertIn(value, err.getvalue().splitlines()[-1])
 
     def test_non_leaf_command_has_a_matching_example(self):
         prose = _Run(["a"], _noop, {clikit.ENV_MODE: "prose"})

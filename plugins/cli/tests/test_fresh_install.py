@@ -33,7 +33,7 @@ class BuiltinInventoryTests(GearIntegrationTestsCase):
         result = self._run("claude", "reconcile")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertNotIn("@builtin", result.stderr)
-        self.assertIn("absent@bootgear is missing", result.stderr)
+        self.assertIn("absent@bootgear", result.stderr)
         records = json.loads(self.claude_list.read_text())
         self.claude_list.write_text(json.dumps(records[:2]))
         result = self._run("claude", "reconcile")

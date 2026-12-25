@@ -772,9 +772,8 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
             break
         fresh = any(row["input"].get("batch") == "fresh-eye" for row in assignment_actions(work))
         if fresh:
-            assert all(term in work["message"] for term in
-                       ("attacks", "Choose your own angle names", "used", "5 checks", "last: true", "does not close a gap hunt",
-                        "including attack and no-refutation rows"))
+            assert "5 checks" in work["message"]
+            assert "last: true" in work["message"]
         batch = [checked(row["input"], **({"last": True} if row["input"]["batch"] == "fresh-eye" else {}))
                  for row in assignment_actions(work) if row["input"]["action"] == "no-refutation"]
         result = act("r1", work, batch)

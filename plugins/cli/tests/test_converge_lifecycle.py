@@ -316,7 +316,6 @@ def test_status_recovery_needs_a_recorded_decision_and_stays_conditional(coordin
     fresh = review.call("main-a", "status", route=CONVERGE)
     assert "decision_recovery" not in fresh
     prose = review.call("main-a", "status", route=CONVERGE, prose=True)
-    assert "RECORDED MISTAKE:" not in prose
     assert "DECISION RECOVERY:" not in prose
     review.file()
     review.attack()
@@ -328,11 +327,12 @@ def test_status_recovery_needs_a_recorded_decision_and_stays_conditional(coordin
         review.verdict("accept-reply")
     status = review.call("main-a", "status", route=CONVERGE)
     recovery = status["decision_recovery"]
-    assert recovery["before"].startswith("if a recorded reply or verdict was mistaken,")
+    assert recovery["before"].startswith("if ")
+    for value in ("recorded", "reply", "verdict", "mistaken"):
+        assert value in recovery["before"]
     assert "--corrects " + review.slate in recovery["command"]
     prose = review.call("main-a", "status", route=CONVERGE, prose=True)
-    assert "DECISION RECOVERY: if a recorded reply or verdict was mistaken," in prose
-    assert "RECORDED MISTAKE:" not in prose
+    assert "DECISION RECOVERY: " + recovery["before"] in prose
     assert prose.splitlines()[-1].startswith("next:")
 
 

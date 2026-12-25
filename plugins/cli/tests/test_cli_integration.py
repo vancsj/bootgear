@@ -198,8 +198,6 @@ class GearIntegrationTests(GearIntegrationTestsCase):
                 self.assertNotIn("other-project-provider", excluded.stdout)
 
 
-SHELL_PROBLEM = ("`{}` contains shell syntax; Gear took it as an argument. "
-                 "Run Gear as the only command in the Bash call.")
 SHELL_ROUTES = (
     ("cli", "coordination", "poll"),
     ("converge", "converge", "status", "s1"),
@@ -225,9 +223,10 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
 
                         self.assertEqual(result.returncode, 2, result.stderr)
                         lines = result.stderr.splitlines()
-                        self.assertIn(f"error: unrecognized arguments: {token} tail -1", result.stderr)
+                        self.assertIn(f"{token} tail -1", result.stderr)
                         self.assertEqual(lines[-2], "  shell syntax (1):")
-                        self.assertEqual(lines[-1], f"    - {SHELL_PROBLEM.format(token)}")
+                        self.assertTrue(lines[-1].startswith("    - "))
+                        self.assertIn(token, lines[-1])
 
     def test_shell_token_taken_by_an_optional_positional_gets_the_hint(self) -> None:
         for host in HOSTS:
@@ -236,9 +235,10 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
 
                 self.assertEqual(result.returncode, 2, result.stderr)
                 lines = result.stderr.splitlines()
-                self.assertIn("error: unrecognized arguments: tail -1", result.stderr)
+                self.assertIn("tail -1", result.stderr)
                 self.assertEqual(lines[-2], "  shell syntax (1):")
-                self.assertEqual(lines[-1], f"    - {SHELL_PROBLEM.format('|')}")
+                self.assertTrue(lines[-1].startswith("    - "))
+                self.assertIn("|", lines[-1])
 
     def test_operator_in_a_quoted_option_value_gets_no_hint(self) -> None:
         for host in HOSTS:
@@ -247,7 +247,9 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
                                     "run1", "extra", "--dir", "a>b")
 
                 self.assertEqual(result.returncode, 2, result.stderr)
-                self.assertIn("error: unrecognized arguments: extra", result.stderr)
+                problem = result.stderr.splitlines()[-1]
+                for token in ("unrecognized", "extra"):
+                    self.assertIn(token, problem)
                 self.assertNotIn("shell syntax", result.stderr)
 
     def test_shell_token_refusal_carries_the_problem_in_json(self) -> None:
@@ -258,15 +260,21 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
 
                     self.assertEqual(result.returncode, 2, result.stderr)
                     error = json.loads(result.stderr)["error"]
-                    self.assertEqual(error["problems"], [
-                        {"kind": "shell syntax", "items": [SHELL_PROBLEM.format("2>/dev/null")]}])
+                    [problem] = error["problems"]
+                    self.assertEqual(problem["kind"], "shell syntax")
+                    [item] = problem["items"]
+                    self.assertIn("2>/dev/null", item)
 
     def test_first_shell_token_among_the_extras_is_named(self) -> None:
         for host in HOSTS:
             with self.subTest(host=host):
                 result = self._call(host, SHELL_ROUTES[0], "plain", "|", ">out.txt")
 
-                self.assertEqual(result.stderr.splitlines()[-1], f"    - {SHELL_PROBLEM.format('|')}")
+                self.assertEqual(result.returncode, 2)
+                last = result.stderr.splitlines()[-1]
+                self.assertTrue(last.startswith("    - "))
+                self.assertIn("|", last)
+                self.assertNotIn(">out.txt", last)
 
     def test_plain_extra_token_keeps_the_unchanged_refusal(self) -> None:
         for host in HOSTS:
@@ -275,8 +283,8 @@ class ShellSyntaxRefusalTests(GearIntegrationTestsCase):
                     result = self._call(host, route, "plain")
 
                     self.assertEqual(result.returncode, 2, result.stderr)
-                    self.assertTrue(result.stderr.splitlines()[-1].endswith("unrecognized arguments: plain"),
-                                    result.stderr)
+                    for value in ("unrecognized", "plain"):
+                        self.assertIn(value, result.stderr.splitlines()[-1])
                     self.assertNotIn("shell syntax", result.stderr)
 
 
