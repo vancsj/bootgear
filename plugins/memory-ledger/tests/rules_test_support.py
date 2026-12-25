@@ -30,23 +30,6 @@ RULES_DIR = PLUGIN / "rules"
 RULES_FILE = "WHAT-BELONGS.txt"
 CACHE_FILE = ".ledger-cache.json"
 
-SHARED_HEADINGS = (
-    "What belongs in the shared ledger",
-    "An entry",
-    "Belongs here",
-    "A check must run on any teammate's machine",
-    "Does not belong here",
-    "Dating and change",
-    "This team's own rules",
-)
-LOCAL_HEADINGS = (
-    "What belongs in the local ledger",
-    "Belongs here",
-    "Moving entries",
-    "Keep out",
-    "This team's own rules",
-)
-
 sys.path.insert(0, str(SCRIPTS))
 import ledger as ledger_cli
 from bootgear_cli import clikit

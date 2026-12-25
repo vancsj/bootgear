@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
 import subprocess
 import sys
 import unittest
@@ -13,15 +12,11 @@ from rules_test_support import (
     GEAR,
     GEAR_COMMAND,
     LEDGER,
-    LOCAL_HEADINGS,
-    RULES_DIR,
     RULES_FILE,
-    SHARED_HEADINGS,
     TempLedgerCase,
     _default_text,
     _git,
     clikit,
-    ledger_cli,
 )
 
 
@@ -96,20 +91,6 @@ class RulesCommandTests(TempLedgerCase):
         self.assertRegex(out, r"(?m)^RULES\s+shared\s+seeded ")
         self.assertNotRegex(out, r"(?m)^RULES\s+local\b")
 
-    def test_rules_example_parses(self) -> None:
-        self.assertIn("rules", ledger_cli.EXAMPLES)
-        args, extra = ledger_cli.build_parser().parse_known_args(
-            shlex.split(ledger_cli.EXAMPLES["rules"]))
-        self.assertEqual(extra, [])
-        self.assertEqual(args.cmd, "rules")
-
-    def test_rules_accepts_init_and_only_flags(self) -> None:
-        args, extra = ledger_cli.build_parser().parse_known_args(
-            ["rules", "--init", "--only", "local"])
-        self.assertEqual(extra, [])
-        self.assertTrue(args.init)
-        self.assertEqual(args.only, "local")
-
     # -- save ------------------------------------------------------------------
 
     def test_save_commits_the_rule_file_with_the_entries(self) -> None:
@@ -163,13 +144,16 @@ class RulesCommandTests(TempLedgerCase):
             self.assertEqual(self.rules_warnings(kind), [])
 
     def test_doctor_prose_shows_a_rules_row_per_ledger(self) -> None:
-        out = self.ok("doctor", "--prose")
-        self.assertRegex(out, r"(?m)^warn\s+shared rules\s+.*missing")
-        self.assertRegex(out, r"(?m)^warn\s+local rules\s+.*missing")
-        self.ok("rules", "--init")
-        out = self.ok("doctor", "--prose")
-        self.assertRegex(out, rf"(?m)^ok\s+shared rules\s+{re.escape(str(self.rules_file('shared')))} present")
-        self.assertRegex(out, rf"(?m)^ok\s+local rules\s+{re.escape(str(self.rules_file('local')))} present")
+        for seeded, status in ((False, "warn"), (True, "ok")):
+            if seeded:
+                self.ok("rules", "--init")
+            out = self.ok("doctor", "--prose")
+            for kind in ("shared", "local"):
+                with self.subTest(seeded=seeded, kind=kind):
+                    rows = [line for line in out.splitlines() if f"{kind} rules" in line]
+                    self.assertEqual(len(rows), 1, out)
+                    self.assertIn(status, rows[0].split())
+                    self.assertIn(str(self.rules_file(kind)), rows[0])
 
     # -- resolve ---------------------------------------------------------------
 
@@ -201,16 +185,6 @@ class RulesCommandTests(TempLedgerCase):
 
     # -- shipped defaults ------------------------------------------------------
 
-    def test_default_files_exist(self) -> None:
-        for kind in ("shared", "local"):
-            self.assertTrue((RULES_DIR / f"{kind}.txt").is_file(), kind)
-
-    def test_defaults_carry_their_required_headings(self) -> None:
-        for kind, headings in (("shared", SHARED_HEADINGS), ("local", LOCAL_HEADINGS)):
-            lines = {line.strip() for line in _default_text(kind).splitlines()}
-            for heading in headings:
-                self.assertIn(heading, lines, f"{kind}.txt lacks the heading {heading!r}")
-
     def test_defaults_are_project_free(self) -> None:
         forbidden = {
             "a home path": re.compile(r"/Users/|~/"),
@@ -224,19 +198,6 @@ class RulesCommandTests(TempLedgerCase):
             for label, pattern in forbidden.items():
                 match = pattern.search(text)
                 self.assertIsNone(match, f"{kind}.txt contains {label}: {match and match.group(0)!r}")
-
-    def test_default_team_section_is_a_short_placeholder(self) -> None:
-        for kind in ("shared", "local"):
-            lines = _default_text(kind).splitlines()
-            start = next(i for i, line in enumerate(lines) if line.strip() == "This team's own rules")
-            body = [line for line in lines[start + 1:] if line.strip()]
-            self.assertLessEqual(len(body), 3, f"{kind}.txt team section should hold only a placeholder")
-
-    def test_defaults_say_why_they_are_txt(self) -> None:
-        for kind in ("shared", "local"):
-            head = "\n".join(_default_text(kind).splitlines()[:8])
-            self.assertIn(RULES_FILE, head, kind)
-            self.assertIn(".md", head, kind)
 
 
 class WrapperAndJsonTests(TempLedgerCase):

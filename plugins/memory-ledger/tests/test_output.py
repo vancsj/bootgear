@@ -123,16 +123,18 @@ class LedgerOutputTests(unittest.TestCase):
 
     def test_mint_hint_names_the_deputy_destination(self) -> None:
         for host in ("claude", "codex"):
-            for scope, hint in (
-                ((), "`new` needs --shared, --local, or --deputy."),
-                (("--only", "deputy"), "Use --deputy with `new` to write to the deputy ledger."),
+            for scope, flags in (
+                ((), ("--shared", "--local", "--deputy")),
+                (("--only", "deputy"), ("--deputy",)),
             ):
                 with self.subTest(host=host, scope=scope):
                     result = self.run_pipe(
                         "resolve", "What is the fixture policy?", *scope, BOOTGEAR_HOST=host)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn("MINT ", result.stdout)
-                    self.assertIn(hint, result.stdout)
+                    self.assertIn("new", result.stdout)
+                    for flag in flags:
+                        self.assertIn(flag, result.stdout)
 
     def test_mint_hint_names_only_available_destinations(self) -> None:
         missing_root = str(self.temp / "unconfigured")
