@@ -69,23 +69,17 @@ class ResolveModeTest(unittest.TestCase):
 
 
 class CallerPathTest(unittest.TestCase):
-    def test_absolute_path_untouched(self):
+    def test_caller_paths_expand_and_resolve(self):
         with mock.patch.dict(os.environ, {clikit.ENV_CALLER_CWD: "/caller"}):
-            self.assertEqual(clikit.caller_path("/abs/x"), Path("/abs/x"))
-
-    def test_relative_joins_caller_cwd(self):
-        with mock.patch.dict(os.environ, {clikit.ENV_CALLER_CWD: "/caller"}):
-            self.assertEqual(clikit.caller_path("rel/x"), Path("/caller/rel/x"))
+            for value, expected in (("/abs/x", Path("/abs/x")), ("rel/x", Path("/caller/rel/x")),
+                                    ("~/x", Path.home() / "x")):
+                with self.subTest(value=value):
+                    self.assertEqual(clikit.caller_path(value), expected)
 
     def test_relative_without_caller_cwd_joins_cwd(self):
         with mock.patch.dict(os.environ):
             os.environ.pop(clikit.ENV_CALLER_CWD, None)
             self.assertEqual(clikit.caller_path("rel"), Path(os.getcwd()) / "rel")
-
-    def test_tilde_expands(self):
-        with mock.patch.dict(os.environ, {clikit.ENV_CALLER_CWD: "/caller"}):
-            self.assertEqual(clikit.caller_path("~/x"), Path.home() / "x")
-
 
 class ParserWiringTest(unittest.TestCase):
     def test_related_bad_values_are_grouped_before_dispatch(self):

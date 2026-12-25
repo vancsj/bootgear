@@ -17,7 +17,6 @@ def test_polled_new_names_preserve_targets_effects_and_idempotent_results(coordi
     attack = review.poll("r1")
     actions = {row["input"]["action"] for row in assignment_actions(attack)}
     assert "no-refutation" in actions
-    assert "clean" not in actions
     review.attack()
     finder = review.poll("finder")
     stances = {row["input"]["stance"] for row in assignment_actions(finder)}

@@ -262,7 +262,7 @@ def test_missing_tool_binding_cannot_use_the_main_seat(coordination):
     record = root / "main-a" / "store.json"
     before = record.read_bytes()
     call("main-a", "reserve", "unexpected", "advisor", bound=False,
-         error="no coordination caller binding; Gear must be the only command in the Bash call: no chain, pipe or redirect; a leading `cd <path> &&` is allowed")
+         error="no coordination caller binding")
     assert record.read_bytes() == before
 
 

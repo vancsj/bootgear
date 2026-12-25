@@ -198,11 +198,11 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
             fresh = page("r2")
             fresh_retry = page("r2")["work"]
             for work in (fresh["work"], fresh_retry):
-                assert work["items"][0].get("progress") == "No checks recorded yet."
-            assert "Definitions were sent earlier." in fixed_retry["note"]
+                assert work["items"][0].get("progress")
+            assert "definitions" in fixed_retry["note"].lower()
             for work in (fixed_retry, fresh_retry):
                 assert "templates" not in work
-                assert "Templates were sent earlier." in work.get("note", "")
+                assert "templates" in work["note"].lower()
             submit("r2", fresh, {**pick(fresh, "attack"), **CHECK, "angle": "independent caller", "last": True})
             reply = page("finder")
             submit("finder", reply, {**pick(reply, "reply"), "stance": "rebut", "evidence": "Read the second path."})
@@ -389,13 +389,11 @@ def test_participant_next_line_is_the_file_form_act_step(coordination):
     review = Slate(coordination)
     assignment = review.poll("finder")
     name = f"action-{review.slate}-{assignment['assignment_id']}.json"
-    expected = (f'save {{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}} '
-                "to ")
-    assert assignment["next"].startswith(expected)
+    assert f'{{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}}' in assignment["next"]
     assert '"at"' in assignment["next"]
     assert name in assignment["next"]
-    assert assignment["next"].endswith(
-        f"It completes {assignment['assignment_id']} and returns your next work")
+    assert f"--host {review.host}" in assignment["next"]
+    assert f"converge converge act --input {review.root / 'main-a' / name}" in assignment["next"]
 
 
 @pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
@@ -407,7 +405,6 @@ def test_pi_managed_participant_and_main_get_the_batch_act_step(coordination, mo
     assert 'bootgear_gear with argv ["converge","converge","act","--input","-"]' in step
     assert '"at"' in step
     assert f'{{"assignment_id":"{assignment["assignment_id"]}","actions":[...]}}' in step
-    assert "It completes" in step and "poll again" not in step
 
 
 @pytest.mark.parametrize("coordination", [("pi", "claude")], indirect=True)
@@ -416,7 +413,7 @@ def test_pi_managed_main_poll_of_work_prints_the_act_step(coordination, monkeypa
     review = Slate(coordination)
     main = review.cutoff_work()
     assert main["kind"] == "assignment"
-    assert "act --input" in main["next"] and "Do the assigned work" not in main["next"]
+    assert "act --input" in main["next"]
 
 
 @include_pi

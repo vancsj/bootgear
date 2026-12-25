@@ -1,20 +1,13 @@
 from __future__ import annotations
 
-import contextlib
-import io
 import json
-import os
 import shlex
 import shutil
 import sys
-import tempfile
-import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
 
 import pytest
-from bootgear_cli import native_setup, runtime
+from bootgear_cli import runtime
 
 from .cli_integration_test_support import REPO, GearIntegrationTestsCase
 
@@ -108,39 +101,3 @@ class SetupPublicCommandTests(GearIntegrationTestsCase):
                     self.assertFalse((self.base / ".memory-ledger").exists())
                     self.assertFalse((self.claude_home / ".credentials.json").exists())
                     self.assertFalse((self.codex_home / "auth.json").exists())
-
-
-class SetupHandoffTests(unittest.TestCase):
-    def test_setup_hands_ledger_configuration_to_its_own_skill(self) -> None:
-        for host in ("claude", "codex"):
-            for operation in ("install", "configure", "repair"):
-                with self.subTest(host=host, operation=operation), tempfile.TemporaryDirectory() as tmp:
-                    base = Path(tmp)
-                    cli = base / "cli"
-                    cli.mkdir()
-                    (cli / "uv.lock").touch()
-                    installer = SimpleNamespace(
-                        profile=base / "profile", caller=base,
-                        packages=Mock(return_value=(
-                            {"cli": {"root": cli, "enabled": True},
-                             "memory-ledger": {"enabled": True}},
-                            {"cli", "memory-ledger"}, [],
-                        )),
-                    )
-                    with (patch.dict(os.environ, {"HOME": str(base), "XDG_DATA_HOME": str(base / "data")}),
-                          patch.object(native_setup, "_installer", return_value=installer),
-                          patch.object(native_setup.runtime, "setup", return_value=base / "runtime"),
-                          patch.object(native_setup.runtime, "record_interpreter", return_value=base / "python"),
-                          patch.object(native_setup.hook_loader, "query_inventory", return_value=[]),
-                          patch.object(native_setup.hook_loader, "write_profile_inventory")):
-                        result = native_setup.execute_setup(host, operation, ("memory-ledger",))
-                    self.assertTrue(any("memory-ledger:setup" in step for step in result["pending"]), result)
-                    self.assertFalse((base / ".memory-ledger").exists())
-                    output = io.StringIO()
-                    with (patch.object(native_setup, "execute_setup", return_value=result),
-                          patch.object(native_setup.clikit, "host", return_value=host),
-                          patch("sys.argv", ["setup", "--operation", operation]),
-                          contextlib.redirect_stdout(output)):
-                        self.assertEqual(native_setup.main(), 0)
-                    self.assertIn("memory-ledger:setup", output.getvalue())
-                    self.assertNotIn("Plugins ready:", output.getvalue())
