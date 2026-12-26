@@ -44,7 +44,7 @@ def coordination(request, tmp_path):
     root = tmp_path / "coordination"
 
     def call(session, *argv, participant=None, error=None, route=("cli", "coordination"), body="", bound=True,
-             prose=False):
+             prose=False, in_process_wait=False):
         host = advisor_host if session.startswith("advisor") else main_host
         env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(root))
         for name in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID",
@@ -59,7 +59,7 @@ def coordination(request, tmp_path):
             env["BOOTGEAR_COORDINATION_PARTICIPANT"] = participant or ":host"
         mode = "--prose" if prose else "--json"
         if (route == ("cli", "coordination") and not real and not error and bound
-                and "--wait" not in argv and threading.current_thread() is threading.main_thread()):
+                and ("--wait" not in argv or in_process_wait) and threading.current_thread() is threading.main_thread()):
             program = clikit.gear_command(*route, host=host)
             env.update(BOOTGEAR_HOST=host, BOOTGEAR_PROG=program, GEAR_ROOT=str(REPO), GEAR_CALLER_CWD=str(REPO))
             result = run_cli(coordination_cli.main, [program, *argv, mode], env=env, cwd=REPO, stdin=body)
@@ -1251,6 +1251,116 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         assert "unknown" not in finished and "blocked" not in finished
 
 
+@include_pi
+@pytest.mark.parametrize("tool_state", ["completed", "outstanding"])
+def test_main_waits_during_a_quiet_native_turn(coordination, monkeypatch, tool_state):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import participant_evidence
+
+    root, call, host = coordination
+    now = time.time()
+    elapsed = 0.0
+    monkeypatch.setattr(time, "time", lambda: now)
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder", "native_subagent")["invitation"]
+    call("main-a", "join", invitation, participant="native-finder")
+    call.plan("finder", "Review the draft")
+    store = store_api.observe(store_api.Caller(root, "main-a", host, None))
+    assert store is not None
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "main-a", "agent_id": "native-finder", "hook_event_name": "SubagentStart"})
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "main-a", "agent_id": "native-finder", "tool_name": "Read", "tool_use_id": "read",
+        "hook_event_name": "PostToolUse" if tool_state == "completed" else "PreToolUse"})
+    now += 600
+    monkeypatch.setattr(time, "monotonic", lambda: elapsed)
+
+    def advance(seconds):
+        nonlocal now, elapsed
+        now += seconds
+        elapsed += seconds
+
+    monkeypatch.setattr(time, "sleep", advance)
+    report = call("main-a", "poll", "--wait", "1", in_process_wait=True)
+    assert report["status"] == "idle", report
+    assert report["participants"]["finder"]["activeness"] == "active"
+    assert elapsed == 1.0
+    now += 300
+    report = call("main-a", "poll")
+    assert report["status"] == "native-status-refresh", report
+    assert report["tool"] == participant_evidence.STATUS_TOOL[host]
+    assert report["unknown"][0]["identity"]["participant"] == "native-finder"
+    assert call("main-a", "poll", participant="native-finder")["kind"] == "assignment"
+    assert call("main-a", "poll")["status"] == "idle"
+
+
+@include_pi
+@pytest.mark.parametrize("outcome", ["running", "killed", "omitted", "failed"])
+def test_native_refresh_preserves_safe_recovery_through_cli(coordination, monkeypatch, outcome):
+    from bootgear_cli import coordination as store_api
+    from bootgear_cli import native_activity, participant_evidence
+
+    root, call, host = coordination
+    now = time.time() - 901
+    monkeypatch.setattr(time, "time", lambda: now)
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "finder", "native_subagent")["invitation"]
+    if host == "codex":
+        parent = store_api.observe(store_api.Caller(root, "main-a", host, None))
+        native_activity.collect(parent, host, {
+            "session_id": "main-a", "hook_event_name": "PostToolUse", "tool_name": "collaboration.spawn_agent",
+            "tool_input": {"message": f"Run gear --host codex cli coordination join {invitation}"},
+            "tool_response": {"task_name": "/root/search"}}, time.monotonic() + 3)
+    call("main-a", "join", invitation, participant="native-finder")
+    assignment = call.plan("finder", "Review the draft")
+    store = store_api.observe(store_api.Caller(root, "main-a", host, None))
+    assert store is not None
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "main-a", "agent_id": "native-finder", "hook_event_name": "PreToolUse",
+        "tool_use_id": "long-tool", "tool_name": "Read"})
+    now += 900
+    report = call("main-a", "poll")
+    assert report["status"] == "native-status-refresh"
+    event = {"session_id": "main-a", "tool_name": report["tool"], "tool_use_id": "refresh",
+             "hook_event_name": "PreToolUse"}
+    native_activity.collect(store, host, event, time.monotonic() + 3)
+    now += 1
+    row = {"id": "other" if outcome == "omitted" else "native-finder", "status": outcome}
+    if outcome == "omitted":
+        row["status"] = "running"
+    response = ({"sections": [{"kind": "subagents", "rows": [row]}]} if host == "claude" else
+                {"workers": [row]} if host == "pi" else
+                {"agents": [{"agent_name": "/root/other" if outcome == "omitted" else "/root/search",
+                             "agent_status": "not_found" if outcome == "killed" else row["status"]}]})
+    event.update(hook_event_name="PostToolUseFailure" if outcome == "failed" else "PostToolUse",
+                 tool_response=response, error="status unavailable" if outcome == "failed" else "")
+    native_activity.collect(store, host, event, time.monotonic() + 3)
+    now += 600 if outcome == "running" else 0
+    report = call("main-a", "poll")
+    assert report["status"] == {"running": "idle", "killed": "blocked"}.get(outcome, "unknown"), report
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+    if outcome != "killed":
+        refusal = call("main-a", "replace", "finder", error="seat is live" if outcome == "running" else "seat status is unknown")
+        if outcome == "omitted":
+            assert "release finder" in refusal and "reserve finder" in refusal
+        assert index.read_bytes() == before
+        return
+    assert "native-finder" in report["blocked"][0]["recovery"]
+    now += 1
+    participant_evidence.record_hook_event(store, host, {
+        "session_id": "main-a", "agent_id": "native-finder", "hook_event_name": "PostToolUse",
+        "tool_use_id": "long-tool", "tool_name": "Read"})
+    participant_evidence.begin_status_refresh(store, "unmatched")
+    participant_evidence.finish_status_refresh(store, "unmatched", {}, "status unavailable")
+    assert call("main-a", "poll")["status"] == "blocked"
+    replacement = call("main-a", "replace", "finder")
+    assert call("main-a", "poll", participant="native-finder")["status"] == "stopped"
+    call("main-a", "join", replacement["invitation"], participant="replacement-finder")
+    retained = call("main-a", "poll", participant="replacement-finder")
+    assert retained["assignment_id"] == assignment["assignment_id"]
+
+
 @pytest.mark.parametrize("owners", [1, 2], ids=["one-owner", "two-owners"])
 def test_main_poll_reports_unknown_native_owner_with_open_work(coordination, owners):
     root, call, host = coordination
@@ -1264,12 +1374,9 @@ def test_main_poll_reports_unknown_native_owner_with_open_work(coordination, own
         call("main-a", "join", second, participant="native-agent-b")
         call.plan("finder-2", "Work for finder-2")
     result = call("main-a", "poll")
-    assert result["status"] == ("unknown" if host == "claude" else "native-status-refresh"), result
-    if host == "claude":
-        assert "tool" not in result
-    else:
-        assert result["root_id"] == "main-a"
-        assert result["tool"] == "collaboration.list_agents"
+    assert result["status"] == "native-status-refresh", result
+    assert result["root_id"] == "main-a"
+    assert result["tool"] == {"claude": "ListAgents", "codex": "collaboration.list_agents"}[host]
     by_seat = {row["seat"]: row for row in result["unknown"]}
     assert len(by_seat) == owners
     owner = by_seat["finder-1"]
@@ -1589,7 +1696,7 @@ def test_main_stop_stays_blocked_when_owner_status_stays_unknown(coordination):
     call("main-a", "join", native_invite, participant="native-finder")
     call.plan("finder", "Review the caller")
     refresh = call("main-a", "poll")
-    assert refresh["status"] == ("unknown" if host == "claude" else "native-status-refresh")
+    assert refresh["status"] == "native-status-refresh"
     _finish_native_refresh(root, host, {}, "native status did not identify the participant")
 
     main = store_api.Caller(root, "main-a", host, None)

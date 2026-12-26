@@ -219,14 +219,15 @@ For streamed or unknown main sessions, use the background wait.
 With eligible cache and capacity evidence, natives end after two consecutive empty waits.
 Otherwise, end idle turns and let main resume the saved owner.
 Collect a backgrounded poll once before another poll starts.
-Use hook lifecycle status. Do not request ListAgents.
-Resume an ended participant from the seat table with SendMessage to its agent ID.
+Call ListAgents when Gear requests a status check. If unavailable, check completion notifications.
+Wait for running agents. If an agent ended or the full list omits it, use SendMessage with its saved ID.
 Install missing `cli@bootgear` through the host.
 
 ### Codex
 
 Use `--host codex` for Codex commands.
 Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible.
+Give each agent only its own full join command. Check completion notifications for unmatched task paths.
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.

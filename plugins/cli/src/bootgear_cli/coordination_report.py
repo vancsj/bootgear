@@ -45,7 +45,8 @@ def _recovery(seat: str, entry: coordination.Record) -> str:
         command = clikit.gear_command("cli", "coordination")
         return f"run {command} reserve {seat} {entry['role']}; start the participant with its invitation when capacity permits"
     if identity.get("participant"):
-        return f"resume saved native agent {identity['participant']} for seat {seat}"
+        return (f"resume saved native agent {identity['participant']} for seat {seat}. "
+                "Replace only after resume fails")
     return f"resume the advisor for seat {seat}; replace its seat only after resume fails"
 
 
@@ -98,7 +99,11 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
                "activeness": observation["activeness"], "pending": observation.get("pending", False)}
         if identity is not None and (observation["liveness"] == "unknown"
                                      or observation["activeness"] == "unknown"):
-            row["recovery"] = f"collect native status for seat {seat}; preserve its saved participant while status is unknown"
+            if identity.get("participant"):
+                due = any(seat in item["seats"] for item in sample["refreshes"])
+                row["recovery"] = coordination.native_recovery(seat, entry, due=due)
+            else:
+                row["recovery"] = f"check the advisor session for seat {seat}. Resume it if it stopped"
             unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
         else:
             blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
@@ -165,6 +170,6 @@ def lines(result: coordination.Record, *, include_next: bool = True) -> list[str
         output.append(f"unknown: {row['seat']} pending: {row['pending']}: {row['diagnostic']}; {row['recovery']}")
     output.extend(f"main: open work: {subject}" for subject in result.get("main_work", []))
     for refresh in result.get("refreshes", []):
-        output.append(f"refresh: call {refresh['tool']} for root {refresh['root_id']}")
+        output.append(f"refresh: call {refresh['tool']} without filters in root {refresh['root_id']}")
     output.extend(f"diagnostic: {error}" for error in result.get("diagnostics", []))
     return output

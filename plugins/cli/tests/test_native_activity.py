@@ -44,20 +44,30 @@ def _status_event(host: str, event: str, response: object | None = None) -> dict
     return value
 
 
-def test_status_refresh_uses_hook_ids_and_keeps_evidence_out_of_the_index(participants):
+@pytest.mark.parametrize("participants,state", [
+    ("claude", "running"), ("pi", "running"), ("codex", "running"),
+    ("codex", {"completed": None}), ("codex", {"errored": "failed"}),
+    ("codex", "shutdown"), ("codex", "not_found"), ("codex", "interrupted"),
+], indirect=["participants"])
+def test_status_refresh_uses_hook_ids_and_keeps_evidence_out_of_the_index(participants, state):
     root, host, _main, _child, store = participants
     index = (root / "root" / "store.json").read_bytes()
+    if host == "codex":
+        key = store.state["seats"]["child"]["bound_invitation"]
+        native_activity.collect(store, host, {
+            "session_id": "root", "hook_event_name": "PostToolUse", "tool_name": "spawn_agent",
+            "tool_input": {"message": f"First run gear cli coordination join root/{key}\nThen poll."},
+            "tool_response": '{"task_name":"/root/reviewer"}'}, time.monotonic() + 3)
     native_activity.collect(store, host, _status_event(host, "PreToolUse"), time.monotonic() + 3)
-    response = ({"sections": [{"kind": "subagents", "total": 1,
-                                "rows": [{"id": "agent-1", "status": "running"}]}]}
-                if host == "claude" else
-                {"workers": [{"id": "agent-1", "status": "running"}]} if host == "pi" else
-                {"agents": [{"agent_id": "agent-1", "agent_status": "running"}]})
+    row = {"id": "agent-1", "status": state}
+    response = ({"sections": [{"kind": "subagents", "total": 1, "rows": [row]}]} if host == "claude" else
+                {"workers": [row]} if host == "pi" else
+                {"agents": [{"agent_name": "/root/reviewer", "agent_status": state}]})
     native_activity.collect(store, host, _status_event(host, "PostToolUse", response), time.monotonic() + 3)
-
     status = participant_evidence.read_all(store)["participants"]["child"]
-    assert status["liveness"] == "live"
-    assert status["activeness"] == "active"
+    assert status["native_status"] == ("running" if state == "running" else "ended")
+    assert status["liveness"] == ("live" if state == "running" else "not-live")
+    assert status["activeness"] == ("active" if state == "running" else "inactive")
     assert (root / "root" / "store.json").read_bytes() == index
 
 
@@ -108,12 +118,6 @@ def test_native_status_uses_lifecycle_or_names_the_host_tool_and_root(participan
 
     result = coordination_report.compute(store, time.monotonic() + 3)
 
-    if host == "claude":
-        assert result["status"] == "unknown" and "tool" not in result
-        native_activity.collect(store, host, {"session_id": "root", "agent_id": "agent-1",
-                                             "hook_event_name": "SubagentStart"}, time.monotonic() + 3)
-        assert coordination_report.compute(store, time.monotonic() + 3)["status"] == "idle"
-        return
     assert result["status"] == "native-status-refresh"
     assert result["tool"] == STATUS_TOOLS[host]
     assert result["root_id"] == "root"
@@ -163,21 +167,15 @@ def test_expiry_refreshes_unassigned_owner(participants, monkeypatch):
     monkeypatch.setattr(time, "time", lambda: start)
     participant_evidence.record_hook_event(store, host, {
         "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStart"})
-    start += 120
+    start += 900
     sample = participant_evidence.read_all(store, pending_seats={"child"})
     assert sample["participants"]["child"]["activeness"] == "unknown"
-    if host == "claude":
-        assert not sample["refreshes"]
-        participant_evidence.record_hook_event(store, host, {
-            "session_id": "root", "agent_id": "agent-1", "hook_event_name": "SubagentStop"})
-        assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"
-        return
     assert sample["refreshes"][0]["seats"] == ["child"]
     for status, expected in [("running", "active"), ("ended", "inactive")]:
         participant_evidence.begin_status_refresh(store, "query")
         participant_evidence.finish_status_refresh(store, "query", {"agent-1": status})
         assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == expected
-        start += 121
+        start += 900
         if status == "running":
             assert participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]
 
@@ -250,4 +248,4 @@ def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monk
     assert not sample["refreshes"]
     now += 1
     refreshes = participant_evidence.read_all(store, pending_seats={"child"})["refreshes"]
-    assert bool(refreshes) == (host != "claude")
+    assert refreshes[0]["tool"] == STATUS_TOOLS[host]

@@ -120,7 +120,7 @@ def test_pending_stays_separate_from_liveness_and_activeness(participants):
     assert status["activeness"] == "unknown"
 
 
-def test_model_request_stays_active_until_post_event(participants, monkeypatch):
+def test_model_request_keeps_a_native_turn_open_until_expiry(participants, monkeypatch):
     _root, _main, _child, store = participants
     host = store.state["seats"]["main"]["occupant"]["host"]
     if host != "codex":
@@ -136,7 +136,9 @@ def test_model_request_stays_active_until_post_event(participants, monkeypatch):
     assert status["liveness"] == "live"
     participant_evidence.record_hook_event(store, host, {**event, "hook_event_name": "PostModelRequest"})
     monkeypatch.setattr(participant_evidence.time, "time", lambda: now + 300)
-    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"
+    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "active"
+    monkeypatch.setattr(participant_evidence.time, "time", lambda: now + 1050)
+    assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "unknown"
 
 
 def test_child_tool_after_join_expires_until_native_refresh(participants, monkeypatch):
@@ -147,7 +149,7 @@ def test_child_tool_after_join_expires_until_native_refresh(participants, monkey
     event = {"session_id": "root", "agent_id": "agent-1", "hook_event_name": "PostToolUse",
              "tool_name": "Bash", "tool_use_id": "join-command"}
     participant_evidence.record_hook_event(store, host, event)
-    monkeypatch.setattr(participant_evidence.time, "time", lambda: now + 150)
+    monkeypatch.setattr(participant_evidence.time, "time", lambda: now + 900)
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "unknown"
     participant_evidence.record_hook_event(store, host, {**event, "hook_event_name": "SubagentStop"})
     assert participant_evidence.read_all(store)["participants"]["child"]["activeness"] == "inactive"

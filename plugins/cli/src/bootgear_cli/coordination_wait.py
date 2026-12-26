@@ -151,7 +151,9 @@ def seconds(store, host: str, *, native: bool = False) -> int | None:
 def completed(store, empty: bool) -> None:
     identity, generation = participant_evidence._binding(store)
 
-    def update(value, _now):
+    def update(value, now):
         value["empty_waits"] = value.get("empty_waits", 0) + 1 if empty else 0
+        if not empty and value.get("lifecycle_active"):
+            value["last_activity_at"] = now
 
     participant_evidence._update(store.path, identity, generation, update)

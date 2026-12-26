@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 
 from bootgear_cli import participant_evidence
@@ -14,6 +15,36 @@ STATUS_TOOLS = {
 }
 RUNNING = {"running", "active", "working"}
 ENDED = {"completed", "failed", "killed", "ended", "stopped"}
+
+
+def _record_spawn(store, event: dict) -> None:
+    """Match the path returned by Codex to the single invitation in the spawn brief."""
+    inputs = event.get("tool_input")
+    message = inputs.get("message") if isinstance(inputs, dict) else None
+    response = event.get("tool_response")
+    if isinstance(response, str):
+        try:
+            response = json.loads(response)
+        except ValueError:
+            return
+    path = response.get("task_name") if isinstance(response, dict) else None
+    if not isinstance(message, str) or not isinstance(path, str) or not path.startswith("/"):
+        return
+    keys = set(re.findall(rf"\bcoordination\s+join\s+{re.escape(store.path.name)}/([a-f0-9]{{8}})\b", message))
+    if len(keys) != 1:
+        return
+    key = keys.pop()
+    if not any(key in {row.get("invitation"), row.get("bound_invitation")} for row in store.state["seats"].values()):
+        return
+    identity, generation = participant_evidence._binding(store, "main")
+
+    def update(value, _now):
+        paths = value.setdefault("native_paths", {})
+        # Different launches with the same invitation cannot identify the winner.
+        if paths.setdefault(key, path) != path:
+            paths[key] = None
+
+    participant_evidence._update(store.path, identity, generation, update)
 
 
 def _decode(host: str, response: object) -> dict[str, str]:
@@ -52,14 +83,21 @@ def _decode(host: str, response: object) -> dict[str, str]:
         if not isinstance(row, dict):
             continue
         participant = row.get("agent_id") or row.get("id") or row.get("thread_id")
+        if host == "codex" and not participant:
+            participant = row.get("agent_name")
         state = row.get(state_key)
+        if host == "codex" and isinstance(state, dict) and len(state) == 1:
+            state = next(iter(state))
+            if state not in {"completed", "errored"}:
+                continue
         if not isinstance(participant, str) or not participant or not isinstance(state, str):
             continue
         normalized = state.lower()
         # The Pi pool reports idle only while role obligations remain open.
         if normalized in RUNNING or host == "pi" and normalized in {"waiting", "idle"}:
             statuses[participant] = "running"
-        elif normalized in ENDED or host == "pi" and normalized == "aborted":
+        elif (normalized in ENDED or host == "pi" and normalized == "aborted"
+              or host == "codex" and normalized in {"errored", "shutdown", "not_found", "interrupted"}):
             statuses[participant] = "ended"
     return statuses
 
@@ -78,6 +116,11 @@ def collect(store, host: str, event: dict, deadline: float) -> None:
                 "hook_event_name": "SubagentStart" if status == "running" else "SubagentStop"})
         return
     tool = event.get("tool_name")
+    if (host == "codex" and store.seat == "main" and not event.get("agent_id")
+            and event.get("hook_event_name") == "PostToolUse"
+            and tool in {"spawn_agent", "collaboration.spawn_agent", "collaborationspawn_agent"}):
+        _record_spawn(store, event)
+        return
     if tool not in STATUS_TOOLS.get(host, set()) or event.get("agent_id"):
         return
     event_name = event.get("hook_event_name")

@@ -125,8 +125,6 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
                                                        if snapshot is not None else None)
         if limit is not None:
             if not caller.participant:
-                # Lifecycle hooks can resolve a stale observation during the foreground wait.
-                waiting.add("unknown")
                 pending_input = coordination_wait.input_watch(snapshot)
             wait = min(wait, limit)
             deadline = time.monotonic() + wait
@@ -135,10 +133,11 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
             pulse.check()
             result = coordination.poll(caller, acknowledgement, timeout)
             pulse.check()
-            if (pending_input and result.get("status") in waiting and not result.get("main_work")
+            keep_waiting = pulse.repeated_status(result) or result.get("status") in waiting
+            if (pending_input and keep_waiting and not result.get("main_work")
                     and not result.get("diagnostics") and (message := pending_input())):
                 return {"status": message}
-            if (result.get("status") not in waiting or result.get("main_work") or result.get("diagnostics")
+            if (not keep_waiting or result.get("main_work") or result.get("diagnostics")
                     or (remaining := deadline - time.monotonic()) <= 0):
                 if caller.participant and snapshot is not None:
                     if result.get("status") not in {"idle", "retry", "joining"}:
@@ -285,6 +284,9 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return f"Do the assigned work, then {program} complete {result['assignment_id']}"
     if managed and caller.participant is None and command == "poll" and result.get("message_id"):
         return f"{program} poll --ack {result['message_id']}"
+    if command == "poll" and result.get("status") == "native-status-refresh":
+        after = "Pi maintains the main poll" if managed else "Then restore " + poll
+        return f"call {result['tool']} without filters. Follow each owner's recovery step. {after}"
     if managed and caller.participant is None and command in {"poll", "complete", "send"} and result.get("kind") != "launch" and result.get("status") != "stopped":
         return "Pi maintains the main poll. Handle pending work or resume the named owners."
     if result.get("status") == "retry":
@@ -295,10 +297,8 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return (result["launch"] + "; after success run " + program + " launched " + result["invitation"])
     if command == "poll" and result.get("status") == "blocked":
         return "start or resume each exact blocked owner, then restore " + poll
-    if command == "poll" and result.get("status") == "unknown" and caller.host == "claude":
-        return "preserve saved owners until the next lifecycle event and restore " + poll
-    if command == "poll" and result.get("status") in {"native-status-refresh", "unknown", "unavailable"}:
-        return "restore " + poll + "; collect the named native status; preserve saved owners while status is unknown"
+    if command == "poll" and result.get("status") in {"unknown", "unavailable"}:
+        return "follow the recovery lines, preserve unconfirmed owners and restore " + poll
     if command == "poll" and result.get("status") == "idle" and caller.participant is not None:
         return "end this idle turn; main resumes this exact participant when work becomes ready"
     if command == "replace" and "join_command" in result:

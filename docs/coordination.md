@@ -69,11 +69,11 @@ Liveness is `live`, `not-live`, or `unknown`. Activeness is `active`, `inactive`
 
 A participant is active when any of these holds:
 
-- A child started or resumed within the 120-second activity window and has not stopped.
-- A tool or model request is in flight since the last Stop.
-- Tool, model, or prompt activity follows the last Stop within the activity window.
+- A native child started, resumed, used a tool or ran a model request within 15 minutes and has not stopped.
+- A main or advisor tool or model request is in flight since the last Stop.
+- Main or advisor activity follows the last Stop within 120 seconds.
 - A poll lease is fresh.
-- Native status was `running` within the activity window.
+- Native status was `running` within 15 minutes and no later stop supersedes it.
 
 A participant is live when its heartbeat is fresh or when it is active. A heartbeat proves liveness only.
 Gear reports `unknown` when it lacks reliable evidence.
@@ -87,12 +87,17 @@ Gear reports `unknown` when it lacks reliable evidence.
 Unknown never means dead. Replace refuses an occupied seat with unknown status.
 - A heartbeat that ends its wait, or a restart request, sets a restart marker. Replace refuses the seat during the restart grace.
 - Evidence comes from the heartbeat, the poll lease, hook activity, and native status.
-  Hook events from a child map to that child. Heartbeat and poll calls do not count as activity.
+  Hook events from a child map to that child. Heartbeats and empty polls do not count as activity.
+  Work returned by a native poll renews an open turn.
   The hook reads native status from the agent-list tool call of main. It uses the query start time.
   Stop clears outstanding requests. Late completions cannot reopen a stopped turn.
 - Main requests native status for an unknown owner with pending work, including ready actions before assignment.
-  A running result expires after 120 seconds. An inconclusive check has a 300-second retry interval.
-  Main resumes only a confirmed inactive owner.
+  The report names ListAgents, collaboration.list_agents or bootgear_worker_status.
+  An inconclusive check has a 300-second retry interval. A partial list cannot authorize replacement.
+  Codex links the task path from a spawn result to the invitation in its join command.
+  An unmatched path cannot prove absence. Main checks completion notifications when status is unavailable.
+  Main can resume a confirmed inactive or absent owner. Confirmed loss and failed resume allow release and reservation.
+  A waiting poll reports changed unknown or refresh states immediately. Repeated states wait for work or timeout.
 - Main can receive `main-work`, `blocked`, `unknown`, `native-status-refresh`, `unavailable`, `done` or `idle`.
   A live advisor with a poll age below the heartbeat TTL gets no resume advice.
   Other inactive owners of open work are `blocked` when their status is known. Otherwise they are `unknown`.

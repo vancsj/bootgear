@@ -23,6 +23,7 @@ class Pulse:
         self.failure: Exception | clikit.Refusal | None = None
         self.worker = threading.Thread(target=self._run, name="coordination-poll-heartbeat")
         self.store: coordination.Store | None = None
+        self.report: coordination.Record | None = None
 
     def __enter__(self) -> Self:
         self.store = coordination.observe(self.caller)
@@ -30,9 +31,25 @@ class Pulse:
             coordination._raise_if_stopped(
                 coordination._read(coordination._state_path(self.caller)), self.caller)
             clikit.refuse(coordination.NO_SEAT)
-        participant_evidence.start_poll(self.store, self.token)
+        self.report = participant_evidence.start_poll(self.store, self.token)
         self.worker.start()
         return self
+
+    def repeated_status(self, result: coordination.Record) -> bool:
+        """Remember only main's waiting reports, independently of hook reminders."""
+        if not self.wait or self.store is None or self.store.seat != "main":
+            return False
+        if result.get("blocked") or result.get("status") not in {"unknown", "native-status-refresh"}:
+            if result.get("blocked") or result.get("status") in {"idle", "done"}:
+                self.report = None
+            return False
+        state = self.store.state
+        current = {"slate": state["active_slate"],
+                   "generations": {name: seat["generation"] for name, seat in state["seats"].items()},
+                   "report": participant_evidence.reminder_state(result)}
+        repeated = current == self.report
+        self.report = current
+        return repeated
 
     def check(self) -> None:
         if self.failure is not None:
@@ -68,7 +85,7 @@ class Pulse:
         self.worker.join()
         cleanup: Exception | clikit.Refusal | None = None
         try:
-            participant_evidence.end_poll(self.store, self.token)
+            participant_evidence.end_poll(self.store, self.token, self.report)
         except (clikit.Refusal, OSError, ValueError) as failure:
             cleanup = failure
         failures = [item.message if isinstance(item, clikit.Refusal) else str(item)

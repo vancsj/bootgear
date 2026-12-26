@@ -54,6 +54,18 @@ def poll_how(host: str | None) -> str:
     return _POLL_HOW.get(host or "", "")
 
 
+def native_recovery(seat: str, entry: Record, *, due: bool = True) -> str:
+    from bootgear_cli import participant_evidence
+
+    identity = entry["occupant"]
+    tool = participant_evidence.STATUS_TOOL[identity["host"]]
+    check = f"call {tool} without filters" if due else f"check the {tool} result"
+    return (f"{check}. Verify the owner of {seat} ({identity['participant']}). Wait if running. "
+            "If unavailable or unmatched, check completion notifications. Preserve uncertain owners. "
+            "Resume if the full list confirms absence or the owner ended. "
+            f"If confirmed gone and resume fails, use release {seat} then reserve {seat} {entry['role']}")
+
+
 def _name(value: str, label: str) -> str:
     if not NAME.fullmatch(value):
         clikit.refuse(f"invalid {label}: {value!r}", code=2)
@@ -318,6 +330,8 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
                 snapshot.path, occupant, generation, now=time.time())
             if observation["liveness"] == "unknown":
                 unknown = f"seat status is unknown: {seat}; "
+                if occupant.get("participant"):
+                    clikit.refuse(unknown + native_recovery(seat, current))
                 if caller.host == "pi":
                     clikit.refuse(unknown + "the Pi extension maintains the poll; retry after its next poll")
                 command = poll_command(clikit.gear_command("cli", "coordination"))

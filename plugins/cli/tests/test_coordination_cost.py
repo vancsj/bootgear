@@ -6,12 +6,74 @@ import fcntl
 import io
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from .test_coordination import _coordination_event, coordination, include_pi
+from .test_coordination import (
+    _coordination_event,
+    _finish_native_refresh,
+    coordination,
+    include_pi,
+)
 
 __all__ = ["coordination"]
+
+
+@include_pi
+def test_wait_reports_native_status_changes_once(coordination, monkeypatch):
+    # R004, R006: repeated waits must allow the child to finish.
+    from bootgear_cli import coordination_cli
+
+    root, call, host = coordination
+    call("main-a", "init")
+    invite = call("main-a", "reserve", "finder", "finder")["invitation"]
+    call("main-a", "join", invite, participant="child")
+    call.plan("finder", "Review the change")
+    elapsed = 0.0
+
+    def tick(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+
+    monkeypatch.setattr(coordination_cli, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=tick))
+
+    def poll():
+        return call("main-a", "poll", "--wait", "1", in_process_wait=True)
+
+    tool = {"claude": "ListAgents", "codex": "collaboration.list_agents", "pi": "bootgear_worker_status"}[host]
+    first = poll()
+    assert first["status"] == "native-status-refresh"
+    assert tool in first["next"] and tool in first["unknown"][0]["recovery"]
+    assert elapsed == 0
+    poll()
+    assert elapsed == 1
+    assert call("main-a", "poll")["status"] == "native-status-refresh"
+    _finish_native_refresh(root, host, {}, "status unavailable")
+    unknown = poll()
+    assert unknown["status"] == "unknown" and tool in unknown["unknown"][0]["recovery"]
+    assert elapsed == 1
+    assert call("main-a", "poll")["status"] == "unknown"
+    poll()
+    assert elapsed == 2
+    _finish_native_refresh(root, host, {"child": "running"})
+    assert poll()["status"] == "idle"
+    assert elapsed == 3
+    _finish_native_refresh(root, host, {"child": "ended"})
+    recovery = poll()["blocked"][0]["recovery"]
+    assert "child" in recovery and "resume" in recovery
+    assert elapsed == 3
+    other = call("main-a", "reserve", "other", "finder")["invitation"]
+    call("main-a", "join", other, participant="second")
+    call.plan("other", "Read the contract")
+    for status in ("native-status-refresh", "unknown"):
+        if status == "unknown":
+            _finish_native_refresh(root, host, {}, "status unavailable")
+        for _ in range(2):
+            mixed = poll()
+            assert mixed["blocked"][0]["seat"] == "finder"
+            assert mixed["unknown"][0]["seat"] == "other"
+            assert elapsed == 3
 
 
 @include_pi
@@ -84,9 +146,10 @@ def test_claude_wait_uses_current_cache_evidence_and_timeout(tmp_path, monkeypat
         coordination_hook.main()
         assert "Required main poll is missing" not in output.getvalue()
     with monkeypatch.context() as wait:
-        events = iter([{"status": "unknown", "unknown": [{"diagnostic": "participant activity expired"}]},
-                       {"kind": "message", "message": "ready"}])
+        unknown = {"status": "unknown", "unknown": [{"diagnostic": "participant activity expired"}]}
+        events = iter([unknown, unknown, {"kind": "message", "message": "ready"}])
         wait.setattr(api, "poll", lambda *_args: next(events))
+        assert coordination_cli.poll(main, None, 1, 1)["status"] == "unknown"
         assert coordination_cli.poll(main, None, 1, 1).get("message") == "ready"
     transcript.write_text(json.dumps({"type": "assistant", "entrypoint": "cli", "message": {"usage": {"cache_creation": {
         "ephemeral_1h_input_tokens": 1, "ephemeral_5m_input_tokens": 1}}}}) + "\n")
