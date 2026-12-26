@@ -32,23 +32,29 @@ In a stalled debate, use the positions supplied by `debate` before it reaches th
    Return uncheckable facts as **Escalated** with `inconclusive`. Record nothing for that result.
    Preserve the original claim and all mandatory verification duties.
 2. Classify the domain: `scope and outcome`, `current behavior`, `implementation approach`, or `correctness`.
-   Use scope for whether work belongs. Use current behavior for whether to change it.
+   Use scope and outcome for what the user wants changed.
    Use current behavior for inspected file contents and command results. Keep the settled source authority.
    Do not infer correctness or request fit from accurate source content.
    Do not infer absent effects from observed output alone.
-3. Read and apply that domain's settled source. Read the ticket if it controls scope.
-4. If the source settles it, record the decision.
+3. Compare the request with the applicable sources. Read the ticket if it controls scope.
+   A description of current behavior never justifies leaving requested work undone.
+   A clear request to change a rule or behavior settles that change. Record it at step 4.
+   Update the affected source within your permissions or report it as outdated.
+   Otherwise, check whether the requested outcome is possible with the rule unchanged.
+   If it is impossible, name both sides of the conflict and go to step 5. Neither source alone settles it.
+4. If the sources settle the choice, record the decision.
 
    ```text
    <gear> --host <host> engine task session record-decision --mode resolve --summary "<decision and source_of_truth domain>"
    ```
 
    For a stuck round, omit `--question` and state that the decision broke the stall.
-5. If no single source settles it, follow the route for this caller.
+5. If the choice remains unresolved, follow the route for this caller.
    - For a stuck round, return **Not settled**. Do not start another debate.
-   - Before debate, call `deputy:ask`. Use an applicable `assertion` as the decision.
+   - Before debate, call `deputy:ask`. Use an `assertion` only if it settles the choice, including any conflict.
      Record it as `solo` with its slug and return.
-   - On escalation, retain only cited slugs present in the candidates. If deputy is absent, record `no-deputy:not-installed`.
+   - If the choice remains open, retain only cited slugs present in the candidates.
+     If deputy is absent, record `no-deputy:not-installed`.
      Call `debate` in the same turn. Pass the fields below.
 
 | Pass to debate | Content |

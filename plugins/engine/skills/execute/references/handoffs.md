@@ -51,7 +51,8 @@ A loop-back exit that the round check refuses lands in `spec-cap`. Run no review
 ## Review claims and fixes
 
 For `handoff`, stay at review and check claim IDs first.
-Before adding an unnamed mechanism, run `resolve` in `scope and outcome`. Use the signed-off spec, then ticket or PR.
+Before adding an unnamed mechanism, run `resolve` in `scope and outcome`.
+Give `resolve` the request, signed-off spec and relevant ticket or PR.
 A mechanism can be a new command, flag, check, guard, node, or file.
 Drop rejected fixes. For an undecided result, go to `review-debate`.
 Take the `fix` branch for remaining IDs. If none remain, take the branch for the outcome without them.

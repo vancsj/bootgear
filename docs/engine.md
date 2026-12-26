@@ -14,7 +14,7 @@ through configuration and registered skills, never by editing the loop.
 | `clarify` | The only stage that asks the user work questions. Writes the settlement at `session init`. Also runs a required confirmation checkpoint mid-run. |
 | `execute` | The autonomous loop: act on the current node, transition, report, check `goal`, close. |
 | `recall` | Re-reads settlement, amendments, open todos and current node from disk. Decides nothing. |
-| `resolve` | Settles a disagreement from the settled per-domain source of truth, or escalates. |
+| `resolve` | Compares the request with the applicable sources and escalates unresolved choices. |
 | `debate` | Multi-party argument for choices `resolve` cannot settle. |
 | `task` CLI | `session` (ledger), `state` (state machine), `config` (layered config), `artefact` (bound artefact review). The only writer of the ledger. |
 | hooks, machines | Reminder and question-boundary hooks, plus an observe-only compaction hook; one built-in state machine per task type. |
@@ -28,7 +28,7 @@ start -> clarify --(goal confirmed, settlement written)--> execute
      | recall -> act on node's reminder.do -> transition -> report -> goal check
      |              |
      |              +-> spec / test / review (by public name)
-     |              +-> resolve --(no settled source)--> debate
+     |              +-> resolve --(choice still open)--> debate
      |              +-> memory-ledger lookup / record
      +--> succeeded | failed  ->  converge prune  ->  final pitch  ->  session close
 ```
@@ -95,10 +95,8 @@ through `task state amend`; `session_dir` and `task_folder` cannot change.
 
 ## Resolve and debate
 
-Most decisions are made solo. A decision at or above `debate_threshold`
-(reversibility and blast radius by default) goes to `resolve`, which classifies
-its domain and applies that domain's settled source. When no source decides
-it, `resolve` hands `debate` the decision, domains, full `source_of_truth`,
+At or above `debate_threshold`, `resolve` compares the request with the applicable sources.
+For unresolved choices, `resolve` hands `debate` the decision, domains, full `source_of_truth`,
 threshold, `task_type`, `goal` and merged principles. The order of `resolve`,
 the deputy and `debate` is in [decisions.md](decisions.md).
 

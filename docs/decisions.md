@@ -12,7 +12,7 @@ path. A run never mixes the two.
 | Component | Handles | Ends as |
 |---|---|---|
 | `converge` | Facts behind a set of claims | `survived`, `disputed`, `unverified` or `killed`, with a separate `cut` field |
-| `resolve` (engine) | A disagreement that one settled source of truth can decide | Decided by one domain, or passed on |
+| `resolve` (engine) | A choice checked against the request and applicable sources | Decided by those sources, or passed on |
 | `deputy` | A choice the user already decided in the same way | `answered` with cited entries, `escalate`, or `not-applicable` for a hard gate |
 | `debate` (engine) | A choice that `resolve` and `deputy` cannot settle | A closed question with its answer and preserved dissent |
 | User | Hard gates, and every choice that the paths above escalate | The user's answer |
@@ -34,12 +34,12 @@ open question
         |                  (a narrow, reversible choice asks deputy:ask first)
         |  at or above debate_threshold
         v
-      resolve: does a source_of_truth domain settle it?
+      resolve: do the applicable sources settle the choice?
         |  yes --> decided, recorded as mode resolve
         |  no
         v
       deputy:ask    (never for a hard gate)
-        |  assertion      --> solo decision, cites the assertion slug
+        |  assertion settles the choice --> solo decision with its slug
         |  not-applicable --> hard gate: execute uses the threshold path
         |  escalate       --> debate, with deputy_slugs
         v
@@ -48,6 +48,14 @@ open question
         |  no source can settle it --> inconclusive
         |  choice --> rounds --> closing outcome
 ```
+
+The default `debate_threshold` covers multiple reverts, shared state, multiple people, money, legal matters, security and data loss.
+It also covers options that leave requested work undone and rule conflicts identified by `resolve`.
+An unknown condition also meets the threshold.
+
+The user owns scope. Leaving part of the request undone cuts scope.
+With `no_further_questions: true`, debate decides how to proceed within the approved goal and permissions.
+The final report names any part of the request left undone.
 
 A choice below `debate_threshold` in `threshold` mode is decided solo in
 `execute`. It does not reach `resolve`. For a narrow, reversible choice,
@@ -93,8 +101,9 @@ dispute never goes to `debate`.
 `implementation approach` and `correctness`. The settlement names the source
 for each domain.
 
-`resolve` never invents a source. When no settled source covers the
-disagreement, it moves to `deputy:ask`, then to `debate` if the deputy escalates.
+`resolve` never invents a source. It compares the request with the applicable sources.
+It distinguishes a requested change from a rule conflict. Neither conflicting source alone settles the choice.
+An unresolved choice goes to `deputy:ask`, then to `debate` unless an assertion settles the choice, including any conflict.
 When the settlement is silent or ambiguous, the same path applies. In a stuck
 round, `resolve` does not call `deputy:ask`. It reports that no domain settles the
 disagreement, and `debate` continues toward `debate_round_cap`.
@@ -149,7 +158,7 @@ Invalid configuration prints a diagnostic and skips ASK. The hooks print nothing
   alternatives conflict, the caller checked its own sources, those sources did
   not decide the issue, and the decision passes the threshold.
   An admitted direct call asks `deputy:ask` before any party runs. An
-  assertion answers the call without a debate.
+  assertion answers the call without a debate only if it settles the choice, including any conflict.
 - **Parties.** `debate_roster` lists the stable party ids. At most five parties
   run, including `main-agent`. At least two parties run.
 - **Round 0** settles topic, scope, principles and cutoff. It closes with

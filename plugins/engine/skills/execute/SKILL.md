@@ -33,7 +33,7 @@ Native participants follow Gear's printed waiting or idle-exit step. Keep adviso
    Use `state current` for the reminder, legal destinations, and exit gates.
 2. **Act.** Follow the current `do`, or work toward `goal` if absent.
    Use `session update-todo` when work starts or ends. Check new facts through the memory-ledger rules below.
-   Apply `debate_mode` when `do` names it. In `mandatory`, resolve every choice.
+   Apply `debate_mode` to each choice. In `mandatory`, resolve every choice.
    In `threshold`, decide lower choices solo and resolve choices at or above `debate_threshold`.
    Debate only if `resolve` escalates an unresolved choice at or above the threshold.
    Follow printed branches from `spec-debate` through `spec` and `spec-review`.
@@ -47,7 +47,11 @@ Native participants follow Gear's printed waiting or idle-exit step. Keep adviso
    Check the goal independently of flags and gates. Merge and state principles in the same turn.
    Read the next reminder. At a terminal node, do the closing work before the printed close command.
 
-For a narrow, reversible choice, give `deputy:ask` the question, options, and stakes.
+Check the full settled `debate_threshold` before deciding solo, even for a reversible choice.
+The user owns scope. Leaving part of the request undone cuts scope.
+With `no_further_questions: true`, debate decides how to proceed within the approved goal and permissions.
+
+For a narrow, reversible choice below the threshold in `threshold` mode, give `deputy:ask` the question, options, and stakes.
 Use an `answered` result only if every cited slug matches a candidate. Record the slugs and below-threshold basis as `solo`.
 On a failed citation check, `escalate`, or `not-applicable`, use the threshold without asking.
 If deputy is absent, record `no-deputy:not-installed` and continue.
@@ -120,7 +124,8 @@ Concatenate them in written order. Label each level.
 
 Apply every compatible rule. A conflict requires incompatible demands on the same concrete decision or action.
 Task wins over project, then user. Within a level, earlier wins. Do not sort or match rules by topic.
-For a conflict, record `solo` with `principles reconciliation: <sources>, <conflict>, <winner>`.
+For a conflict between principles, record `solo` with `principles reconciliation: <sources>, <conflict>, <winner>`.
+This record cannot settle a conflict between the request and a source of truth.
 Give the level and, for a same-level conflict, each rule's position.
 Keep `approach` out of principles.
 
@@ -135,6 +140,7 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
 1. At a terminal node, prune review snapshots with `<gear> --host <host> converge converge prune <slate>...` and `--project-root`.
    Name each slate from `review slate <slate> ...` decisions once. Skip if none exist.
 2. Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
+   Name any part of the request left undone.
    - For success, name the work and ledger.
    - For condition met, name attempted work, the failed condition, and what would make the goal reachable.
    - For exhaustion, name attempted work, the stuck point, and the gap in the failed condition.

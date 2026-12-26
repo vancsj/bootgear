@@ -37,7 +37,7 @@ Start a run with `/engine:start <your task>` (Codex: `$engine:start`). It is the
 | Task type | Try a built-in workflow unchanged, then trim it. Keep its task type. Only if neither fits, define [a flow for this run](../../docs/state-machine.md#operations) without a task type. |
 | Workflow | the steps of the run, shown as a diagram |
 | Sources of truth | who or what decides scope, current behaviour, approach and correctness |
-| Debate threshold | which choices are too risky for one agent to decide |
+| Debate threshold | which choices need debate because of risk, unfinished work or conflicting sources |
 | Permissions | the exact actions that the agent can take, such as commit, push or open a PR |
 | Goal | when the run has succeeded, and when it has failed |
 

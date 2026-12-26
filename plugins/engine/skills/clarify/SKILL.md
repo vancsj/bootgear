@@ -126,15 +126,17 @@ Adjust for the task type. Omit the approach domain for triage when it adds no va
 
 ### 6. Set the debate rules
 
-Record `debate_threshold`. Debate an unresolved decision if it meets any condition below.
+Record `debate_threshold`. By default, resolve a choice if any condition below applies. Debate it if it remains unresolved.
 
+- An option leaves part of the request undone.
+- Keeping a rule would prevent the requested outcome, and the request does not clearly ask to change that rule.
 - Undo needs more than one revert, or the decision changes shared state.
 - More than one person or customer is affected.
 - The decision affects money, legal matters, security, or data loss.
 - Any of these conditions is unknown.
 
-Otherwise decide solo for a one-revert change confined to one component or file. Record each threshold answer with the decision.
-A decision from a settled source is solo. Keep the threshold choice out of deputy.
+Below the threshold, decide solo for a one-revert change within one component or file.
+Record each threshold answer with the decision. Keep the threshold choice out of deputy.
 
 - Default `debate_round_cap` to `4`. Use a requested positive cap. Give an owed unavailable-party retry one extra round.
 - Default to `main-agent`, `independent-reviewer`, and `adversarial-reviewer`.

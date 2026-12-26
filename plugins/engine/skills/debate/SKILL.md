@@ -43,7 +43,7 @@ For a direct choice, require all four conditions.
 - `debate_admission` names the caller.
 - The caller supplies a plain decision and at least two conflicting live options.
 - The caller checked the settled sources and principles without a decision.
-- The choice passes `debate_threshold` for reversibility and impact.
+- The choice meets at least one condition in the settled `debate_threshold`, even for a reversible change.
 
 Name the failed check on refusal. Require an admitted caller to assemble the full brief.
 
@@ -60,7 +60,8 @@ Give each party these items at round 0 and each later round.
 Include `deputy_slugs` from `resolve` as past user decisions. Ask each party if each still applies.
 Record the reason for each departure. Do not ask deputy again.
 For an admitted direct call, ask `deputy:ask` before dispatch. Use cited slugs in the same brief.
-Return any `assertion` without dispatch. If deputy is absent, record `no-deputy:not-installed` and omit slugs.
+Return an `assertion` without dispatch only if it settles the choice, including any conflict.
+If deputy is absent, record `no-deputy:not-installed` and omit slugs.
 
 ### Parties
 
