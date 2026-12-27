@@ -11,8 +11,11 @@
 - id: unresolved-term
   tag: find
   lens: clarity-completeness
-  tell: The request or artifact uses an ambiguous domain term or interpretation.
-  asks: Can implementation settle this without inventing a requirement?
+  tell: The request or artifact gives competing meanings or conflicting instructions for required behavior.
+  asks: >-
+    Quote each reading and the concrete input. Which different actions or outputs would competent readers implement?
+    Keep incompatible required outcomes. File nothing if both readings permit the same behavior.
+    An undefined term or possible ambiguity alone is insufficient.
 - id: architecture-call
   tag: find
   lens: architecture-fit
@@ -57,7 +60,7 @@
   tag: find
   lens: architecture-fit
   tell: "A sound statement leaves a code detail open, such as naming, local structure, or message text."
-  asks: "Can implementation choose it and keep both contracts sound? Only then use the trigger prefix implementation-level:."
+  asks: "Can implementation choose it and keep both contracts sound? If yes, file no claim about that detail."
 - id: value-lineage
   tag: find
   lens: architecture-fit
@@ -79,4 +82,6 @@
 - id: style-not-defect
   tag: attack
   tell: The claim is about wording or structure.
-  asks: "Would the two readings change reader or implementer actions? If no, refute it."
+  asks: >-
+    Name the plausible wrong action or false technical claim. Would the readings require different behavior?
+    Keep conflicting required outcomes and false instructions. Refute precision, length, undefined terms, and structure complaints without that effect.

@@ -150,10 +150,13 @@ class Run:
     def rate(self, ratings: tuple[str, ...], assignment: dict[str, Any]) -> None:
         actions = []
         for value in self.inputs(assignment, "cut"):
-            local = ratings[int(value["claim"][1:]) - 1] == "local"
+            rating = ratings[int(value["claim"][1:]) - 1]
+            local = rating == "local"
             fix = ({"difficulty": "local", "patch": patch(lines=4), "callers": "none", "migration": "none"}
                    if local else {"difficulty": "cross-cutting", "choice": "patch the caller or move the check"})
-            actions.append({**value, "impact": "wrong-output", "size": "one", "reach": "normal", **fix,
+            if rating == "rare":
+                fix = {"difficulty": "cross-cutting"}
+            actions.append({**value, "impact": "wrong-output", "size": "rare" if rating == "rare" else "one", "reach": "normal", **fix,
                             "evidence": {angle: "a.py:10 shows it" for angle in value["evidence"]}})
         self.act("cutter", assignment, actions)
 
@@ -374,3 +377,14 @@ def test_status_shows_finish_readiness_and_finish_refusal_gives_recovery(run: Ru
     run.converge("cutoff")
     assert run.call("status", route=CONVERGE)["finish_ready"] is True
     run.converge("finish")
+
+
+def test_rare_result_finishes_without_repair_or_choice_work(run: Run) -> None:
+    slate = run.slate_one("finding", ("rare",))
+    report = run.call("render", route=CONVERGE)
+    assert report["fix_now"] == [] and report["choices"] == []
+    assert report["claims"][0]["artifact_patch_eligible"] is False
+    assert run.main_poll()["status"] == "done"
+    finished = run.call("finish", route=CONVERGE)
+    assert finished == {"slate": slate, "status": "finished"}
+    assert run.main_poll()["status"] == "ready"

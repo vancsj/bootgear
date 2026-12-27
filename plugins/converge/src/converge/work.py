@@ -20,10 +20,16 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
-GAP_RULE = ("find what the lenses missed; a finding is only a defect in behavior, interface, security "
-            f"or data; file at most {model.GAP_TEST_CLAIMS} claims about missing tests, with lens "
-            "{test_lens}; file nothing about style, wording or preference; "
-            "do not repeat a claim in `filed`; report when done")
+MATERIALITY_RULE = ("For findings, name a plausible wrong action or false technical claim before filing. "
+                    "Keep conflicting required outcomes and false comments that mislead a later change. "
+                    "Ambiguity, undefined terms, length, names, style, and peer differences alone are insufficient. "
+                    "Apply this test before filing text concerns. Check each source and keep your own searches. "
+                    "Artifact assertions still need factual checks.")
+GAP_RULE = ("Find what the lenses missed. Apply filing_rule before filing. "
+            "A finding concerns behavior, interface, security, or data. "
+            f"File at most {model.GAP_TEST_CLAIMS} missing-test claims with lens "
+            "{test_lens}. Keep false instructions and behavior conflicts. Skip text polish alone. "
+            "Do not repeat a claim in filed. Report when done.")
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
 
@@ -200,9 +206,10 @@ def package(slate: Slate, actor: str, role_host: str,
             "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
             "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
+                    "size": "wrong-output: cite trigger frequency in affected-count. Use rare only for an evidenced uncommon combination. Otherwise use one or many, including unknown frequency. Security and data-loss use population only",
                     "rate": "integer count backed by the rate evaluate angle; required when rate appears in required",
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
-                    "choice": "after: required when patch_limits.enabled and difficulty is cross-cutting or redesign, or policies[lens].choice_if matches"},
+                    "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
         }.get(kind, {})
         choices = {name: list(model.FIELD_ENUMS[name]) for name in fields if name in model.FIELD_ENUMS} if kind == "cut" else {}
         if kind == "cut" and "difficulty" in fields:
@@ -362,6 +369,8 @@ def package(slate: Slate, actor: str, role_host: str,
                     result["waiting_for_reply"] = _waiting_replies(slate, actor, role, plan)
     if slate.correction is not None:
         result["correction"] = slate.correction
+    if any(row["input"]["action"] == "file" for row in actions):
+        result["filing_rule"] = MATERIALITY_RULE
     if actor in profiles:
         result["profile"] = profiles[actor]
     return result

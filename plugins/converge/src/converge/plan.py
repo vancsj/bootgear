@@ -168,6 +168,8 @@ def _offer(slate: Slate, actor: str, role: str, role_host: str) -> dict[str, Any
                                             "caps", "steps", "policies", "patch_limits", "actions")}
     if slate.correction is not None:
         public["correction"] = slate.correction
+    if "filing_rule" in package:
+        public["filing_rule"] = package["filing_rule"]
     return {"batch": identity, "receiver": "main", "message": _description(public, actions), "work": public}
 
 

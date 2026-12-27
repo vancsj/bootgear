@@ -91,8 +91,9 @@ A gap-hunt claim takes the path of a finder claim, and the gap hunter is its fin
 r1 attacks it in table batches, the fresh-eye batch follows, and the cutter rates it.
 The gap hunter reads the source itself. Its work gives the id, lens, location and text of the filed claims,
 and no other seat's evidence, attacks or ratings.
-The filing rule limits a finding to a defect in behavior, interface, security or data.
-It excludes style, wording, preference and repeats. The slate takes at most three gap-hunt claims with lens `tests`.
+The filing rule requires a plausible wrong action or false technical claim before a text finding is filed.
+It keeps conflicting required outcomes and misleading comments. It excludes text polish, preference, and repeats.
+The slate takes at most three gap-hunt claims with lens `tests`.
 The phase stays `gap-hunt` until the gap hunter records `gap-hunt-done`, also with zero claims.
 In a coordinated slate, completing the gap-hunt assignment records it.
 
@@ -100,6 +101,9 @@ A slate records its seat roles at init. Converge refuses a slate with no record 
 and `abort` still closes such an active slate.
 
 The cutoff gives each finding a result: fix-now, fixed, finding, follow-up, or killed.
+Only material findings can receive automatic cheap repairs.
+The size rating keeps ordinary or unknown-frequency population counts and adds rare for evidenced uncommon wrong-output triggers.
+Rare wrong-output remains a follow-up before choices or repairs. Security and data-loss retain their population rules.
 Each assertion gets upheld, refuted, or disputed.
 A passed fix-check turns a fix-now result into fixed.
 The gate passes when coverage is complete, no claim is open, and the cutoff is current.

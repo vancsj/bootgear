@@ -167,3 +167,55 @@ def test_per_lens_cap_applies_per_lens(cv: Converge) -> None:
     assert _cuts(cv) == {"F001": (False, "report_if[0]"),
                          "F002": (True, "per-lens cap 1 (correctness)"),
                          "F003": (False, "report_if[0]"), "F004": (False, "report_if[0]")}
+
+
+@pytest.mark.parametrize("impact,size,reach,attacked", [
+    ("clarity", "one", "normal", False), ("cosmetic", "one", "normal", False),
+    ("wrong-output", "rare", "normal", False), ("wrong-output", "one", "normal", True),
+    ("wrong-output", "rare", "crafted", False), ("wrong-output", "one", "crafted", True),
+    ("security", "one", "normal", True), ("data-loss", "one", "normal", True),
+    ("security", "one", "crafted", True), ("data-loss", "one", "crafted", True),
+])
+def test_default_pre_attack_cut_filters_surface_and_rare_claims(
+        cv: Converge, impact: str, size: str, reach: str, attacked: bool) -> None:
+    cv.init(config={"steps": {"cut": "before", "gap_hunt": False, "escalate": False},
+                    "angles": {"disable": DISABLED}})
+    cv.file(tier="reproduced")
+    cv.cover()
+    cv.cut("F001", 1, CUTTER, "before", impact, size, reach)
+    cv.accept("F001", 1, when="before")
+    assert cv.status()["phase"] == ("attack" if attacked else "cutoff")
+
+
+@pytest.mark.parametrize("plugin,lens,impact,expected", [
+    ("review", "contract", "clarity", "follow-up"),
+    ("review", "consistency", "clarity", "follow-up"),
+    ("review", "correctness", "wrong-output", "finding"),
+    ("review", "correctness", "security", "follow-up"),
+    ("review", "correctness", "data-loss", "follow-up"),
+    ("spec", "request-fit", "clarity", "follow-up"),
+    ("spec", "simplicity", "clarity", "follow-up"),
+    ("spec", "request-fit", "wrong-output", "finding"),
+    ("spec", "request-fit", "security", "finding"),
+    ("spec", "request-fit", "data-loss", "finding"),
+])
+def test_shipped_cutoffs_preserve_material_results_and_drop_text_polish(
+        cv: Converge, plugin: str, lens: str, impact: str, expected: str) -> None:
+    import json
+
+    from conftest import REPO_ROOT
+
+    defaults = REPO_ROOT / "plugins" / plugin / "skills" / ("spec-review" if plugin == "spec" else "review") / "references/cutoff.yaml"
+    cv.init("s1", lens, "orch", "--defaults", str(defaults),
+            config={"steps": {"cut": "after", "gap_hunt": False, "escalate": False},
+                    "angles": {"disable": DISABLED}})
+    cv.file(lens=lens)
+    cv.cover(lenses=(lens,))
+    cv.no_refutation()
+    rate = (("--rate", "1", "--evidence", "call-site-count=rg sample finds one documented caller")
+            if plugin == "review" and lens == "correctness" else ())
+    cv.cut("F001", 1, CUTTER, "after", impact, "one", "normal", "cross-cutting",
+           "--callers", "none", "--migration", "none", *rate)
+    cv.accept("F001", 1)
+    result = json.loads(cv.ok("cutoff", "s1", "--json").stdout)
+    assert result["rows"][0]["result"] == expected

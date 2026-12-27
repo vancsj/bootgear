@@ -64,7 +64,8 @@
     Which existing caller and concrete input reach the failure today? Check each hop, gate and default.
     For a public interface, a documented use by an outside caller counts.
     Name each hop that is only assumed. Confirm a domain meaning from the request or the domain docs.
-    Keep a security gap, convention break, unmet requirement or unrequested behavior change, although it is rare.
+    Keep security and data-loss under their own rules. Keep unmet requirements open independently of claim ranking.
+    A rare trigger does not refute the fact. Rate evidenced rare wrong-output as a follow-up.
 - id: already-settled-or-old
   tag: attack
   tell: The finding can repeat a comment or issue, be fixed at this head, be older than the diff, or cancel itself.
@@ -82,7 +83,8 @@
   tell: The finding calls a difference a convention violation, or repeats a trade-off that the source explains.
   asks: >-
     Which written rule or peer applies here, and does the rule state an exemption? Without a rule or peer, is the finding only a preference?
-    Keep a break of a written rule, although it has no runtime effect. A peer with the same defect does not refute the finding.
+    A behavior or artifact contract can matter without runtime effects. Name its wrong action or false technical claim.
+    Pure wording, names, or style differences are insufficient. A peer with the same defect does not refute the finding.
     Does the finding show a broken contract beyond the documented trade-off?
     An explanation in a comment does not excuse a broken rule or an unmet requirement.
 - id: existing-proof
@@ -115,20 +117,22 @@
   tell: the effect is observable
   asks: Who notices — the user, an operator, nobody until later?
   values:
-    wrong-output: a documented caller receives a wrong result and no stored data changes
-    clarity: the artifact's text reads two ways or omits a statement the work needs, and the code returns no wrong result
+    wrong-output: a caller receives a wrong result, or a competent reader follows a false technical claim or conflicting required outcomes
+    clarity: wording can improve, but no plausible wrong action or false technical claim is shown
     cosmetic: no result, caller decision or reader decision changes
 - id: affected-count
   tag: evaluate
   field: size
-  tell: the effect reaches users or stored records
+  tell: the effect has an affected population and a trigger
   asks: >-
-    How many distinct users or stored records get a changed result? Count them from the
-    quoted blast-radius evidence (in a spec lens, the artifact statements that depend on the
-    changed statement).
+    For wrong-output, how often does normal use meet the complete trigger? Cite the source, search, sample, or traffic evidence.
+    Use rare only for an evidenced uncommon combination. A small population alone does not establish rarity.
+    With ordinary or unknown frequency, count distinct users, records, or dependent artifact statements as one or many.
+    For security and data-loss, keep the affected population. Never use rare for those impacts.
   values:
-    many: the count is at least 2
-    one: the count is at most 1 (a count of 0 is one)
+    many: ordinary or unknown wrong-output frequency with at least 2 affected users or records; security and data-loss use population only
+    one: ordinary or unknown wrong-output frequency with at most 1 affected user or record; security and data-loss use population only
+    rare: wrong-output needs an evidenced uncommon combination; cite trigger frequency, not population alone
 - id: entry-points
   tag: evaluate
   field: reach

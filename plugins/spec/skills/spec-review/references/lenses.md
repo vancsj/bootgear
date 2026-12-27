@@ -5,6 +5,8 @@
   Leave wording alone, design quality, and test implementation to other lenses.
 - **`clarity-completeness`:** check behavior, boundaries, failures, and acceptance. Preserve primary Open questions.
   For an implied requirement, cite the request and show how the result fails without it.
+  For competing readings, name different required actions or outputs for the same input. Keep contradictions.
+  Skip undefined terms or ambiguity without a plausible wrong action or false technical claim.
   Leave local names open if behavior is fixed. Leave sound design choices to the caller.
 - **`architecture-fit`:** check contracts, patterns, relationships, ownership, and callers. Compare minimal, clean, and pragmatic designs when architecture changes.
   Check assumptions in prose, diagrams, tables, and tasks against exact code, contracts, config, and representations.

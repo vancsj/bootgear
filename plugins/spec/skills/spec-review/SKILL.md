@@ -112,6 +112,9 @@ Keep normal escalation, cuts, attacks, finder replies, narrowing, withdrawal, ve
 
 Use these rules for lens and gap-hunt claims.
 
+- Before filing text concerns, name a plausible wrong action or false technical claim.
+- Keep conflicting required outcomes and false instructions that cause different behavior.
+- Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - Set `loc` to the primary artifact's absolute path and line.
 - In `claim`, state expected behavior, dependent party, and visible consequence. In `trigger`, name the action or input.
 - In `evidence`, cite the governing requirement or contract and each path step. Name unverified links. Set the checked tier.
@@ -119,17 +122,19 @@ Use these rules for lens and gap-hunt claims.
 - Keep context on replacement. Include any new anchors, trigger details, and unverified links.
 
 Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
-Use `wrong-output` for a required implied behavior or false design assumption.
-Use `clarity` for simplicity and proportionality unless they cause a wrong result. If so, give the applicable impact and choice.
+Use `wrong-output` for required implied behavior, false design assumptions, or incompatible required outcomes.
+File simplicity and proportionality concerns only with a wrong action, false requirement, or wrong result.
 Use `implementation-level:` only for code details that preserve sound requirement and design contracts.
-Keep contract defects in spec review regardless of remedy difficulty, severity, or reach.
+Keep material contract defects visible. Apply the cutoff before routing choices or repairs.
 
 Use production remedy difficulty from public status. Cite paths, callers, scope, and migration needs.
 Measure artifact patch difficulty separately. Document size cannot determine production remedy difficulty.
 For inline correction, submit a real unified diff. Use only CLI-derived `artifact_patch_eligible`.
 Use no fix-now or fix-check treatment. The cutoff disables automatic cheap fixes.
-Round 1 can report clarity, security, data loss, and wrong output.
-Round 2 retains security, data loss, and wrong output. Only request fit retains clarity.
+Every visit retains material wrong output, security, and data loss. Text polish alone never triggers another visit.
+For wrong-output, cite trigger frequency in size evidence. Use rare only for an evidenced uncommon combination.
+Population alone does not prove rarity. Use one or many for ordinary or unknown frequency.
+Security and data-loss keep population rules. Keep rate counts and crafted reach separate.
 
 ### Render, map, and gate
 
@@ -139,12 +144,15 @@ Round 2 retains security, data loss, and wrong output. Only request fit retains 
 
 Read public status. Apply the cutoff, then map in order.
 
+Send follow-ups to follow-up before choices or patch checks. Send reason `unverified` to `unchecked` as usual.
+Rare wrong-output never goes to inline, revise, or choices. Keep its trigger-frequency evidence in the report.
+
 1. Missing role, coverage, evidence, open claim work, or failed gate gives `blocked`.
 2. A disputed finding gives `revise` except simplicity or proportionality under rules 4–5. A refuted or disputed assertion gives `revise`. Include its refuting attack.
 3. A survived `implementation-level:` trigger gives `deferred` only when the current claim preserves the contract.
 4. A simplicity or proportionality finding without choice goes to follow-up.
 5. A choice in the cut goes to `choices` even when `revise` also has claims.
-6. A survived, trivial, contract-preserving clarity finding with `artifact_patch_eligible: true` goes to `inline`.
+6. A survived, trivial wrong-output finding with `artifact_patch_eligible: true` can go to `inline` when the settled contract holds.
 7. Other findings go to `revise`.
 
 Send follow-ups with reason `unverified` to `unchecked`. Use `follow-up` for the rest.

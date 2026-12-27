@@ -124,6 +124,8 @@ def _validate_cut(slate: Slate, event: dict[str, Any], problems: list[str]) -> N
     rnd = ledger.round_number(event, problems)
     for name in ("impact", "size", "reach"):
         ledger.enum(event, name, model.FIELD_ENUMS[name], problems)
+    if event.get("size") == "rare" and event.get("impact") != "wrong-output":
+        problems.append("cut: size rare applies only to wrong-output; use one or many for the affected population")
     rate = event.get("rate")
     if "rate" in event and (not isinstance(rate, int) or isinstance(rate, bool) or rate < 0):
         problems.append(f"`rate` must be a non-negative integer; got {rate!r}")
@@ -153,7 +155,7 @@ def _validate_cut(slate: Slate, event: dict[str, Any], problems: list[str]) -> N
         problems.append(f"cut: {claim.id}'s lens {claim.lens} has a rate_at_least rule; "
                         f"`rate` is required")
     ledger.roles(slate, claim, agent, "cut", problems)
-    if when == "after":
+    if when == "after" and not model.rare_wrong_output(event):
         _cut_choice(slate, claim, event, problems)
         _cut_patch(slate, claim, event, problems)
     if when is None:

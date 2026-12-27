@@ -9,7 +9,7 @@ import json
 from bootgear_cli import clikit, coordination, participant_evidence
 
 COORDINATES = {"action", "claim", "lens", "angle", "batch", "when", "round", "phase", "origin"}
-RULES = ("difficulty_basis", "caps", "steps", "policies", "patch_limits", "correction", "scope")
+RULES = ("difficulty_basis", "caps", "steps", "policies", "patch_limits", "correction", "scope", "filing_rule")
 CHOICES = {"stance": ["rebut", "withdraw"], "verdict": ["accept-reply", "reject-reply"],
            "tier": ["reproduced", "traced", "inferred"]}
 COMMUNICATION = {"message", "blocked", "result"}

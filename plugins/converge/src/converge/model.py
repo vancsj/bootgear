@@ -14,8 +14,9 @@ if TYPE_CHECKING:
     from .finder_routing import Plan
     from .protocol import ClaimState
 
-IMPACT = ("security", "data-loss", "wrong-output", "clarity", "cosmetic")
-SIZE = ("many", "one")
+MATERIAL_IMPACTS = ("security", "data-loss", "wrong-output")
+IMPACT = (*MATERIAL_IMPACTS, "clarity", "cosmetic")
+SIZE = ("many", "one", "rare")
 REACH = ("normal", "crafted", "unreachable")
 # The finder's evidence basis for a filed claim.
 TIER = ("reproduced", "traced", "inferred")
@@ -66,7 +67,7 @@ CONVERGE_AGENT = "converge"
 NON_AGENT_IDS = (CONVERGE_AGENT,)
 MAX_AGENTS = 5
 # Raise this replay version for incompatible config, cap, seat, or event rules.
-SEAT_MODEL = 2
+SEAT_MODEL = 3
 # The seat that owns the gap hunt. It is also the agent id that files gap-hunt claims.
 GAP_HUNTER = "gap-hunter"
 # The lens of claims about missing tests, and the most of them a gap hunt files.
@@ -74,6 +75,10 @@ TEST_LENS = "tests"
 GAP_TEST_CLAIMS = 3
 WORKER_SEATS = ("finder", "r1", "r2", GAP_HUNTER)
 DEFAULT_PARALLELISM = {"finder": 1, "r1": 1, "r2": 1, "max_workers": 4}
+
+
+def rare_wrong_output(rating: dict[str, Any] | None) -> bool:
+    return bool(rating and rating.get("impact") == "wrong-output" and rating.get("size") == "rare")
 
 
 def absent_seats(refuters: int, gap_hunt: bool) -> set[str]:

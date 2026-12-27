@@ -44,8 +44,7 @@ def test_defaults(cv: Converge) -> None:
     assert eff["cutoff"]["difficulty_basis"] == "artifact"
     assert eff["cutoff"]["lenses"] == {"default": {
         "attack_if": [{"reach": ["normal", "crafted"],
-                       "impact": ["security", "data-loss", "wrong-output"]},
-                      {"reach": ["normal", "crafted"], "tier": ["reproduced"]}],
+                       "impact": ["security", "data-loss", "wrong-output"]}],
         "report_if": [{"status": ["survived", "disputed"], "reach": ["normal", "crafted"],
                        "impact": ["security", "data-loss", "wrong-output"]}],
         "choice_if": []}}

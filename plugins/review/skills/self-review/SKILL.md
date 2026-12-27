@@ -1,6 +1,6 @@
 ---
 name: self-review
-description: Check and correct authored work. Use before independent review, or to check prose sentence limits.
+description: Check facts and correct authored work. Use before independent review, or for requested prose checks.
 ---
 
 ## Inputs and outcomes
@@ -53,17 +53,19 @@ For an author pass:
    Read the relevant settlement. For code, read the complete change, related prose, and tests. Use current evidence.
    For a spec pass, you may ask a sub-agent to read the full spec, request, and standards.
    Ask it to report issues to you. Keep its report private. Decide what to fix and record the verdict yourself.
-3. Consider behavior, decisions, tables, diagrams, tasks, and acceptance checks.
-   Consider wording, consistency, omissions, easy facts, and basic rules.
+3. Check facts, behavior, decisions, tables, diagrams, tasks, and acceptance checks. Check material omissions.
+   For text concerns, name a plausible wrong action or false technical claim.
+   Keep conflicting required outcomes and false comments that would mislead a later change.
+   Skip ambiguity, undefined terms, names, length, and peer differences alone.
    For a spec pass, choose which issues to pursue and how much effort to spend.
 4. Run `settings`. For candidates or selected modes, read [source-selections.md](references/source-selections.md).
    Apply confirmed modes only. Follow the public workflow and handback for each invoked source.
-5. Run `check` on relevant prose. Read again for meaning, plain words, active voice, stable terms, and remaining ASD-STE100 rules.
-6. Fix clear issues within scope. Remove avoidable counts and repeated detail. Keep numbers that define behavior, identifiers, and citations.
+5. Run `check` for sentence limits only when the user requests it. Keep writing results separate from author results.
+6. Fix material issues within scope. Verify numbers, identifiers, and citations against their sources.
 7. For opening, configuring, renewing, or recording a checkpoint, read [checkpoints.md](references/checkpoints.md).
    Record after reading and fixes. Give the exact attestation for a clean spec pass.
    Use `found` for remaining issues. Keep only open references.
-8. Follow `next`. Stop early when clean. Return deeper questions to the caller.
+8. Follow `next`. Stop early when clean. Return deeper questions to the caller. Never repeat a pass for text polish alone.
 
 ## Rules
 

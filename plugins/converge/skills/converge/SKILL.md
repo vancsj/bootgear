@@ -130,6 +130,9 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
+  Before filing text concerns, name a plausible wrong action or false technical claim.
+  Keep conflicting required outcomes and false comments that would mislead a later change.
+  Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - **Gap hunter:** find what lenses missed. Send an empty `actions` list when you find zero claims.
   Follow the rule of the `gap-hunt` item. Read the source yourself, and repeat no claim that the item lists.
   The `act` call that completes the assignment records `gap-hunt-done`.
@@ -156,6 +159,9 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Group checks with no refutation for one claim's current batch. Keep refutations singular.
   Read cited sources. Verify memory-ledger evidence first for claims about intent, or about a guard or capability elsewhere.
 - **Cutter:** an assertion takes no cut. Default to cut for findings. Raise ratings only with evidence. Use saved evaluate definitions, lens policy, and effective difficulty basis.
+  For wrong-output, cite trigger frequency in the size evidence. Use rare only for an evidenced uncommon combination.
+  Population alone does not prove rarity. Use one or many for ordinary or unknown frequency.
+  Security and data-loss keep their population rules. Keep rate counts and reach separate from frequency.
   Give choice options when facts hold but the remedy needs a decision.
 
 Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence and judgment only.
@@ -166,6 +172,7 @@ Follow requester `poll` for work. Use cutoff, render, and gates for final checks
 Follow `poll` and `ready`. Check the worker result before reporting completion.
 Compare open claim IDs using the OPEN summary or full JSON. Never infer reopening from truncated problem lists.
 Keep survived, disputed, killed, and unverified status separate from cutoff. Keep follow-ups visible.
+Route rare wrong-output to follow-up before choices or repairs. Start no repair or further review for it alone.
 Upheld, refuted, and disputed assertions are not findings or follow-ups. Report a refuted or disputed assertion with its refuting attack.
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.
 After a failed fix check, the caller reverts within its permissions.

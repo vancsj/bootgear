@@ -271,7 +271,8 @@ def next_action(outcome: str) -> str:
         return "Caller returns blocked with this diagnostic and preserves pending author work."
     if outcome == "refused":
         return "Caller corrects the reported problems and retries without resetting the checkpoint."
-    return "Author reads and fixes the actual artifacts, applies confirmed source modes and writing checks, then records the next pass."
+    return ("Author checks facts, behavior, design, omissions, and confirmed source modes, then records the pass. "
+            "Run sentence checks only on request. Do not repeat a pass for text polish alone.")
 
 
 def path_value(raw: str, label: str) -> Path:

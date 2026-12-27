@@ -34,7 +34,11 @@ After attack, use public evaluate angles for `impact`, `size`, `reach`, and `dif
 | `correctness` | Use the wrong result for `impact`. Count changed users or records for `size`. Count reaching call sites or production queries for `rate` (`call-site-count`, `prod-traffic`). |
 | `tests` | Use the untested behavior for `impact` and `reach`. |
 | `security` | Use `reach: crafted` when only attacker input reaches the trigger. |
-| `contract` | Use `impact: clarity` when a changed surface leaves a caller contract unstated. |
+| `contract` | Name the wrong call, action, or false contract claim. Use its concrete impact. |
 | `architecture` | Count commits touching the claim's files in 90 days for `rate` (`git log`, `file-churn`). Use the repo cost scenario for `impact`. |
-| `simplicity` | Use `clarity` or `cosmetic` unless extra code returns a wrong result. |
-| `consistency` | Use `clarity` unless divergence returns a wrong result. |
+| `simplicity` | File only a wrong action or result caused by the extra work. Skip polish alone. |
+| `consistency` | Name the wrong action or false technical claim caused by the difference. |
+
+For wrong-output, cite how often normal use meets the complete trigger in the size evidence.
+Use `rare` only for an evidenced uncommon combination. Population alone does not establish rarity.
+Use `one` or `many` for ordinary or unknown frequency. Security and data-loss keep their population rules.

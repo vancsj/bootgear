@@ -232,13 +232,12 @@
   tell: The change adds a file, function, test or name beside others of the same kind, or touches code that a written convention covers. Or it adds a setting, a decision path or a consumer, or changes wording that comes from a request, ticket or source document.
   asks: >-
     Read the convention docs for the area, if any. Read the known traps that the project's principles or standards files name, if any.
-    Which stated rule does the change break? Cite the rule and the code.
-    Compare two peers for names, parameters, imports, style, errors, timeouts, helpers, assertions, logs, alerts, docs, registration, configuration, tests and placement.
-    Is a difference without a reason? Cite each peer.
+    Which behavior, interface, safety, or required artifact contract does the change break? Cite the rule and the code.
+    Compare affected peers for parameters, errors, timeouts, assertions, registration, configuration, and observable behavior.
+    Name the wrong action or false technical claim. A difference in names, style, placement, or wording alone is insufficient.
     Does a new decision path or consumer report what the person who runs it needs, such as errors, logs, metrics or alerts?
     Which code reads a new setting, who needs it, and what removes a temporary one?
-    Does each name of a file, module, class or package describe its content?
-    Does the wording match its source text? Does each defined term read the same everywhere?
+    Does a misleading name or changed term cause a wrong call, edit, or result? Show the concrete action.
 
 - id: comment-truth
   tag: find
@@ -246,9 +245,7 @@
   tell: A comment, doc comment or instruction text changed, the code under one changed, or new code looks wrong on purpose.
   asks: >-
     Does each stated name, default, return, error and guarantee match the code?
-    Does code that looks wrong on purpose have a one-line reason?
-    Does a warning reach the person who makes the wrong edit or call?
-    Does a comment only repeat the code, the framework or another comment? Is it longer than its risk needs?
-    Does a TODO name its risk, and its ticket or issue where the project tracks them? Does a suppression still have its cause?
-    Does a temporary task label remain in the code? Does a long rationale belong in a reference document?
-    File all comment defects of one file as one claim.
+    Which false statement would mislead a competent reader's next change or call? Name that action and its wrong result.
+    Do conflicting instructions require different behavior for the same input?
+    File only a plausible wrong action or false technical claim. Group related defects of one file.
+    Do not file length, repeated code, missing rationale, TODO detail, temporary labels, or wording alone.

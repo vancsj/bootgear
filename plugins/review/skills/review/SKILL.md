@@ -125,6 +125,9 @@ Tell each role to read applicable files first.
 
 Give finder, gap hunter, and cutter these claim rules.
 
+- Before filing text concerns, name a plausible wrong action or false technical claim.
+- Keep conflicting required outcomes and false comments that would mislead a later change.
+- Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - For lens `claims`, file each load-bearing statement of the PR body or ticket text as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
 - In `claim`, name expected behavior, who relies on it, and the observable consequence.
 - In `trigger`, name the caller action, input, or state.
@@ -133,7 +136,10 @@ Give finder, gap hunter, and cutter these claim rules.
 - Preserve relevant context when widening or revising. Include new source anchors, trigger details, and unverified links.
 
 The cutter rates the current text and any updated trigger or evidence. For `cosmetic`, explain which outcomes and actions stay intact.
-Where a claim breaks a project review rule, tag `--rule R###`. Do not cut a rule claim at or above the standard cutoff.
+For wrong-output, cite trigger frequency in size evidence. Use rare only for an evidenced uncommon combination.
+Use one or many for ordinary or unknown frequency. Security and data-loss keep their population rules.
+Where a claim breaks a project review rule, tag `--rule R###`. Keep its unmet requirement open independently of claim ranking.
+Rare wrong-output remains a follow-up. Other material rule claims retain the standard cutoff.
 Use Converge cutoff for other claims.
 
 Fill this block yourself before each new or continued finder or gap hunter brief, and for overrides.
@@ -158,6 +164,8 @@ In an advisor brief, ask this for work with a `gap-hunt` item, and name no role.
 ### Report and route findings
 
 Follow Converge cutoff and render. Use the current render for disposition.
+Route follow-ups before choices and repairs. Keep rare wrong-output with its trigger-frequency evidence in follow-up.
+Do not start a repair or another review for rare wrong-output alone.
 Keep each follow-up's `choice` with it. For each finding with a choice, ask `deputy:ask` before routing.
 Cite answered slugs and report the answer. If deputy is absent, record `no-deputy:not-installed`.
 In Engine, return choices for `review-debate`. Standalone, return them to the user. Keep factual disputes in Converge.

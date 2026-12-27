@@ -281,11 +281,12 @@ def _report_rule(slate: Slate, claim: Claim) -> str | None:
 
 
 def gate1(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[bool, str]:
-    """Attack or skip, from the `before` rating: (attacked, reason). A claim under
-    `report_rules` or with no before rating is attacked; otherwise the lens's `attack_if`
-    decides. An assertion is always attacked."""
+    """Attack or skip from the before rating. Assertions always receive attacks.
+    Rare wrong-output stays a follow-up; other findings use report rules and the lens policy."""
     if claim.is_assertion:
         return True, "assertion"
+    if model.rare_wrong_output(rating):
+        return False, "rare trigger"
     reported = _report_rule(slate, claim)
     if reported is not None:
         return True, reported
@@ -297,21 +298,20 @@ def gate1(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[bo
 
 
 def cheap(slate: Slate, claim: Claim) -> bool:
-    """A cheap fix: `cutoff.cheap.enabled`, the claim survived, and its after cut typed
-    trivial or local (checks 1-5, validated at the cut) and closed by the finder's accept
-    (check 6)."""
+    """A material, ordinary, survived finding with cheap fixes enabled and an accepted trivial or local after cut."""
     track = claim.state.cuts["after"]
     latest = track.latest()
     return (bool(slate.config["cutoff"]["cheap"]["enabled"]) and claim.state.status == "survived"
             and latest is not None and latest.get("difficulty") in model.CHEAP_DIFFICULTY
+            and latest.get("impact") in model.MATERIAL_IMPACTS and not model.rare_wrong_output(latest)
             and track.accepted == track.round and track.pending < track.round)
 
 
 def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[str, str]:
-    """`fix-now`, `finding` or `follow-up` from the latest rating and the claim's status:
-    (result, reason). In order: a claim under `report_rules` or with no rating is a finding; a
-    cheap fix is fix-now; a `report_if` match is a finding; the rest are follow-ups. The
-    per-lens cap is applied by `gate_results`."""
+    """Result and reason from the latest rating. Rare wrong-output is a follow-up before all remedy and report rules.
+    Other findings use report rules, fix checks, cheap fixes, and the lens policy. `gate_results` applies lens caps."""
+    if model.rare_wrong_output(rating):
+        return "follow-up", "rare trigger"
     reported = _report_rule(slate, claim)
     if reported is not None:
         return "finding", reported
@@ -351,7 +351,7 @@ def gate_results(slate: Slate) -> dict[str, tuple[str, str]]:
                                  else ("upheld", "survived the attack"))
             continue
         if claim.id in unverified:
-            results[claim.id] = ("follow-up", "unverified")
+            results[claim.id] = ("follow-up", "rare trigger" if model.rare_wrong_output(claim.state.rating) else "unverified")
             continue
         result, reason = gate2(slate, claim, claim.state.rating)
         if result == "finding" and _report_rule(slate, claim) is None:
@@ -376,6 +376,8 @@ def cut_flags(slate: Slate) -> dict[str, bool]:
 def artifact_patch_eligible(slate: Slate, claim: Claim) -> bool:
     """Measure artifact patch limits separately from implementation remedy difficulty."""
     rating = claim.state.rating or {}
+    if model.rare_wrong_output(rating):
+        return False
     patch = rating.get("patch")
     if not isinstance(patch, str) or not patch.strip() or slate.project_root is None:
         return False

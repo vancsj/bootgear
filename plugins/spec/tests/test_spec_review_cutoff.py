@@ -58,7 +58,7 @@ def test_table_is_a_valid_config_layer() -> None:
 @pytest.mark.parametrize(
     ("impact", "reach", "attacked"),
     [
-        ("clarity", "normal", True),
+        ("clarity", "normal", False),
         ("wrong-output", "crafted", True),
         ("security", "unreachable", False),
         ("cosmetic", "normal", False),
@@ -74,7 +74,7 @@ def test_table_attacks(impact: str, reach: str, attacked: bool) -> None:
 @pytest.mark.parametrize(
     ("impact", "reach", "status", "reported"),
     [
-        ("clarity", "normal", "survived", True),
+        ("clarity", "normal", "survived", False),
         ("data-loss", "crafted", "disputed", True),
         ("wrong-output", "unreachable", "survived", False),
         ("cosmetic", "normal", "survived", False),
@@ -95,16 +95,10 @@ def test_simplicity_and_proportionality_carry_a_choice_for_a_wrong_result(lens: 
     assert _rules(_rereview_cutoff(), lens, "choice_if") == expected
 
 
-@pytest.mark.parametrize("lens,reported", [
-    pytest.param("default", False, id="default"),
-    pytest.param("simplicity", False, id="simplicity"),
-    pytest.param("proportionality", False, id="proportionality"),
-    pytest.param("clarity-completeness", False, id="clarity-completeness"),
-    pytest.param("request-fit", True, id="request-fit-exception"),
-])
-def test_rereview_does_not_report_clarity(lens: str, reported: bool) -> None:
-    assert _reported(_table()["cutoff"], lens, "clarity")
-    assert _reported(_rereview_cutoff(), lens, "clarity") is reported
+@pytest.mark.parametrize("lens", ["default", "simplicity", "proportionality", "clarity-completeness", "request-fit"])
+def test_review_visits_do_not_report_clarity(lens: str) -> None:
+    assert not _reported(_table()["cutoff"], lens, "clarity")
+    assert not _reported(_rereview_cutoff(), lens, "clarity")
 
 
 @pytest.mark.parametrize("lens", sorted(LENSES))
@@ -114,5 +108,6 @@ def test_rereview_reports_the_three_impacts(lens: str, impact: str) -> None:
 
 
 @pytest.mark.parametrize("lens", sorted(LENSES))
-def test_rereview_still_attacks_clarity(lens: str) -> None:
-    assert _attacked(_rereview_cutoff(), lens, "clarity")
+def test_review_visits_do_not_attack_clarity(lens: str) -> None:
+    assert not _attacked(_table()["cutoff"], lens, "clarity")
+    assert not _attacked(_rereview_cutoff(), lens, "clarity")

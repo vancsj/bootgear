@@ -265,3 +265,43 @@ def test_implementation_local_remedy_cannot_change_callers(cv: Converge) -> None
     assert any("needs `callers` none" in p for p in problems)
     assert any("needs `migration` none" in p for p in problems)
     assert _cut(cv, difficulty="redesign", callers="changed", migration="needed") == []
+
+
+@pytest.mark.parametrize("impact,size,difficulty,expected", [
+    ("wrong-output", "rare", "local", "follow-up"),
+    ("wrong-output", "rare", "cross-cutting", "follow-up"),
+    ("wrong-output", "one", "local", "fix-now"),
+    ("security", "one", "local", "fix-now"),
+    ("data-loss", "one", "local", "fix-now"),
+    ("clarity", "one", "local", "follow-up"),
+    ("cosmetic", "one", "local", "follow-up"),
+])
+def test_nonmaterial_or_rare_findings_never_become_repairs(
+        cv: Converge, impact: str, size: str, difficulty: str, expected: str) -> None:
+    _attacked(cv)
+    values = ["--as", CUTTER, "--claim", "F001", "--round", "1", "--when", "after",
+              "--impact", impact, "--size", size, "--reach", "normal", "--difficulty", difficulty,
+              *CUT_EVIDENCE]
+    if size != "rare":
+        values += ["--patch", patch(lines=4), "--callers", "none", "--migration", "none"]
+    else:
+        values[values.index("affected-count=one record")] = (
+            "affected-count=traffic sample: one trigger in 10000 calls; requires stale cache and a simultaneous retry")
+    cv.ok("cut", "s1", *values)
+    cv.accept("F001", 1)
+    rows = json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"]
+    assert rows[0]["result"] == expected
+    rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
+    assert bool(rendered["fix_now"]) is (expected == "fix-now")
+    if size == "rare":
+        claim = cv.status()["by_id"]["F001"]
+        assert claim["artifact_patch_eligible"] is False
+
+
+@pytest.mark.parametrize("impact", ["security", "data-loss"])
+def test_rare_size_cannot_replace_security_or_data_loss_population(cv: Converge, impact: str) -> None:
+    cv.ready(cut="before")
+    before = cv.path().read_bytes()
+    refused = cv.cut("F001", 1, CUTTER, "before", impact, "rare", code=2)
+    assert "rare" in refused.stderr
+    assert cv.path().read_bytes() == before
