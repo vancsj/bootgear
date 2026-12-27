@@ -23,13 +23,15 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
-MATERIALITY_RULE = ("For findings, name a plausible wrong action or false technical claim before filing. "
-                    "Keep conflicting required outcomes and false comments that mislead a later change. "
-                    "Ambiguity, undefined terms, length, names, style, and peer differences alone are insufficient. "
-                    "Apply this test before filing text concerns. Check each source and keep your own searches. "
+MATERIALITY_RULE = ("For text alone, show a plausible wrong action, conflicting outcomes or a misleading technical claim. "
+                    "Skip wording, length, name preferences and peer differences alone. "
+                    "Keep documented rule violations even without runtime effects. "
+                    "For structure or duplication, cite the current maintenance cost even when outputs agree. "
+                    "Check caller contracts and missing tests independently of wording. "
+                    "Check each source and keep your own searches. "
                     "Artifact assertions still need factual checks.")
 GAP_RULE = ("Find what the lenses missed. Apply filing_rule before filing. "
-            "A finding concerns behavior, interface, security, or data. "
+            "Include code quality, design costs, behavior, interface, security and data. "
             f"File at most {model.GAP_TEST_CLAIMS} missing-test claims with lens "
             "{test_lens}. Keep false instructions and behavior conflicts. Skip text polish alone. "
             "Do not repeat a claim in filed. Report when done.")

@@ -60,7 +60,7 @@
   tag: find
   lens: architecture-fit
   tell: "A sound statement leaves a code detail open, such as naming, local structure, or message text."
-  asks: "Can implementation choose it and keep both contracts sound? If yes, file no claim about that detail."
+  asks: "Can implementation choose it and keep both contracts sound? Only then use the trigger prefix implementation-level:."
 - id: value-lineage
   tag: find
   lens: architecture-fit
@@ -81,7 +81,7 @@
   asks: Does the stated outcome fail without it?
 - id: style-not-defect
   tag: attack
-  tell: The claim is about wording or structure.
+  tell: The claim concerns wording or presentation alone.
   asks: >-
     Name the plausible wrong action or false technical claim. Would the readings require different behavior?
-    Keep conflicting required outcomes and false instructions. Refute precision, length, undefined terms, and structure complaints without that effect.
+    Keep conflicting required outcomes and false instructions. Refute complaints about phrasing alone.

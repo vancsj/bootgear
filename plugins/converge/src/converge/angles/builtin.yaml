@@ -61,7 +61,8 @@
   tag: attack
   tell: The finding depends on a trigger, a future edit, a domain meaning, or a chain across files.
   asks: >-
-    Which existing caller and concrete input reach the failure today? Check each hop, gate and default.
+    For runtime failures, which caller and concrete input reach the failure today? Check each hop, gate and default.
+    For design costs, check which existing paths require coordinated edits. Matching outputs do not refute duplicate work.
     For a public interface, a documented use by an outside caller counts.
     Name each hop that is only assumed. Confirm a domain meaning from the request or the domain docs.
     Keep security and data-loss under their own rules. Keep unmet requirements open independently of claim ranking.
@@ -83,7 +84,7 @@
   tell: The finding calls a difference a convention violation, or repeats a trade-off that the source explains.
   asks: >-
     Which written rule or peer applies here, and does the rule state an exemption? Without a rule or peer, is the finding only a preference?
-    A behavior or artifact contract can matter without runtime effects. Name its wrong action or false technical claim.
+    Keep a break of a written rule even without a runtime effect. Cite the rule and the violation.
     Pure wording, names, or style differences are insufficient. A peer with the same defect does not refute the finding.
     Does the finding show a broken contract beyond the documented trade-off?
     An explanation in a comment does not excuse a broken rule or an unmet requirement.
@@ -118,7 +119,7 @@
   asks: Who notices — the user, an operator, nobody until later?
   values:
     wrong-output: a caller receives a wrong result, or a competent reader follows a false technical claim or conflicting required outcomes
-    clarity: wording can improve, but no plausible wrong action or false technical claim is shown
+    clarity: a contract, design cost, or documented convention affects the work without a wrong result
     cosmetic: no result, caller decision or reader decision changes
 - id: affected-count
   tag: evaluate
@@ -130,8 +131,8 @@
     With ordinary or unknown frequency, count distinct users, records, or dependent artifact statements as one or many.
     For security and data-loss, keep the affected population. Never use rare for those impacts.
   values:
-    many: ordinary or unknown wrong-output frequency with at least 2 affected users or records; security and data-loss use population only
-    one: ordinary or unknown wrong-output frequency with at most 1 affected user or record; security and data-loss use population only
+    many: at least 2 affected users, records, or dependent statements unless rare applies
+    one: at most 1 affected user, record, or dependent statement unless rare applies
     rare: wrong-output needs an evidenced uncommon combination; cite trigger frequency, not population alone
 - id: entry-points
   tag: evaluate

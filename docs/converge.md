@@ -101,7 +101,7 @@ A slate records its seat roles at init. Converge refuses a slate with no record 
 and `abort` still closes such an active slate.
 
 The cutoff gives each finding a result: fix-now, fixed, finding, follow-up, or killed.
-Only material findings can receive automatic cheap repairs.
+Code quality findings use the lens policy even without a runtime effect. Reviewers check wording before filing.
 The size rating keeps ordinary or unknown-frequency population counts and adds rare for evidenced uncommon wrong-output triggers.
 Rare wrong-output remains a follow-up before choices or repairs. Security and data-loss retain their population rules.
 Each assertion gets upheld, refuted, or disputed.

@@ -137,7 +137,7 @@ Use these rules for lens and gap-hunt claims.
 
 Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
 Use `wrong-output` for required implied behavior, false design assumptions, or incompatible required outcomes.
-File simplicity and proportionality concerns only with a wrong action, false requirement, or wrong result.
+Use `clarity` for simplicity and proportionality unless they cause a wrong result. Cite the design cost.
 Use `implementation-level:` only for code details that preserve sound requirement and design contracts.
 Keep material contract defects visible. Apply the cutoff before routing choices or repairs.
 
@@ -166,7 +166,7 @@ Rare wrong-output never goes to inline, revise, or choices. Keep its trigger-fre
 3. A survived `implementation-level:` trigger gives `deferred` only when the current claim preserves the contract.
 4. A simplicity or proportionality finding without choice goes to follow-up.
 5. A choice in the cut goes to `choices` even when `revise` also has claims.
-6. A survived, trivial wrong-output finding with `artifact_patch_eligible: true` can go to `inline` when the settled contract holds.
+6. A survived, trivial, contract-preserving clarity finding with `artifact_patch_eligible: true` goes to `inline`.
 7. Other findings go to `revise`.
 
 Send follow-ups with reason `unverified` to `unchecked`. Use `follow-up` for the rest.

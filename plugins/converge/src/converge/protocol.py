@@ -298,12 +298,12 @@ def gate1(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[bo
 
 
 def cheap(slate: Slate, claim: Claim) -> bool:
-    """A material, ordinary, survived finding with cheap fixes enabled and an accepted trivial or local after cut."""
+    """A surviving finding with an accepted cheap patch, excluding rare wrong output."""
     track = claim.state.cuts["after"]
     latest = track.latest()
     return (bool(slate.config["cutoff"]["cheap"]["enabled"]) and claim.state.status == "survived"
             and latest is not None and latest.get("difficulty") in model.CHEAP_DIFFICULTY
-            and latest.get("impact") in model.MATERIAL_IMPACTS and not model.rare_wrong_output(latest)
+            and not model.rare_wrong_output(latest)
             and track.accepted == track.round and track.pending < track.round)
 
 

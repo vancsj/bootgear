@@ -116,13 +116,11 @@ def test_fix_check_pass_needs_no_refutation_review_slate(cv: Converge, assertion
 def test_fix_check_fail_falls_back(cv: Converge) -> None:
     _fix_now(cv, cheap(patch(lines=4)), cheap(patch(lines=4), impact="cosmetic"))
     assert _results(cv) == {"F001": ("fix-now", "cheap (local)"),
-                            "F002": ("follow-up", "no rule matched")}
+                            "F002": ("fix-now", "cheap (local)")}
     _check(cv, "fail")
-    before = cv.path().read_bytes()
-    assert "fix-now" in _check(cv, "fail", claim="F002", code=2).stderr
-    assert cv.path().read_bytes() == before
+    _check(cv, "fail", claim="F002")
     assert _results(cv) == {"F001": ("finding", "fix-check failed"),
-                            "F002": ("follow-up", "no rule matched")}
+                            "F002": ("follow-up", "fix-check failed")}
 
 
 def test_fix_check_once_per_claim(cv: Converge) -> None:
@@ -177,7 +175,7 @@ def test_fix_check_pass_compares_against_last_cutoff_before_the_first_fix_check(
         cv: Converge) -> None:
     """Cutoffs at t0 and t2 precede the first fix-check and one at t4 follows it; review
     slates cut at t1 and t3 tell the t2 cutoff apart from the first and the latest."""
-    _fix_now(cv, cheap(patch(lines=4)), cheap(patch(lines=4)))
+    _fix_now(cv, cheap(patch(lines=4)), cheap(patch(lines=4), impact="cosmetic"))
     _set_event_timestamp(cv, "s1", "cutoff", "2026-01-01T00:00:00Z")
     _review(cv, "early")
     _set_event_timestamp(cv, "early", "cutoff", "2026-01-01T00:00:01Z")

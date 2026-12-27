@@ -29,6 +29,7 @@ DEFAULTS: dict[str, Any] = {
         "lenses": {"default": {
             "attack_if": [
                 {"reach": ["normal", "crafted"], "impact": ["security", "data-loss", "wrong-output"]},
+                {"reach": ["normal", "crafted"], "tier": ["reproduced"]},
             ],
             "report_if": [
                 {"status": ["survived", "disputed"], "reach": ["normal", "crafted"],

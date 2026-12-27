@@ -273,10 +273,10 @@ def test_implementation_local_remedy_cannot_change_callers(cv: Converge) -> None
     ("wrong-output", "one", "local", "fix-now"),
     ("security", "one", "local", "fix-now"),
     ("data-loss", "one", "local", "fix-now"),
-    ("clarity", "one", "local", "follow-up"),
-    ("cosmetic", "one", "local", "follow-up"),
+    ("clarity", "one", "local", "fix-now"),
+    ("cosmetic", "one", "local", "fix-now"),
 ])
-def test_nonmaterial_or_rare_findings_never_become_repairs(
+def test_rare_wrong_output_bypasses_ordinary_cheap_repairs(
         cv: Converge, impact: str, size: str, difficulty: str, expected: str) -> None:
     _attacked(cv)
     values = ["--as", CUTTER, "--claim", "F001", "--round", "1", "--when", "after",

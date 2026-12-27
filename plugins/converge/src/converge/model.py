@@ -14,8 +14,7 @@ if TYPE_CHECKING:
     from .finder_routing import Plan
     from .protocol import ClaimState
 
-MATERIAL_IMPACTS = ("security", "data-loss", "wrong-output")
-IMPACT = (*MATERIAL_IMPACTS, "clarity", "cosmetic")
+IMPACT = ("security", "data-loss", "wrong-output", "clarity", "cosmetic")
 SIZE = ("many", "one", "rare")
 REACH = ("normal", "crafted", "unreachable")
 # The finder's evidence basis for a filed claim.

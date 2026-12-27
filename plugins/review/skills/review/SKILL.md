@@ -146,10 +146,11 @@ Tell each role to read applicable files first.
 Give finder, gap hunter, and cutter these claim rules.
 
 - Before filing text concerns, name a plausible wrong action or false technical claim.
+- For code structure, cite the existing cost. A runtime failure is unnecessary.
 - Keep conflicting required outcomes and false comments that would mislead a later change.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - For lens `claims`, file each load-bearing statement of the PR body or ticket text as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
-- In `claim`, name expected behavior, who relies on it, and the observable consequence.
+- In `claim`, name the expected behavior or rule, who relies on it, and the consequence or maintenance cost.
 - In `trigger`, name the caller action, input, or state.
 - In `evidence`, cite the requirement or contract and the source path to the result. Mark any unverified link.
 - Set the tier from the checks you ran. For test gaps, name a wrong result that can pass.
@@ -159,7 +160,7 @@ The cutter rates the current text and any updated trigger or evidence. For `cosm
 For wrong-output, cite trigger frequency in size evidence. Use rare only for an evidenced uncommon combination.
 Use one or many for ordinary or unknown frequency. Security and data-loss keep their population rules.
 Where a claim breaks a project review rule, tag `--rule R###`. Keep its unmet requirement open independently of claim ranking.
-Rare wrong-output remains a follow-up. Other material rule claims retain the standard cutoff.
+Rare wrong-output remains a follow-up. Keep other rule violations at or above the standard cutoff, even without runtime effects.
 Use Converge cutoff for other claims.
 
 Fill this block yourself before each new or continued finder or gap hunter brief, and for overrides.

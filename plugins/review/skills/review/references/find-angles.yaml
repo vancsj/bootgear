@@ -148,6 +148,7 @@
     What updates a stored total or status when an input changes?
     Which part silently depends on a shared table, key, file or name?
     Which helper in the repo or in a dependency already does this job? Would a fix in one copy miss the other?
+    Trace which copies an existing change must update together. Report that cost even when the copies agree.
   cost: The copies diverge without detection.
 
 - id: growth-and-limits
@@ -223,6 +224,7 @@
   asks: >-
     Search by behavior and by name. Does a helper in the repo or a library already do this job?
     Would a fix in one copy miss the other copy?
+    Cite both copies and the current cost of maintaining them. Separate that cost from any predicted failure.
     Does a caller, framework or registration use the code?
 
 # consistency
@@ -232,9 +234,9 @@
   tell: The change adds a file, function, test or name beside others of the same kind, or touches code that a written convention covers. Or it adds a setting, a decision path or a consumer, or changes wording that comes from a request, ticket or source document.
   asks: >-
     Read the convention docs for the area, if any. Read the known traps that the project's principles or standards files name, if any.
-    Which behavior, interface, safety, or required artifact contract does the change break? Cite the rule and the code.
-    Compare affected peers for parameters, errors, timeouts, assertions, registration, configuration, and observable behavior.
-    Name the wrong action or false technical claim. A difference in names, style, placement, or wording alone is insufficient.
+    Which written rule does the change break? Cite the rule and the code, even without a runtime effect.
+    Compare peers for parameters, imports, errors, timeouts, helpers, assertions, placement, registration, and configuration.
+    For a difference in wording or names alone, show a plausible wrong action or a false technical claim.
     Does a new decision path or consumer report what the person who runs it needs, such as errors, logs, metrics or alerts?
     Which code reads a new setting, who needs it, and what removes a temporary one?
     Does a misleading name or changed term cause a wrong call, edit, or result? Show the concrete action.
