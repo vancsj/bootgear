@@ -17,6 +17,10 @@ Preserve open pass counts on edits and retries. Renew a closed checkpoint only w
 Keep author-open references in separate caller todos. Keep private lists, suspect lines, and reasoning out of independent briefs.
 Require explicit independent disposition and evidence to close each todo. An omission never closes it.
 Give reviewers primary artifacts, required behavior, raw evidence, and standards. Link their results afterward.
+Pass the raw original request through every review override, including custom flows without specs.
+Give reviewers author interpretations as open to attack. Keep other readers' results private before their own checks.
+Require independent quoted requirement rows, executed checks, results, and each unchecked quote with its actual unavailable reason.
+Retain rows and shared evidence links across visits. Independently check reuse and refresh affected results.
 Keep ordinary deferred Converge claims and evidence in the deferred handoff.
 
 ## Required checkpoints and spec review branches
@@ -59,7 +63,11 @@ Take the `fix` branch for remaining IDs. If none remain, take the branch for the
 
 At `fix` with `auto_within_permitted_mutations`, apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
-Return to `review` with `--since` the previous pass for patch-only review and recording each `fix-check`.
+Return to `review` with `--since` the previous pass for repair ancestry and recording each `fix-check`.
+Use the original base and full cutoffs on passes 1 and 2. Review only the patch from pass 3.
+Never add a pass just to reach two or end with full coverage. Preserve an explicit human request for full review.
+An independently verified repair can pass while an unrelated finding stays open on a full review.
+Require the finder's actual relation check before exclusion. Unknown relation blocks passing. Ordinary patch verification stays strict.
 For `comment_only`, report the claims and follow the outcome's branch.
 
 After review or spec review returns and before closure, add todos with `session update-todo --text "<text>"`.

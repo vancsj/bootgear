@@ -21,6 +21,7 @@ Take the caller's absolute `<session-dir>`. Return one outcome to `execute`, `re
 1. Read the ledger from disk on every call. Run `session recall` and `session validate`.
    Return any validation refusal before using settlement. Leave repair to the caller.
 2. Use the full decisions, todos, state, reminder, and recent pitches. Follow the current node's `do`.
+   Retain the raw request, chosen readings, alternatives, and uncertainties from recall for later review and final disclosure.
    Use `state show` for the effective machine and version.
 3. Apply the latest valid `AMENDMENT <field>` per field. Recheck the applicable invariants.
    Retain the last valid value after an unknown field, invalid value or shape, or broken invariant.

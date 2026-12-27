@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import assignments, ledger, model
+from . import assignments, ledger, model, review_evidence
 from .model import Claim, Slate
 from .protocol import (
     FRESH_EYE,
@@ -35,6 +35,7 @@ from .protocol_cut_checks import (
 def validate_event(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     """Every problem with appending `event`, a kind other than init, to `slate`."""
     {"file": _validate_file, "escalate": _validate_escalate, "find-run": _validate_find_run,
+     "review-check": review_evidence.validate,
      "gap-hunt-done": _validate_gap_hunt_done,
      "angle-na": _validate_angle_na, "no-refutation": _validate_no_refutation, "attack": _validate_attack, "reply": _validate_reply,
      "verdict": _validate_verdict, "cut": _validate_cut, "accept": _validate_accept,

@@ -26,6 +26,7 @@ During coordinated work, main keeps exactly one printed waiting poll active.
 Restart it after each return except `done`. At `done`, complete the slate checks before the next stage.
 Resume confirmed inactive native owners by saved seat ID, including owners of ready work without an assignment.
 Native participants follow Gear's printed waiting or idle-exit step. Keep advisor listeners and heartbeats active.
+For an independent request reader, pass the run ID and session directory before code. No review slate is required.
 
 ### Run each iteration
 
@@ -59,6 +60,17 @@ If deputy is absent, record `no-deputy:not-installed` and continue.
 ### Dispatch the current node
 
 Use the machine's `do` to choose the work and skill. Check the required skill and invoke its public name.
+Before implementation or repair, use `reading status`. This applies to built-in, trimmed, and custom flows, with or without specs.
+Obtain missing independent readings after launch permission, then compare them before code. Reuse independent planning work when it fits.
+Give a fresh reader the raw request alone. Prefer another approved family, otherwise use a fresh native reader.
+Use `reading record` for its own short reading and quoted interpretations of unclear lines.
+Use `reading compare` for the author's reading and choices. Resolve differences under the run's question and debate rules.
+For clear requests, use a short reading and empty interpretation and choice lists. Add no extra node or review pass.
+Keep unresolved interpretations out of success and failure conditions. Expose author choices to later reviewers as open to attack.
+Require independent original requirement checks from every review skill or override, even without a spec stage.
+The review handback must quote every requirement beside an executed check and result, or an explicit unavailable reason.
+Keep feasible missing checks open. Unavailable tool or access checks may end unattended runs with each unchecked quote disclosed.
+Never treat omitted or unchecked rows as passed. Retain rows and links; refresh affected results when later patches change their basis.
 Pass `<engine-root>` and `<session-dir>`. For a mapped override, pass the sub-task label. Each skill selects its override.
 Read the actual handback. For spec calls, pass any node `stop_after` on every call, including re-entry.
 
@@ -141,6 +153,8 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
    Name each slate from `review slate <slate> ...` decisions once. Skip if none exist.
 2. Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
    Name any part of the request left undone.
+   Include each unchecked requirement quote and actual unavailable reason, including runs that stop or hand off repairs.
+   Include each chosen reading, alternatives, and outstanding uncertainty from `reading status` or recall.
    - For success, name the work and ledger.
    - For condition met, name attempted work, the failed condition, and what would make the goal reachable.
    - For exhaustion, name attempted work, the stuck point, and the gap in the failed condition.
@@ -201,6 +215,7 @@ Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories 
 Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
 Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
 Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
+Read-only readers use `bootgear_gear` with `engine task reading record`, the explicit run ID, and JSON input.
 Use `bootgear_worker_abort` only for an authorized cancellation.
 The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.
 Use `bootgear_question` for permitted questions. Report cancellation or missing UI. RPC clients must answer Pi dialog requests.

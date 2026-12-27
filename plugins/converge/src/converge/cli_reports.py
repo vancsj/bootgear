@@ -17,7 +17,7 @@ from bootgear_cli.clikit import (
 
 from . import angles as angles_mod
 from . import config as config_mod
-from . import correction, ledger, model, protocol, render, work
+from . import correction, ledger, model, protocol, render, review_evidence, work
 from .cli_common import (
     _MISSING,
     CATALOG,
@@ -169,6 +169,11 @@ def cmd_status(args: argparse.Namespace) -> None:
             data["ready"] = ready
             data["finish_ready"] = finish_ready
             data["advisor_gaps"] = advisor_gaps
+        if slate.request:
+            data["requirements"] = review_evidence.report(slate)
+        if slate.review_scope:
+            data["review_scope"] = slate.review_scope
+            data["diff"] = model.delta_command(slate)
         emit(args.output_mode, {}, [], json_text=json.dumps(data, indent=2))
         return
     advisor = ",".join(seat for seat in slate.seats if slate.mechanism(seat) == "advisor")
@@ -288,7 +293,7 @@ def cmd_gate(args: argparse.Namespace) -> None:
     with (nullcontext(live) if live else coordination.saved_store(path)) as saved:
         args.coordination_store = saved
         slate = _read(args)
-        problems = _coverage_problems(slate)
+        problems = [*_coverage_problems(slate), *review_evidence.problems(slate)]
         cancellation = saved.state["slates"].get(args.slate, {}).get("cancellation") if saved else None
         if cancellation:
             problems.append("slate was aborted; review coverage is incomplete")
@@ -322,6 +327,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
 def cmd_render(args: argparse.Namespace) -> None:
     slate = _read(args)
     markdown = render.render(slate)
+    if slate.request:
+        markdown += "\n\n## Original requirements\n\n" + "\n\n".join(review_evidence.lines(review_evidence.report(slate))) + "\n"
     cancellation = _cancellation(args)
     if cancellation:
         markdown = (f"ABORTED {args.slate}\n\nreason: {cancellation['reason']}\n\n"
@@ -335,6 +342,7 @@ def cmd_render(args: argparse.Namespace) -> None:
                                 "claims": render.claim_inputs(slate),
                                 "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
                                 "fix_now": fix_now,
+                                **({"requirements": review_evidence.report(slate)} if slate.request else {}),
                                 **({"cancellation": cancellation} if cancellation else {})}, [])
         return
     sys.stdout.write(markdown)

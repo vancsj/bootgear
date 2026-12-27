@@ -71,7 +71,7 @@ class CliOutputTest(CliOutputTestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                 data = json.loads(self._session('recall').stdout)
                 self.assertEqual(set(data), {'run_id', 'settlement', 'decisions', 'open_todos',
-                                             'state', 'current_node', 'recent_pitches'})
+                                             'state', 'current_node', 'recent_pitches', 'readings'})
                 self.assertIn('task_type: ticket-to-pr', data['settlement'])
                 self.assertEqual(data['open_todos'], ['- [ ] write tests'])
                 self.assertEqual((data['decisions'], data['recent_pitches']), ([], []))

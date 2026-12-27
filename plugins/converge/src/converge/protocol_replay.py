@@ -28,6 +28,9 @@ def apply_event(slate: Slate, event: dict[str, Any]) -> None:
         slate.cutoff = event
         slate.cutoff_valid = True
         return
+    if kind == "review-check":
+        slate.cutoff_valid = False
+        return
     if kind == "file":
         slate.claims[event["id"]] = Claim(
             id=event["id"], finder=event["as"], lens=event.get("lens"), angle=event.get("angle"),

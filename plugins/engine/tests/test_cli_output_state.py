@@ -6,6 +6,99 @@ from cli_output_test_support import SETTLEMENT, CliOutputTestCase, _env
 
 
 class CliOutputTest(CliOutputTestCase):
+    def _reading_task(self, *args, **env):
+        return self._task(*args, BOOTGEAR_SESSION_ID="reading-test-session", **env)
+
+    def test_reading_conflicts_keep_choices_in_recall_and_close(self):
+        self._init_run("reading-choice", SETTLEMENT)
+        source = self.tmp / "reader-choice.json"
+        source.write_text(json.dumps({"request": "Handle saved state.", "reading": "Read and write state.", "family": "test-author",
+                                      "interpretations": [{"quote": "saved state", "reading": "Read and write state."}]}))
+        recorded = self._reading_task("reading", "record", "reading-choice", "--dir", str(self.session_dir),
+                              "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT="fresh-reader")
+        self.assertEqual(recorded.returncode, 0, recorded.stderr)
+        source.write_text(source.read_text().replace('"test-author"', '"test-other"'))
+        other = self._reading_task("reading", "record", "reading-choice", "--dir", str(self.session_dir),
+                                  "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT="other-family-reader")
+        self.assertEqual(other.returncode, 0, other.stderr)
+        self.assertNotIn("fresh-reader", other.stdout)
+        compare = self.tmp / "comparison-choice.json"
+        data = {"reading": "Read state.", "family": "test-author", "interpretations": [{"quote": "saved state", "reading": "Read state."}], "choices": []}
+        compare.write_text(json.dumps(data))
+        args = ("reading", "compare", "reading-choice", "--dir", str(self.session_dir), "--input", str(compare), "--json")
+        refused = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertNotEqual(refused.returncode, 0)
+        data["choices"] = [{"quote": "saved state", "chosen": "Read state.", "alternatives": ["Read and write state."],
+                            "basis": "resolved within the approved read-only scope", "uncertainty": "write behavior remains unspecified"}]
+        compare.write_text(json.dumps(data))
+        result = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["comparison"]["reader"]["family"], "test-other")
+        recall = self._task("session", "recall", "reading-choice", "--dir", str(self.session_dir), "--json")
+        self.assertEqual(json.loads(recall.stdout)["readings"]["choices"], data["choices"])
+        end = self._task("state", "transition", "reading-choice", "--dir", str(self.session_dir),
+                         "--to", "succeeded", "--reason", "done", "--json")
+        self.assertEqual(end.returncode, 0, end.stderr)
+        closed = self._task("session", "close", "reading-choice", "--dir", str(self.session_dir),
+                            "--outcome", "succeeded", "--json")
+        self.assertEqual(json.loads(closed.stdout)["readings"]["choices"], data["choices"])
+
+    def test_independent_readings_work_without_a_review_slate_and_gate_code(self):
+        from settlement_fixture import valid_settlement
+
+        machine = ("name: direct\nreview_reason: confirmed direct workflow\nnodes:\n"
+                   "  clarify:\n    uses: clarify\n    next: {done: build}\n"
+                   "  build:\n    uses: author\n    input: change\n    next: {done: succeeded}\n"
+                   "  succeeded: {terminal: true}\n  failed: {terminal: true}\n")
+        self._init_run("reading-run", valid_settlement(machine))
+        transition = ("state", "transition", "reading-run", "--dir", str(self.session_dir),
+                      "--to", "build", "--reason", "permission granted", "--confirm-leave", "--json")
+        before = (self.session_dir / "reading-run.md").read_bytes()
+        refused = self._task(*transition)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual((self.session_dir / "reading-run.md").read_bytes(), before)
+        source = self.tmp / "reader.json"
+        source.write_text(json.dumps({"request": "Handle saved state.", "reading": "Accept saved state.",
+                                      "interpretations": []}))
+        read = self._reading_task("reading", "record", "reading-run", "--dir", str(self.session_dir),
+                          "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT="fresh-reader")
+        self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+        compare = self.tmp / "comparison.json"
+        compare.write_text(json.dumps({"reading": "Accept saved state.", "interpretations": [], "choices": []}))
+        compared = self._reading_task("reading", "compare", "reading-run", "--dir", str(self.session_dir),
+                              "--input", str(compare), "--json", BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertEqual(compared.returncode, 0, compared.stdout + compared.stderr)
+        self.assertTrue(json.loads(compared.stdout)["ready"])
+        result = self._task(*transition, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self._init_run("reading-force", valid_settlement(machine))
+        forced = self._task("state", "transition", "reading-force", "--dir", str(self.session_dir),
+                            "--to", "build", "--reason", "human waives the reading", "--confirm-leave", "--force", "--json")
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        self.assertIn("request-readings", json.loads(forced.stdout)["bypassed"])
+        self.assertFalse((self.session_dir / "reading-force.readings.json").exists())
+        self.assertIn("request-readings", (self.session_dir / "reading-force.md").read_text())
+
+    def test_reading_cannot_use_the_author_as_the_only_reader_or_set_actor_metadata(self):
+        source = self.tmp / "own-reading.json"
+        data = {"request": "Handle saved state.", "reading": "Read saved state.", "interpretations": []}
+        source.write_text(json.dumps(data))
+        args = ("reading", "record", self.run_id, "--dir", str(self.session_dir), "--input", str(source), "--json")
+        recorded = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertEqual(recorded.returncode, 0, recorded.stderr)
+        path = self.session_dir / f"{self.run_id}.readings.json"
+        before = path.read_bytes()
+        for fields in ({"reader": "other-reader"}, {"actor": "other-reader"}, {"event": "compare"}):
+            source.write_text(json.dumps({**data, **fields}))
+            refused = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual(path.read_bytes(), before)
+        source.write_text(json.dumps({"reading": "Read saved state.", "interpretations": [], "choices": []}))
+        compared = self._reading_task("reading", "compare", self.run_id, "--dir", str(self.session_dir),
+                              "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertNotEqual(compared.returncode, 0)
+        self.assertEqual(path.read_bytes(), before)
+
     def test_current_prints_a_runnable_transition_with_leave_confirmation(self):
         content = SETTLEMENT.replace("      do: check the output contract\n",
                                      "      do: check the output contract\n      leave: the output contract holds\n")

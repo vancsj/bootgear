@@ -145,6 +145,26 @@ def test_snapshot_refuses_without_git_or_pass(cv: Converge) -> None:
     assert not cv.path().exists()
 
 
+@pytest.mark.parametrize("base", ["--all", "HEAD:a.py", "missing-base"])
+def test_snapshot_base_refusal_keeps_index_and_refs(cv: Converge, base: str) -> None:
+    repo(cv)
+    index = cv.project / ".git" / "index"
+    before = index.read_bytes()
+    cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", f"--base={base}"), code=2)
+    assert index.read_bytes() == before
+    assert not cv.path("s1").exists()
+    assert ref(cv, "s1") is None
+
+
+def test_missing_snapshot_pass_in_git_is_a_usage_refusal(cv: Converge) -> None:
+    repo(cv)
+    refused = cv(*init_args(cv, "s1", "--snapshot"), code=2)
+    assert "--snapshot requires --pass" in refused.stderr
+    assert "Traceback" not in refused.stderr
+    assert not cv.path("s1").exists()
+    assert ref(cv, "s1") is None
+
+
 def test_snapshot_refuses_an_initialised_slate_and_keeps_its_ref(cv: Converge) -> None:
     repo(cv)
     cv(*init_args(cv, "s1", "--snapshot", "--pass", "1"))
@@ -154,7 +174,7 @@ def test_snapshot_refuses_an_initialised_slate_and_keeps_its_ref(cv: Converge) -
     assert ref(cv, "s1") == sha
 
 
-def test_since_prints_the_delta_and_uses_the_rereview_cutoff(cv: Converge) -> None:
+def test_second_pass_keeps_full_cutoff_and_prints_separate_previous_diff(cv: Converge) -> None:
     repo(cv)
     cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--config", rereview_layer(cv, ", report_rules: [R002]")))
     first = init_event(cv, "s1")
@@ -163,13 +183,13 @@ def test_since_prints_the_delta_and_uses_the_rereview_cutoff(cv: Converge) -> No
     out = cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1",
                         "--config", rereview_layer(cv, ", report_rules: [R002]"))).stdout
     prev, this = pinned(cv, "s1"), pinned(cv, "s2")
-    assert f"DIFF since s1: git diff {prev} {this}" in out
+    assert f"PREVIOUS since s1: git diff {prev} {this}" in out
     event = init_event(cv, "s2")
     assert event["since"] == {"slate": "s1", "snapshot": prev}
-    assert event["config"]["cutoff"]["lenses"]["default"]["report_if"] == STRICT
+    assert event["config"]["cutoff"]["lenses"] == first["config"]["cutoff"]["lenses"]
     render = cv.ok("render", "s2").stdout
     assert f"pass: 2 · snapshot: {this}" in render
-    assert f"delta since `s1`: `git diff {prev} {this}`" in render
+    assert f"previous snapshot `s1`: `git diff {prev} {this}`" in render
     assert "a.py" in git(cv, "diff", "--stat", prev, this)
 
     assert event["config"]["cutoff"]["report_rules"] == ["R002"]
@@ -220,3 +240,61 @@ def test_prune_refuses_bad_ids_before_deleting(cv: Converge) -> None:
     err = cv("prune", "s1", "Bad/Id", "--project-root", str(cv.project), code=2).stderr
     assert "slate id must match" in err and "'Bad/Id'" in err
     assert ref(cv, "s1") is not None
+
+
+def test_first_two_review_passes_keep_full_base_and_prior_repair_link(cv: Converge) -> None:
+    repo(cv)
+    base = git(cv, "rev-parse", "HEAD")
+    (cv.project / "a.py").write_text("x = 2\n")
+    git(cv, "add", "a.py")
+    git(cv, "commit", "-q", "-m", "feature")
+    cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--base", base,
+                  "--config", rereview_layer(cv)))
+    first = pinned(cv, "s1")
+    assert "a.py" in git(cv, "diff", "--stat", base, first)
+    (cv.project / "a.py").write_text("x = 3\n")
+    second = json.loads(cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1",
+                                      "--config", rereview_layer(cv), "--json")).stdout)
+    assert second["review_scope"] == "full"
+    assert second["diff"] == f"git diff {base} {second['snapshot']}"
+    assert second["previous_diff"] == f"git diff {first} {second['snapshot']}"
+    assert init_event(cv, "s2")["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]
+    third = json.loads(cv(*init_args(cv, "s3", "--snapshot", "--pass", "3", "--since", "s2",
+                                     "--config", rereview_layer(cv), "--json")).stdout)
+    assert third["review_scope"] == "patch"
+    assert third["diff"] == f"git diff {second['snapshot']} {third['snapshot']}"
+    assert init_event(cv, "s3")["config"]["cutoff"]["lenses"]["default"]["report_if"] == STRICT
+    fourth = json.loads(cv(*init_args(cv, "s4", "--snapshot", "--pass", "4", "--since", "s3",
+                                      "--full-review", "--config", rereview_layer(cv), "--json")).stdout)
+    assert fourth["review_scope"] == "full"
+    assert fourth["diff"] == f"git diff {base} {fourth['snapshot']}"
+    assert init_event(cv, "s4")["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]
+
+
+def test_later_snapshot_keeps_original_request_and_open_requirement_rows(cv: Converge) -> None:
+    repo(cv)
+    cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--request", "Handle saved state. Handle live state."))
+    cv.ok("review-check", "s1", "--as", "finder", "--input", str(_requirement_input(cv)))
+    cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1"))
+    result = json.loads(cv.ok("status", "s2", "--json").stdout)
+    assert result["requirements"]["request"] == "Handle saved state. Handle live state."
+    assert result["requirements"]["passed"] == 0
+    assert result["requirements"]["open"] == 2
+    assert result["requirements"]["previous"]["slate"] == "s1"
+
+
+def _requirement_input(cv: Converge):
+    path = cv.root / "requirements.json"
+    path.write_text(json.dumps({"requirements": {"quotes": ["Handle saved state.", "Handle live state."], "complete": True,
+                                               "checks": [{"quote": "Handle saved state.", "check": "saved state check",
+                                                           "result": "saved state passed", "outcome": "pass"}]}}))
+    return path
+
+
+def test_snapshot_accepts_a_tree_base(cv: Converge) -> None:
+    repo(cv)
+    base = git(cv, "rev-parse", "HEAD^{tree}")
+    (cv.project / "a.py").write_text("x = 2\n")
+    result = json.loads(cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--base", "HEAD^{tree}", "--json")).stdout)
+    assert result["base"] == base
+    assert "a.py" in git(cv, "diff", "--stat", base, result["snapshot"])

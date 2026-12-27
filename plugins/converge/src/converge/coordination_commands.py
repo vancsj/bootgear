@@ -13,7 +13,7 @@ from typing import Any, NoReturn
 
 from bootgear_cli import clikit, coordination, coordination_cli
 
-from . import act_batch, ledger, native_profiles, plan, protocol, work
+from . import act_batch, ledger, native_profiles, plan, protocol, review_evidence, work
 from .cli_common import CATALOG, EXAMPLES, _refuse, _refuse_next, rereview_step
 from .model import Slate
 
@@ -225,7 +225,7 @@ def cmd_fallback(args: argparse.Namespace) -> None:
                 "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call.")
 
 
-def finish_problems(store: coordination.Store, active: dict[str, Any], slate: Slate) -> list[str]:
+def finish_problems(store: coordination.Store, active: dict[str, Any], slate: Slate, *, coverage: bool = True) -> list[str]:
     problems = []
     if protocol.slate_phase(slate) != "done":
         problems.append("finish claim work and run cutoff before finishing the slate")
@@ -234,10 +234,12 @@ def finish_problems(store: coordination.Store, active: dict[str, Any], slate: Sl
     if any(item.get("slate") == active["id"] and item["status"] == "open"
            for item in store.state["assignments"].values()):
         problems.append("complete the active slate's assignments before finishing it")
-    return problems
+    return [*problems, *(review_evidence.problems(slate) if coverage else [])]
 
 
 def cmd_finish(args: argparse.Namespace) -> None:
+    if args.force and (not args.reason or not args.reason.strip()):
+        _refuse(["finish --force needs a nonempty --reason"])
     with coordination.transaction(coordination.Caller.from_environment()) as store:
         store.require_main()
         active = coordination.active_slate(store)
@@ -249,11 +251,26 @@ def cmd_finish(args: argparse.Namespace) -> None:
             slate = ledger.read(path, slate_id, workflow=active["workflow"])
         except ledger.LedgerError as error:
             _refuse(error.problems)
-        if problems := finish_problems(store, active, slate):
+        if problems := finish_problems(store, active, slate, coverage=False):
             _refuse_next(args, "not ready to finish", problems,
                          clikit.gear_command("cli", "coordination") + " poll")
+        if not args.force and (missing := review_evidence.problems(slate)):
+            _refuse_next(args, "original requirement coverage is incomplete", missing,
+                         "resume an independent finder to record review-check evidence; disclose unavailable checks")
+        coverage = review_evidence.report(slate) if slate.request else None
+        override = None
+        if args.force:
+            override = {"reason": args.reason.strip(), "bypassed": ["requirement coverage"], "requirements": coverage}
+            active["requirement_override"] = override
         coordination.finish(store)
     data: dict[str, Any] = {"slate": slate_id, "status": "finished"}
+    if coverage is not None:
+        data["requirements"] = coverage
+    if override:
+        data["override"] = override
+    finish_lines = [f"FINISHED {slate_id}", *review_evidence.lines(coverage)]
+    if override:
+        finish_lines.append(f"OVERRIDE requirement coverage; reason={override['reason']}")
     fix_now = [row.claim.id for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]
     if not fix_now:
         next_step = None
@@ -261,13 +278,18 @@ def cmd_finish(args: argparse.Namespace) -> None:
             next_step = (f"record each source repair: {clikit.gear_command('converge', 'converge')} "
                          f"fix-check {slate.since['slate']} --claim <id> --review-slate {slate_id} "
                          '--outcome pass|fail --evidence "<checks run and their result>"')
-        clikit.emit(args.output_mode, data, f"FINISHED {slate_id}", next_step)
+        if coverage and (coverage["unchecked"] or coverage["open"] or not coverage["inventory_complete"]):
+            next_step = "include each unchecked requirement quote and its reason in the final report" + (
+                "; then " + next_step if next_step else "")
+        clikit.emit(args.output_mode, data, finish_lines, next_step)
         return
     record = (f"{clikit.gear_command('converge', 'converge')} fix-check {slate_id} --claim <id> "
               '--outcome pass|fail --evidence "<checks run and their result>"')
     next_step = (f"apply and test the patches, then {rereview_step(slate)}. "
                  f"Then record the result for each claim: {record}")
-    clikit.emit(args.output_mode, {**data, "fix_now": fix_now}, [f"FINISHED {slate_id}", f"FIX-NOW {' '.join(fix_now)}"],
+    if coverage and (coverage["unchecked"] or coverage["open"] or not coverage["inventory_complete"]):
+        next_step = "include each unchecked requirement quote and its reason in the final report; then " + next_step
+    clikit.emit(args.output_mode, {**data, "fix_now": fix_now}, [*finish_lines, f"FIX-NOW {' '.join(fix_now)}"],
                 next_step)
 
 

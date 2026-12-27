@@ -40,6 +40,7 @@ If deputy is missing, record `no-deputy:not-installed` and ask the user.
 Read the request or ticket, the implementation path, and related tests or checks before choosing a workflow.
 Write a nonempty `request_assessment` string outside `state_machine`.
 Include observed scope, affected areas, size (`small`, `medium`, or `large`), evidence, and unknowns.
+Keep the goal neutral while request readings conflict. Never make an unresolved reading the success or failure condition.
 For shallow checks, state why they suffice. Reassess later only for new scope.
 
 ### 2. Choose a workflow
@@ -148,6 +149,16 @@ Record each threshold answer with the decision. Keep the threshold choice out of
 
 Run `engine task session init --help` for the required autonomy mapping.
 After sign-off, set `no_further_questions: true`. Leave only required checkpoints, unclear run identity recovery, and the invariant question of the impl loop.
+After launch permission and before code, obtain an independent reading of the raw request.
+Prefer another approved model family when available. Otherwise use a fresh native reader.
+Reuse an independent planning reader for a short request. It records its own reading without seeing the author's interpretation.
+Give that reader the run ID and session directory. Use the explicit run ID for a reader from another session.
+Use `engine task reading record --input <reading.json>`. Include `request`, a short `reading`, and quoted `interpretations` for unclear lines.
+For a clear request, use one short reading and an empty `interpretations` list.
+Main uses `reading compare --input <comparison.json>` with its own reading, interpretations, and `choices`.
+For differing readings, resolve under the run's debate rules or permitted questions before code.
+Each choice states the quote, chosen reading, alternatives, basis, and outstanding uncertainty. Matching readings need no choice rows.
+Keep the author's reading open to challenge in later review. Disclose every choice and uncertainty at handoff.
 Get a specific `permitted_mutations` list, including which Git, PR, ticket, or review actions are allowed.
 A general instruction to act autonomously supplies no mutation list.
 

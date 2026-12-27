@@ -61,6 +61,8 @@ def _run_native(tmp_path, host, args):
     (["converge", "converge", "status", "--help"], "converge converge status"),
     (["converge", "converge", "status", "review-old", "--dir", ".", "-h"], "converge converge status"),
     (["converge", "converge", "act", "--help"], "converge converge act"),
+    (["converge", "converge", "review-check", "--help"], "converge converge review-check"),
+    (["engine", "task", "reading", "record", "--help"], "engine task reading record"),
     (["cli", "coordination", "act", "--help"], None),
     (["cli", "coordination", "act", "--input", "action.json", "--json"], None),
     (["cli", "coordination", "typo", "--help"], None),
@@ -168,7 +170,8 @@ def test_native_replacement_joins_with_the_returned_command(tmp_path, host):
 @pytest.mark.parametrize("args", ["cli coordination init", "cli coordination replace worker",
                                   "cli coordination release worker", "cli coordination reserve -- --help finder",
                                   "converge converge status", "converge converge status -- --help",
-                                  "converge converge cutoff"])
+                                  "converge converge cutoff", "engine task reading status",
+                                  "engine task reading compare --input reading.json"])
 def test_native_main_controls_remain_denied(host, args):
     command = shlex.join([str(GEAR), "--host", host, *args.split()])
     assert _hook(host, command, "native")["permissionDecision"] == "deny"

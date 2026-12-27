@@ -147,6 +147,15 @@ def cmd_transition(args: argparse.Namespace) -> None:
                      f"'--to failed' needs no confirmation")
         bypassed.append("leave-confirmation")
 
+    from . import readings
+
+    if readings.entry_needs_readings(_run_machine(text, path)[1], dest):
+        if force:
+            bypassed.append("request-readings")
+        elif not readings.status(path)["ready"]:
+            sys.exit("independent request readings are missing. Record the fresh reader's reading and compare it before implementation: "
+                     + _ledger_command("reading status", args.run_id, path))
+
     log_line = f"- {_now()} {current} -> {dest} ({reason})"
     leave_check = reminder.get("leave_check") if isinstance(reminder, dict) else None
     exit_checks = reminder.get("exit_checks") if isinstance(reminder, dict) else None

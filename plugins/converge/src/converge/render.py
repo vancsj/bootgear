@@ -166,8 +166,10 @@ def _snapshot_lines(slate: Slate) -> list[str]:
         line += f" · snapshot: {slate.snapshot}"
     lines = [line, ""]
     delta = model.delta_command(slate)
-    if delta and slate.since:
-        lines += [f"delta since `{slate.since['slate']}`: `{delta}`", ""]
+    if delta:
+        lines += [f"review scope: {slate.review_scope or 'patch'} · `{delta}`", ""]
+    if slate.since:
+        lines += [f"previous snapshot `{slate.since['slate']}`: `git diff {slate.since['snapshot']} {slate.snapshot}`", ""]
     return lines
 
 

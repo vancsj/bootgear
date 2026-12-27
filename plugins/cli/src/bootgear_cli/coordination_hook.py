@@ -30,8 +30,9 @@ from bootgear_cli.gear import DEFAULT_ROOT, command_parser
 
 COORDINATION = ("cli", "coordination")
 CONVERGE = ("converge", "converge")
+ENGINE = ("engine", "task")
 REVIEW_COMMANDS = {"init", "act", "finish", "abort", "status", "coverage", "cutoff", "converged", "gate",
-                   "render", "fix-check", "fallback"}
+                   "render", "fix-check", "review-check", "fallback"}
 HELP_FLAGS = {"-h", "--help"}
 DIRECTORY_CHANGE = re.compile(
     r"^[ \t]*cd[ \t]+(?:--[ \t]+)?"
@@ -88,9 +89,12 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
     if options is None:
         return None
     route = tuple(options.route[:2])
-    if route not in {COORDINATION, CONVERGE}:
+    if route not in {COORDINATION, CONVERGE, ENGINE}:
         return None
     verb = options.route[2] if len(options.route) > 2 else ""
+    if route == ENGINE and (verb != "reading" or len(options.route) < 4
+                             or options.route[3] not in {"record", "compare", "status"}):
+        return None
     if route == CONVERGE and verb not in REVIEW_COMMANDS | HELP_FLAGS:
         return None
     if route == COORDINATION and verb == "join" and any("$(" in arg or "`" in arg for arg in options.route[3:]):
@@ -102,7 +106,9 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
                 "with the invitation value in place of <owner>/<key>."
             ),
         }
-    main_only = verb in MAIN_COORDINATION_COMMANDS if route == COORDINATION else verb != "act"
+    main_only = verb in MAIN_COORDINATION_COMMANDS if route == COORDINATION else verb not in {"act", "review-check"}
+    if route == ENGINE:
+        main_only = options.route[3] != "record"
     if participant is not None and main_only and not _requests_help(options.route[2:]):
         return {"permissionDecision": "deny",
                 "permissionDecisionReason": "This command requires the main coordination seat."}

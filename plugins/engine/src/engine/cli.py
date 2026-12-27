@@ -16,11 +16,14 @@ import argparse
 
 from bootgear_cli.clikit import Catalog, add_mode_flags, caller_path, parser_class, run
 
-from engine import artefact, config, process_records, session, state
+from engine import artefact, config, process_records, readings, session, state
 from engine.session_ledger import DEFAULT_DIR, PROG
 
 # Leaf command -> runnable argv after the program, shown in every refusal.
 EXAMPLES = {
+    "reading record": "reading record --input <reading.json>",
+    "reading compare": "reading compare --input <comparison.json>",
+    "reading status": "reading status",
     "test run": "test run -- npm test",
     "test gate": "test gate --expect passed",
     "artefact settings": "artefact settings --project-root <dir>",
@@ -87,6 +90,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     tests = top.add_parser("test", help="record and verify tests on an opted-in node")
     process_records.add_subparsers(tests.add_subparsers(dest="cmd", required=True), dir_parent)
+    reading = top.add_parser("reading", help="record and compare independent request readings before code")
+    readings.add_subparsers(reading.add_subparsers(dest="cmd", required=True), dir_parent)
     add_mode_flags(p)
     return p
 

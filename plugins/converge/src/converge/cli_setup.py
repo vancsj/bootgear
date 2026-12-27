@@ -124,6 +124,8 @@ def _snapshot_problems(args: argparse.Namespace) -> list[str]:
         problems.append("--snapshot requires --pass <n>")
     if args.since is not None and not args.snapshot:
         problems.append("--since requires --snapshot")
+    if (args.base is not None or args.full_review) and not args.snapshot:
+        problems.append("--base and --full-review require --snapshot")
     return problems
 
 
@@ -299,11 +301,17 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
                                   warnings)
     except angles_mod.AngleError as exc:
         _refuse(exc.problems, "invalid angles")
-    if args.review_pass is not None and args.review_pass >= 2:
+    if (args.review_pass is not None and args.review_pass >= (3 if args.snapshot else 2)
+            and not args.full_review):
         effective = config_mod.rereview(effective)
     event: dict[str, Any] = {"event": "init", "mode": args.mode, "lenses": lenses, "angles": rows,
                              "config": effective, "refuters": args.refuters,
                              "seat_model": model.SEAT_MODEL, "project_root": resolved["project_root"]}
+    if args.request is not None or args.request_file is not None:
+        try:
+            event["request"] = args.request if args.request is not None else args.request_file.read_text()
+        except (OSError, UnicodeError) as error:
+            _refuse([f"cannot read original request: {error}"])
     if correction_link is not None:
         event["correction"] = correction_link
     if store is not None:
@@ -355,10 +363,15 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         lines.append(f"CORRECTION source={correction_link['slate']} reason={correction_link['reason']}")
     if "task_config" in event:
         data["task_config"] = event["task_config"]
+    if "review_scope" in event:
+        base = event["review_base"] if event["review_scope"] == "full" else event["since"]["snapshot"]
+        data.update(review_scope=event["review_scope"], base=event["review_base"],
+                    diff=f"git diff {base} {event['snapshot']}")
+        lines.append(f"DIFF {event['review_scope']}: {data['diff']}")
     if "since" in event:
-        delta = f"git diff {event['since']['snapshot']} {event['snapshot']}"
-        data["since"], data["diff"] = event["since"]["slate"], delta
-        lines.append(f"DIFF since {event['since']['slate']}: {delta}")
+        data["since"] = event["since"]["slate"]
+        data["previous_diff"] = f"git diff {event['since']['snapshot']} {event['snapshot']}"
+        lines.append(f"PREVIOUS since {data['since']}: {data['previous_diff']}")
     if warnings:
         data["warnings"] = warnings
         lines.extend(f"WARN {warning}" for warning in warnings)
@@ -436,6 +449,35 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
     if args.since is not None and args.review_pass is not None:
         since, since_problems = _since_problems(args, root)
         problems.extend(since_problems)
+    original = None
+    if since is not None:
+        assert args.since is not None
+        previous = ledger.read(ledger.slate_path(args.dir, args.since), args.since, workflow=_workflow(args, args.since))
+        original = previous.review_base
+        if previous.request:
+            from . import review_evidence
+            if event.get("request", previous.request) != previous.request:
+                problems.append("--since must retain the original request; record amendments in review evidence")
+            else:
+                event["request"] = previous.request
+                event["requirement_basis"] = {"slate": previous.slate_id, "rows": review_evidence.report(previous)["rows"]}
+    if args.base and args.base.startswith("-"):
+        problems.append("--base cannot start with a dash")
+    if root is not None and not (args.base and args.base.startswith("-")):
+        base = _git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base or original or 'HEAD'}^{{}}")
+        if base.returncode != 0 and args.base is None and original is None:
+            base = _git(root, "hash-object", "-w", "-t", "tree", os.devnull)
+        if base.returncode != 0:
+            problems.append(_git_error("resolve review base", base))
+        elif _git(root, "cat-file", "-t", base.stdout.strip()).stdout.strip() not in {"commit", "tree"}:
+            problems.append("--base must resolve to a commit or tree")
+        elif original and base.stdout.strip() != original:
+            problems.append("--base must retain the original review base")
+        else:
+            event.update(review_base=base.stdout.strip(),
+                         review_scope="full" if args.review_pass is None or args.review_pass <= 2 or args.full_review else "patch")
+    if args.review_pass and args.review_pass >= 3 and not args.full_review and since is None:
+        problems.append("patch review requires --since <previous-slate>; use --full-review only for an explicit full review")
     path = _path(args)
     if path.is_file():
         try:

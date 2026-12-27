@@ -100,8 +100,9 @@ export function gearArgs(input, readOnly, executable) {
   if (argv[0] === "--host" && argv[1] === "pi") argv = argv.slice(2)
   if (argv.length < 2 || argv[0].startsWith("-"))
     throw Error('Use ["cli","coordination","poll"]. Host overrides are not allowed.')
-  if (readOnly && !["cli coordination","converge converge","memory-ledger ledger"].includes(argv.slice(0,2).join(" ")))
-    throw Error('Read-only workers can use cli coordination, converge converge and memory-ledger ledger. Start with ["cli","coordination","poll"].')
+  const reading = argv.slice(0,4).join(" ") === "engine task reading record"
+  if (readOnly && !reading && !["cli coordination","converge converge","memory-ledger ledger"].includes(argv.slice(0,2).join(" ")))
+    throw Error('Read-only workers can use coordination, Converge, memory ledger, and Engine reading record. Start with ["cli","coordination","poll"].')
   return argv
 }
 

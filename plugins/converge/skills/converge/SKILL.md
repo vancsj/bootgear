@@ -39,6 +39,7 @@ Only the Converge planner creates tracked assignments. Main uses `send` for mess
 
 Initialize the coordination store once.
 Open a slate with Converge `init`. Pass the mode, lenses, angles, config, and settlement that apply.
+For request reviews, bind the raw request with `--request "<text>"` or `--request-file <existing-request-file>`.
 Pass `--no-gap-hunt` when the caller turns off the gap hunt. One refuter does not turn it off.
 Mode `finding` (default) converges on findings and needs lenses.
 Mode `claim` converges on the assertions of the artifact and takes no lenses.
@@ -169,6 +170,15 @@ Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence an
 ### Finish
 
 Follow requester `poll` for work. Use cutoff, render, and gates for final checks.
+Before normal completion, an independent finder records `review-check` evidence against every original requirement.
+Record rows while checking. Each row quotes the requirement and names the executed check, actual result, and outcome.
+Use one short inline input for a small request. Link a shared check from all relevant quotes.
+Check inventory completeness against the raw request, then set `complete: true`. An omitted row never passes.
+Keep feasible missing checks open. Link a failed check to a finding and preserve its disposition.
+For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
+These rows permit unattended completion. Include each unchecked quote and reason in the final handback, including repair handoffs.
+Never count unchecked rows as passed. A human coverage override needs `finish --force --reason` and disclosed gaps.
+Give finders only the raw request and their own checks before their independent work finishes.
 Follow `poll` and `ready`. Check the worker result before reporting completion.
 Compare open claim IDs using the OPEN summary or full JSON. Never infer reopening from truncated problem lists.
 Keep survived, disputed, killed, and unverified status separate from cutoff. Keep follow-ups visible.

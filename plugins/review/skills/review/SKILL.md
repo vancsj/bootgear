@@ -11,6 +11,8 @@ For authoring, take the context, fixed task folder, and current self-review chec
 Each iteration, return the slate ID, Converge directory, render, and iteration count to `execute` or the standalone user.
 Include ranked findings, status and choices, follow-ups with status, killed claims with evidence, `fix-now` patches, and `fix-checks`.
 Include each refuted or disputed assertion with its refuting attack.
+Include the original requirement rows, executed checks, results, and each unchecked quote with its reason.
+Include the author's chosen readings, alternatives, and outstanding uncertainties. Label each reading as open to challenge.
 Return follow-ups for caller recording.
 
 | Outcome | Condition and handback |
@@ -57,6 +59,7 @@ In Engine, read the full decisions through the supplied session directory. Apply
 Use the override's bare skill or exact caller depth mapping. If unmatched, use this workflow.
 Standalone, use a registered project skill that fits. Pass the test brief below and both run paths when active.
 Require the same handback and a fresh test brief for each new or continued role. Allow memory-ledger access.
+Require independent requirement evidence from overrides too, including trimmed or custom flows without a spec.
 
 ### Choose depth and start the slate
 
@@ -79,6 +82,8 @@ Run each bare verb in this doc with its route prefix.
 Open the active slate in the coordination store. Use the slate ID and path from init for historical checks.
 
 Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1 --no-gap-hunt`.
+Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
+In Engine, recover the raw request through `engine task reading status`. Include confirmed amendments separately.
 Pass `--mode both` when the input has a PR body or ticket text. Otherwise pass `--mode finding`. The mode adds lens `claims`. Never list it.
 Pass [find-angles.yaml](references/find-angles.yaml).
 For architecture, also pass [evaluate-angles.yaml](references/evaluate-angles.yaml).
@@ -99,9 +104,13 @@ Follow Converge's launch failure path. Include advisor gaps in the handback.
 <gear> --host <host> engine task session read --section settlement --prose > <task-folder>/settlement.yaml
 ```
 
-Add `--snapshot --pass <n>`. From pass 2, use the prior snapshot slate with `--since`.
+Add `--snapshot --pass <n> --base <original-base>`. Use the actual branch or PR base, including already committed changes.
+Check that the full diff includes those changes. Never use HEAD when it hides the change under review.
+From pass 2, use the prior snapshot slate with `--since`. This preserves repair ancestry separately from review scope.
 On a `--since` refusal, keep the pass number. Ask `execute` to settle the baseline and record the decision.
-Use changes since the previous snapshot. Expand to the full change only after approval. Otherwise return `blocked`.
+Passes 1 and 2 review the whole change with full cutoffs. From pass 3, review only the patch.
+Use `--full-review` only when a person asks for full coverage. Never add a pass just to reach two.
+Never add a final full review. Refresh affected requirement results and retain all rows and prior evidence links.
 
 After successful Engine init, record the snapshot as a solo decision.
 
@@ -117,6 +126,17 @@ Restart it after each return except `done`. At `done`, check convergence, the ga
 Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
+Give each finder the raw request. Give it the author's readings as interpretations open to attack.
+Keep other readers' requirement results private until that finder completes its own check.
+Require independent `review-check` rows while checking, before review completion, even when no findings remain.
+For one or two requirements, use short inline rows in one input. Link shared checks instead of repeating results.
+Each row quotes the requirement and names the executed check, actual result, and outcome.
+The finder compares its inventory against the whole raw request and sets `complete: true` only after that comparison.
+Keep feasible missing checks open. A failed check needs a finding and independent disposition.
+For unavailable tools or access, record `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
+Such checks permit unattended completion. Report each unchecked quote and reason. Never count them as passed.
+On later passes, retain prior links. Independently check that reused evidence still applies, and refresh affected results.
+Record one shared reuse check for unchanged paths and link each quote. Re-run only affected checks.
 Read the changed behavior checks that apply. Give the cutter its selected cut dimensions. Skip unused lens rows.
 Require find coverage for every selected angle. In full review, run gap hunt after find coverage, before escalation and cut.
 

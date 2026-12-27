@@ -33,7 +33,7 @@ ASSERTION_RESULTS = ("upheld", "refuted", "disputed")
 # The phases an `angle-na` event is recorded in.
 PHASE = ("find", "attack")
 ORIGIN = ("lens", "gap-hunt")
-EVENTS = ("init", "file", "escalate", "find-run", "angle-na", "gap-hunt-done", "no-refutation", "attack", "reply", "verdict", "cut",
+EVENTS = ("init", "file", "escalate", "find-run", "review-check", "angle-na", "gap-hunt-done", "no-refutation", "attack", "reply", "verdict", "cut",
           "rebut", "accept", "cutoff", "fix-check")
 
 # Every cut rates these; `rate` is an integer `>= 0`. An after cut also rates `AFTER_FIELDS`.
@@ -152,6 +152,10 @@ class Slate:
     review_pass: int | None = None
     task_config: str | None = None
     since: dict[str, str] | None = None
+    review_base: str | None = None
+    review_scope: str | None = None
+    request: str | None = None
+    requirement_basis: dict[str, Any] | None = None
     # Seat -> mechanism from init; a seat not recorded is native_subagent.
     seats: dict[str, str] = field(default_factory=dict)
     # Advisor seat -> its roles, brief, startup and launcher.
@@ -263,10 +267,11 @@ class Slate:
 
 
 def delta_command(slate: Slate) -> str | None:
-    """`git diff <previous snapshot> <this snapshot>` for a slate started with --since."""
-    if slate.since is None or slate.snapshot is None:
+    """The full or patch diff selected for this review."""
+    if slate.snapshot is None:
         return None
-    return f"git diff {slate.since['snapshot']} {slate.snapshot}"
+    base = slate.review_base if slate.review_scope == "full" else (slate.since or {}).get("snapshot")
+    return f"git diff {base} {slate.snapshot}" if base else None
 
 
 def rating_key(rating: dict[str, Any] | None, tier: str,

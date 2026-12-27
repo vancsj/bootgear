@@ -35,6 +35,7 @@ from .cli_actions import (
     cmd_gap_hunt_done,
     cmd_rebut,
     cmd_reply,
+    cmd_review_check,
     cmd_verdict,
 )
 from .cli_common import (
@@ -89,7 +90,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
         p.add_argument("--project-root", type=caller_path, default=caller_cwd(), help=root_help)
 
     p = command("init", cmd_init, write=True, coordinated=True)
-    command("finish", cmd_finish, slate=False)
+    finish = command("finish", cmd_finish, slate=False)
+    finish.add_argument("--force", action="store_true", help="override requirement coverage only; requires a nonempty --reason")
+    finish.add_argument("--reason", help="recorded reason for an explicit coverage override")
     abort = command("abort", cmd_abort, slate=False)
     abort.add_argument("slate", nargs="?", help="active slate, or a named aborted slate for a retry")
     abort.add_argument("--reason", required=True, help="nonempty cancellation reason; keeps coverage incomplete")
@@ -114,9 +117,14 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--snapshot", action="store_true",
                    help="pin a work-tree snapshot commit at refs/converge/<slate>; requires --pass")
     p.add_argument("--pass", dest="review_pass", type=int, metavar="N",
-                   help="review pass number; N >= 1; passes from 2 use cutoff.rereview.lenses over cutoff.lenses")
+                   help="review pass number; N >= 1; snapshot passes 1 and 2 use full scope and cutoffs; patch scope starts at 3")
     p.add_argument("--since", metavar="PREV_SLATE",
                    help="previous slate with a snapshot; requires --snapshot and --pass equal to the previous pass + 1; prints their git diff")
+    p.add_argument("--base", help="original review base commit or tree; supply the actual branch/PR base for committed changes; stays fixed")
+    p.add_argument("--full-review", action="store_true", help="explicitly review the full change after pass two; requires --snapshot")
+    request = p.add_mutually_exclusive_group()
+    request.add_argument("--request", help="original request text; keep a short request inline")
+    request.add_argument("--request-file", type=caller_path, help="file containing the original request or ticket text")
     p.add_argument("--settlement", type=caller_path, metavar="FILE",
                    help="engine settlement YAML; its converge_seats and advisor_roles seat the slate")
     p.add_argument("--artifact", type=caller_path, metavar="PATH",
@@ -281,6 +289,17 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--when", required=True)
     p.add_argument("--round", required=True, type=int)
 
+    p = command("review-check", cmd_review_check, write=True, coordinated=True)
+    p.add_argument("--input", required=True, metavar="FILE|-", help="independent requirement checks and repair relations; - reads JSON stdin")
+    p.description = ('Record independent review evidence. requirements has quotes, complete, checks, and optional shared results. '
+                     'Each check has quote, check, result, outcome pass|fail|unchecked. '
+                     'Or link quote and ref to one named result in results. '
+                     'fail needs claim. unchecked needs unavailable {mechanism, diagnostic}. '
+                     'Short form: {"requirements":{"complete":true,"checks":[{"quote":"<exact request quote>",'
+                     '"check":"<executed check>","result":"<actual result>","outcome":"pass"}]}}. '
+                     'repairs entries have source, claim, check, result and findings. '
+                     'Each finding maps to {relation: related|unrelated|unknown, evidence, finding_text}.')
+
     p = command("fix-check", cmd_fix_check, write=True, coordinated=True)
     p.add_argument("--claim", required=True)
     p.add_argument("--outcome", required=True, metavar="{pass,fail}",
@@ -366,7 +385,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     return parser
 
 
-REPORTS = {"status", "converged", "cutoff", "coverage", "gate", "render", "fix-check"}
+REPORTS = {"status", "converged", "cutoff", "coverage", "gate", "render", "fix-check", "review-check"}
 
 
 def _dispatch(args: argparse.Namespace) -> None:
@@ -386,7 +405,8 @@ def _dispatch(args: argparse.Namespace) -> None:
     if args.dir is not None:
         _refuse(["a historical slate directory requires its slate ID"])
     with coordination.transaction(coordination.Caller.from_environment()) as store:
-        store.require_main()
+        if args.command != "review-check":
+            store.require_main()
         active = coordination.active_slate(store)
         if args.slate is None and active is None:
             _refuse(["no active coordination slate"])
@@ -398,6 +418,8 @@ def _dispatch(args: argparse.Namespace) -> None:
         args.dir = store.path / "slates"
         args.coordination_authorized = True
         args.coordination_store = store
+        if args.command == "review-check":
+            args.agent = store.seat
         if args.command == "fix-check":
             args.agent = "main"
             if args.outcome == "pass" and args.review_slate is None and active:

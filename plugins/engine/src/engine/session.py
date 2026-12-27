@@ -294,7 +294,9 @@ def cmd_close(args: argparse.Namespace) -> None:
     except OSError as exc:
         print(f"WARNING could not remove the runtime session path registration: {exc}",
               file=sys.stderr)
-    emit(args.output_mode, {"outcome": outcome}, f"CLOSED   {outcome}")
+    from . import readings
+    reading_report, reading_lines = readings.disclosure(path)
+    emit(args.output_mode, {"outcome": outcome, "readings": reading_report}, [f"CLOSED   {outcome}", *reading_lines])
 TEXT_POSITIONAL_HELP = "only after an explicit run_id; otherwise use --text"
 
 

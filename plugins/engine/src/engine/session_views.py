@@ -150,4 +150,7 @@ def cmd_recall(args: argparse.Namespace) -> None:
         *_recall_section("current node", current_node),
         *_recall_section("recent pitches (last 3)", "\n".join(pitches[-3:])),
     ]
+    from . import readings
+    data["readings"], reading_lines = readings.disclosure(path)
+    prose.extend(reading_lines)
     emit(args.output_mode, data, prose)

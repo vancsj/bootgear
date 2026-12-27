@@ -39,6 +39,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "file": ("id", "loc", "claim", "trigger", "evidence", "tier", "origin"),
     "escalate": ("claim",),
     "find-run": ("lens", "angle", "tell", "searches", "positive_control", "result"),
+    "review-check": (),
     "angle-na": ("phase", "angle", "reason"),
     "gap-hunt-done": (),
     "no-refutation": ("claim", "batch", "checks"),
@@ -54,10 +55,11 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "init": ("snapshot", "pass", "since", "seats", "advisor", "project_root", "task_config",
-             "native_host", "coordinated", "correction"),
+             "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "requirement_basis"),
     "file": ("lens", "angle", "depends", "rule"),
     "escalate": ("wider", "evidence"),
     "find-run": (),
+    "review-check": ("requirements", "repairs"),
     "angle-na": ("lens", "claim"),
     "gap-hunt-done": (),
     "no-refutation": ("last",),
@@ -328,6 +330,21 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
                             f"got {since!r}")
         if "snapshot" not in event:
             problems.append("init: `since` needs `snapshot`")
+    if "request" in event:
+        nonempty(event, "request", problems)
+    if "requirement_basis" in event:
+        basis = event["requirement_basis"]
+        if (not isinstance(basis, dict) or set(basis) != {"slate", "rows"}
+                or not isinstance(basis.get("slate"), str) or not model.ID_RE.fullmatch(basis["slate"])
+                or not isinstance(basis.get("rows"), list)
+                or any(not isinstance(row, dict) or not isinstance(row.get("quote"), str)
+                       or row["quote"] not in event.get("request", "") for row in basis.get("rows", []))):
+            problems.append("requirement_basis needs the prior slate and quoted rows from the original request")
+    if "review_base" in event or "review_scope" in event:
+        if not isinstance(event.get("review_base"), str) or not model.SHA_RE.fullmatch(event["review_base"]):
+            problems.append("review_base must be a commit or empty-tree SHA")
+        if event.get("review_scope") not in ("full", "patch") or "snapshot" not in event:
+            problems.append("review_scope must be full or patch on a snapshot")
     if "correction" in event:
         link = event["correction"]
         if (not isinstance(link, dict) or set(link) != {"slate", "reason"}
@@ -413,6 +430,10 @@ def _apply_init(slate: Slate, event: dict[str, Any]) -> None:
     slate.review_pass = event.get("pass")
     slate.task_config = event.get("task_config")
     slate.since = event.get("since")
+    slate.review_base = event.get("review_base")
+    slate.review_scope = event.get("review_scope")
+    slate.request = event.get("request")
+    slate.requirement_basis = event.get("requirement_basis")
     slate.seats = event.get("seats") or {}
     slate.advisor = event.get("advisor")
     slate.coordinated = bool(event.get("coordinated"))

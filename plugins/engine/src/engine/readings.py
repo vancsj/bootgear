@@ -1,0 +1,198 @@
+"""Independent readings and disclosed choices before implementation."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+from bootgear_cli import clikit
+
+from .session_ledger import (
+    _check_open,
+    _effective_run_id,
+    _ledger_path,
+    _read_text,
+    _write_atomic,
+)
+
+
+def record_path(ledger: Path) -> Path:
+    return ledger.with_suffix(".readings.json")
+
+
+def _text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _identity() -> tuple[str, str]:
+    host, session = clikit.host(), clikit.session_id()
+    if not host or not session:
+        sys.exit("request reading needs the executing host and session identity")
+    participant = os.environ.get("BOOTGEAR_COORDINATION_PARTICIPANT") or ":host"
+    return f"{host}:{session}:{participant}", host
+
+
+def _load(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"version": 1, "request": None, "readers": {}, "comparison": None, "history": []}
+    value = json.loads(path.read_text())
+    if (not isinstance(value, dict) or value.get("version") != 1 or not isinstance(value.get("readers"), dict)
+            or not isinstance(value.get("history"), list)):
+        sys.exit("request-reading record has an invalid structure")
+    return value
+
+
+def status(ledger: Path) -> dict[str, Any]:
+    state = _load(record_path(ledger))
+    comparison = state["comparison"]
+    prefix = clikit.gear_command("engine", "task") + " reading "
+    location = f"{shlex.quote(ledger.stem)} --dir {shlex.quote(str(ledger.parent))} --input -"
+    return {"ready": comparison is not None, "request": state["request"],
+            "comparison": comparison, "choices": comparison["choices"] if comparison else [],
+            "record_path": str(record_path(ledger)),
+            **({"record": prefix + "record " + location, "compare": prefix + "compare " + location,
+                "reader_input": {"request": "<raw original request>", "reading": "<independent reading>", "interpretations": []},
+                "author_input": {"reading": "<author reading>", "interpretations": [], "choices": []}}
+               if comparison is None else {})}
+
+
+def disclosure(ledger: Path) -> tuple[dict[str, Any], list[str]]:
+    result = status(ledger)
+    lines = [f"READINGS ready={str(result['ready']).lower()}"]
+    for row in result["choices"]:
+        lines.extend([f"QUOTE {row['quote']}", f"CHOSEN {row['chosen']}",
+                      f"ALTERNATIVES {'; '.join(row['alternatives'])}",
+                      f"BASIS {row['basis']}", f"UNCERTAINTY {row['uncertainty'] or 'none recorded'}"])
+    return result, lines
+
+
+def entry_needs_readings(machine: dict[str, Any], destination: str) -> bool:
+    operation = machine.get("operations", {}).get(destination, {})
+    return ((operation.get("uses") in {"author", "fix"} and operation.get("input") in {"implementation", "change"})
+            or not operation and destination in {"impl", "fix"})
+
+
+def _reading(data: dict[str, Any], request: str, actor: str, host: str) -> dict[str, Any]:
+    if not _text(data.get("reading")):
+        sys.exit("reading must state this reader's understanding of the raw request")
+    if "family" in data and not _text(data["family"]):
+        sys.exit("family must name the reader's approved model family")
+    interpretations = data.get("interpretations", [])
+    if not isinstance(interpretations, list):
+        sys.exit("interpretations must be a list; use an empty list for a clear request")
+    seen = set()
+    for row in interpretations:
+        if (not isinstance(row, dict) or set(row) != {"quote", "reading"}
+                or not all(_text(item) for item in row.values()) or row["quote"] not in request):
+            sys.exit("each interpretation needs an exact request quote and this reader's reading")
+        if row["quote"] in seen:
+            sys.exit("interpretations contain a duplicate quote")
+        seen.add(row["quote"])
+    return {"reader": actor, "host": host, "family": data.get("family") or {"codex": "openai", "claude": "anthropic"}.get(host),
+            "reading": data["reading"], "interpretations": interpretations}
+
+
+def _compare(state: dict[str, Any], data: dict[str, Any], actor: str, host: str) -> dict[str, Any]:
+    if os.environ.get("BOOTGEAR_COORDINATION_PARTICIPANT") not in (None, "", ":host"):
+        sys.exit("the main author compares readings; readers record only their own reading")
+    author = _reading(data, state["request"], actor, host)
+    readers = [row for identity, row in state["readers"].items() if identity != actor]
+    if not readers:
+        sys.exit("an independent reader must record the raw request before comparison")
+    reader = next((row for row in readers if row["family"] and author["family"]
+                   and row["family"] != author["family"]), readers[0])
+    choices = data.get("choices", [])
+    if not isinstance(choices, list):
+        sys.exit("choices must be a list; use an empty list when the readings agree")
+    own = {row["quote"]: row["reading"] for row in author["interpretations"]}
+    other = {row["quote"]: row["reading"] for row in reader["interpretations"]}
+    differences = {quote for quote in own.keys() | other.keys() if own.get(quote) != other.get(quote)}
+    seen = set()
+    for choice in choices:
+        if (not isinstance(choice, dict) or set(choice) != {"quote", "chosen", "alternatives", "basis", "uncertainty"}
+                or not all(_text(choice.get(name)) for name in ("quote", "chosen", "basis"))
+                or not isinstance(choice.get("uncertainty"), str)
+                or not isinstance(choice.get("alternatives"), list)
+                or not all(_text(item) for item in choice["alternatives"])
+                or choice["quote"] not in state["request"]):
+            sys.exit("each choice needs quote, chosen, alternatives, decision basis, and uncertainty")
+        if choice["quote"] in seen:
+            sys.exit("choices contain a duplicate quote")
+        seen.add(choice["quote"])
+        readings = {own.get(choice["quote"]), other.get(choice["quote"])} - {None}
+        if not readings <= set(choice["alternatives"]) | {choice["chosen"]}:
+            sys.exit("choice alternatives must preserve both independent readings")
+    if missing := sorted(differences - seen):
+        sys.exit("readings differ; record each chosen reading and its basis: " + "; ".join(missing))
+    return {"author": author, "reader": reader, "choices": choices,
+            "notice": "the author's chosen reading remains open to challenge; disclose choices and uncertainties"}
+
+
+def _dispatch(args: argparse.Namespace) -> None:
+    args.run_id = _effective_run_id(args.run_id)
+    ledger = _ledger_path(args.run_id, args.dir)
+    _check_open(_read_text(ledger), ledger)
+    path = record_path(ledger)
+    actor, host = _identity()
+    try:
+        if args.cmd == "status":
+            result = status(ledger)
+        else:
+            data = json.loads(sys.stdin.read() if args.input == "-" else args.input.read_text())
+            if not isinstance(data, dict):
+                sys.exit("reading input must be one JSON object")
+            allowed = {"request", "reading", "interpretations", "family", "reason"} if args.cmd == "record" else {
+                "reading", "interpretations", "family", "choices"}
+            if extra := sorted(set(data) - allowed):
+                sys.exit("reading input cannot set: " + ", ".join(extra))
+            with path.with_suffix(".lock").open("a+") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                state = _load(path)
+                if args.cmd == "record":
+                    request = data.get("request")
+                    if not _text(request):
+                        sys.exit("record needs the original request in request")
+                    assert isinstance(request, str)
+                    if state["request"] is not None and state["request"] != request:
+                        if (not _text(data.get("reason"))
+                                or os.environ.get("BOOTGEAR_COORDINATION_PARTICIPANT") not in (None, "", ":host")):
+                            sys.exit("a changed request needs the main author's recorded reason and fresh independent readings")
+                        history = [*state["history"], {key: value for key, value in state.items() if key != "history"}]
+                        state = {"version": 1, "request": request, "readers": {}, "comparison": None, "history": history}
+                    row = _reading(data, request, actor, host)
+                    if actor in state["readers"] and state["readers"][actor] != row:
+                        sys.exit("this reader's recorded interpretation is immutable; use a fresh independent reader")
+                    state["request"] = request
+                    state["readers"][actor] = row
+                else:
+                    if not state["request"]:
+                        sys.exit("an independent reader must record the original request first")
+                    state["comparison"] = _compare(state, data, actor, host)
+                _write_atomic(path, json.dumps(state, indent=2))
+                result = status(ledger)
+        clikit.emit(args.output_mode, result,
+                    [f"READING ready={str(result['ready']).lower()}",
+                     *([f"RECORD {result['record']}", f"INPUT {json.dumps(result['reader_input'])}",
+                        f"COMPARE {result['compare']}", f"INPUT {json.dumps(result['author_input'])}"] if not result["ready"] else []),
+                     *([f"CHOICE {row['quote']}: chosen={row['chosen']}; alternatives={row['alternatives']}; uncertainty={row['uncertainty']}"
+                        for row in result["choices"]])],
+                    "report your own reading to main for comparison" if args.cmd == "record" else
+                    "give reviewers the raw request and the author's reading as open to challenge; disclose choices in the final report"
+                    if result["ready"] else "obtain an independent reading, compare interpretations, then continue before implementation")
+    except (OSError, UnicodeError, ValueError) as error:
+        sys.exit(f"request-reading record unavailable: {error}")
+
+
+def add_subparsers(sub, dir_parent):
+    for verb in ("record", "compare", "status"):
+        parser = sub.add_parser(verb, parents=[dir_parent], help="record or compare independent readings of the original request")
+        parser.add_argument("run_id", nargs="?", help="run identity; defaults to the host session")
+        if verb != "status":
+            parser.add_argument("--input", type=lambda value: value if value == "-" else clikit.caller_path(value),
+                                required=True, help="JSON file or - for stdin; record: request, reading, interpretations; compare: reading, interpretations, choices")
+        parser.set_defaults(func=_dispatch)

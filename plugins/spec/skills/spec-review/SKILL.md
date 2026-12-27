@@ -11,6 +11,8 @@ Read primary Open questions. Verify current behavior with evidence.
 Accept an optional raw inventory as `observations_path`.
 
 Return the render path, slate, directory, and results to `execute` in Engine or the standalone user.
+Return original requirement rows, executed checks, results, and each unchecked quote with its reason.
+Return the author's chosen readings, alternatives, and outstanding uncertainties as interpretations open to challenge.
 
 | Result | Handback |
 |---|---|
@@ -37,6 +39,7 @@ For ready with inline patches, return through drafting. Use the same slate and r
 In Engine, read settlement through the public session command. Use `spec_review_override` with the latest valid amendment.
 Use its bare name or matching stage. Otherwise use this workflow.
 Standalone, delegate once to a matching registered project skill. Require the same handback.
+Require independent requirement evidence from overrides too. Keep this check when the flow has no separate spec stage.
 
 Fill this block yourself for each new or continued role, advisor request, and override.
 
@@ -70,6 +73,17 @@ For an advisor, pass the primary artifact with `--artifact`. Pass its scope and 
 One advisor brief serves every advisor seat. Name no role in it.
 
 Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`. Never list it.
+Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
+Give independent readers the raw request and primary sources. Keep other readers' results private before their own checks.
+Label the author's interpretations as open to attack, including choices made before implementation.
+The independent finder records one `review-check` row per quoted requirement while working.
+Each row names an executed check and its actual result. Use one short input for one or two requirements.
+Link shared results. On later visits, retain every row and refresh affected results after checking reused evidence.
+Record one shared reuse check for unchanged sources and link each quote. Re-run only affected checks.
+Before completion, compare the inventory against the whole raw request and record `complete: true`.
+Keep feasible missing checks open. A failed check needs a finding and disposition.
+For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
+An unattended run may end with these rows. Report each unchecked quote and reason; never count them as passed.
 
 ```text
 request-fit,clarity-completeness,architecture-fit,simplicity,proportionality,testability

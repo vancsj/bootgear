@@ -44,6 +44,11 @@ test("normalize Gear display commands before enforcing worker permissions",async
   assert.deepEqual(gearArgs(route,true,"/pkg/gear"),route)
   assert.throws(()=>gearArgs(["gear","--host","pi","cli","setup"],true,"/pkg/gear"))
   assert.throws(()=>gearArgs(["--host","codex",...route],false,"/pkg/gear"))
+  const reading=["engine","task","reading","record","parent-run","--input","-"]
+  assert.deepEqual(gearArgs(reading,true,"/pkg/gear"),reading)
+  for (const command of ["compare","status"])
+    assert.throws(()=>gearArgs(["engine","task","reading",command],true,"/pkg/gear"))
+  assert.throws(()=>gearArgs(["engine","task","state","transition"],true,"/pkg/gear"))
 })
 
 test("tool reminders cannot replace a worker task or disturb tool call pairs",async()=>{

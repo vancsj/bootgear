@@ -87,6 +87,24 @@ def cmd_rebut(args: argparse.Namespace) -> None:
              f"REBUT seq={written['seq']} {args.claim} when={args.when}")
 
 
+def cmd_review_check(args: argparse.Namespace) -> None:
+    from . import review_evidence
+
+    try:
+        data = json.loads(sys.stdin.read() if args.input == "-" else caller_path(args.input).read_text())
+    except (OSError, UnicodeError, ValueError) as error:
+        _refuse([f"cannot read review evidence: {error}"])
+    if not isinstance(data, dict):
+        _refuse(["review evidence must be one JSON object"])
+    if extra := sorted(set(data) - {"requirements", "repairs"}):
+        _refuse([f"review-check input cannot set {name}" for name in extra])
+    _write(args, {**data, "event": "review-check"})
+    coverage = review_evidence.report(_read(args), args.agent)
+    emit(args.output_mode, {"requirements": coverage},
+         review_evidence.lines(coverage),
+         "report the evidence to main and resume assigned work")
+
+
 def cmd_cut(args: argparse.Namespace) -> None:
     evidence: dict[str, str] = {}
     problems = []
@@ -267,8 +285,11 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
         problems.append(f"--review-slate: slate {name!r}'s cutoff ({review.cutoff['ts']}) is older "
                         f"than {args.slate}'s cutoff seq={baseline['seq']} ({baseline['ts']}), "
                         f"its last before the first fix-check; re-review the patch")
+    from . import review_evidence
+
     found = [row["claim"] for row in review.cutoff["results"]
-             if row["cut"] == "no" and row["result"] not in ("killed", *model.ASSERTION_RESULTS)]
+             if row["cut"] == "no" and row["result"] not in ("killed", *model.ASSERTION_RESULTS)
+             and not review_evidence.unrelated(review, args.slate, args.claim, row["claim"])]
     if found:
         problems.append(f"--review-slate: slate {name!r} holds findings ({', '.join(found)}); "
                         f"the patch fails check 7")

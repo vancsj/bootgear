@@ -4,6 +4,8 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from bootgear_cli.clikit import gear_command
+
 from . import (
     assignments,
     decisions,
@@ -14,6 +16,7 @@ from . import (
     protocol,
     protocol_event_checks,
     render,
+    review_evidence,
     seats,
 )
 from .model import Claim, Slate
@@ -371,6 +374,17 @@ def package(slate: Slate, actor: str, role_host: str,
         result["correction"] = slate.correction
     if any(row["input"]["action"] == "file" for row in actions):
         result["filing_rule"] = MATERIALITY_RULE
+    if slate.request and role in {"main", "finder", model.GAP_HUNTER}:
+        result["requirements"] = {**review_evidence.report(slate, None if role == "main" else actor),
+                                  "record": gear_command("converge", "converge", host=role_host) + " review-check --input -",
+                                  "template": {"requirements": {"complete": True, "checks": [
+                                      {"quote": "<exact request quote>", "check": "<executed check>",
+                                       "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}},
+                                  "unchecked": "add unavailable with mechanism and actual diagnostic; disclose each unchecked quote and reason",
+                                  "rule": "independently list every original requirement and record actual checks while working; never omit unchecked quotes"}
+    if slate.review_scope:
+        result["review"] = {"scope": slate.review_scope, "base": slate.review_base,
+                            "diff": model.delta_command(slate), "previous": slate.since}
     if actor in profiles:
         result["profile"] = profiles[actor]
     return result

@@ -51,6 +51,7 @@ EXAMPLES = {
               '--positive-control "<hit>"',
     "no-refutation": "no-refutation <slate> --dir <dir> --as r1 --input <batch.json>",
     "act": "act --input <batch.json>",
+    "review-check": "review-check --input <evidence.json>",
     "reply": 'reply <slate> --dir <dir> --as finder --claim F001 --batch 1 --stance rebut '
              '--evidence "<new evidence>"',
     "verdict": "verdict <slate> --dir <dir> --as r1 --claim F001 --batch 1 --verdict accept-reply",
@@ -90,7 +91,7 @@ STANDALONE_FIX_CHECK = ('fix-check <slate> --dir <dir> --as main --claim F001 --
                         '--evidence "<checks run and their result>" --review-slate <slate>')
 STANDALONE_CATALOG = dataclasses.replace(CATALOG, examples={**EXAMPLES, "fix-check": STANDALONE_FIX_CHECK})
 # Commands that main runs on a coordinated slate without --dir.
-MAIN_MUTATIONS = {"cutoff", "fix-check"}
+MAIN_MUTATIONS = {"cutoff", "fix-check", "review-check"}
 
 
 def _refuse(problems: list[str], what: str = "refused", code: int = EXIT_REFUSED) -> NoReturn:
@@ -250,12 +251,13 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
 
 
 def rereview_step(slate: Slate) -> str:
-    """The step that opens the patch-only slate after `slate`; the caller adds the review inputs."""
+    """The next review with its prior snapshot link; the CLI selects full or patch scope."""
     lenses = ",".join(lens for lens in slate.lenses if lens != CLAIM_LENS)
     command = f"{gear_command('converge', 'converge')} init --lenses {lenses}"
     if slate.snapshot is not None and slate.review_pass is not None:
         command += f" --snapshot --pass {slate.review_pass + 1} --since {slate.slate_id}"
-    return f"re-review only the patch in a new slate with {command} and the review inputs of the first pass"
+    scope = "the full change" if (slate.review_pass or 1) < 2 else "only the patch"
+    return f"re-review {scope} in a new slate with {command} and the original request and review inputs"
 
 
 def _ids(text: str) -> list[str]:
