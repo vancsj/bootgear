@@ -88,6 +88,8 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
     options = _command_options(tokens, clikit.caller_path(directory or "."), gear)
     if options is None:
         return None
+    if len(options.route) >= 2 and options.route[0] == "converge" and options.route[1] in REVIEW_COMMANDS:
+        options.route = [*CONVERGE, *options.route[1:]]
     route = tuple(options.route[:2])
     if route not in {COORDINATION, CONVERGE, ENGINE}:
         return None

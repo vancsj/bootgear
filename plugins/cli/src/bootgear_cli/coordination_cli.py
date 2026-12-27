@@ -134,7 +134,7 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
             pulse.check()
             result = coordination.poll(caller, acknowledgement, timeout)
             pulse.check()
-            keep_waiting = pulse.repeated_status(result) or result.get("status") in waiting
+            keep_waiting = result.get("wait", True) and (pulse.repeated_status(result) or result.get("status") in waiting)
             if (pending_input and keep_waiting and not result.get("main_work")
                     and not result.get("diagnostics") and (message := pending_input())):
                 return {"status": message}
@@ -263,6 +263,8 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
                 if result.get("next_offset") is not None else "use the recovered content for the current assignment")
     if result.get("commands"):
         return "; then ".join(result["commands"])
+    if result.get("status") == "idle" and result.get("wait") is False:
+        return "no pending work; return to the calling workflow"
     if command == "poll" and result.get("status") == "done":
         from bootgear_cli import coordination_report
 

@@ -10,6 +10,7 @@ export function coordinationDriver(run, report, fail) {
       const value = await run(args,signal)
       if (signal.aborted || value.status === "stopped") return
       if (name === "heartbeat") continue
+      if (value.status === "idle" && value.wait === false) return
       if (["idle","retry"].includes(value.status)) {
         last = undefined
         continue

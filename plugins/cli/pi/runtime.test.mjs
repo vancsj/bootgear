@@ -75,6 +75,16 @@ test("coordination has one main poll and an independent heartbeat until shutdown
   assert.deepEqual(reports,[])
 })
 
+test("a finished review does not restart the waiting poll",async()=>{
+  const {coordinationDriver}=await import("./coordination.mjs")
+  let calls=0
+  const driver=coordinationDriver(async()=>++calls===1 ? {status:"idle",wait:false} : {status:"stopped"},assert.fail,assert.fail)
+  driver.sync({poll:true})
+  await new Promise(resolve=>setImmediate(resolve))
+  await driver.shutdown()
+  assert.equal(calls,1)
+})
+
 test("coordination ignores elapsed drift and reports a replaced owner",async()=>{
   const {coordinationDriver}=await import("./coordination.mjs")
   const reports=[]

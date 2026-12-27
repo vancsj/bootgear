@@ -1248,9 +1248,21 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         call("main-a", "cutoff", route=converge)
         assert call("main-a", "gate", route=converge)["ok"]
         call("main-a", "finish", route=converge)
-        finished = call("main-a", "poll", "--ack", result["message_id"])
+        started = time.monotonic()
+        finished = call("main-a", "poll", "--ack", result["message_id"], "--wait", "2", in_process_wait=True)
+        assert time.monotonic() - started < 1
         assert finished["status"] == "idle", finished
+        assert " init " not in finished["next"] and "poll --wait" not in finished["next"]
         assert "unknown" not in finished and "blocked" not in finished
+        question = call("main-a", "send", "gap-hunter", "Check the last result")
+        assert call("advisor-a", "poll")["message_id"] == question["message_id"]
+        call("advisor-a", "poll", "--ack", question["message_id"])
+        started = time.monotonic()
+        pending = call("main-a", "poll", "--wait", "0.1", in_process_wait=True)
+        assert pending["status"] == "idle" and time.monotonic() - started >= 0.09
+        reply = call("advisor-a", "send", "main", "Checked")
+        assert call("main-a", "poll")["message_id"] == reply["message_id"]
+        assert call("main-a", "poll", "--ack", reply["message_id"])["status"] == "idle"
 
 
 @include_pi

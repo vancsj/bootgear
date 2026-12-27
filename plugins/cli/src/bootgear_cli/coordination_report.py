@@ -50,6 +50,28 @@ def _recovery(seat: str, entry: coordination.Record) -> str:
     return f"resume the advisor for seat {seat}; replace its seat only after resume fails"
 
 
+def _may_reply(store: coordination.Store) -> bool:
+    """An outer worker can send a result. A retained reviewer waits for a request."""
+    pending: set[str] = set()
+    for row in store.state["deliveries"]:
+        body = row["body"]
+        if body["kind"] == "message":
+            if body["sender_seat"] == "main":
+                pending.add(row["recipient"])
+            elif row["recipient"] == "main":
+                pending.discard(body["sender_seat"])
+    reviewers = {seat for slate in store.state["slates"].values() for seat in slate.get("roster", {})}
+    for name, entry in store.state["seats"].items():
+        if name == "main" or not entry["occupant"] or (name in reviewers and name not in pending):
+            continue
+        status, evidence = participant_evidence._load_status(
+            store.path, entry["occupant"], entry["generation"], time.time())
+        ended = evidence and (evidence.get("ended_at") is not None or evidence.get("native_status") == "ended")
+        if not ended or status["activeness"] != "inactive":
+            return True
+    return False
+
+
 def compute(store: coordination.Store, deadline: float, *, publish: bool = False) -> coordination.Record:
     from bootgear_cli import native_activity
 
@@ -63,19 +85,12 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
         discovery = {"ready": [], "dependencies": []}
     commands = [clikit.gear_command(*slate["planner"]) + " cutoff " + slate["id"]
                 for slate in store.state["slates"].values() if slate.get("cutoff_pending")]
-    review_seats = {seat for slate in store.state["slates"].values() for seat in slate.get("roster", {})}
-    outer_sources = False
-    for name, entry in store.state["seats"].items():
-        if not entry["occupant"] or name in review_seats | {"main"}:
-            continue
-        status, evidence = participant_evidence._load_status(
-            store.path, entry["occupant"], entry["generation"], time.time())
-        ended = evidence and (evidence.get("ended_at") is not None or evidence.get("native_status") == "ended")
-        if not ended or status["activeness"] != "inactive":
-            outer_sources = True
-    if (not errors and coordination.active_slate(store) is None
-            and not outer_sources and not _work(store, discovery["ready"]) and not coordination.joining(store)):
-        return {"status": "main-work" if commands else "ready", "participants": {}, "commands": commands}
+    if not errors and not active(store) and not discovery["ready"] and not _may_reply(store):
+        if commands:
+            return {"status": "main-work", "participants": {}, "commands": commands}
+        if store.state["slates"] or store.state["assignments"] or store.state["deliveries"]:
+            return {"status": "idle", "participants": {}, "wait": False}
+        return {"status": "ready", "participants": {}}
     try:
         sample = native_activity.read_all(
             store, deadline, pending_seats={row["seat"] for row in discovery["ready"]})
