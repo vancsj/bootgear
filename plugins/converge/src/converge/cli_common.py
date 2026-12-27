@@ -172,6 +172,8 @@ def _write(args: argparse.Namespace, event: dict[str, Any], *, create: bool = Fa
 
     def guarded(slate: Slate) -> dict[str, Any]:
         if slate.coordinated and not getattr(args, "coordination_authorized", False):
+            if args.command in MAIN_MUTATIONS:
+                _refuse(["this is a coordinated slate; omit --dir and --as, and name the slate ID"])
             _refuse(["submit active slate actions through the current coordination assignment"])
         if slate.coordinated:
             _refuse_canceled(args, slate)

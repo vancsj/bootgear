@@ -12,7 +12,7 @@ from bootgear_cli import clikit, coordination, coordination_poll, coordination_w
 
 CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
-    {"init": "init", "reserve": "reserve advisor advisor", "join": "join <invitation>",
+    {"init": "init", "status": "status", "reserve": "reserve advisor advisor", "join": "join <invitation>",
      "replace": "replace advisor", "launched": "launched <invitation>", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
      "send": 'send advisor "The draft is ready"', "poll": f"poll --wait {coordination.POLL_WAIT}",
      "complete": 'complete <assignment-id> "Review complete"',
@@ -40,6 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     descriptions = {
         "init": "Initialize the store for the current host.",
+        "status": "Read the current seats and work without acknowledging messages or changing assignments.",
         "reserve": "Reserve a seat and return an invitation.",
         "join": "Join the seat named by an invitation.",
         "launched": "Confirm a successful spawn or advisor launch with its current invitation. Main only; repeats keep the first deadline.",
@@ -193,7 +194,7 @@ def _action_fields(phase: str) -> str:
     if phase == "attack":
         fields += " Put evidence text in each attack or in each no-refutation checks entry."
     elif phase in {"cut-before", "cut-after"}:
-        fields += " Map template evidence_keys to text inside each cut action's evidence. Omit evidence_keys."
+        fields += " Map template evidence_keys_by_claim[claim] to text inside each cut action's evidence. Omit evidence_keys."
     return fields
 
 
@@ -246,7 +247,8 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
 
 def _step(command: str, result: coordination.Record, caller: coordination.Caller, program: str) -> str | None:
     if result.get("status") == "staged":
-        return "keep this seat reserved; end idle native turns to free capacity; then " + coordination.poll_command(program)
+        return (result.get("recovery", "keep this seat reserved; end idle native turns to free capacity")
+                + "; then " + coordination.poll_command(program))
     if result.get("kind") in {"report", "delivery"} and command != "lookup":
         return (f"Read every page with {program} lookup {result['kind']} {result['id']} --offset <next_offset>; "
                 "then follow the recovered work and acknowledge its message ID")
@@ -259,10 +261,14 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return (f"{program} lookup {result['kind']} {result['id']} --offset {result['next_offset']}"
                 + (f" --presentation {result['presentation']}" if "presentation" in result else "")
                 if result.get("next_offset") is not None else "use the recovered content for the current assignment")
+    if result.get("commands"):
+        return "; then ".join(result["commands"])
     if command == "poll" and result.get("status") == "done":
         from bootgear_cli import coordination_report
 
         return coordination_report.finish_step()
+    if result.get("status") == "ready" and not result.get("kind") and command in {"poll", "status"}:
+        return clikit.gear_command("converge", "converge") + " init --lenses <lenses>"
     if command == "poll" and result.get("status") == "user-input":
         return "answer the queued user message first, then resume " + coordination.poll_command(program)
     if command == "poll" and result.get("status") == "agent-message":
@@ -277,7 +283,11 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
                         finish_only=work["phase"] == "attack" and not work.get("coordinates"))
     poll = program + " poll" if caller.participant is not None else coordination.poll_command(program)
     if result.get("status") == "join-overdue":
-        return "check the original agent and its launch output; preserve its seat; restore " + poll
+        retries = "; ".join(row.get("join_command", "retry the original launch with invitation " + row["invitation"])
+                            for row in result["joining"] if row["remaining"] == 0)
+        return ("check the original agent and its launch output. Preserve its seat. "
+                "If vacant, resume the original agent or retry its launch with the unused invitation: "
+                + retries + "; then " + poll)
     if result.get("status") == "joining":
         return "wait for the original agent to join; restore " + poll
     if managed and caller.participant is None and result.get("kind") == "assignment":
@@ -337,6 +347,14 @@ def _dispatch(args: argparse.Namespace) -> None:
                 result = _beat(caller, args)
             case "poll":
                 result = poll(caller, args.ack, args.wait, args.timeout)
+            case "status":
+                from bootgear_cli import coordination_report
+
+                snapshot = coordination.observe(caller)
+                if snapshot is None:
+                    clikit.refuse(coordination.NO_SEAT)
+                snapshot.require_main()
+                result = coordination_report.compute(snapshot, time.monotonic() + args.timeout)
             case "lookup":
                 from bootgear_cli import coordination_delivery
 

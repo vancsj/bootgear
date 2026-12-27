@@ -446,6 +446,9 @@ def main(argv: Sequence[str] | None = None) -> int | Provider:
             raise GearError("usage: gear <plugin> <command> [arguments...]")
         if route[0] in plugins and route[1].startswith("-"):
             return _plugin_flag(plugins[route[0]], route[1], root)
+        provider = plugins.get(route[0])
+        if provider and route[1] not in provider.commands and provider.name in provider.commands:
+            route = [route[0], provider.name, *route[1:]]
         return route_command(plugins, route[0], route[1], route[2:], caller_cwd=caller_cwd)
     except GearError as exc:
         from bootgear_cli.clikit import gear_command

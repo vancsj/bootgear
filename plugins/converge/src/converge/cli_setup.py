@@ -218,7 +218,7 @@ def occupant_text(occupant: dict[str, Any] | None) -> str:
 
 
 def cmd_init(args: argparse.Namespace) -> None:
-    if args.slate is not None:
+    if args.slate is not None and (args.dir is not None or args.agent is not None):
         if args.require_advisor or args.artifact is not None or args.advisor_brief is not None:
             _refuse_next(args, "refused",
                          ["a slate ID opens a standalone slate, which has no coordination store"],
@@ -232,10 +232,11 @@ def cmd_init(args: argparse.Namespace) -> None:
         _refuse(["the active slate derives its directory and seat from the coordination store"])
     with coordination.transaction(coordination.Caller.from_environment()) as store:
         args.dir = store.path / "slates"
-        while True:
-            args.slate = f"review-{uuid4().hex[:8]}"
-            if args.slate not in store.state["slates"] and not ledger.slate_path(args.dir, args.slate).exists():
-                break
+        if args.slate is None:
+            while True:
+                args.slate = f"review-{uuid4().hex[:8]}"
+                if args.slate not in store.state["slates"] and not ledger.slate_path(args.dir, args.slate).exists():
+                    break
         args.agent = "main"
         args.coordination_store = store
         coordination.activate(store, args.slate, "converge", "plan")

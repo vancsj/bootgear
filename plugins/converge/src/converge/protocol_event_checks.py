@@ -361,6 +361,10 @@ def _validate_angle_na(slate: Slate, event: dict[str, Any], problems: list[str])
     elif row is not None and row["id"] in claim.na_reasons:
         problems.append(f"angle-na: angle {row['id']!r} is already recorded not applicable "
                         f"to {claim.id}")
+    fixed = {angle for batch in table_batches(slate) for angle in batch}
+    if row is not None and fixed <= claim.na_reasons.keys() | {row["id"]} and not claim.used_angles:
+        problems.append("angle-na: keep one fixed angle for an evidence check. Check absent triggers against the source; "
+                        "record evidence, searches, and positive_control with no-refutation")
 
 
 def _validate_attack(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:

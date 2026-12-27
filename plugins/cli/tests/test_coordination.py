@@ -150,6 +150,8 @@ def test_requester_first_delivers_through_default_store(coordination):
 def test_waiting_poll_next_step_follows_the_caller_host(coordination):
     _, call, main_host = coordination
     call("main-a", "init")
+    invitation = call("main-a", "reserve", "impl", "impl")["invitation"]
+    call("main-a", "join", invitation, participant="impl-agent")
     for command in ("poll", "poll --wait 0"):
         lines = call("main-a", *command.split(), prose=True).splitlines()
         assert lines[-1].startswith("next: ")

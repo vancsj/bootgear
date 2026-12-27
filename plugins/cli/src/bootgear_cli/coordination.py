@@ -24,7 +24,7 @@ RESTART_GRACE = 720
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
-MAIN_COORDINATION_COMMANDS = frozenset({"init", "reserve", "replace", "release", "launched"})
+MAIN_COORDINATION_COMMANDS = frozenset({"init", "status", "reserve", "replace", "release", "launched"})
 NO_SEAT = ("participant has no seat in this coordination store. Join with the full invitation. "
            "If that fails, report the error to your launcher.")
 POLL_WAIT = 3000
@@ -264,7 +264,9 @@ def _reservation(store: Store, seat: str, record: Record, status: str) -> Record
         if not coordination_wait.available(store, owner, seat):
             record.pop("invited", None)
             record["staged"] = True
-            return {"seat": seat, "role": record["role"], "status": "staged"}
+            return {"seat": seat, "role": record["role"], "status": "staged",
+                    "owners": coordination_wait.owners(store, seat),
+                    "recovery": coordination_wait.capacity_recovery(store, seat)}
         record.pop("staged", None)
         record["invited"] = True
     return {"seat": seat, "role": record["role"], "status": status,
@@ -291,6 +293,9 @@ def joining(store: Store) -> Record | None:
     if store.seat != "main":
         return None
     rows = [{"seat": seat, "invitation": f"{store.path.name}/{entry['invitation']}",
+             **({"join_command": native_join_command(f"{store.path.name}/{entry['invitation']}",
+                                                     store.state["seats"]["main"]["occupant"]["host"])}
+                if entry.get("mechanism") == "native_subagent" else {}),
              "remaining": max(0, 300 - (time.time() - entry["launched_at"]))}
             for seat, entry in store.state["seats"].items()
             if entry.get("launched_at") is not None and entry["occupant"] is None and entry["invitation"]]
@@ -435,7 +440,9 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                 if mechanism == "native_subagent" and caller.path != path:
                     clikit.refuse("this invitation is for a native participant")
                 if caller.path == path and not coordination_wait.available(Store(path, state, "main"), caller.host, seat):
-                    clikit.refuse("native worker capacity is full; end idle turns before joining this seat")
+                    owners = ", ".join(coordination_wait.owners(Store(path, state, "main"), seat))
+                    clikit.refuse(f"native worker capacity is full; owners: {owners}. "
+                                  + coordination_wait.capacity_recovery(Store(path, state, "main"), seat))
                 _bind(state, seat, identity)
                 now = time.time()
                 record.pop("launched_at", None)

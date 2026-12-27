@@ -105,10 +105,15 @@ def project(store, result):
         template["fields"] = list(dict.fromkeys([*template["fields"],
             *(name for name in value if name not in COORDINATES | {"context", "source_seq"})]))
         template["choices"].update({name: choices for name, choices in CHOICES.items() if name in value})
+        template["choices"].update(row.get("choices", {}))
+        if row.get("formats"):
+            template.setdefault("formats", {}).update(row["formats"])
         if kind == "no-refutation":
             template["check_fields"] = ["angle", "tell", "evidence", "searches", "positive_control"]
         if isinstance(value.get("evidence"), dict):
             template["evidence_keys"] = list(value["evidence"])
+            if value.get("claim"):
+                template.setdefault("evidence_keys_by_claim", {})[value["claim"]] = list(value["evidence"])
         if "effect" in row:
             effect = {"when": {name: value[name] for name in ("stance", "verdict") if name in value},
                       "effect": row["effect"]}
@@ -118,6 +123,8 @@ def project(store, result):
         template["conditions"] = list(dict.fromkeys([*template["conditions"], *row.get("conditions", [])]))
         rule = {"values": {name: value[name] for name in ("stance", "verdict") if name in value},
                 "required": row.get("required", [])}
+        if kind == "cut":
+            rule["values"]["claim"] = value["claim"]
         if rule not in template["required_when"]:
             template["required_when"].append(rule)
         focus = {field: item for field, item in value.items()

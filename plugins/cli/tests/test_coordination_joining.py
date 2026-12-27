@@ -171,3 +171,110 @@ def test_release_preserves_a_vacant_seat_and_only_pending_launches_need_recovery
         assert ("replace worker" in refused.get("next", "")) == launched
     assert call("main-a", "replace", "worker")["invitation"] != invitation
     assert call("main-a", "poll")["status"] != "joining"
+
+
+@include_pi
+def test_overdue_vacant_seat_keeps_runnable_join_and_first_owner(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
+    call("main-a", "launched", invitation)
+    caller = api.Caller(root, "main-a", host, None)
+    with api.transaction(caller) as store:
+        store.state["seats"]["worker"].update(mechanism="native_subagent", launched_at=time.time() - 301)
+    report = call("main-a", "poll", "--wait", "1")
+    assert report["status"] == "join-overdue"
+    assert invitation in report["next"] and "join " in report["next"]
+    call("main-a", "join", invitation, participant="first-worker")
+    before = snapshot(caller).state
+    call("main-a", "join", invitation, participant="late-worker", error=True)
+    assert snapshot(caller).state == before
+
+
+@include_pi
+def test_main_without_work_returns_start_and_status_preserves_state(coordination):
+    import time
+
+    root, call, host = coordination
+    call("main-a", "init")
+    caller = api.Caller(root, "main-a", host, None)
+    started = time.monotonic()
+    result = call("main-a", "poll", "--wait", "2", in_process_wait=True)
+    assert time.monotonic() - started < 1
+    assert result["status"] == "ready"
+    assert "converge" in result["next"] and "init" in result["next"]
+    before = snapshot(caller).state
+    report = call("main-a", "status")
+    assert report["status"] == "ready"
+    assert snapshot(caller).state == before
+
+
+@include_pi
+def test_native_capacity_ignores_obsolete_reservations_and_names_live_owners(coordination, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "1")
+    root, call, host = coordination
+    call("main-a", "init")
+    caller = api.Caller(root, "main-a", host, None)
+    with api.transaction(caller) as store:
+        old = api.activate(store, "earlier", "example", "plan")
+        old.update(roster={"old": "finder"}, max_workers=1)
+    call("main-a", "reserve", "old", "finder")
+    with api.transaction(caller) as store:
+        api.finish(store)
+        active = api.activate(store, "current", "example", "plan")
+        active.update(roster={"worker": "finder", "next-worker": "r1"}, max_workers=1)
+    invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="worker-agent")
+    call("main-a", "reserve", "next-worker", "r1")
+    next_token = snapshot(caller).state["seats"]["next-worker"]["invitation"]
+    before = snapshot(caller).state
+    refused = call("main-a", "join", "main-a/" + next_token, participant="next-agent", error=True)
+    assert "worker-agent" in refused and "status" in refused
+    assert snapshot(caller).state == before
+    call("main-a", "release", "worker")
+    call("main-a", "join", "main-a/" + next_token, participant="next-agent")
+
+
+@include_pi
+@pytest.mark.parametrize("role", ["impl", "debate"])
+def test_main_retains_waits_for_outer_work_and_reads_its_message(coordination, role):
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "outer-worker", role)["invitation"]
+    call("main-a", "join", invitation, participant="outer-agent")
+    started = time.monotonic()
+    assert call("main-a", "poll", "--wait", "0.05", in_process_wait=True)["status"] == "idle"
+    assert time.monotonic() - started >= 0.04
+    call("main-a", "send", "main", "The result is ready.", participant="outer-agent")
+    message = call("main-a", "poll", "--wait", "1", in_process_wait=True)
+    assert message["message"] == "The result is ready."
+
+
+@include_pi
+def test_overdue_advisor_keeps_its_invitation_and_launch_recovery(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "advisor", "r2")["invitation"]
+    call("main-a", "launched", invitation)
+    caller = api.Caller(root, "main-a", host, None)
+    with api.transaction(caller) as store:
+        store.state["seats"]["advisor"].update(mechanism="advisor", launched_at=time.time() - 301)
+    result = call("main-a", "poll")
+    assert result["status"] == "join-overdue"
+    assert invitation in result["next"]
+    assert "join_command" not in result["joining"][0]
+
+
+@include_pi
+def test_finished_outer_worker_does_not_keep_main_waiting(coordination):
+    from .test_coordination import _coordination_event
+
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "impl", "impl")["invitation"]
+    call("main-a", "join", invitation, participant="impl-agent")
+    _coordination_event(root, host, "SubagentStop", agent_id="impl-agent")
+    started = time.monotonic()
+    result = call("main-a", "poll", "--wait", "1", in_process_wait=True)
+    assert result["status"] == "ready"
+    assert time.monotonic() - started < 0.8

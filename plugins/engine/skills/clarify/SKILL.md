@@ -146,6 +146,7 @@ Record each threshold answer with the decision. Keep the threshold choice out of
 
 ### 7. Set autonomy
 
+Run `engine task session init --help` for the required autonomy mapping.
 After sign-off, set `no_further_questions: true`. Leave only required checkpoints, unclear run identity recovery, and the invariant question of the impl loop.
 Get a specific `permitted_mutations` list, including which Git, PR, ticket, or review actions are allowed.
 A general instruction to act autonomously supplies no mutation list.

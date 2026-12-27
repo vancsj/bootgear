@@ -301,6 +301,14 @@ TEXT_POSITIONAL_HELP = "only after an explicit run_id; otherwise use --text"
 def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.ArgumentParser) -> None:
     s = sub.add_parser("init", parents=[dir_parent],
                         help="create a new ledger and write its settlement")
+    s.formatter_class = argparse.RawDescriptionHelpFormatter
+    s.description = ("Write the approved settlement. Supply its autonomy mapping before init.\n"
+                     "Use only the approved mutations. Example fragment:\n\n"
+                     "autonomy:\n"
+                     "  no_further_questions: true\n"
+                     "  permitted_mutations:\n"
+                     "    - edit source and tests\n"
+                     "    - create local signed commits\n")
     s.add_argument("run_id", nargs="?", help=RUN_ID_HELP)
     s.add_argument("--settlement-file", type=caller_path,
                    help="read settlement body from this file instead of stdin")

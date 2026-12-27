@@ -190,6 +190,7 @@ def _node_reminder_text(node: dict) -> str | None:
             lines.append(f"  {dest}: {meaning}")
     if reminder.get("leave"):
         lines.append(f"leave: {reminder['leave']}")
+        lines.append("leave_flag: --confirm-leave after the condition holds; --to failed needs no confirmation")
     leave_check = reminder.get("leave_check")
     if isinstance(leave_check, list) and leave_check:
         lines.append(f"leave_check: {' '.join(str(a) for a in leave_check)}")
@@ -287,6 +288,12 @@ def current_node_report(view: dict, run_id: str, path: Path) -> tuple[list[str],
     elif not view["text"]:
         lines.append("no reminder: work toward goal")
     data = {k: view[k] for k in ("current", "terminal", "reminder")}
+    if not view["terminal"] and (view["reminder"] or {}).get("leave"):
+        data["transitions"] = {dest: _ledger_command(
+            "state transition", run_id, path,
+            f'--to {dest} --reason "<checked result>"' + (" --confirm-leave" if dest != "failed" else ""))
+            for dest in view["destinations"]}
+        lines.extend(f"transition {dest}: {command}" for dest, command in data["transitions"].items())
     json_next = next_step
     if not view["terminal"]:
         json_next = (view["reminder"] or {}).get("do")

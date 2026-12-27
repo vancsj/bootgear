@@ -220,6 +220,8 @@ def cmd_cutoff(args: argparse.Namespace) -> None:
         _write(args, {"event": "cutoff", "as": model.CONVERGE_AGENT}, build=build)
         slate = _read(args)
     assert slate.cutoff is not None
+    if _coordinated(args):
+        args.coordination_store.state["slates"][args.slate].pop("cutoff_pending", None)
     rows = protocol.compute_cutoff(slate)
     counts = render.counts(rows, slate.mode)
     emit(args.output_mode,
@@ -292,5 +294,7 @@ def cmd_fix_check(args: argparse.Namespace) -> None:
     written = _write(args, _opt({"event": "fix-check", "claim": args.claim,
                                  "outcome": args.outcome, "evidence": args.evidence},
                                 review_slate=args.review_slate))
+    if _coordinated(args):
+        args.coordination_store.state["slates"][args.slate]["cutoff_pending"] = True
     _written(args, {"seq": written["seq"], "claim": args.claim, "outcome": args.outcome},
              f"FIX-CHECK seq={written['seq']} {args.claim} outcome={args.outcome}")

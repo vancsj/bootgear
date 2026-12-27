@@ -43,9 +43,14 @@ class Run:
     def run(self, *argv: str, participant: str = ":host", route: tuple[str, ...] = CLI,
             body: str = "", code: int = 0, prose: bool = False) -> subprocess.CompletedProcess[str]:
         env = {key: value for key, value in os.environ.items()
-               if key not in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID")}
+               if key not in ("BOOTGEAR_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID",
+                              "PI_SESSION_ID", "BOOTGEAR_COORDINATION_ROOT_SESSION_ID")}
         env.update(BOOTGEAR_COORDINATION_DIR=str(self.root), BOOTGEAR_COORDINATION_PARTICIPANT=participant)
-        env["CODEX_SESSION_ID" if self.host == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
+        if self.host == "pi":
+            env.update(PI_SESSION_ID=participant if participant != ":host" else "main-a",
+                       BOOTGEAR_COORDINATION_ROOT_SESSION_ID="main-a")
+        else:
+            env["CODEX_SESSION_ID" if self.host == "codex" else "CLAUDE_CODE_SESSION_ID"] = "main-a"
         mode = "--prose" if prose else "--json"
         if route == CLI and not code and os.getenv("BOOTGEAR_TEST_REAL_GEAR") != "1":
             program = clikit.gear_command(*route, host=self.host)
@@ -54,11 +59,29 @@ class Run:
         else:
             result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", self.host, *route, *argv, mode],
                                     env=env, input=body, text=True, capture_output=True, timeout=60, check=False)
-        assert result.returncode == code, (argv, result.stdout, result.stderr)
+        assert result.returncode == code, f"{argv}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
         return result
 
     def call(self, *argv: str, **kwargs: Any) -> Any:
-        return json.loads(self.run(*argv, **kwargs).stdout)
+        result = json.loads(self.run(*argv, **kwargs).stdout)
+        if argv[0] == "lookup":
+            return result
+        while result.get("kind") in {"report", "delivery"} and "text" in result:
+            page = result
+            text = page["text"]
+            while page["next_offset"] is not None:
+                page = self.call("lookup", result["kind"], result["id"], "--offset", str(page["next_offset"]), **kwargs)
+                text += page["text"]
+            result = json.loads(text)
+        if "work_page" in result:
+            page = result["work_page"]
+            text = page["text"]
+            while page["next_offset"] is not None:
+                page = self.call("lookup", "work", result["assignment_id"], "--offset", str(page["next_offset"]),
+                                 "--presentation", str(result["presentation"]), **kwargs)
+                text += page["text"]
+            result = json.loads(text)
+        return result
 
     def converge(self, *argv: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         return self.run(*argv, route=CONVERGE, **kwargs)
@@ -167,7 +190,7 @@ class Run:
         return opened
 
 
-@pytest.fixture(params=["claude", "codex"])
+@pytest.fixture(params=["claude", "codex", "pi"])
 def run(request: pytest.FixtureRequest, tmp_path: Path) -> Run:
     return Run(tmp_path, request.param)
 
@@ -309,3 +332,45 @@ def test_read_only_reports_on_a_coordinated_slate_print_no_dir_cutoff(run: Run, 
     run.converge("fix-check", slate, "--claim", "F001", "--outcome", "fail", "--evidence", "tests fail")
     stale = steps(1)
     assert no_dir_cutoff(stale) and any(f"cutoff {slate}" in step for step in stale), stale
+
+
+def test_finished_repair_refreshes_historical_cutoff_and_prints_review_id(run: Run) -> None:
+    slate = run.slate_one("finding", ("local",))
+    nudge = run.converge("finish", prose=True).stdout
+    review = run.rereview(nudge)["slate"]
+    run.find()
+    run.converge("cutoff")
+    finished = run.call("finish", route=CONVERGE)
+    assert review in finished["next"] and "--review-slate" in finished["next"]
+    slates = next(run.root.rglob(f"{slate}.jsonl")).parent
+    before = run.ledger(slate)
+    wrong = run.converge("fix-check", slate, "--dir", str(slates), "--claim", "F001",
+                          "--outcome", "fail", "--evidence", "tests fail", code=2, prose=True)
+    assert "omit --dir" in wrong.stderr
+    assert run.ledger(slate) == before
+    run.converge("fix-check", slate, "--claim", "F001", "--outcome", "pass",
+                 "--review-slate", review, "--evidence", "tests pass")
+    polled = run.main_poll()
+    assert f"cutoff {slate}" in polled["next"]
+    run.converge("cutoff", slate)
+    assert run.main_poll()["status"] == "ready"
+    assert run.call("status", slate, route=CONVERGE)["slate"] == slate
+    assert run.call("converged", slate, route=CONVERGE)["converged"] is True
+
+
+def test_named_init_without_standalone_options_uses_coordination(run: Run) -> None:
+    run.call("init")
+    opened = run.open("sample-review", "--lenses", "example")
+    assert opened["slate"] == "sample-review"
+    assert opened["participants"]
+    assert run.call("status", "sample-review", route=CONVERGE)["slate"] == "sample-review"
+
+
+def test_status_shows_finish_readiness_and_finish_refusal_gives_recovery(run: Run) -> None:
+    run.slate_one("finding", (), cut=False)
+    assert run.call("status", route=CONVERGE)["finish_ready"] is False
+    refused = run.converge("finish", code=2, prose=True)
+    assert "next:" in refused.stderr
+    run.converge("cutoff")
+    assert run.call("status", route=CONVERGE)["finish_ready"] is True
+    run.converge("finish")

@@ -6,6 +6,24 @@ from cli_output_test_support import SETTLEMENT, CliOutputTestCase, _env
 
 
 class CliOutputTest(CliOutputTestCase):
+    def test_current_prints_a_runnable_transition_with_leave_confirmation(self):
+        content = SETTLEMENT.replace("      do: check the output contract\n",
+                                     "      do: check the output contract\n      leave: the output contract holds\n")
+        self._init_run("leave-guidance", content)
+        data = self._current_json("leave-guidance")
+        command = data["transitions"]["succeeded"]
+        self.assertIn("--confirm-leave", command)
+        self.assertNotIn("--confirm-leave", data["transitions"]["failed"])
+        result = self._task("state", "transition", "leave-guidance", "--dir", str(self.session_dir),
+                            "--to", "succeeded", "--reason", "checked", "--confirm-leave", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_session_init_help_exposes_the_autonomy_mapping(self):
+        result = self._task("session", "init", "--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for key in ("autonomy:", "no_further_questions:", "permitted_mutations:"):
+            self.assertIn(key, result.stdout)
+
     def test_transition_to_succeeded_names_close(self):
         pitch = self._session('record-pitch', 'shipped')
         self.assertTrue(json.loads(pitch.stdout)['line'].endswith(' — shipped'))

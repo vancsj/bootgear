@@ -105,7 +105,12 @@ def available(store, host: str, seat: str) -> bool:
     limit = capacity(store, host) or configured
     if limit is None:
         return True
-    count = 0
+    return len(owners(store, seat)) < limit
+
+
+def owners(store, seat: str) -> list[str]:
+    """Current native capacity owners, including live waits and unknown participants."""
+    result = []
     for name, entry in store.state["seats"].items():
         if name in {"main", seat} or entry.get("mechanism") == "advisor":
             continue
@@ -114,10 +119,23 @@ def available(store, host: str, seat: str) -> bool:
             status, evidence = participant_evidence._load_status(store.path, identity, entry["generation"], time.time())
             ended = bool(evidence and (evidence.get("ended_at") is not None
                                       or evidence.get("native_status") == "ended"))
-            count += not ended or status["activeness"] != "inactive"
+            if not ended or status["activeness"] != "inactive":
+                result.append(f"{name} ({identity['participant']})")
         elif entry.get("launched_at") is not None or entry.get("invited"):
-            count += 1
-    return count < limit
+            result.append(f"{name} (pending join)")
+    return result
+
+
+def capacity_recovery(store, seat: str) -> str:
+    from bootgear_cli import clikit
+
+    command = clikit.gear_command("cli", "coordination")
+    occupied = [owner.split(" ", 1)[0] for owner in owners(store, seat) if "(pending join)" not in owner]
+    releases = "; ".join(command + " release " + name for name in occupied)
+    result = f"ask main to run {command} status. Preserve working owners. Ask idle owners to end their turns"
+    if releases:
+        result += f". Only after confirmed end, ask main to release their seats: {releases}"
+    return result
 
 
 def seconds(store, host: str, *, native: bool = False) -> int | None:

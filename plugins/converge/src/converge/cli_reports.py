@@ -34,7 +34,7 @@ from .cli_common import (
     _workflow,
 )
 from .cli_setup import _git, _git_error, _git_root, _ref, occupant_text
-from .coordination_commands import uncovered_advisors
+from .coordination_commands import finish_problems, uncovered_advisors
 from .model import Slate
 from .triage_report import report_problems
 
@@ -132,11 +132,13 @@ def cmd_status(args: argparse.Namespace) -> None:
     step = _next_step(args, slate)
     ready = []
     advisor_gaps = {}
+    finish_ready = False
     if (store := getattr(args, "coordination_store", None)) is not None and not cancellation:
         active = coordination.active_slate(store)
-        assert active is not None
-        advisor_gaps = active.get("advisor_gaps", {})
-        for seat, role in active.get("roster", {}).items():
+        current = active if active and active["id"] == args.slate else {}
+        finish_ready = bool(current) and not finish_problems(store, current, slate)
+        advisor_gaps = store.state["slates"][args.slate].get("advisor_gaps", {})
+        for seat, role in current.get("roster", {}).items():
             record = store.state["seats"][seat]
             occupant = record["occupant"]
             role_host = occupant["host"] if occupant else (host() or "claude")
@@ -165,6 +167,7 @@ def cmd_status(args: argparse.Namespace) -> None:
             **({"cancellation": cancellation} if cancellation else {})}
         if store is not None:
             data["ready"] = ready
+            data["finish_ready"] = finish_ready
             data["advisor_gaps"] = advisor_gaps
         emit(args.output_mode, {}, [], json_text=json.dumps(data, indent=2))
         return
@@ -177,6 +180,8 @@ def cmd_status(args: argparse.Namespace) -> None:
              *map(_claim_line, claims), _adhoc_line(adhoc), *_plan_lines(plan or [])]
     if slate.task_config is not None:
         lines[0] += f" task_config={slate.task_config}"
+    if store is not None:
+        lines.append(f"finish_ready: {str(finish_ready).lower()}")
     if cancellation:
         lines.extend([f"ABORTED {args.slate} coverage=incomplete", f"reason: {cancellation['reason']}"])
     for seat in ready:

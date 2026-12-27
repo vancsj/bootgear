@@ -376,3 +376,15 @@ def test_plain_overlay_replaces_the_appended_rule_list_at_pass_2(cv: Converge) -
     cv.init("s2", "security", MAIN, "--pass", "2", config=task)
     assert cv.events("s2")[0]["config"]["cutoff"]["lenses"]["security"] == {
         "attack_if": [{"reach": ["unreachable"]}], "report_if": [R2_RULE], "choice_if": [R3_RULE]}
+
+
+def test_short_config_route_uses_the_registered_plugin_command(cv) -> None:
+    import subprocess
+
+    from conftest import GEAR, HOST, REPO_ROOT
+
+    result = subprocess.run([str(GEAR), "--root", str(REPO_ROOT), "--host", HOST,
+                             "converge", "config", "resolve", "--json"],
+                            cwd=cv.project, env=cv.env, text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)

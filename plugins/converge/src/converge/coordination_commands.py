@@ -225,6 +225,18 @@ def cmd_fallback(args: argparse.Namespace) -> None:
                 "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call.")
 
 
+def finish_problems(store: coordination.Store, active: dict[str, Any], slate: Slate) -> list[str]:
+    problems = []
+    if protocol.slate_phase(slate) != "done":
+        problems.append("finish claim work and run cutoff before finishing the slate")
+    if active.get("advisor_required") and (missing := uncovered_advisors(store, active)):
+        problems.append(f"this task requires an external advisor on: {', '.join(missing)}")
+    if any(item.get("slate") == active["id"] and item["status"] == "open"
+           for item in store.state["assignments"].values()):
+        problems.append("complete the active slate's assignments before finishing it")
+    return problems
+
+
 def cmd_finish(args: argparse.Namespace) -> None:
     with coordination.transaction(coordination.Caller.from_environment()) as store:
         store.require_main()
@@ -237,15 +249,19 @@ def cmd_finish(args: argparse.Namespace) -> None:
             slate = ledger.read(path, slate_id, workflow=active["workflow"])
         except ledger.LedgerError as error:
             _refuse(error.problems)
-        if protocol.slate_phase(slate) != "done":
-            _refuse(["finish claim work and run cutoff before finishing the slate"])
-        if active.get("advisor_required") and (missing := uncovered_advisors(store, active)):
-            _refuse([f"this task requires an external advisor on: {', '.join(missing)}"])
+        if problems := finish_problems(store, active, slate):
+            _refuse_next(args, "not ready to finish", problems,
+                         clikit.gear_command("cli", "coordination") + " poll")
         coordination.finish(store)
     data: dict[str, Any] = {"slate": slate_id, "status": "finished"}
     fix_now = [row.claim.id for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]
     if not fix_now:
-        clikit.emit(args.output_mode, data, f"FINISHED {slate_id}")
+        next_step = None
+        if slate.since:
+            next_step = (f"record each source repair: {clikit.gear_command('converge', 'converge')} "
+                         f"fix-check {slate.since['slate']} --claim <id> --review-slate {slate_id} "
+                         '--outcome pass|fail --evidence "<checks run and their result>"')
+        clikit.emit(args.output_mode, data, f"FINISHED {slate_id}", next_step)
         return
     record = (f"{clikit.gear_command('converge', 'converge')} fix-check {slate_id} --claim <id> "
               '--outcome pass|fail --evidence "<checks run and their result>"')

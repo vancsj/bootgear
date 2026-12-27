@@ -99,7 +99,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.description = ("Open a slate. --mode finding (default) converges on finder findings and needs "
                      "--lenses. --mode claim converges on the artifact's own assertions and takes "
                      "no --lenses. --mode both converges on both and needs --lenses. Every mode "
-                     "except finding adds the reserved lens claims; never pass claims in --lenses.")
+                     "except finding adds the reserved lens claims; never pass claims in --lenses. "
+                     "An ID without --dir or --as names a coordinated slate. "
+                     "Use --as for an explicit standalone slate.")
     p.add_argument("--corrects", metavar="SOURCE_SLATE",
                    help="start a fresh coordinated review linked to a finished or aborted source; use its mode and lenses")
     p.add_argument("--correction-reason", metavar="REASON",
@@ -371,7 +373,11 @@ def _dispatch(args: argparse.Namespace) -> None:
     if args.command not in REPORTS:
         args.func(args)
         return
-    if args.slate is not None and (args.command not in MAIN_MUTATIONS or args.dir is not None):
+    owned = False
+    if args.slate is not None and args.dir is None and args.command in {"status", "converged", "render", "coverage"}:
+        snapshot = coordination.observe(coordination.Caller.from_environment())
+        owned = snapshot is not None and args.slate in snapshot.state["slates"]
+    if args.slate is not None and not owned and (args.command not in MAIN_MUTATIONS or args.dir is not None):
         if args.dir is None and args.command == "gate":
             _refuse(["a historical gate requires its absolute slate directory"])
         args.dir = args.dir or ledger.DEFAULT_DIR.expanduser()

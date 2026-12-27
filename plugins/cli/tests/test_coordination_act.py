@@ -535,3 +535,73 @@ def test_slow_planner_in_the_next_work_step_does_not_block_heartbeat_or_delivery
     result = json.loads(capsys.readouterr().out)
     assert result["assignment"]["status"] == "complete"
     assert result["next_work"] == {"status": "idle"}
+
+
+@include_pi
+def test_role_delivery_keeps_independent_evidence_and_exposes_input_formats(coordination):
+    from .gear_test_support import recover_output
+
+    review = Slate(coordination, steps="cut: both, escalate: false, gap_hunt: true", max_workers=6,
+                   join=("finder", "gap-hunter", "r1", "cutter"))
+
+    def poll(seat):
+        return recover_output(review.poll(seat), lambda kind, identifier, offset, presentation:
+                              review.call("main-a", "lookup", kind, identifier, "--offset", str(offset),
+                                          "--presentation", str(presentation), participant=seat))
+
+    finding = poll("finder")
+    assert "loc" in finding["work"]["templates"]["file"]["formats"]
+    assert "result" in finding["work"]["templates"]["find-run"]["formats"]
+    source = "source-evidence-marker " * 700
+    review.act("finder", finding, {**pick(finding, "file"), **FILE, "evidence": source},
+               {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
+    gap = poll("gap-hunter")
+    gap_text = json.dumps(gap)
+    assert FILE["claim"] in gap_text
+    assert "source-evidence-marker" not in gap_text
+    assert "cutter-evidence-marker" not in gap_text
+    review.act("gap-hunter", gap)
+    cutting = poll("cutter")
+    cut = pick(cutting, "cut")
+    review.act("cutter", cutting, {**cut, "impact": "wrong-output", "size": "one", "reach": "normal",
+                                  "evidence": dict.fromkeys(cut["evidence"], "cutter-evidence-marker")})
+    accepting = poll("finder")
+    review.act("finder", accepting, pick(accepting, "accept"))
+    attacking = poll("r1")
+    text = json.dumps(attacking)
+    assert "source-evidence-marker" in text
+    assert "cutter-evidence-marker" not in text
+    while attacking.get("kind") == "assignment":
+        checks = []
+        for row in assignment_actions(attacking):
+            value = row["input"]
+            if value["action"] == "no-refutation":
+                fresh = value["batch"] == "fresh-eye"
+                checks.append({**value, **({"last": True} if fresh else {}),
+                               "checks": [{**check, **RUN, "angle": check["angle"] or "Independent source check",
+                                           "evidence": "refuter-evidence-marker"} for check in value["checks"]]})
+        review.act("r1", attacking, *checks)
+        attacking = poll("r1")
+    after = poll("cutter")["work"]["templates"]["cut"]
+    assert {"impact", "size", "reach", "difficulty"} <= after["choices"].keys()
+    assert "patch" in after["formats"] and "rate" in after["formats"]
+
+
+@include_pi
+def test_grouped_exclusions_replay_without_duplicate_records(coordination):
+    review = Slate(coordination, join=("finder", "r1"))
+    finding = review.poll("finder")
+    review.act("finder", finding, {**pick(finding, "file"), **FILE},
+               {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
+    fixed = review.poll("r1")
+    names = fixed["work"]["items"][0]["angles"]
+    check = {**pick(fixed, "no-refutation"), "checks": [
+        {**RUN, "angle": names[0], "evidence": "The source check finds no matching trigger."}]}
+    skip = {"at": pick(fixed, "angle-na")["at"], "angles": names[1:], "reason": "No matching source paths."}
+    applied = review.act("r1", fixed, check, skip)
+    before = review.ledger.read_bytes()
+    replayed = review.act("r1", fixed, check, skip)
+    assert review.ledger.read_bytes() == before
+    assert len(replayed["events"]) == len(names)
+    assert all(event["saved"] for event in replayed["events"])
+    assert [event["seq"] for event in replayed["events"]] == [event["seq"] for event in applied["events"]]

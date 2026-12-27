@@ -240,6 +240,9 @@ def test_interactive_main_wakes_on_new_input_only(tmp_path, monkeypatch):
     monkeypatch.setenv("BASH_MAX_TIMEOUT_MS", "3100000")
     caller = api.Caller(tmp_path, "main", "claude", None)
     api.initialize(caller, 1)
+    with api.transaction(caller) as current:
+        invitation = api.reserve(current, "impl", "impl")["invitation"]
+    api.join(api.Caller(tmp_path, "main", "claude", "impl-agent"), invitation, 1)
     store = api.observe(caller)
     assert store is not None
     transcript = tmp_path / "conversation.jsonl"

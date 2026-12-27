@@ -106,3 +106,34 @@ def test_coordinated_empty_batch_needs_complete_true(complete: bool, refused: bo
     _, problems = act_batch.parse({"assignment_id": "a1", "actions": [], "complete": complete}, coordinated=True)
     assert bool(problems) is refused
     assert not refused or "needs complete true" in problems[0][1]
+
+
+def test_grouped_fixed_exclusions_keep_individual_checks_and_refusal_atomicity(cv: Converge) -> None:
+    cv.ready()
+    check = {"slate": "s1", "source_seq": len(cv.events()), "role": R1,
+             "action": "no-refutation", "claim": "F001", "batch": 1,
+             "checks": checks(BATCH_1[0])}
+    excluded = {"slate": "s1", "source_seq": len(cv.events()), "role": R1,
+                "action": "angle-na", "phase": "attack", "claim": "F001",
+                "angles": list(BATCH_1[1:]), "reason": "The source has no clock or external input."}
+    before = cv.path().read_bytes()
+    bad = {**excluded, "angles": [*BATCH_1[1:], BATCH_1[1], "missing-angle"]}
+    result = cv.ok("act", "s1", "--as", R1, "--input", _write(cv, {"actions": [check, bad]}), code=2)
+    assert "missing-angle" in result.stderr and BATCH_1[1] in result.stderr
+    assert cv.path().read_bytes() == before
+    cv.ok("act", "s1", "--as", R1, "--input", _write(cv, {"actions": [check, excluded]}))
+    claim = ledger.read(cv.path(), "s1").claims["F001"]
+    assert claim.used_angles == {BATCH_1[0]}
+    assert set(claim.na_reasons) == set(BATCH_1[1:])
+
+
+def test_fixed_exclusions_cannot_close_a_claim_without_a_source_check(cv: Converge) -> None:
+    cv.ready()
+    for angle in BATCH_1[:-1]:
+        cv.ok("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",
+              "--angle", angle, "--reason", "No matching source path.")
+    before = cv.path().read_bytes()
+    result = cv.ok("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", "F001",
+                   "--angle", BATCH_1[-1], "--reason", "No matching source path.", code=2)
+    assert "evidence" in result.stderr
+    assert cv.path().read_bytes() == before

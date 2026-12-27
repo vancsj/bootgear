@@ -195,7 +195,20 @@ def package(slate: Slate, actor: str, role_host: str,
                  "seat": role, "action": kind, "context": {"phase": phase, **(context or {})},
                  **fields}
         description = decisions.describe(slate.claims[fields["claim"]], value) if fields.get("claim") in slate.claims else {}
-        actions.append({"input": value, "required": required or [], "conditions": conditions or [], **description})
+        formats = {
+            "file": {"loc": "path:line or path:start-end; separate ranges with ',' and files with ';'; example a.py:1-5,9;b.py:3"},
+            "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
+            "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
+            "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
+                    "rate": "integer count backed by the rate evaluate angle; required when rate appears in required",
+                    "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
+                    "choice": "after: required when patch_limits.enabled and difficulty is cross-cutting or redesign, or policies[lens].choice_if matches"},
+        }.get(kind, {})
+        choices = {name: list(model.FIELD_ENUMS[name]) for name in fields if name in model.FIELD_ENUMS} if kind == "cut" else {}
+        if kind == "cut" and "difficulty" in fields:
+            choices["difficulty"] = list(model.DIFFICULTY)
+        actions.append({"input": value, "required": required or [], "conditions": conditions or [],
+                        "formats": formats, "choices": choices, **description})
 
     if phase == "find" and role == "finder":
         for lens, coverage in render.coverage(slate).items():
@@ -277,8 +290,11 @@ def package(slate: Slate, actor: str, role_host: str,
                      "records one refuted angle; fresh-eye permits last=true"])
                 if batch != protocol.FRESH_EYE:
                     add("angle-na", {"phase": "attack", "claim": claim.id, "angle": "",
-                                     "reason": ""}, ["angle", "reason"],
-                        ["choose one angle from the current item"])
+                                     "reason": ""}, ["reason"],
+                        ["choose one angle from the current item; or omit angle and supply angles as a list of owed IDs",
+                         "one reason can cover multiple named exclusions on this claim",
+                         "keep individual evidence checks for applicable angles; check absent triggers against the source",
+                         "at least one fixed angle needs an evidence check before all other angles can be excluded"])
             elif kind == "reply":
                 assert batch is not None
                 context = {"reply_stage": protocol.batch_state(slate, claim, batch)}

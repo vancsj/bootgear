@@ -206,6 +206,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
         basis = copy.deepcopy(slate)
         found: dict[int, list[str]] = {}
         results: dict[int, Result] = {}
+        reported: list[Result] = []
         file_events: list[dict[str, Any]] = []
         workflow_events: list[dict[str, Any]] = []
         flags = {"stale": stale, "recorded": False}
@@ -214,14 +215,28 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
         order.sort(key=lambda index: _is_workflow(batch.actions[index]))
         for index in order:
             value = batch.actions[index]
-            problem = _one(slate, basis, index, value, batch, results, actor=actor, assignment=assignment,
-                           coordinated=coordinated, flags=flags)
-            if isinstance(problem, list):
-                found[index] = problem
-                continue
-            results[index] = problem
-            if not problem.saved:
-                (workflow_events if workflow is not None and _is_workflow(value) else file_events).append(problem.event)
+            values = [value]
+            if value.get("action") == "angle-na" and "angles" in value:
+                names = value["angles"]
+                if (value.get("phase") != "attack" or not isinstance(names, list) or not names
+                        or not all(isinstance(name, str) and name for name in names) or value.get("angle")):
+                    found[index] = ["angles: supply a nonempty list for phase attack; omit angle"]
+                    continue
+                values = [{**{key: item for key, item in value.items() if key != "angles"}, "angle": name}
+                          for name in names]
+                duplicates = sorted({name for name in names if names.count(name) > 1})
+                if duplicates:
+                    found[index] = ["angles: duplicate IDs: " + ", ".join(duplicates)]
+            for expanded in values:
+                problem = _one(slate, basis, index, expanded, batch, results, actor=actor, assignment=assignment,
+                               coordinated=coordinated, flags=flags)
+                if isinstance(problem, list):
+                    found.setdefault(index, []).extend(problem)
+                    continue
+                results[index] = problem
+                reported.append(problem)
+                if not problem.saved:
+                    (workflow_events if workflow is not None and _is_workflow(expanded) else file_events).append(problem.event)
         completion_events: list[dict[str, Any]] = []
         complete_problems: list[Problem] = []
         if completion is not None:
@@ -240,7 +255,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
                 for item in assignment["work"]["items"]))
             raise BatchRefused(every, stale=flags["stale"], recorded=flags["recorded"],
                                incomplete_fixed=fixed, incomplete_fresh=fresh)
-        outcome["applied"] = Applied([results[index] for index in sorted(results)], slate, completion_events,
+        outcome["applied"] = Applied(sorted(reported, key=lambda item: item.index), slate, completion_events,
                                      bool(file_events or workflow_events))
         return file_events, workflow_events
 
@@ -345,7 +360,10 @@ def refusal_step(refusal: BatchRefused, *, act_step: str, stale_step: str, recor
     if refusal.stale:
         return stale_step
     if refusal.incomplete_fixed:
-        return clikit.gear_command("cli", "coordination") + " poll"
+        return ("this call wrote nothing; keep individual evidence checks for applicable angles. "
+                "For named exclusions, use angle-na with phase=attack, claim, angles=[IDs], and one reason. "
+                "Keep one source check per claim. Refresh owed IDs: "
+                + clikit.gear_command("cli", "coordination") + " poll")
     if refusal.incomplete_fresh:
         return ("this call wrote nothing; keep submitted checks unchanged and apply the listed recovery for each claim; "
                 f"supply missing checks, then run {act_step} again")
