@@ -5,6 +5,7 @@ import unittest
 
 from gear_commands import TASK as TASK_COMMAND
 from gear_commands import display
+from settlement_fixture import record_readings
 from state_nudge_hook_test_support import StateNudgeHookTestCase, state_nudge_reminder
 
 
@@ -114,6 +115,7 @@ class StateNudgeHookTest(StateNudgeHookTestCase):
                                     '--settlement-file', str(self.session_dir / 'settlement.txt'),
                                     '--dir', str(self.session_dir)], capture_output=True, text=True,
                                    check=True, env=self._hook_env())
+                record_readings(self.session_dir, self.run_id)
                 ledger, marker_path = self._setup_home_ledger()
                 old = time.strftime('%Y-%m-%d %H:%M', time.localtime(time.time() - 600))
                 self._backdate_started(ledger, old)

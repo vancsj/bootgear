@@ -109,7 +109,7 @@ Check that the full diff includes those changes. Never use HEAD when it hides th
 From pass 2, use the prior snapshot slate with `--since`. This preserves repair ancestry separately from review scope.
 On a `--since` refusal, keep the pass number. Ask `execute` to settle the baseline and record the decision.
 Passes 1 and 2 review the whole change with full cutoffs. From pass 3, review only the patch.
-Use `--full-review` only when a person asks for full coverage. Never add a pass just to reach two.
+Use `--full-scope` only when a person asks for full coverage. Never add a pass just to reach two.
 Never add a final full review. Refresh affected requirement results and retain all rows and prior evidence links.
 
 After successful Engine init, record the snapshot as a solo decision.

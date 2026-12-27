@@ -149,12 +149,18 @@ def cmd_transition(args: argparse.Namespace) -> None:
 
     from . import readings
 
-    if readings.entry_needs_readings(_run_machine(text, path)[1], dest):
+    machine = _run_machine(text, path)[1]
+    entry = readings.code_entry(machine, dest)
+    reading_warning = None
+    if entry:
         if force:
             bypassed.append("request-readings")
         elif not readings.status(path)["ready"]:
-            sys.exit("independent request readings are missing. Record the fresh reader's reading and compare it before implementation: "
-                     + _ledger_command("reading status", args.run_id, path))
+            if entry == "author" and not any(readings.code_entry(machine, name) == "author"
+                                             for name in state_rounds._entered(text)):
+                sys.exit("independent request readings are missing. Record the fresh reader's reading and compare it before implementation: "
+                         + _ledger_command("reading status", args.run_id, path))
+            reading_warning = "Independent request readings are missing."
 
     log_line = f"- {_now()} {current} -> {dest} ({reason})"
     leave_check = reminder.get("leave_check") if isinstance(reminder, dict) else None
@@ -218,6 +224,8 @@ def cmd_transition(args: argparse.Namespace) -> None:
 
     dest_node = nodes[dest]
     prose = [f"STATE    {current} -> {dest}"]
+    if reading_warning:
+        prose.append(f"WARNING  {reading_warning}")
     if force:
         prose.append(f"force requested={args.to}; reason={reason}; "
                      f"bypassed={','.join(bypassed) or 'none'}")
@@ -236,6 +244,8 @@ def cmd_transition(args: argparse.Namespace) -> None:
         prose.append(f"CONFIRM  {confirm}")
         next_step = _close_command(args.run_id, path, dest)
     data = {"from": current, "to": dest, "reminder": reminder_data, "confirm": confirm}
+    if reading_warning:
+        data["reading_warning"] = reading_warning
     if force:
         data.update(force=True, requested=args.to, reason=reason, bypassed=bypassed)
     if refusal is not None:

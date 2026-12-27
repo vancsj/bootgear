@@ -183,11 +183,11 @@ class Run:
     def ledger(self, slate: str) -> bytes:
         return next(self.root.rglob(f"{slate}.jsonl")).read_bytes()
 
-    def rereview(self, text: str, *, full_review: bool = False) -> dict[str, Any]:
+    def rereview(self, text: str, *, full_scope: bool = False) -> dict[str, Any]:
         """Run the `init` command that the text prints; it opens the patch-only slate."""
         command = re.search(r"converge init (--lenses \S+ --snapshot --pass \d+ --since \S+)", text)
         assert command, text
-        opened = self.open(*shlex.split(command.group(1)), *(("--full-review",) if full_review else ()))
+        opened = self.open(*shlex.split(command.group(1)), *(("--full-scope",) if full_scope else ()))
         for row in opened["participants"]:
             if row.get("invitation"):
                 self.call("join", row["invitation"], participant=row["seat"])
@@ -530,10 +530,10 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
     assert run.call("status", route=CONVERGE)["requirements"]["passed"] == 2
 
 
-@pytest.mark.parametrize("source_pass,full_review", [(1, False), (2, True), (2, False)])
-def test_repair_relation_preserves_full_scope_findings_and_strict_patch_checks(run: Run, source_pass: int, full_review: bool) -> None:
+@pytest.mark.parametrize("source_pass,full_scope", [(1, False), (2, True), (2, False)])
+def test_repair_relation_preserves_full_scope_findings_and_strict_patch_checks(run: Run, source_pass: int, full_scope: bool) -> None:
     source = run.slate_one("finding", ("local",), review_pass=source_pass)
-    review = run.rereview(run.converge("finish", prose=True).stdout, full_review=full_review)["slate"]
+    review = run.rereview(run.converge("finish", prose=True).stdout, full_scope=full_scope)["slate"]
     text = "The unrelated route loses a value."
     run.find((text,))
     run.drain("r1", run.attack)
@@ -543,7 +543,7 @@ def test_repair_relation_preserves_full_scope_findings_and_strict_patch_checks(r
     check = ("fix-check", source, "--claim", "F001", "--outcome", "pass", "--review-slate", review,
              "--evidence", "repair test passed")
     refused = run.converge(*check, code=2)
-    if source_pass == 1 or full_review:
+    if source_pass == 1 or full_scope:
         assert "review-check" in _problems(refused)[-1]
         assert "revert" not in _problems(refused)[-1]
     evidence = {"repairs": [{"source": source, "claim": "F001", "check": "compare repair and unchanged route",
@@ -559,6 +559,6 @@ def test_repair_relation_preserves_full_scope_findings_and_strict_patch_checks(r
     assert run.ledger(review) == before
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(evidence))
     run.converge("cutoff")
-    run.converge(*check, code=2 if source_pass == 2 and not full_review else 0)
+    run.converge(*check, code=2 if source_pass == 2 and not full_scope else 0)
     current = run.call("status", route=CONVERGE)
     assert current["claims"][0]["result"] == "finding"

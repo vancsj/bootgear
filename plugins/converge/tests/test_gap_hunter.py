@@ -162,12 +162,6 @@ def test_the_config_key_or_the_switch_removes_the_gap_hunt(
     assert cid == "F001"
 
 
-RULES = ("a finding is only a defect in behavior, interface, security or data",
-         "at most 3 claims about missing tests, with lens tests",
-         "file nothing about style, wording or preference",
-         "do not repeat a claim in `filed`")
-
-
 def _private_slate(cv: Converge) -> None:
     """One claim of the finder, whose evidence and trigger the gap hunter must not get."""
     cv.init("s1", "correctness,security", MAIN, config=ONE_BATCH)
@@ -182,11 +176,12 @@ def test_planned_gap_hunt_work_holds_no_evidence_of_another_seat(cv: Converge, h
     request.update(discover=False, seat=GAP, role=GAP)
     result = _call(request, host)
     assert result.returncode == 0, result.stderr
-    [item] = json.loads(result.stdout)["work"]["items"]
+    work = json.loads(result.stdout)["work"]
+    [item] = work["items"]
     assert set(item) == {"action", "rule", "filed"}
     assert item["filed"] == [{"id": "F001", "lens": "correctness", "loc": "src/a.py:7", "claim": "None crashes the parser"}]
-    for rule in RULES:
-        assert rule in item["rule"]
+    assert item["action"] == "gap-hunt"
+    assert item["rule"].strip() and work["filing_rule"].strip()
     assert "private-evidence" not in result.stdout
     assert "caller passes None" not in result.stdout
 

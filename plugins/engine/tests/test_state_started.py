@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 from gear_commands import TASK as TASK_COMMAND
-from settlement_fixture import valid_settlement
+from settlement_fixture import record_readings, valid_settlement
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 
@@ -62,6 +62,7 @@ class StateStartedTest(unittest.TestCase):
                            "--section", "state").stdout
 
     def test_started_survives_two_transitions_and_log_order_is_preserved(self):
+        record_readings(self.session_dir, self.run_id)
         initial = self._state_section()
         self.assertRegex(initial, r'(?m)^current: clarify\s*$')
         match = _STARTED_RE.search(initial)

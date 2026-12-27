@@ -36,12 +36,12 @@ def _claim(cid: str) -> str:
     return f"x | y is None\nat a.py:{int(cid[1:])}"
 
 
-def _slate(cv: Converge, *tiers: str) -> list[str]:
-    """A slate whose one attack angle is `reproduction-rerun`, one claim per tier."""
+def _slate(cv: Converge, *tiers: str, extra_check: bool = False) -> list[str]:
+    """One claim per tier, with a rerun and optionally a separate evidence check."""
     cv.angles.write_text(TRIAGE_ANGLES)
     cv.init("s1", "correctness", config={
         "steps": {"cut": "none", "gap_hunt": False, "escalate": False},
-        "angles": {"disable": [*BATCH_1, *DISABLED]}})
+        "angles": {"disable": [*(BATCH_1[1:] if extra_check else BATCH_1), *DISABLED]}})
     ids = [cv.file(claim=_claim(f"F{n:03d}"), tier=tier)
            for n, tier in enumerate(tiers, start=1)]
     cv.cover(lenses=("correctness",))
@@ -175,7 +175,9 @@ def test_valid_solutions_pass(cv: Converge, solutions: str) -> None:
 
 
 def test_surviving_claim_without_rerun_attack(cv: Converge) -> None:
-    attacked, skipped = _slate(cv, "reproduced", "reproduced")
+    attacked, skipped = _slate(cv, "reproduced", "reproduced", extra_check=True)
+    for cid in (attacked, skipped):
+        cv.check_cli(cid, BATCH_1[0])
     lines = _triage(cv, _report(cv, [_row(attacked), _row(skipped)]), code=1)
     assert has_problem(_fail(lines), attacked, "open in attack")
     assert has_problem(_fail(lines), attacked, RERUN)

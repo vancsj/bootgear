@@ -60,7 +60,8 @@ If deputy is absent, record `no-deputy:not-installed` and continue.
 ### Dispatch the current node
 
 Use the machine's `do` to choose the work and skill. Check the required skill and invoke its public name.
-Before implementation or repair, use `reading status`. This applies to built-in, trimmed, and custom flows, with or without specs.
+Before the first implementation step, use `reading status`. This applies to built-in, trimmed, and custom flows, with or without specs.
+During repairs and later implementation steps, report missing readings once per entry and continue.
 Obtain missing independent readings after launch permission, then compare them before code. Reuse independent planning work when it fits.
 Give a fresh reader the raw request alone. Prefer another approved family, otherwise use a fresh native reader.
 Use `reading record` for its own short reading and quoted interpretations of unclear lines.

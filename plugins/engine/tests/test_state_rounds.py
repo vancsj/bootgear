@@ -13,7 +13,7 @@ from pathlib import Path
 
 from gear_commands import HOST
 from gear_commands import TASK as TASK_COMMAND
-from settlement_fixture import valid_settlement
+from settlement_fixture import record_readings, valid_settlement
 
 MACHINE = """\
 name: rounds
@@ -86,6 +86,7 @@ class RoundsTest(unittest.TestCase):
 
     def test_count_restarts_after_a_new_entry_into_the_entry_node(self):
         self.assertEqual(self._drive(), [0, 0, 1, 1])
+        record_readings(self.session_dir, self.run_id)
         self._move('impl')
         self.assertEqual(self._check_unchanged().returncode, 0)
         for expected in (1, 2):

@@ -121,7 +121,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--since", metavar="PREV_SLATE",
                    help="previous slate with a snapshot; requires --snapshot and --pass equal to the previous pass + 1; prints their git diff")
     p.add_argument("--base", help="original review base commit or tree; supply the actual branch/PR base for committed changes; stays fixed")
-    p.add_argument("--full-review", action="store_true", help="explicitly review the full change after pass two; requires --snapshot")
+    p.add_argument("--full-scope", action="store_true", help="explicitly review the full change after pass two; requires --snapshot")
     request = p.add_mutually_exclusive_group()
     request.add_argument("--request", help="original request text; keep a short request inline")
     request.add_argument("--request-file", type=caller_path, help="file containing the original request or ticket text")

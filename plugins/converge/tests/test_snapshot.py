@@ -265,7 +265,7 @@ def test_first_two_review_passes_keep_full_base_and_prior_repair_link(cv: Conver
     assert third["diff"] == f"git diff {second['snapshot']} {third['snapshot']}"
     assert init_event(cv, "s3")["config"]["cutoff"]["lenses"]["default"]["report_if"] == STRICT
     fourth = json.loads(cv(*init_args(cv, "s4", "--snapshot", "--pass", "4", "--since", "s3",
-                                      "--full-review", "--config", rereview_layer(cv), "--json")).stdout)
+                                      "--full-scope", "--config", rereview_layer(cv), "--json")).stdout)
     assert fourth["review_scope"] == "full"
     assert fourth["diff"] == f"git diff {base} {fourth['snapshot']}"
     assert init_event(cv, "s4")["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]

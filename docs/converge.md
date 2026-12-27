@@ -113,7 +113,7 @@ Main receives `done` even when a disputed claim prevents convergence.
 Main checks `converged`, verifies the gate and reads the render before it finishes the slate.
 Finish names each fix-now claim and the next review command.
 Code review passes one and two use the original base and full cutoffs. Later passes use the previous snapshot.
-An explicit full-review request retains full scope. Repair ancestry stays separate from review scope.
+An explicit request for a full review retains full scope. Repair ancestry stays separate from review scope.
 Another existing reader compares the requirement inventory with the raw request and records missing quotes through review-check.
 The gate checks those records and named gaps. It does not judge the meaning of the request.
 Main records fix-check on the finished slate while the re-review slate is active.

@@ -75,10 +75,14 @@ def disclosure(ledger: Path) -> tuple[dict[str, Any], list[str]]:
     return result, lines
 
 
-def entry_needs_readings(machine: dict[str, Any], destination: str) -> bool:
+def code_entry(machine: dict[str, Any], destination: str) -> str | None:
+    """Classify a code step by its operation, or by name for legacy machines."""
     operation = machine.get("operations", {}).get(destination, {})
-    return ((operation.get("uses") in {"author", "fix"} and operation.get("input") in {"implementation", "change"})
-            or not operation and destination in {"impl", "fix"})
+    if not operation:
+        return {"impl": "author", "fix": "fix"}.get(destination)
+    if operation.get("input") in {"implementation", "change"} and operation.get("uses") in {"author", "fix"}:
+        return operation["uses"]
+    return None
 
 
 def _reading(data: dict[str, Any], request: str, actor: str, host: str) -> dict[str, Any]:

@@ -4,9 +4,26 @@ Tests import `valid_settlement` and supply only the state machine they need.
 The text has no `session_dir:` line: `init` adds it.
 """
 import json
+import os
+import subprocess
 import tempfile
 import textwrap
 from pathlib import Path
+
+
+def record_readings(session_dir: Path, run_id: str) -> None:
+    """Complete a clear request through the two participants' public commands."""
+    from gear_commands import TASK
+
+    reading = {"reading": "Ship the feature.", "interpretations": []}
+    for verb, actor, payload in (
+        ("record", "planning-reader", dict(reading, request=reading["reading"])),
+        ("compare", ":host", dict(reading, overall="equal", choices=[])),
+    ):
+        subprocess.run([*TASK, "reading", verb, run_id, "--dir", str(session_dir), "--input", "-"],
+                       env={**os.environ, "BOOTGEAR_SESSION_ID": run_id, "BOOTGEAR_COORDINATION_PARTICIPANT": actor},
+                       input=json.dumps(payload), text=True, capture_output=True, check=True)
+
 
 FIELDS = """\
 principles: none

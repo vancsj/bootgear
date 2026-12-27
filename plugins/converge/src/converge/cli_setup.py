@@ -124,8 +124,8 @@ def _snapshot_problems(args: argparse.Namespace) -> list[str]:
         problems.append("--snapshot requires --pass <n>")
     if args.since is not None and not args.snapshot:
         problems.append("--since requires --snapshot")
-    if (args.base is not None or args.full_review) and not args.snapshot:
-        problems.append("--base and --full-review require --snapshot")
+    if (args.base is not None or args.full_scope) and not args.snapshot:
+        problems.append("--base and --full-scope require --snapshot")
     return problems
 
 
@@ -302,7 +302,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
     except angles_mod.AngleError as exc:
         _refuse(exc.problems, "invalid angles")
     if (args.review_pass is not None and args.review_pass >= (3 if args.snapshot else 2)
-            and not args.full_review):
+            and not args.full_scope):
         effective = config_mod.rereview(effective)
     event: dict[str, Any] = {"event": "init", "mode": args.mode, "lenses": lenses, "angles": rows,
                              "config": effective, "refuters": args.refuters,
@@ -475,9 +475,9 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
             problems.append("--base must retain the original review base")
         else:
             event.update(review_base=base.stdout.strip(),
-                         review_scope="full" if args.review_pass is None or args.review_pass <= 2 or args.full_review else "patch")
-    if args.review_pass and args.review_pass >= 3 and not args.full_review and since is None:
-        problems.append("patch review requires --since <previous-slate>; use --full-review only for an explicit full review")
+                         review_scope="full" if args.review_pass is None or args.review_pass <= 2 or args.full_scope else "patch")
+    if args.review_pass and args.review_pass >= 3 and not args.full_scope and since is None:
+        problems.append("patch review requires --since <previous-slate>; use --full-scope only for an explicit full review")
     path = _path(args)
     if path.is_file():
         try:

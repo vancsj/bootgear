@@ -62,6 +62,27 @@ class CliOutputTest(CliOutputTestCase):
                             "--outcome", "succeeded", "--json")
         self.assertEqual(json.loads(closed.stdout)["readings"]["choices"], data["choices"])
 
+    def test_missing_readings_warn_on_repair_and_later_implementation(self):
+        from settlement_fixture import valid_settlement
+
+        machine = ("name: repair\nnodes:\n  clarify: {next: [fix, impl]}\n"
+                   "  fix: {next: [impl]}\n  impl: {next: [fix, succeeded]}\n"
+                   "  succeeded: {terminal: true}\n  failed: {terminal: true}\n")
+        self._init_run("reading-cycle", valid_settlement(machine))
+        move = ("state", "transition", "reading-cycle", "--dir", str(self.session_dir),
+                "--reason", "move", "--confirm-leave", "--json", "--to")
+        repair = self._task(*move, "fix")
+        self.assertEqual(repair.returncode, 0, repair.stderr)
+        self.assertTrue(json.loads(repair.stdout)["reading_warning"])
+        self.assertNotEqual(self._task(*move, "impl").returncode, 0)
+        forced = self._task(*move, "impl", "--force")
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        for node in ("fix", "impl"):
+            result = self._task(*move, node)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["to"], node)
+            self.assertTrue(json.loads(result.stdout)["reading_warning"])
+
     def test_independent_readings_work_without_a_review_slate_and_gate_code(self):
         from settlement_fixture import valid_settlement
 

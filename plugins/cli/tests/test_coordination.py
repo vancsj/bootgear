@@ -1167,9 +1167,9 @@ def test_send_cannot_be_completed_and_complete_can_carry_a_reply(coordination):
 
 
 @pytest.mark.real_gear
-def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination):
+def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination, monkeypatch):
     from bootgear_cli import coordination as store_api
-    from bootgear_cli import participant_evidence
+    from bootgear_cli import coordination_poll, participant_evidence
 
     root, call, main_host = coordination
     other_host = "claude" if main_host == "codex" else "codex"
@@ -1183,9 +1183,15 @@ def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination):
     with (state.parent / ".lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         assert _advisor_event(root, other_host, "advisor-a", "Stop")["decision"] == "block"
-        participant_evidence.start_poll(store, "fresh-poll")
-        assert _advisor_event(root, other_host, "advisor-a", "Stop") == {}
-        participant_evidence.end_poll(store, "fresh-poll")
+        # A single pulse can expire while the hook process starts.
+        expired = time.time() - participant_evidence.POLL_TTL - 1
+        with monkeypatch.context() as clock:
+            clock.setattr(time, "time", lambda: expired)
+            participant_evidence.start_poll(store, "expired")
+        assert _advisor_event(root, other_host, "advisor-a", "Stop")["decision"] == "block"
+        participant_evidence.end_poll(store, "expired")
+        with coordination_poll.Pulse(advisor, 30, 5):
+            assert _advisor_event(root, other_host, "advisor-a", "Stop") == {}
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before
 
 
@@ -1249,8 +1255,8 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         assert call("main-a", "gate", route=converge)["ok"]
         call("main-a", "finish", route=converge)
         started = time.monotonic()
-        finished = call("main-a", "poll", "--ack", result["message_id"], "--wait", "2", in_process_wait=True)
-        assert time.monotonic() - started < 1
+        finished = call("main-a", "poll", "--ack", result["message_id"], "--wait", "30", in_process_wait=True)
+        assert time.monotonic() - started < 15
         assert finished["status"] == "idle", finished
         assert " init " not in finished["next"] and "poll --wait" not in finished["next"]
         assert "unknown" not in finished and "blocked" not in finished

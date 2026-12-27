@@ -16,7 +16,7 @@ from pathlib import Path
 
 from gear_commands import HOST, SPEC_FEEDBACK
 from gear_commands import TASK as TASK_COMMAND
-from settlement_fixture import valid_settlement
+from settlement_fixture import record_readings, valid_settlement
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = PLUGIN_DIR.parents[1]
@@ -69,18 +69,7 @@ class _Walk(unittest.TestCase):
         settlement_file.write_text(settlement)
         result = self._task("session", "init", self.run_id, "--settlement-file", str(settlement_file))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self._record_readings()
-
-    def _record_readings(self):
-        reading_file = self.tmp / "reading.json"
-        reading_file.write_text(json.dumps({"request": "Ship the feature.", "reading": "Ship the feature.", "interpretations": []}))
-        self.env["BOOTGEAR_COORDINATION_PARTICIPANT"] = "planning-reader"
-        recorded = self._task("reading", "record", self.run_id, "--input", str(reading_file))
-        self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        reading_file.write_text(json.dumps({"reading": "Ship the feature.", "interpretations": [], "choices": [], "overall": "equal"}))
-        self.env["BOOTGEAR_COORDINATION_PARTICIPANT"] = ":host"
-        compared = self._task("reading", "compare", self.run_id, "--input", str(reading_file))
-        self.assertEqual(compared.returncode, 0, compared.stderr)
+        record_readings(self.session_dir, self.run_id)
 
     def _task(self, *args):
         return subprocess.run([*TASK_COMMAND, *args, "--dir", str(self.session_dir)],
@@ -220,7 +209,7 @@ class _Walk(unittest.TestCase):
         initialized = self._task('session', 'init', self.run_id,
                                  '--settlement-file', str(self.tmp / 'settlement.txt'))
         self.assertEqual(initialized.returncode, 0, initialized.stderr)
-        self._record_readings()
+        record_readings(self.session_dir, self.run_id)
         self._enter_impl_from_the_start()
         self._lock()
         self._file("O1")

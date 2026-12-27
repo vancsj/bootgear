@@ -123,7 +123,9 @@ def test_heartbeat_command_and_poll_keep_separate_timestamps(coordination):
     call("main-a", "init")
     index = root / "main-a" / "store.json"
     before = index.read_bytes()
-    assert call("main-a", "poll")["status"] == "idle"
+    initial = call("main-a", "poll")
+    assert initial["status"] == "ready"
+    assert " init " in initial["next"]
     caller = store_api.Caller(root, "main-a", host, None)
     store = store_api.observe(caller)
     assert store is not None
