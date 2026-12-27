@@ -8,7 +8,7 @@ cutoff:
       report_if:
         - {status: [survived, disputed], reach: [normal], impact: [security, data-loss, wrong-output], size: [many]}
         - {status: [survived, disputed], reach: [normal], impact: [security, data-loss, wrong-output], rate_at_least: 3}
-        - {status: [survived, disputed], reach: [normal], impact: [wrong-output], size: [one]}
+        - {status: [survived, disputed], reach: [normal], impact: [security, data-loss, wrong-output], size: [one]}
     contract:
       attack_if: [{reach: [normal]}]
       report_if: [{status: [survived, disputed], reach: [normal], impact: [security, data-loss, wrong-output, clarity]}]
