@@ -22,13 +22,15 @@ You supply the intent, answer escalated questions and grant permissions. bootgea
 
 ### Compared with [superpowers](https://github.com/obra/superpowers)
 
-superpowers showed that a strong, opinionated skill set makes agents more capable. bootgear keeps the opinionated defaults, and makes customization a first-class feature.
+Both tools let you set project rules. [Superpowers 7.1.0](https://github.com/obra/superpowers/tree/v7.1.0) supports many more hosts. It has a guide to writing tests first and offers a longer design discussion when you need one.
 
-| | superpowers | bootgear |
+| | Superpowers 7.1.0 | bootgear |
 |---|---|---|
-| Opinionated defaults | Yes | Yes |
-| Extension and customization points | No | Project overrides and layered settings |
-| Project-specific knowledge | Baked in where needed | None by design |
+| Hosts | [Includes Cursor, Gemini CLI and GitHub Copilot CLI](https://github.com/obra/superpowers/blob/v7.1.0/README.md#installation) | Claude Code, Codex CLI and Pi |
+| Project rules | Put conventions in your instructions. They take precedence over skills. | Set standards and override workflows in [project settings](docs/configuration.md). |
+| Design | Discuss questions one at a time, choose an approach and approve the design. | Agree on the goal and permissions. Document major choices and rejected options. |
+| Tests | Write a failing test, make it pass, then refactor. | Record a failing test for each implementation task in the ticket-to-PR workflow. |
+| Bug reports | The implementer normally fixes Important findings. A reviewer checks the fix. | A separate agent tries to disprove each finding before a fix. |
 
 ## Plugins
 
