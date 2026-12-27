@@ -238,7 +238,7 @@ def test_native_capacity_ignores_obsolete_reservations_and_names_live_owners(coo
 @include_pi
 @pytest.mark.parametrize("role", ["impl", "debate"])
 def test_main_retains_waits_for_outer_work_and_reads_its_message(coordination, role):
-    root, call, host = coordination
+    _, call, _ = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "outer-worker", role)["invitation"]
     call("main-a", "join", invitation, participant="outer-agent")
