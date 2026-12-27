@@ -51,19 +51,23 @@ def status(ledger: Path) -> dict[str, Any]:
     state = _load(record_path(ledger))
     comparison = state["comparison"]
     prefix = clikit.gear_command("engine", "task") + " reading "
-    location = f"{shlex.quote(ledger.stem)} --dir {shlex.quote(str(ledger.parent))} --input -"
+    location = f"{shlex.quote(ledger.stem)} --dir {shlex.quote(str(ledger.parent))} --input <reading.json>"
     return {"ready": comparison is not None, "request": state["request"],
             "comparison": comparison, "choices": comparison["choices"] if comparison else [],
             "record_path": str(record_path(ledger)),
             **({"record": prefix + "record " + location, "compare": prefix + "compare " + location,
                 "reader_input": {"request": "<raw original request>", "reading": "<independent reading>", "interpretations": []},
-                "author_input": {"reading": "<author reading>", "interpretations": [], "choices": []}}
+                "author_input": {"reading": "<author reading>", "interpretations": [], "choices": [], "overall": "equal|different"}}
                if comparison is None else {})}
 
 
 def disclosure(ledger: Path) -> tuple[dict[str, Any], list[str]]:
     result = status(ledger)
     lines = [f"READINGS ready={str(result['ready']).lower()}"]
+    if result["comparison"]:
+        lines.append(f"OVERALL {result['comparison']['overall']}")
+        if resolution := result["comparison"].get("resolution"):
+            lines.append("RESOLUTION " + json.dumps(resolution))
     for row in result["choices"]:
         lines.extend([f"QUOTE {row['quote']}", f"CHOSEN {row['chosen']}",
                       f"ALTERNATIVES {'; '.join(row['alternatives'])}",
@@ -109,28 +113,51 @@ def _compare(state: dict[str, Any], data: dict[str, Any], actor: str, host: str)
     choices = data.get("choices", [])
     if not isinstance(choices, list):
         sys.exit("choices must be a list; use an empty list when the readings agree")
-    own = {row["quote"]: row["reading"] for row in author["interpretations"]}
-    other = {row["quote"]: row["reading"] for row in reader["interpretations"]}
-    differences = {quote for quote in own.keys() | other.keys() if own.get(quote) != other.get(quote)}
-    seen = set()
-    for choice in choices:
-        if (not isinstance(choice, dict) or set(choice) != {"quote", "chosen", "alternatives", "basis", "uncertainty"}
-                or not all(_text(choice.get(name)) for name in ("quote", "chosen", "basis"))
-                or not isinstance(choice.get("uncertainty"), str)
-                or not isinstance(choice.get("alternatives"), list)
-                or not all(_text(item) for item in choice["alternatives"])
-                or choice["quote"] not in state["request"]):
-            sys.exit("each choice needs quote, chosen, alternatives, decision basis, and uncertainty")
-        if choice["quote"] in seen:
-            sys.exit("choices contain a duplicate quote")
-        seen.add(choice["quote"])
-        readings = {own.get(choice["quote"]), other.get(choice["quote"])} - {None}
-        if not readings <= set(choice["alternatives"]) | {choice["chosen"]}:
-            sys.exit("choice alternatives must preserve both independent readings")
-    if missing := sorted(differences - seen):
-        sys.exit("readings differ; record each chosen reading and its basis: " + "; ".join(missing))
-    return {"author": author, "reader": reader, "choices": choices,
+    return {"author": author, "reader": reader, "choices": choices, "overall": data["overall"],
+            **({"resolution": data["resolution"]} if data["overall"] == "different" else {}),
             "notice": "the author's chosen reading remains open to challenge; disclose choices and uncertainties"}
+
+
+def _input_problems(data: dict[str, Any], request: str, compare: bool) -> list[str]:
+    problems = []
+    if not _text(data.get("reading")):
+        problems.append("reading: state this reader's understanding of the raw request")
+    if "family" in data and not _text(data["family"]):
+        problems.append("family: name the approved model family")
+    for field in ("interpretations", "choices") if compare else ("interpretations",):
+        rows = data.get(field, [])
+        if not isinstance(rows, list):
+            problems.append(f"{field}: must be a list")
+            continue
+        seen = set()
+        for index, row in enumerate(rows):
+            label = f"{field}[{index}]"
+            keys = {"quote", "reading"} if field == "interpretations" else {"quote", "chosen", "alternatives", "basis", "uncertainty"}
+            if not isinstance(row, dict) or set(row) != keys:
+                problems.append(f"{label}: needs " + ", ".join(sorted(keys)))
+                continue
+            required = ("quote", "reading") if field == "interpretations" else ("quote", "chosen", "basis")
+            if not all(_text(row.get(key)) for key in required) or row["quote"] not in request:
+                problems.append(f"{label}: needs an exact request quote and nonempty reading or choice fields")
+                continue
+            if row["quote"] in seen:
+                problems.append(f"{label}: duplicate quote")
+            seen.add(row["quote"])
+            if field == "choices" and (not isinstance(row["uncertainty"], str)
+                    or not isinstance(row["alternatives"], list) or not all(_text(item) for item in row["alternatives"])):
+                problems.append(f"{label}: alternatives must list readings; uncertainty must be text")
+    if compare:
+        if data.get("overall") not in {"equal", "different"}:
+            problems.append("overall: explicitly judge both complete readings as equal or different")
+        if data.get("overall") == "different":
+            resolution = data.get("resolution")
+            if (not isinstance(resolution, dict) or set(resolution) != {"chosen", "alternatives", "basis", "uncertainty"}
+                    or not all(_text(resolution.get(key)) for key in ("chosen", "basis"))
+                    or not isinstance(resolution.get("alternatives"), list) or not resolution["alternatives"]
+                    or not all(_text(item) for item in resolution["alternatives"])
+                    or not isinstance(resolution.get("uncertainty"), str)):
+                problems.append("resolution: different readings need chosen, alternatives, actual decision basis, and uncertainty")
+    return problems
 
 
 def _dispatch(args: argparse.Namespace) -> None:
@@ -147,12 +174,14 @@ def _dispatch(args: argparse.Namespace) -> None:
             if not isinstance(data, dict):
                 sys.exit("reading input must be one JSON object")
             allowed = {"request", "reading", "interpretations", "family", "reason"} if args.cmd == "record" else {
-                "reading", "interpretations", "family", "choices"}
+                "reading", "interpretations", "family", "choices", "overall", "resolution"}
             if extra := sorted(set(data) - allowed):
                 sys.exit("reading input cannot set: " + ", ".join(extra))
             with path.with_suffix(".lock").open("a+") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 state = _load(path)
+                if problems := _input_problems(data, data.get("request") or state["request"] or "", args.cmd == "compare"):
+                    sys.exit("reading input refused:\n" + "\n".join(problems))
                 if args.cmd == "record":
                     request = data.get("request")
                     if not _text(request):
@@ -194,5 +223,5 @@ def add_subparsers(sub, dir_parent):
         parser.add_argument("run_id", nargs="?", help="run identity; defaults to the host session")
         if verb != "status":
             parser.add_argument("--input", type=lambda value: value if value == "-" else clikit.caller_path(value),
-                                required=True, help="JSON file or - for stdin; record: request, reading, interpretations; compare: reading, interpretations, choices")
+                                required=True, help="JSON file or - for stdin; record: request, reading, interpretations; compare: reading, interpretations, choices, overall equal|different; different needs resolution {chosen, alternatives, basis, uncertainty}")
         parser.set_defaults(func=_dispatch)

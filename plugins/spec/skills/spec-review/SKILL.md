@@ -81,6 +81,9 @@ Each row names an executed check and its actual result. Use one short input for 
 Link shared results. On later visits, retain every row and refresh affected results after checking reused evidence.
 Record one shared reuse check for unchanged sources and link each quote. Re-run only affected checks.
 Before completion, compare the inventory against the whole raw request and record `complete: true`.
+Another existing reader, including r1, records an independent inventory comparison through `review-check`.
+Its `comparison` names current `quotes`, `missing` quotes, the executed `check`, and the `result`.
+The gate checks this record and named gaps. It does not judge request meaning.
 Keep feasible missing checks open. A failed check needs a finding and disposition.
 For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
 An unattended run may end with these rows. Report each unchecked quote and reason; never count them as passed.

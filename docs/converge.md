@@ -111,7 +111,11 @@ With a required advisor, each advisor seat that got work needs external coverage
 Finish needs phase `done`.
 Main receives `done` even when a disputed claim prevents convergence.
 Main checks `converged`, verifies the gate and reads the render before it finishes the slate.
-Finish names each fix-now claim and the command that opens the patch-only re-review slate.
+Finish names each fix-now claim and the next review command.
+Code review passes one and two use the original base and full cutoffs. Later passes use the previous snapshot.
+An explicit full-review request retains full scope. Repair ancestry stays separate from review scope.
+Another existing reader compares the requirement inventory with the raw request and records missing quotes through review-check.
+The gate checks those records and named gaps. It does not judge the meaning of the request.
 Main records fix-check on the finished slate while the re-review slate is active.
 
 ## Config layers
@@ -132,7 +136,8 @@ A layer is valid alone. The merged result is also valid as a complete config.
 `init` saves the effective config in the slate. Later file edits do not change it.
 
 A lens table replaces the `default` table for that lens. A missing list in it is empty.
-From review pass 2, `cutoff.rereview.lenses` overlays `cutoff.lenses`.
+For snapshot reviews, `cutoff.rereview.lenses` overlays `cutoff.lenses` from pass three, unless explicitly full.
+For other reviews, the overlay starts at pass two.
 An overlaid rule list replaces the list of that lens. Other lists stay.
 The Engine `task config resolve` command does not expand the append form.
 `converge config validate` and `converge config resolve` show the Converge layers.

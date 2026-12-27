@@ -293,7 +293,12 @@ def _review_problems(args: argparse.Namespace, slate: Slate) -> tuple[list[str],
     if found:
         problems.append(f"--review-slate: slate {name!r} holds findings ({', '.join(found)}); "
                         f"the patch fails check 7")
-    return problems, bool(found)
+    unknown = any(not any(event["event"] == "review-check" and any(
+        row["source"] == args.slate and row["claim"] == args.claim
+        and row["findings"].get(cid, {}).get("relation") == "related" for row in event.get("repairs", []))
+        for event in review.events) for cid in found)
+    args.relation_check = bool(found) and review.review_scope == "full" and unknown
+    return problems, bool(found) and (review.review_scope != "full" or not unknown)
 
 
 def cmd_fix_check(args: argparse.Namespace) -> None:
@@ -307,10 +312,11 @@ def cmd_fix_check(args: argparse.Namespace) -> None:
         if problems:
             fail = _step(args, "fix-check", f"--as {args.agent} --claim {args.claim} "
                          '--outcome fail --evidence "<the findings>"')
-            cutoff = f"{gear_command('converge', 'converge')} cutoff"
-            step = (f"record --outcome fail and revert the patch: {fail}" if found
-                    else "re-review only the patch in a new slate, then run "
-                         f"{cutoff}, then rerun fix-check")
+            cutoff = _step(args, "cutoff", slate=args.review_slate)
+            step = (f"ask an independent finder to record repair relations on {args.review_slate} with review-check --input <evidence.json>; "
+                    f"then run {cutoff} and retry fix-check; keep unrelated findings open" if getattr(args, "relation_check", False)
+                    else f"record --outcome fail and revert the patch: {fail}" if found
+                    else f"re-review the patch, run {cutoff}, then retry fix-check")
             _refuse_next(args, "refused", problems, step)
     written = _write(args, _opt({"event": "fix-check", "claim": args.claim,
                                  "outcome": args.outcome, "evidence": args.evidence},

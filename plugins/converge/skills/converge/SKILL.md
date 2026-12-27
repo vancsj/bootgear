@@ -174,6 +174,9 @@ Before normal completion, an independent finder records `review-check` evidence 
 Record rows while checking. Each row quotes the requirement and names the executed check, actual result, and outcome.
 Use one short inline input for a small request. Link a shared check from all relevant quotes.
 Check inventory completeness against the raw request, then set `complete: true`. An omitted row never passes.
+Another existing reader, including r1, compares that inventory with the raw request through `review-check`.
+It records `comparison` with current `quotes`, `missing` quotes, an executed `check`, and its `result`.
+The gate checks the comparison record and named gaps. It does not judge request meaning.
 Keep feasible missing checks open. Link a failed check to a finding and preserve its disposition.
 For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
 These rows permit unattended completion. Include each unchecked quote and reason in the final handback, including repair handoffs.

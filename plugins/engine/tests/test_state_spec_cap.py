@@ -77,7 +77,7 @@ class _Walk(unittest.TestCase):
         self.env["BOOTGEAR_COORDINATION_PARTICIPANT"] = "planning-reader"
         recorded = self._task("reading", "record", self.run_id, "--input", str(reading_file))
         self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        reading_file.write_text(json.dumps({"reading": "Ship the feature.", "interpretations": [], "choices": []}))
+        reading_file.write_text(json.dumps({"reading": "Ship the feature.", "interpretations": [], "choices": [], "overall": "equal"}))
         self.env["BOOTGEAR_COORDINATION_PARTICIPANT"] = ":host"
         compared = self._task("reading", "compare", self.run_id, "--input", str(reading_file))
         self.assertEqual(compared.returncode, 0, compared.stderr)

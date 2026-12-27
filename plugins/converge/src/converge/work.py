@@ -210,6 +210,9 @@ def package(slate: Slate, actor: str, role_host: str,
             "file": {"loc": "path:line or path:start-end; separate ranges with ',' and files with ';'; example a.py:1-5,9;b.py:3"},
             "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
             "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
+            "review-check": {"requirements": {"comparison": {
+                "quotes": "all current requirements.rows[].quote values", "missing": ["<missing raw quote; use [] when none>"],
+                "check": "<executed inventory comparison>", "result": "<actual result>"}}},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
                     "size": "wrong-output: cite trigger frequency in affected-count. Use rare only for an evidenced uncommon combination. Otherwise use one or many, including unknown frequency. Security and data-loss use population only",
                     "rate": "integer count backed by the rate evaluate angle; required when rate appears in required",
@@ -346,6 +349,11 @@ def package(slate: Slate, actor: str, role_host: str,
         if phase == "cutoff":
             add("cutoff", {})
 
+    if review_evidence.audit_due(slate, actor):
+        add("review-check", {"requirements": {"comparison": {
+            "quotes": [row["quote"] for row in review_evidence.report(slate)["rows"]],
+            "missing": ["<exact missing quote; use [] when none>"], "check": "", "result": ""}}}, ["requirements"],
+            ["compare the raw request against every current quote. Name omitted quotes in missing. Use [] when none are missing."])
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
     result: dict[str, Any] = {
             "slate": slate.slate_id, "source_seq": len(slate.events), "role": actor, "seat": role,
@@ -376,14 +384,18 @@ def package(slate: Slate, actor: str, role_host: str,
         result["correction"] = slate.correction
     if any(row["input"]["action"] == "file" for row in actions):
         result["filing_rule"] = MATERIALITY_RULE
-    if slate.request and role in {"main", "finder", model.GAP_HUNTER}:
+    if slate.request and role in {"main", "finder", model.GAP_HUNTER, "r1", "r2"}:
         result["requirements"] = {**review_evidence.report(slate, None if role == "main" else actor),
-                                  "record": gear_command("converge", "converge", host=role_host) + " review-check --input -",
+                                  "record": gear_command("converge", "converge", host=role_host) + " review-check --input <evidence.json>",
                                   "template": {"requirements": {"complete": True, "checks": [
                                       {"quote": "<exact request quote>", "check": "<executed check>",
                                        "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}},
                                   "unchecked": "add unavailable with mechanism and actual diagnostic; disclose each unchecked quote and reason",
                                   "rule": "independently list every original requirement and record actual checks while working; never omit unchecked quotes"}
+        if role in {"r1", "r2"}:
+            result["requirements"]["template"] = {"requirements": {"comparison": {
+                "quotes": [row["quote"] for row in review_evidence.report(slate)["rows"]],
+                "missing": ["<missing raw quote; use [] when none>"], "check": "<executed check>", "result": "<actual result>"}}}
     if slate.review_scope:
         result["review"] = {"scope": slate.review_scope, "base": slate.review_base,
                             "diff": model.delta_command(slate), "previous": slate.since}

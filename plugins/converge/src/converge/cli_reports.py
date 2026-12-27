@@ -293,7 +293,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
     with (nullcontext(live) if live else coordination.saved_store(path)) as saved:
         args.coordination_store = saved
         slate = _read(args)
-        problems = [*_coverage_problems(slate), *review_evidence.problems(slate)]
+        override = saved.state["slates"].get(args.slate, {}).get("requirement_override") if saved else None
+        problems = [*_coverage_problems(slate), *(review_evidence.problems(slate) if not override else [])]
         cancellation = saved.state["slates"].get(args.slate, {}).get("cancellation") if saved else None
         if cancellation:
             problems.append("slate was aborted; review coverage is incomplete")
@@ -310,6 +311,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
         problems.extend(report_problems(slate, report, base))
     cutoff_seq = slate.cutoff["seq"] if slate.cutoff else None
     data = {"slate": args.slate, "ok": not problems, "problems": problems, "cutoff_seq": cutoff_seq}
+    if override:
+        data["override"] = override
     if problems:
         if step is None:
             step = ("revise the report and return to triage" if report is not None
@@ -320,7 +323,8 @@ def cmd_gate(args: argparse.Namespace) -> None:
         emit(args.output_mode, data, lines, step)
         sys.exit(EXIT_NO)
     shown = "-" if cutoff_seq is None else cutoff_seq
-    emit(args.output_mode, data, f"GATE ok {args.slate} cutoff_seq={shown}",
+    emit(args.output_mode, data, [*([f"OVERRIDE requirement coverage; reason={override['reason']}"] if override else []),
+                                 f"GATE ok {args.slate} cutoff_seq={shown}"],
          _step(args, "converged"))
 
 

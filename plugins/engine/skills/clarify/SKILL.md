@@ -156,6 +156,8 @@ Give that reader the run ID and session directory. Use the explicit run ID for a
 Use `engine task reading record --input <reading.json>`. Include `request`, a short `reading`, and quoted `interpretations` for unclear lines.
 For a clear request, use one short reading and an empty `interpretations` list.
 Main uses `reading compare --input <comparison.json>` with its own reading, interpretations, and `choices`.
+Record `overall: equal|different` as a judgment of both complete readings. Never decide from matching text.
+For `different`, supply `resolution` with the chosen reading, alternatives, actual decision basis, and outstanding uncertainty.
 For differing readings, resolve under the run's debate rules or permitted questions before code.
 Each choice states the quote, chosen reading, alternatives, basis, and outstanding uncertainty. Matching readings need no choice rows.
 Keep the author's reading open to challenge in later review. Disclose every choice and uncertainty at handoff.

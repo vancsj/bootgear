@@ -132,6 +132,9 @@ Require independent `review-check` rows while checking, before review completion
 For one or two requirements, use short inline rows in one input. Link shared checks instead of repeating results.
 Each row quotes the requirement and names the executed check, actual result, and outcome.
 The finder compares its inventory against the whole raw request and sets `complete: true` only after that comparison.
+Another existing reader, including r1, independently compares the inventory with the raw request through `review-check`.
+It records `comparison` with current `quotes`, `missing` quotes, the executed `check`, and its `result`.
+The gate checks this record and named gaps. It does not judge request meaning. Keep named gaps open until checked.
 Keep feasible missing checks open. A failed check needs a finding and independent disposition.
 For unavailable tools or access, record `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
 Such checks permit unattended completion. Report each unchecked quote and reason. Never count them as passed.

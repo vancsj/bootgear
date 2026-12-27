@@ -6,6 +6,24 @@ from cli_output_test_support import SETTLEMENT, CliOutputTestCase, _env
 
 
 class CliOutputTest(CliOutputTestCase):
+    def test_overall_reading_decision_and_grouped_invalid_rows(self):
+        source = self.tmp / "reading-input.json"
+        source.write_text(json.dumps({"request": "Read state.", "reading": "Read state.", "interpretations": []}))
+        record = ("reading", "record", self.run_id, "--dir", str(self.session_dir), "--input", str(source), "--json")
+        self.assertEqual(self._reading_task(*record, BOOTGEAR_COORDINATION_PARTICIPANT="reader").returncode, 0)
+        path = self.session_dir / f"{self.run_id}.readings.json"
+        before = path.read_bytes()
+        source.write_text(json.dumps({"reading": "Delete state.", "interpretations": [], "choices": []}))
+        compare = ("reading", "compare", self.run_id, "--dir", str(self.session_dir), "--input", str(source), "--json")
+        refused = self._reading_task(*compare, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(path.read_bytes(), before)
+        source.write_text(json.dumps({"reading": "Read state.", "interpretations": [{}, {}], "overall": "equal", "choices": [{}, {}]}))
+        refused = self._reading_task(*compare, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
+        for label in ("interpretations[0]", "interpretations[1]", "choices[0]", "choices[1]"):
+            self.assertIn(label, refused.stderr)
+        self.assertEqual(path.read_bytes(), before)
+
     def _reading_task(self, *args, **env):
         return self._task(*args, BOOTGEAR_SESSION_ID="reading-test-session", **env)
 
@@ -23,13 +41,14 @@ class CliOutputTest(CliOutputTestCase):
         self.assertEqual(other.returncode, 0, other.stderr)
         self.assertNotIn("fresh-reader", other.stdout)
         compare = self.tmp / "comparison-choice.json"
-        data = {"reading": "Read state.", "family": "test-author", "interpretations": [{"quote": "saved state", "reading": "Read state."}], "choices": []}
+        data = {"reading": "Read state.", "family": "test-author", "interpretations": [{"quote": "saved state", "reading": "Read state."}], "choices": [], "overall": "different"}
         compare.write_text(json.dumps(data))
         args = ("reading", "compare", "reading-choice", "--dir", str(self.session_dir), "--input", str(compare), "--json")
         refused = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
         self.assertNotEqual(refused.returncode, 0)
         data["choices"] = [{"quote": "saved state", "chosen": "Read state.", "alternatives": ["Read and write state."],
                             "basis": "resolved within the approved read-only scope", "uncertainty": "write behavior remains unspecified"}]
+        data["resolution"] = {key: value for key, value in data["choices"][0].items() if key != "quote"}
         compare.write_text(json.dumps(data))
         result = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -64,7 +83,7 @@ class CliOutputTest(CliOutputTestCase):
                           "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT="fresh-reader")
         self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
         compare = self.tmp / "comparison.json"
-        compare.write_text(json.dumps({"reading": "Accept saved state.", "interpretations": [], "choices": []}))
+        compare.write_text(json.dumps({"reading": "Accept saved state.", "interpretations": [], "choices": [], "overall": "equal"}))
         compared = self._reading_task("reading", "compare", "reading-run", "--dir", str(self.session_dir),
                               "--input", str(compare), "--json", BOOTGEAR_COORDINATION_PARTICIPANT=":host")
         self.assertEqual(compared.returncode, 0, compared.stdout + compared.stderr)

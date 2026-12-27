@@ -163,11 +163,12 @@ class Run:
     def accept(self, assignment: dict[str, Any]) -> None:
         self.act("finder", assignment, self.inputs(assignment, "accept"))
 
-    def slate_one(self, mode: str, ratings: tuple[str, ...], *, cut: bool = True, review_pass: int = 1) -> str:
+    def slate_one(self, mode: str, ratings: tuple[str, ...], *, cut: bool = True, review_pass: int = 1, request: str | None = None) -> str:
         """Open slate 1 with one claim per rating, `local` for a fix-now patch and `wide` for any
         other result, and run it to the cutoff (`cut=False`: stop before `cutoff`). Returns the slate ID."""
         self.call("init")
-        opened = self.open("--mode", mode, "--lenses", "example", "--snapshot", "--pass", str(review_pass))
+        opened = self.open("--mode", mode, "--lenses", "example", "--snapshot", "--pass", str(review_pass),
+                           *(("--request", request) if request else ()))
         for row in opened["participants"]:
             if row["seat"] in SEATS:
                 self.call("join", row["invitation"], participant=row["seat"])
@@ -356,7 +357,9 @@ def test_finished_repair_refreshes_historical_cutoff_and_prints_review_id(run: R
     polled = run.main_poll()
     assert f"cutoff {slate}" in polled["next"]
     run.converge("cutoff", slate)
-    assert run.main_poll()["status"] == "ready"
+    idle = run.main_poll()
+    assert idle["status"] == "idle" and idle["wait"] is False
+    assert " init " not in idle["next"]
     assert run.call("status", slate, route=CONVERGE)["slate"] == slate
     assert run.call("converged", slate, route=CONVERGE)["converged"] is True
 
@@ -387,7 +390,9 @@ def test_rare_result_finishes_without_repair_or_choice_work(run: Run) -> None:
     assert run.main_poll()["status"] == "done"
     finished = run.call("finish", route=CONVERGE)
     assert finished == {"slate": slate, "status": "finished"}
-    assert run.main_poll()["status"] == "ready"
+    idle = run.main_poll()
+    assert idle["status"] == "idle" and idle["wait"] is False
+    assert " init " not in idle["next"]
 
 
 @pytest.mark.parametrize("fix_now", [False, True])
@@ -395,7 +400,7 @@ def test_original_requirement_rows_are_independent_and_unavailable_is_explicit(r
     run.call("init")
     opened = run.open("--lenses", "example", "--request", "Handle saved state. Handle live state.")
     for row in opened["participants"]:
-        if row["seat"] in (SEATS if fix_now else ("finder",)):
+        if row["seat"] in (SEATS if fix_now else ("finder", "r1")):
             run.call("join", row["invitation"], participant=row["seat"])
     body = {"requirements": {"quotes": ["Handle saved state.", "Handle live state."], "complete": True,
                               "checks": [{"quote": "Handle saved state.", "check": "saved-state CLI check",
@@ -424,6 +429,9 @@ def test_original_requirement_rows_are_independent_and_unavailable_is_explicit(r
     bad["requirements"]["checks"][0]["unavailable"] = {
         "mechanism": "live-state source", "diagnostic": "access denied"}
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(bad))
+    run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
+        "quotes": ["Handle saved state.", "Handle live state."], "missing": [],
+        "check": "compare raw request and quoted rows", "result": "both requirements listed"}}}))
     run.converge("cutoff")
     report = run.call("render", route=CONVERGE)
     coverage = report["requirements"]
@@ -453,6 +461,54 @@ def test_requirement_override_records_each_open_quote(run: Run) -> None:
     assert result["override"]["reason"] == "human accepts the unchecked requirement"
     assert result["requirements"]["rows"][0]["quote"] == "Handle saved state."
     assert result["requirements"]["passed"] == 0
+    directory = next(run.root.rglob(f"{opened['slate']}.jsonl")).parent
+    assert run.call("gate", opened["slate"], "--dir", str(directory), route=CONVERGE)["ok"]
+
+
+def test_failed_requirement_stays_open_for_a_rare_follow_up(run: Run) -> None:
+    slate = run.slate_one("finding", ("rare",), request="Handle state.")
+    run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
+        "complete": True, "checks": [{"quote": "Handle state.", "check": "state probe", "result": "state lost",
+                                       "outcome": "fail", "claim": "F001"}]}}))
+    run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
+        "quotes": ["Handle state."], "missing": [], "check": "read request and inventory", "result": "all listed"}}}))
+    run.converge("cutoff")
+    refused = run.converge("finish", code=2, prose=True)
+    assert "Handle state." in refused.stderr
+    assert run.call("status", route=CONVERGE)["requirements"]["failed"] == 1
+    assert run.ledger(slate)
+
+
+def test_inventory_needs_another_existing_reader_and_retains_named_gaps(run: Run) -> None:
+    run.call("init")
+    opened = run.open("--lenses", "example", "--request", "Handle saved state. Handle live state.")
+    for member in opened["participants"]:
+        if member["seat"] in ("finder", "r1"):
+            run.call("join", member["invitation"], participant=member["seat"])
+    run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
+        "complete": True, "checks": [{"quote": "Handle saved state.", "check": "saved probe", "result": "passed", "outcome": "pass"}]}}))
+    run.find()
+    run.converge("cutoff")
+    run.converge("finish", code=2)
+    comparison = {"requirements": {"comparison": {"quotes": ["Handle saved state."], "missing": ["Handle live state."],
+                                                      "check": "read raw request against inventory", "result": "live state was missing"}}}
+    before = run.ledger(opened["slate"])
+    run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(comparison), code=2)
+    assert run.ledger(opened["slate"]) == before
+    run.converge("review-check", "--input", "-", participant="r1", body=json.dumps(comparison))
+    run.converge("cutoff")
+    run.converge("finish", code=2)
+    assert run.call("status", route=CONVERGE)["requirements"]["open"] == 1
+    run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {"checks": [{
+        "quote": "Handle live state.", "check": "live probe", "result": "passed", "outcome": "pass"}]}}))
+    assignment = run.call("poll", participant="r1")
+    schema = assignment["work"]["templates"]["review-check"]["formats"]["requirements"]["comparison"]
+    assert set(schema) == {"quotes", "missing", "check", "result"}
+    action = run.inputs(assignment, "review-check")[0]
+    comparison["requirements"]["comparison"].update(quotes=["Handle saved state.", "Handle live state."], missing=[], result="all requirements listed")
+    run.act("r1", assignment, [{**action, **comparison}])
+    run.converge("cutoff")
+    assert run.call("finish", route=CONVERGE)["status"] == "finished"
 
 
 def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> None:
@@ -486,7 +542,10 @@ def test_repair_relation_preserves_full_scope_findings_and_strict_patch_checks(r
     run.converge("cutoff")
     check = ("fix-check", source, "--claim", "F001", "--outcome", "pass", "--review-slate", review,
              "--evidence", "repair test passed")
-    run.converge(*check, code=2)
+    refused = run.converge(*check, code=2)
+    if source_pass == 1 or full_review:
+        assert "review-check" in _problems(refused)[-1]
+        assert "revert" not in _problems(refused)[-1]
     evidence = {"repairs": [{"source": source, "claim": "F001", "check": "compare repair and unchanged route",
                               "result": "the unchanged route has an independent finding", "findings": {
                                   "F001": {"relation": "unknown", "finding_text": text,

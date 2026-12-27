@@ -65,6 +65,7 @@ Obtain missing independent readings after launch permission, then compare them b
 Give a fresh reader the raw request alone. Prefer another approved family, otherwise use a fresh native reader.
 Use `reading record` for its own short reading and quoted interpretations of unclear lines.
 Use `reading compare` for the author's reading and choices. Resolve differences under the run's question and debate rules.
+Record an explicit overall equal or different judgment. Different readings need a recorded resolution before code.
 For clear requests, use a short reading and empty interpretation and choice lists. Add no extra node or review pass.
 Keep unresolved interpretations out of success and failure conditions. Expose author choices to later reviewers as open to attack.
 Require independent original requirement checks from every review skill or override, even without a spec stage.

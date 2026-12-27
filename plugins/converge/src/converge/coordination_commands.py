@@ -256,7 +256,7 @@ def cmd_finish(args: argparse.Namespace) -> None:
                          clikit.gear_command("cli", "coordination") + " poll")
         if not args.force and (missing := review_evidence.problems(slate)):
             _refuse_next(args, "original requirement coverage is incomplete", missing,
-                         "resume an independent finder to record review-check evidence; disclose unavailable checks")
+                         "resume the existing finder for checks or the existing r1 reader for inventory comparison through review-check; disclose unavailable checks")
         coverage = review_evidence.report(slate) if slate.request else None
         override = None
         if args.force:
