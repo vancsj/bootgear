@@ -73,6 +73,9 @@ def test_recent_live_advisor_does_not_request_resume(coordination):
     resumed = call("main-a", "poll")
     assert resumed["status"] == "blocked"
     assert resumed["blocked"][0]["seat"] == "reviewer"
+    wake = resumed["blocked"][0]["wake"]
+    assert str(REPO) not in wake and "--host " + entry["occupant"]["host"] in wake
+    assert "cli coordination poll" in wake
     assert state.read_bytes() == before
 
 

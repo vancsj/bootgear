@@ -91,7 +91,7 @@ def _cut_item(slate: Slate, claim: Claim, event: dict[str, Any], problems: list[
         problems.append(f"{kind}: {claim.id} {when} cut is {state}; it takes no more {kind}")
 
 
-LOC_FORMAT = ("Use loc like path:line or path:start-end, for example src/app.py:10-20. "
+LOC_FORMAT = ("Use loc like path, path:line or path:start-end, for example src/app.py:10-20. "
               "For more places, join files with ';' and ranges with ',', for example a.py:1-5,9;b.py:3.")
 ITEM_STATES = {"no-refutation": ("open",), "attack": ("open",), "angle-na": ("open",),
                "reply": ("awaiting-reply-1",),

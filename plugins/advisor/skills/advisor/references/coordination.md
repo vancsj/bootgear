@@ -11,7 +11,7 @@ Run each bare verb in this doc with this prefix.
 
 Initialize the store and reserve the advisor seat.
 Only the Converge planner creates tracked assignments. Main uses `send` for messages.
-Use the approved launcher and give it the seat invitation.
+Use the approved launcher and give it the verbatim seat invitation and complete matching join command when known.
 
 Start the background heartbeat. Keep exactly one printed requester waiting poll active during coordinated work.
 Collect the current tool wait before another poll. Handle every returned message before assignments.
@@ -23,7 +23,7 @@ The seat keeps open assignments and unread messages.
 
 ## Listen
 
-Use `join <invitation>` to take the seat.
+First run the complete join command with this listener's `cli:gear` path, host and verbatim invitation.
 Follow the printed waiting poll. Poll again after an empty result or a `retry` result.
 Poll returns all unread messages before assignments. Acknowledge them once with the exact returned `message_id` value.
 Resume open work after an interruption. Acknowledgement does not close an assignment.

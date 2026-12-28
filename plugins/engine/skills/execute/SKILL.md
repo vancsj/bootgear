@@ -66,10 +66,11 @@ During repairs and later implementation steps, report missing readings once per 
 Obtain missing independent readings after launch permission, then compare them before code. Reuse independent planning work when it fits.
 Give a fresh reader the raw request alone. Prefer another approved family, otherwise use a fresh native reader.
 Use `reading record` for its own short reading and quoted interpretations of unclear lines.
-Use `reading compare` for the author's reading and choices. Resolve differences under the run's question and debate rules.
+Use `reading compare` for the author's reading and choices. Apply the run's `debate_mode` and `debate_threshold` to reading differences.
 Record an explicit overall equal or different judgment. Different readings need a recorded resolution before code.
 For clear requests, use a short reading and empty interpretation and choice lists. Add no extra node or review pass.
-Keep unresolved interpretations out of success and failure conditions. Expose author choices to later reviewers as open to attack.
+Keep unresolved interpretations out of success and failure conditions. Expose unsettled author choices to later reviewers as open to attack.
+Preserve settled conflicts and their permitted reopening grounds.
 Keep agent work rules in run records. Keep delivery obligations for the end of the run.
 Require independent original product requirement checks from every review skill or override, even without a spec stage.
 The review handback must quote every requirement beside an executed check and result, or an explicit unavailable reason.

@@ -34,7 +34,7 @@ def test_reserved_agent_id_is_refused(cv: Converge) -> None:
 
 @pytest.mark.parametrize("loc", ["src/a.py:10", "src/a.py:10-20", "src/a.py:7-7", "a.py:1,5-9",
                                  "a.py:1;b.py:2", "issue.md:22-24,82-89;a.py:10-20;b.py:5",
-                                 "a.py:1;a.py:5"])
+                                 "a.py:1;a.py:5", "a.py:1; b.py:2", "tsconfig.json", "a.py:1; tsconfig.json"])
 def test_file_accepts_lines_ranges_and_several_files(cv: Converge, loc: str) -> None:
     cv.init()
     assert cv.file(loc=loc) == "F001"
@@ -42,7 +42,7 @@ def test_file_accepts_lines_ranges_and_several_files(cv: Converge, loc: str) -> 
 
 
 @pytest.mark.parametrize(("loc", "ranges"), [
-    pytest.param("src/a.py", (), id="missing-line"),
+    pytest.param("src/a.py:", (), id="missing-range"),
     pytest.param("a.py:1;b.py:1-", (), id="mixed-broken-range"),
     pytest.param("a.py:20-10;b.py:9-2", ((20, 10), (9, 2)), id="two-reversed-ranges"),
 ])

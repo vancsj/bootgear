@@ -38,6 +38,8 @@ def main() -> None:
         print(json.dumps({"decision": "block", "reason": f"Keep listening for work. Run {poll}"}))
     elif name == "SessionStart" and event.get("source") == "compact" and (
             paired or coordination.active_slate(store)):
+        if participant_evidence.poll_valid(store, store.seat)[0]:
+            return
         _hint(name, f"Continue work. Run {poll}")
     elif name in {"PostToolUse", "UserPromptSubmit"} and paired:
         status = participant_evidence.read_all(store)["participants"][store.seat]

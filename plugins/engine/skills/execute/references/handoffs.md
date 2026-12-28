@@ -18,7 +18,8 @@ Keep author-open references in separate caller todos. Keep private lists, suspec
 Require explicit independent disposition and evidence to close each todo. An omission never closes it.
 Give reviewers primary artifacts, required behavior, raw evidence, and standards. Link their results afterward.
 Pass the raw original request through every review override, including custom flows without specs.
-Give reviewers author interpretations as open to attack. Keep other readers' results private before their own checks.
+Give reviewers unsettled author interpretations as open to attack. Preserve settled conflicts and their permitted reopening grounds.
+Keep other readers' results private before their own checks.
 Require independent quoted requirement rows, executed checks, results, and each unchecked quote with its actual unavailable reason.
 Retain rows and shared evidence links across visits. Independently check reuse and refresh affected results.
 Keep ordinary deferred Converge claims and evidence in the deferred handoff.
@@ -69,6 +70,8 @@ Never add a pass just to reach two or end with full coverage. Preserve an explic
 An independently verified repair can pass while an unrelated finding stays open on a full review.
 Require the finder's actual relation check before exclusion. Unknown relation blocks passing. Ordinary patch verification stays strict.
 For `comment_only`, report the claims and follow the outcome's branch.
+At final handback, compare the final artifact with its last independently reviewed revision.
+List later patches and their actual checks. State when only the finder checked the final patch.
 
 After review or spec review returns and before closure, add todos with `session update-todo --text "<text>"`.
 Reuse the same text. If an identical todo is done, skip it.

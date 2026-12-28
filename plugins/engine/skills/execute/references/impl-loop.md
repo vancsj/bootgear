@@ -94,12 +94,8 @@ After the fifth observation, handle a further confirmed stop as follows.
 
 ## Exit
 
-Before you leave `impl` for the validation node, sync the spec once.
-
-1. Revise the spec for all open `follow-up [impl]` todos. Run no independent review.
-2. Mark each handled todo `--done`.
-3. If the sync changed the invariant text, follow Invariant change.
-4. Run the exit gate. Close each open observation it reports.
+Keep open `follow-up [impl]` todos outside the reviewed spec.
+Run the exit gate. Close each open observation it reports.
 
 ```text
 <gear> --host <host> spec spec-feedback impl-gate --task-folder <task-folder>

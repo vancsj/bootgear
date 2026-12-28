@@ -42,9 +42,9 @@ def test_invalid_write_lists_every_problem_and_writes_nothing(cv: Converge) -> N
     cv.init()
     before = cv.path().read_bytes()
     err = cv.refused("file", "s1", "--as", "f1", "--lens", "correctness", "--angle", "nope",
-                     "--loc", "no-line", "--claim", " ", "--trigger", "t", "--origin", "bogus",
+                     "--loc", "a.py:", "--claim", " ", "--trigger", "t", "--origin", "bogus",
                      *FILE_ARGS)
-    for fragment in ("unknown find angle 'nope'", "`loc` is 'no-line'", "`claim` must be a non-empty",
+    for fragment in ("unknown find angle 'nope'", "`loc` is 'a.py:'", "`claim` must be a non-empty",
                      "`origin` must be one of"):
         assert fragment in err
     assert cv.path().read_bytes() == before

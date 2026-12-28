@@ -800,6 +800,11 @@ def test_paired_hook_preserves_guard_and_store(coordination, event):
         assert output.get("decision") == "block"
     else:
         assert "poll" in output.get("hookSpecificOutput", {}).get("additionalContext", "")
+        from bootgear_cli import coordination as api
+        from bootgear_cli import coordination_poll
+        caller = api.Caller(root, "main-a", main_host, None)
+        with coordination_poll.Pulse(caller, 300, 5):
+            assert _advisor_event(root, main_host, "main-a", event) == {}
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before
     call("main-a", "release", "advisor")
     with (state.parent / ".lock").open("a") as stream:

@@ -269,7 +269,7 @@ def test_prose_on_a_regular_file_and_with_prose_flag(cv: Converge, tmp_path: Pat
 ])
 def test_domain_refusal_json_and_display_prog(cv: Converge, kind: str, json_output: bool) -> None:
     cv.init()
-    args = (_file_args(cv, angle="nope", loc="no-line") if kind == "domain" else
+    args = (_file_args(cv, angle="nope", loc="a.py:") if kind == "domain" else
             ["init", "s1", "--dir", str(cv.dir), "--as", MAIN, "--refuters", "3"] if kind == "refuters" else
             ["cut", "s1", "--dir", str(cv.dir), "--as", CUTTER])
     before = cv.path().read_bytes()

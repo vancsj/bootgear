@@ -57,8 +57,8 @@ CHEAP_DIFFICULTY = ("trivial", "local")
 
 ID_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,80}\Z")
 CLAIM_RE = re.compile(r"\AF\d{3,}\Z")
-_LOC_ITEM = r"[^:;,\s]+:\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*"
-LOC_RE = re.compile(rf"\A{_LOC_ITEM}(?:;{_LOC_ITEM})*\Z")
+_LOC_ITEM = r"[^:;,\s]+(?::\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)?"
+LOC_RE = re.compile(rf"\A{_LOC_ITEM}(?:;\s*{_LOC_ITEM})*\Z")
 # A git object name: SHA-1 (40 hex) or SHA-256 (64 hex).
 SHA_RE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 # The CLI's own computed cutoff; it is not an agent and does not count toward `caps.agents`.
@@ -90,12 +90,14 @@ def absent_seats(refuters: int, gap_hunt: bool) -> set[str]:
 
 def loc_paths(loc: str) -> list[str]:
     """The distinct paths of a `loc` that matches `LOC_RE`, in order."""
-    return list(dict.fromkeys(item.partition(":")[0] for item in loc.split(";")))
+    return list(dict.fromkeys(item.strip().partition(":")[0] for item in loc.split(";")))
 
 
 def loc_ranges(loc: str) -> Iterator[tuple[int, int]]:
     """Every `(start, end)` of a `loc` that matches `LOC_RE`; a single line is `(n, n)`."""
     for item in loc.split(";"):
+        if ":" not in item:
+            continue
         for text in item.partition(":")[2].split(","):
             start, _, end = text.partition("-")
             yield int(start), int(end or start)

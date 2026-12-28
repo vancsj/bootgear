@@ -585,7 +585,9 @@ def test_role_delivery_keeps_independent_evidence_and_exposes_input_formats(coor
         review.act("r1", attacking, *checks)
         attacking = poll("r1")
     after = poll("cutter")["work"]["templates"]["cut"]
-    assert {"impact", "size", "reach", "difficulty"} <= after["choices"].keys()
+    assert {"impact", "reach", "difficulty"} <= after["choices"].keys()
+    assert after["formats"]["size"]["wrong-output"] == ["many", "one", "rare"]
+    assert after["formats"]["size"]["other impacts"] == ["many", "one"]
     assert "patch" in after["formats"] and "rate" in after["formats"]
 
 

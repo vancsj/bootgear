@@ -465,18 +465,38 @@ def test_requirement_override_records_each_open_quote(run: Run) -> None:
     assert run.call("gate", opened["slate"], "--dir", str(directory), route=CONVERGE)["ok"]
 
 
-def test_failed_requirement_keeps_a_rare_result_actionable(run: Run) -> None:
-    slate = run.slate_one("finding", ("rare",), request="Handle state.")
+@pytest.mark.parametrize("rating,result", [("rare", "finding"), ("wide", "finding"), ("local", "finding")])
+def test_failed_requirement_can_finish_a_revision_handoff(run: Run, rating: str, result: str) -> None:
+    slate = run.slate_one("finding", (rating,), request="Handle state.")
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
         "complete": True, "checks": [{"quote": "Handle state.", "check": "state probe", "result": "state lost",
                                        "outcome": "fail", "claim": "F001"}]}}))
     run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
         "missing": [], "check": "read request and inventory", "result": "all listed"}}}))
     run.converge("cutoff")
-    assert run.call("status", route=CONVERGE)["claims"][0]["result"] == "finding"
+    assert run.call("status", route=CONVERGE)["claims"][0]["result"] == result
     assert run.call("status", route=CONVERGE)["requirements"]["failed"] == 1
     run.converge("finish")
     assert run.ledger(slate)
+
+
+def test_cut_template_keeps_rare_out_of_population_choices(run: Run) -> None:
+    run.call("init")
+    opened = run.open("--lenses", "example")
+    for row in opened["participants"]:
+        if row["seat"] in SEATS:
+            run.call("join", row["invitation"], participant=row["seat"])
+    run.find(("The caller loses state.",))
+    run.drain("r1", run.attack)
+    work = run.call("poll", participant="cutter")
+    template = work["work"]["templates"]["cut"]
+    assert "size" not in template["choices"]
+    assert template["formats"]["size"]["wrong-output"] == ["many", "one", "rare"]
+    assert template["formats"]["size"]["other impacts"] == ["many", "one"]
+    run.rate(("rare",), work)
+    run.drain("finder", run.accept)
+    run.converge("cutoff")
+    assert run.call("finish", route=CONVERGE)["status"] == "finished"
 
 
 def test_inventory_needs_another_existing_reader_and_retains_named_gaps(run: Run) -> None:
@@ -521,11 +541,11 @@ def test_inventory_comparison_completes_across_phases_without_closing_the_gap_hu
             run.call("join", row["invitation"], participant=row["seat"])
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
         "complete": True, "checks": [{"quote": "Keep the input.", "check": "run input", "result": "retained", "outcome": "pass"}]}}))
-    if created_phase == "find":
-        assignment = run.call("poll", participant="r1")
-    run.find()
     if created_phase == "gap-hunt":
-        assignment = run.call("poll", participant="r1")
+        run.find()
+    assignment = run.call("poll", participant="r1")
+    if created_phase == "find":
+        run.find()
     value = run.inputs(assignment, "review-check")[0]
     value["requirements"] = {"comparison": {"missing": [], "check": "compare raw request", "result": "all outcomes listed"}}
     before = run.ledger(opened["slate"])
@@ -560,17 +580,19 @@ def test_changed_inventory_refuses_the_old_comparison_without_writing(run: Run) 
     for row in opened["participants"]:
         if row["seat"] in ("finder", "r1"):
             run.call("join", row["invitation"], participant=row["seat"])
-    for quote in ("Keep input.", "Keep output."):
+    def check(quote: str) -> None:
         run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
             "complete": True, "checks": [{"quote": quote, "check": "run probe", "result": "retained", "outcome": "pass"}]}}))
-        if quote == "Keep input.":
-            assignment = run.call("poll", participant="r1")
+
+    check("Keep input.")
+    assignment = run.call("poll", participant="r1")
+    check("Keep output.")
     value = run.inputs(assignment, "review-check")[0]
     value["requirements"] = {"comparison": {"missing": [], "check": "compare raw request", "result": "all listed"}}
     before = run.ledger(opened["slate"])
     refused = run.converge("act", "--input", "-", participant="r1", body=json.dumps({
         "assignment_id": assignment["assignment_id"], "actions": [value]}), code=2)
-    assert "stale inventory" in refused.stderr
+    assert f"complete {assignment['assignment_id']}" in refused.stderr
     assert run.ledger(opened["slate"]) == before
     run.call("complete", assignment["assignment_id"], "inventory changed", participant="r1")
     assignment = run.call("poll", participant="r1")
@@ -632,11 +654,14 @@ def test_settled_conflicts_reach_coordinated_judges_without_reasoning(run: Run) 
             run.call("join", row["invitation"], participant=row["seat"])
     assert run.call("poll", participant="finder")["work"]["review_context"] == context
     run.find(("An ordinary message is lost.",))
-    assert run.call("poll", participant="r1")["work"]["review_context"] == context
+    refuter = run.call("poll", participant="r1")["work"]
+    assert refuter["review_context"] == context
+    assert refuter["filing_rule"]
     run.drain("r1", run.attack)
     assignment = run.call("poll", participant="cutter")
     cutter = assignment["work"]
     assert cutter["review_context"] == context
+    assert cutter["filing_rule"]
     if run.host in {"codex", "pi"}:
         assert cutter["model_rule"]
     run.rate(("wide",), assignment)

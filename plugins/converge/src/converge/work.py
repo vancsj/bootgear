@@ -24,13 +24,14 @@ from .model import Claim, Slate
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
 MATERIALITY_RULE = ("Before filing, name a concrete input, its required outcome, and the wrong outcome. Cite the request or contract. "
-                    "For a request conflict, quote both statements and their common input. "
+                    "For a request conflict, use angle request-against-itself. Quote both statements and their common input. "
                     "Skip wording, length, name preferences and peer differences alone. "
                     "Keep documented rule violations even without runtime effects. "
                     "For structure, unused code or duplicate rules, name a concrete maintenance task and avoidable work. "
                     "A whole-design reduction needs removed and retained parts and a replacement for every requirement. Refuters must challenge it. "
                     "Settled conflicts override invitations to challenge readings. Reopen only with a new quote, incorrect fact, security or data-loss evidence. "
-                    "Cite its conflict reference and new ground. Keep defects against the chosen outcome open. "
+                    "Refute a repeat without its conflict reference and new grounds. Keep defects against the chosen outcome open. "
+                    "Route current explicit failed requirements before rarity; preserve verified fixes. "
                     "Check caller contracts and missing tests independently of wording. "
                     "Check each source and keep your own searches. "
                     "Artifact assertions still need factual checks.")
@@ -219,14 +220,16 @@ def package(slate: Slate, actor: str, role_host: str,
                 "missing": ["<missing raw quote; use [] when none>"],
                 "check": "<executed inventory comparison>", "result": "<actual result>"}}},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
-                    "size": "wrong-output: cite trigger frequency in affected-count. Use rare only for an evidenced uncommon combination. Otherwise use one or many, including unknown frequency. Security and data-loss use population only",
+                    "size": {"wrong-output": ["many", "one", "rare"], "other impacts": ["many", "one"],
+                             "basis": "rare needs an evidenced uncommon trigger combination and frequency in affected-count. Other sizes describe affected population. Unknown frequency uses one|many"},
                     "rate": "integer count backed by the rate evaluate angle; required when rate appears in required",
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
                     "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
         }.get(kind, {})
         if kind == "review-check" and "comparison" not in fields.get("requirements", {}):
             formats = {"requirements": {"checks": "quote, check, result, outcome; a failed row's claim may name actions[N]"}}
-        choices = {name: list(model.FIELD_ENUMS[name]) for name in fields if name in model.FIELD_ENUMS} if kind == "cut" else {}
+        choices = {name: list(model.FIELD_ENUMS[name]) for name in fields
+                   if name in model.FIELD_ENUMS and name != "size"} if kind == "cut" else {}
         if kind == "cut" and "difficulty" in fields:
             choices["difficulty"] = list(model.DIFFICULTY)
         actions.append({"input": value, "required": required or [], "conditions": conditions or [],
@@ -397,7 +400,7 @@ def package(slate: Slate, actor: str, role_host: str,
                     result["waiting_for_reply"] = _waiting_replies(slate, actor, role, plan)
     if slate.correction is not None:
         result["correction"] = slate.correction
-    if any(row["input"]["action"] == "file" for row in actions):
+    if result.get("review_context", {}).get("conflicts") or any(row["input"]["action"] == "file" for row in actions):
         result["filing_rule"] = MATERIALITY_RULE
     if slate.request and role in {"main", "finder", model.GAP_HUNTER, "r1", "r2"}:
         result["requirements"] = {**review_evidence.report(slate, None if role == "main" else actor),

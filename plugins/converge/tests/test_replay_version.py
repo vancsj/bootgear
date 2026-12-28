@@ -16,9 +16,9 @@ def test_previous_replay_contract_has_a_public_recovery_answer(cv: Converge, mon
         cv.init()
     before = cv.path().read_bytes()
     result = cv.ok("status", "s1", "--json", code=2)
-    assert "older converge version" in result.stderr
+    with pytest.raises(ledger.OlderSlate):
+        ledger.read(cv.path(), "s1")
     assert " abort " in result.stderr and " init" in result.stderr
-    assert "corrupt" not in result.stderr
     assert cv.path().read_bytes() == before
 
 

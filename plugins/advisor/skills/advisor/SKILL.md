@@ -12,6 +12,13 @@ For asking, take the task, its content, and a communication mode.
 For listening, require the requester's seat invitation.
 Return one checked answer for each request.
 
+For listening, get this listener's absolute Gear path from `cli:gear`. Use this listener's host and the verbatim invitation.
+Run this first, with those actual values. The requester initializes the store; the listener joins it.
+
+```text
+<listener-gear> --host <listener-host> cli coordination join <verbatim-invitation>
+```
+
 ## Procedure
 
 | Communication | When to read |
@@ -39,7 +46,7 @@ Run each coordination verb with this prefix.
 <gear> --host <host> cli coordination <verb>
 ```
 
-Join with the requester's invitation.
+Use the complete matching `join_command` when the host and Gear path are known. Resolve this listener's path across hosts.
 Keep the turn active between assignments. Send questions to main.
 Use `blocked` when work cannot proceed. Run the work command that poll prints. Converge `act` completes the assignment and returns the next work.
 Use `complete` for an assignment without Converge work.

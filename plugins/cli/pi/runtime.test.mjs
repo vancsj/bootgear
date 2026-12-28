@@ -106,6 +106,19 @@ test("coordination ignores elapsed drift and reports a replaced owner",async()=>
   } finally {clearTimeout(timer);await driver.shutdown()}
 })
 
+test("a growing unread batch replaces earlier deliveries and keeps other work",async()=>{
+  const {pollInbox}=await import("./coordination.mjs")
+  const inbox=pollInbox()
+  const first={kind:"message",message_id:"m1",message:"first"}
+  inbox.put({kind:"assignment",message_id:"m3",assignment_id:"a1"})
+  inbox.put({status:"blocked"})
+  inbox.put(first)
+  inbox.put({kind:"messages",message_id:"m1,m2",messages:[first,{message_id:"m2",message:"second"}]})
+  const update=inbox.take()
+  assert.equal(update.match(/"first"/g).length,1)
+  for (const value of ["second","a1","blocked","m1,m2"]) assert.ok(update.includes(value))
+})
+
 for (const [name, pending, state, retained] of [
   ["acknowledged", {message_id:"m1"}, {poll:false}, false],
   ["refreshed", {message_id:"m1"}, {poll:true,unread:["m1"]}, true],

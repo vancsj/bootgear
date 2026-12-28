@@ -53,13 +53,18 @@ export function coordinationDriver(run, report, fail) {
 export function pollInbox() {
   const pending = new Map()
   return {
-    put(value) { pending.set(value.message_id ?? "status",value) },
+    put(value) {
+      // A poll returns all unread communications. Only assignments need separate slots.
+      const key = value.kind === "assignment" ? value.message_id :
+        value.message_id || value.kind === "delivery" ? "messages" : "status"
+      pending.set(key,value)
+    },
     sync(state) {
       if (!state.poll) pending.clear()
       else if (pending.get("status")?.status === "done") pending.delete("status")
       if (state.poll && state.unread) {
-        for (const key of pending.keys())
-          if (key !== "status" && !key.split(",").some(id=>state.unread.includes(id))) pending.delete(key)
+        for (const [key,value] of pending)
+          if (key !== "status" && !(value.message_id ?? value.id).split(",").some(id=>state.unread.includes(id))) pending.delete(key)
       }
     },
     take() {

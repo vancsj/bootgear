@@ -107,6 +107,7 @@ A refusal names every problem and writes nothing. Correct the batch and run it a
 Send an empty `actions` list when the work found zero claims. Add `"reply"` for the receiver when needed.
 Add `"complete": false` only to save part of the work and keep the assignment open.
 Poll returns all unread messages before assignments.
+Main inspects current claims with Converge `status --json`. Worker `lookup claim` remains limited to delivered claims.
 Use one `poll --ack` with the exact returned `message_id` value. It does not close an assignment.
 Use `complete` with the assignment ID and reply only for an assignment without Converge work.
 Use `blocked` for blockers and `send` for information.
@@ -140,7 +141,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Follow the rule of the `gap-hunt` item. Read the source yourself, and repeat no claim that the item lists.
   The `act` call that completes the assignment records `gap-hunt-done`.
   `gap-hunt-done` closes the gap hunt. `last: true` closes only a fresh-eye batch.
-  Gap-hunt angles are free-form: use any one-line label.
+  Use `request-against-itself` for conflicting request statements. Use any one-line label for other gaps.
   Handle finder replies for your own gap-hunt claims.
 - **Assertion finder (lens `claims`):** file each load-bearing statement of the artifact as one claim.
   Quote the artifact and name where it says it. `caps.claims` limits the count. Do not widen an assertion at escalate.
@@ -148,6 +149,7 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
+  Refute a repeated settled conflict unless it cites the decision and new grounds. Check deviations from the chosen outcome separately.
   Use `no-refutation` for checked angles that do not refute the claim. Use `attack` only for a refutation.
   Complete all fixed and fresh checks before finder replies. Submit the assigned replies and verdicts once per owner.
   A rejected reply leaves the claim disputed.
@@ -192,7 +194,9 @@ Give finders only the raw request and their own checks before their independent 
 Follow `poll` and `ready`. Check the worker result before reporting completion.
 Compare open claim IDs using the OPEN summary or full JSON. Never infer reopening from truncated problem lists.
 Keep survived, disputed, killed, and unverified status separate from cutoff. Keep follow-ups visible.
-Route rare wrong-output to follow-up before choices or repairs. Start no repair or further review for it alone.
+Follow the current cutoff. Route current explicit failed requirements before rarity; preserve verified fixes.
+Route rare wrong-output follow-ups before choices or repairs.
+Start no repair or further review for that follow-up alone.
 Upheld, refuted, and disputed assertions are not findings or follow-ups. Report a refuted or disputed assertion with its refuting attack.
 For an applied fix-now patch, the caller runs checks and an independent patch review. Record its fix check through the CLI.
 After a failed fix check, the caller reverts within its permissions.

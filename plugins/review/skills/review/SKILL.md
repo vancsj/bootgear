@@ -126,7 +126,7 @@ Restart it after each return except `done`. At `done`, check convergence, the ga
 Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
 Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
-Give each finder the raw request. Give it the author's readings as interpretations open to attack.
+Give each finder the raw request. Keep unsettled author readings open to attack; preserve settled conflicts and their permitted reopening grounds.
 Keep other readers' requirement results private until that finder completes its own check.
 Keep agent rules in run records. Keep delivery obligations for the end of the run.
 Require independent product `review-check` rows while checking, before review completion, even when no findings remain.
@@ -199,8 +199,9 @@ In an advisor brief, ask this for work with a `gap-hunt` item, and name no role.
 ### Report and route findings
 
 Follow Converge cutoff and render. Use the current render for disposition.
-Route follow-ups before choices and repairs. Keep rare wrong-output with its trigger-frequency evidence in follow-up.
-Do not start a repair or another review for rare wrong-output alone.
+Route current explicit failed requirements before rarity; preserve verified fixes. Use the current cutoff and render.
+Route follow-ups before choices and repairs. Keep rare wrong-output follow-ups with their trigger-frequency evidence.
+Start no repair or another review for a rare wrong-output follow-up alone.
 Keep each follow-up's `choice` with it. For each finding with a choice, ask `deputy:ask` before routing.
 Cite answered slugs and report the answer. If deputy is absent, record `no-deputy:not-installed`.
 In Engine, return choices for `review-debate`. Standalone, return them to the user. Keep factual disputes in Converge.

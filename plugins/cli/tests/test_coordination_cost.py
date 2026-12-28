@@ -319,6 +319,23 @@ def test_compact_delivery_lookup_and_coordinate_actions(coordination):
     assert done["assignment"]["status"] == "complete"
 
 
+@include_pi
+def test_main_status_inspects_current_claim_without_worker_exposure(coordination):
+    from .test_coordination_act import CONVERGE, FILE, RUN, Slate, pick
+
+    review = Slate(coordination)
+    work = review.poll("finder")
+    review.act("finder", work, {**pick(work, "file"), **FILE},
+               {**pick(work, "find-run"), **RUN, "result": ["actions[0]"]})
+    report = review.call("main-a", "status", route=CONVERGE)
+    assert report["claims"][0]["claim"] == FILE["claim"]
+    review.call("main-a", "join", review.seats["r1"]["invitation"], participant="r1")
+    before = review.snapshot()
+    review.call("main-a", "lookup", "claim", "F001", participant="r1", error="not delivered")
+    review.call("main-a", "status", route=CONVERGE, participant="r1", error=True)
+    assert review.snapshot() == before
+
+
 def test_interactive_main_wakes_on_new_input_only(tmp_path, monkeypatch):
     from bootgear_cli import coordination as api
     from bootgear_cli import coordination_cli, participant_evidence

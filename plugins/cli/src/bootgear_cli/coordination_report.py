@@ -137,7 +137,10 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
             unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
         else:
             if identity:
-                row["wake"] = clikit.gear_command("cli", "coordination", host=identity["host"]) + " poll"
+                host = identity["host"]
+                row["wake"] = (clikit.gear_command("cli", "coordination", host=host) + " poll"
+                               if identity.get("participant") else
+                               f"Use your cli:gear path to run <gear> --host {host} cli coordination poll")
             blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
 
     result = {"status": "idle", "participants": participants}
