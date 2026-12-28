@@ -55,7 +55,7 @@ class Review:
                     if row["input"]["action"] == kind
                     and all(row["input"].get(key) == value for key, value in match.items()))
 
-    def file(self):
+    def file(self, **top):
         assignment = self.poll("finder")
         action = self.action(assignment, "file")
         batch = [{**action, "loc": "example.py:1", "claim": "The caller returns its value",
@@ -65,7 +65,7 @@ class Review:
             if value["action"] == "find-run":
                 batch.append({**value, **{key: val for key, val in CHECK.items() if key != "evidence"},
                               "result": ["actions[0]"] if value["lens"] == action["lens"] else "none"})
-        return self.act("finder", assignment, *batch)["claims"][0]["claim"]
+        return self.act("finder", assignment, *batch, **top)["claims"][0]["claim"]
 
     def attack(self, seat="r1", fresh=False):
         assignment = self.poll(seat)

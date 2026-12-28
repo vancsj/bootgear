@@ -106,8 +106,8 @@ Run Converge `act --input FILE` in a separate command tool call. It completes th
 A refusal names every problem and writes nothing. Correct the batch and run it again.
 Send an empty `actions` list when the work found zero claims. Add `"reply"` for the receiver when needed.
 Add `"complete": false` only to save part of the work and keep the assignment open.
-Poll returns unread messages before assignments.
-Use `poll --ack` with the message ID to acknowledge delivery. It does not close an assignment.
+Poll returns all unread messages before assignments.
+Use one `poll --ack` with the exact returned `message_id` value. It does not close an assignment.
 Use `complete` with the assignment ID and reply only for an assignment without Converge work.
 Use `blocked` for blockers and `send` for information.
 Use `send` for questions to main. Never ask the end user from an advisor seat.
@@ -115,11 +115,12 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 ### Keep main polling and resume ready owners
 
 - Main keeps exactly one printed waiting poll active during coordinated work.
-- Acknowledge returned message IDs and handle the returned work. Restart the wait unless main receives `done`.
+- Collect the current tool wait before another poll, including an acknowledgement.
+  Acknowledge the exact returned `message_id` value once. Handle every message, then restart unless main receives `done`.
 - At `done`, check `converged`, verify the gate and read the render before finishing. Include any disputed claims.
 - Native participants follow the printed poll step after joining, resuming, and each action.
   End the idle turn when Gear says so. Waiting participants count against native capacity.
-- Follow a `retry` result with another poll. Keep the requester wait active while its wait time remains.
+- Follow a `retry` result with the next printed poll after the current tool wait completes.
 - Main follows blocked-work results for assignments, unassigned ready actions, and unread deliveries.
 - Resume each confirmed inactive owner from the seat table. Try resume before replacement. Keep its seat and independent role.
 - Follow native status refresh requests. Report failed tools with their diagnostics and follow the printed recovery step.
@@ -244,7 +245,7 @@ Use the long foreground wait for eligible interactive main sessions and native s
 For streamed or unknown main sessions, use the background wait.
 With eligible cache and capacity evidence, natives end after two consecutive empty waits.
 Otherwise, end idle turns and let main resume the saved owner.
-Collect a backgrounded poll once before another poll starts.
+Collect the current poll result before another poll, including an acknowledgement.
 Call ListAgents when Gear requests a status check. If unavailable, check completion notifications.
 Wait for running agents. If an agent ended or the full list omits it, use SendMessage with its saved ID.
 Install missing `cli@bootgear` through the host.
@@ -257,7 +258,7 @@ Give each agent only its own full join command. Check completion notifications f
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions for the foreground poll. Keep the same poll when input arrives.
+Follow the printed Codex wait instructions. Keep the same poll when input arrives; collect its result before another poll.
 Main runs the heartbeat for its own seat. A native sub-agent runs none and starts no background task.
 Run native polls without a wait.
 Resume an ended participant from the seat table with host messaging to its agent ID.
@@ -276,7 +277,7 @@ Read-only workers use `bootgear_gear` with an argument array for coordination, C
 Answer a worker through `bootgear_worker_answer` with its original worker ID and question ID.
 Pass the batch object as `input` for `act --input -`. Workers poll without a wait.
 The Pi extension runs the main heartbeat and waiting poll. Do not start duplicate waits.
-Handle each returned message. Use a single poll with --ack to acknowledge a delivery.
+Handle every returned message. Use one foreground `poll --ack` with the exact returned `message_id` value.
 For a full status refresh omit the worker ID. A completed worker turn can leave review work open.
 Read-only workers pass ["cli","coordination","poll"] to bootgear_gear. Gear supplies the executable and host.
 Set a requested concurrency limit with bootgear_worker_limit before starting workers. Keep listener terminals visible.

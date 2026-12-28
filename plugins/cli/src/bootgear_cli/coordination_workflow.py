@@ -251,21 +251,24 @@ def _checked_plan(current: Record, request: Record | None, result: _PlanResult) 
 
 
 def _pending(store: Store, acknowledge: str | None = None) -> Record | None:
+    from bootgear_cli import coordination_delivery
+
     deliveries = [row for row in store.state["deliveries"] if row["recipient"] == store.seat]
     if acknowledge:
-        if not re.fullmatch(r"m[1-9][0-9]*", acknowledge):
-            clikit.refuse("poll --ack takes a message ID such as m1")
-        item = next((row for row in deliveries if row["body"]["message_id"] == acknowledge), None)
-        if item is None:
+        if not re.fullmatch(r"m[1-9][0-9]*(?:,m[1-9][0-9]*)*", acknowledge):
+            clikit.refuse("poll --ack takes a message ID or comma-separated IDs such as m1,m2")
+        identifiers = set(acknowledge.split(","))
+        items = [row for row in deliveries if row["body"]["message_id"] in identifiers]
+        if len(items) != len(identifiers):
             clikit.refuse("message does not belong to the polling seat")
-        item["ack"] = True
-    communication = {"message", "blocked", "result"}
-    unread = next((row["body"] for row in deliveries if not row["ack"]
-                   and row["body"]["kind"] in communication), None)
-    if unread is None:
-        unread = next((row["body"] for row in deliveries if not row["ack"]
-                       and row["body"]["kind"] == "assignment"), None)
-    return unread or store.open_assignment()
+        for item in items:
+            item["ack"] = True
+    unread = [row["body"] for row in deliveries if not row["ack"]
+              and row["body"]["kind"] in coordination_delivery.COMMUNICATION]
+    if unread:
+        return coordination_delivery.communication_batch(unread)
+    return next((row["body"] for row in deliveries if not row["ack"]
+                 and row["body"]["kind"] == "assignment"), None) or store.open_assignment()
 
 
 def validate_ack(caller: Caller, acknowledge: str | None) -> None:
@@ -412,7 +415,8 @@ def close_completion(store: Store, assignment: Record, message: str | None, work
         if delivery["body"]["message_id"] == assignment["message_id"]:
             delivery["ack"] = True
             break
-    store.delivery(assignment["receiver_seat"], "result", {**summary, "message": message})
+    if "slate" not in assignment or assignment["receiver_seat"] != "main" or message:
+        store.delivery(assignment["receiver_seat"], "result", {**summary, "message": message})
     return summary
 
 

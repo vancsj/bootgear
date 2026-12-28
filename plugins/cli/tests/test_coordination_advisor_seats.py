@@ -135,8 +135,10 @@ def test_two_advisor_seats_have_two_launch_commands_and_each_needs_coverage(coor
 
     if inherited:
         assert "r2" not in review.ready()
-        assert review.call("main-a", "poll").get("kind") != "launch"
-        review.call("main-a", "cutoff", route=CONVERGE)
+        cutoff = review.call("main-a", "poll")
+        assert cutoff["work"]["phase"] == "cutoff"
+        review.call("main-a", "act", "--input", "-", route=CONVERGE,
+                    body=batch_body(cutoff, [review.action(cutoff, "cutoff")]))
         assert review.call("main-a", "gate", route=CONVERGE)["ok"]
         review.call("main-a", "finish", route=CONVERGE)
         return

@@ -75,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--offset", type=int, default=0, help="UTF-8 byte offset from the preceding page")
             command.add_argument("--presentation", type=int, default=0, help="work presentation number returned by poll")
         if name == "poll":
-            command.add_argument("--ack", help="acknowledge a message ID such as m1")
+            command.add_argument("--ack", help="acknowledge the returned message IDs, such as m1,m2")
             command.add_argument("--wait", type=_duration, default=0,
                                  help="time to wait for work in seconds")
         if name == "heartbeat":
@@ -228,6 +228,10 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
     duration = (coordination_wait.seconds(snapshot, caller.host, native=bool(caller.participant))
                 if snapshot is not None else None)
     step = _step(command, result, caller, program)
+    if (step and snapshot is not None and caller.participant is None and not _managed_main(caller)
+            and coordination.poll_command(program) in step and coordination_poll.valid(snapshot, time.monotonic())[0]):
+        return (step.partition(coordination.poll_command(program))[0].removesuffix("restore ").removesuffix("resume ")
+                + "collect the existing poll task's completion before another poll or acknowledgement")
     if duration and step:
         if caller.participant and result.get("status") == "idle":
             step = f"{program} poll --wait {duration}"
@@ -238,7 +242,7 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
         if f"{program} poll --wait {duration}" in step:
             return (f"{step}. Run it in the foreground with timeout {duration * 1000 + 50000}. "
                 "If user input moves it to the background, collect that task's completion once. "
-                "Do not start another live poll. Poll again for any unacknowledged delivery.")
+                "After it completes, acknowledge its exact message IDs with the next poll.")
     if step and caller.participant is None and coordination.poll_command(program) in step:
         how = coordination.poll_how(caller.host)
         return f"{step}. {how}" if how else step

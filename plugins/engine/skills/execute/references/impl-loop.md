@@ -12,7 +12,8 @@ At each entry into `impl`, do these steps in order.
 3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
    When a lock exists, run the check command. Do not lock again at entry. Follow Invariant change if the check fails.
    Lock again only after the user approves a change in Invariant change.
-4. Keep exactly one printed waiting poll active. Restart it after each return. Acknowledge each returned message ID.
+4. Keep exactly one printed waiting poll active. Collect its result before another poll.
+   Use one `poll --ack` with the exact returned `message_id` value, then restart unless Gear returns `done`.
 
 ```text
 <gear> --host <host> cli coordination reserve impl impl

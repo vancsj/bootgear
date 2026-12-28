@@ -25,8 +25,7 @@ def _close_empty(call):
     first = call("main-a", "poll")
     call("main-a", "act", "--input", "-", route=CONVERGE,
          body=batch_body(first, [assignment_actions(first)[0]["input"]]))
-    result = call("main-a", "poll")
-    return call("main-a", "poll", "--ack", result["message_id"])
+    return call("main-a", "poll")
 
 
 @include_pi

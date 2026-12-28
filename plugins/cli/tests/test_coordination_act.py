@@ -416,7 +416,7 @@ def test_incomplete_batch_keeps_the_assignment_open_and_the_full_batch_dedupes(c
 
 
 @include_pi
-def test_main_completes_its_assignment_and_reads_the_result_on_the_next_poll(coordination):
+def test_main_completes_its_assignment_and_polls_done_without_a_routine_result(coordination):
     review = Slate(coordination)
     assignment = review.cutoff_work()
     done = review.call("main-a", "act", "--input", "-", route=CONVERGE,
@@ -424,7 +424,7 @@ def test_main_completes_its_assignment_and_reads_the_result_on_the_next_poll(coo
     assert done["assignment"]["status"] == "complete" and "next_work" not in done
     assert "poll --wait 3000" in done["next"]
     result = review.call("main-a", "poll")
-    assert result["kind"] == "result" and result["assignment_id"] == assignment["assignment_id"]
+    assert result["status"] == "done"
 
 
 @include_pi

@@ -228,7 +228,7 @@ def test_correction_refusals_preserve_workflow_files(coordination, failure):
 
 def test_abort_retires_unread_results_from_completed_source_assignments(coordination):
     review = Review(coordination)
-    review.file()
+    review.file(reply="Check the caller before closing")
     pending = review.poll("r1")
     before = state(review)
     [completed] = [row for row in before["assignments"].values() if row["status"] == "complete"]

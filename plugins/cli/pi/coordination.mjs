@@ -59,7 +59,7 @@ export function pollInbox() {
       else if (pending.get("status")?.status === "done") pending.delete("status")
       if (state.poll && state.unread) {
         for (const key of pending.keys())
-          if (key !== "status" && !state.unread.includes(key)) pending.delete(key)
+          if (key !== "status" && !key.split(",").some(id=>state.unread.includes(id))) pending.delete(key)
       }
     },
     take() {

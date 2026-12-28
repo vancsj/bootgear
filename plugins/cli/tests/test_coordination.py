@@ -336,15 +336,13 @@ def test_all_communication_kinds_keep_order_before_assignments(coordination):
 
     first = call("main-a", "poll")
     second = call("main-a", "poll", "--ack", first["message_id"])
-    third = call("main-a", "poll", "--ack", second["message_id"])
-    fourth = call("main-a", "poll", "--ack", third["message_id"])
 
-    assert (first["kind"], first["message_id"]) == ("message", message["message_id"])
-    assert (second["kind"], second["message_id"]) == ("blocked", blocker["message_id"])
-    assert (third["kind"], third["message_id"]) == ("result", f"m{int(blocker['message_id'][1:]) + 1}")
-    assert fourth["kind"] == "assignment"
-    assert fourth["assignment_id"] == older["assignment_id"]
-    assert fourth["status"] == "open"
+    assert [(row["kind"], row["message_id"]) for row in first["messages"]] == [
+        ("message", message["message_id"]), ("blocked", blocker["message_id"]),
+        ("result", f"m{int(blocker['message_id'][1:]) + 1}")]
+    assert second["kind"] == "assignment"
+    assert second["assignment_id"] == older["assignment_id"]
+    assert second["status"] == "open"
 
 
 def test_owner_can_repeat_delivery_ack_without_completing_assignment(coordination):
@@ -597,10 +595,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     assert (root / "main-a" / "slates" / f"{one['slate']}.jsonl").is_file()
     two = call("main-a", *init, route=converge)
     assert two["slate"] != one["slate"]
-    result = call("main-a", "poll")
-    assert result["kind"] == "result"
-    assert result["assignment_id"] == first["assignment_id"]
-    next_work = call("main-a", "poll", "--ack", result["message_id"])
+    next_work = call("main-a", "poll")
     assert next_work["slate"] == two["slate"]
     assert next_work["assignment_id"] != first["assignment_id"]
 
@@ -711,9 +706,10 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
     assert [event["event"] for event in workflow] == ["find-run", "gap-hunt-done"]
 
     delivered = call("main-a", "poll")
-    assert delivered["assignment_id"] == gap["assignment_id"]
+    assert delivered["work"]["phase"] == "cutoff"
     call.plan("advisor", "Check another unrelated design")
-    next_work = call("main-a", "poll", "--ack", delivered["message_id"])
+    next_work = call("main-a", "poll")
+    assert next_work["assignment_id"] == delivered["assignment_id"]
     assert next_work.get("work", {}).get("phase") == "cutoff", next_work
 
 
@@ -989,8 +985,7 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
                     if row["input"]["action"] == "find-run")
     coverage.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
     call("main-a", "act", "--input", "-", body=batch_body(finding, [coverage]), participant="finder", route=converge)
-    result = call("main-a", "poll")
-    launch = call("main-a", "poll", "--ack", result["message_id"])
+    launch = call("main-a", "poll")
     ready = next(row for row in call("main-a", "status", route=converge)["ready"] if row["seat"] == "gap-hunter")
     assert launch == {"kind": "launch", "status": "ready", "seat": "gap-hunter", "invitation": ready["invitation"],
                       "next": f"start-advisor gap-hunter {ready['invitation']}; after success run "
@@ -1234,9 +1229,7 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         action.update(tell="Read sample", searches="Read sources", positive_control="Read control", result="none")
         call("main-a", "act", "--input", "-", body=batch_body(finding, [action]), participant="finder",
              route=converge)
-        result = call("main-a", "poll")
-        assert result["assignment_id"] == finding["assignment_id"]
-        next_step = call("main-a", "poll", "--ack", result["message_id"])
+        next_step = call("main-a", "poll")
         if visit == 1:
             assert next_step["kind"] == "launch"
             call("advisor-a", "join", next_step["next"].split()[-1])
@@ -1250,12 +1243,13 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         assert gap["work"]["scope"] == {"artifact": str(artifact.resolve()), "brief": str(brief.resolve())}
         call("advisor-a", "act", "--input", "-", body=batch_body(gap, []), route=converge)
         result = call("main-a", "poll")
-        assert result["assignment_id"] == gap["assignment_id"]
-        call("main-a", "cutoff", route=converge)
+        assert result["work"]["phase"] == "cutoff"
+        call("main-a", "act", "--input", "-", body=batch_body(result, [assignment_actions(result)[0]["input"]]),
+             route=converge)
         assert call("main-a", "gate", route=converge)["ok"]
         call("main-a", "finish", route=converge)
         started = time.monotonic()
-        finished = call("main-a", "poll", "--ack", result["message_id"], "--wait", "30", in_process_wait=True)
+        finished = call("main-a", "poll", "--wait", "30", in_process_wait=True)
         assert time.monotonic() - started < 15
         assert finished["status"] == "idle", finished
         assert " init " not in finished["next"] and "poll --wait" not in finished["next"]
@@ -1644,6 +1638,7 @@ def test_main_reports_every_unassigned_ready_owner(coordination, tmp_path):
     assert result["status"] == "blocked", result
     assert {row["seat"] for row in result["blocked"]} == {"finder", "finder-2"}
     assert all(row["subjects"] for row in result["blocked"])
+    assert all("wake" not in row for row in result["blocked"])
     state = json.loads((root / "main-a" / "store.json").read_text())
     assert state["records"]["assignments"] == {}
 
@@ -1750,8 +1745,9 @@ def test_pi_managed_poll_allows_foreground_delivery_and_ack(coordination, monkey
     caller = store_api.Caller(root, "main-a", host, None)
     with coordination_poll.Pulse(caller, 300, 5):
         sent = call("main-a", "send", "main", "ready", participant="finder")
+        question = call("main-a", "send", "main", "question", participant="finder")
         message = call("main-a", "poll")
-        assert message["message_id"] == sent["message_id"]
+        assert message["message_id"] == sent["message_id"] + "," + question["message_id"]
         assert call("main-a", "poll", "--ack", message["message_id"])["status"] == "idle"
         assert participant_evidence.poll_valid(store_api.observe(caller))[0]
 
@@ -1780,17 +1776,20 @@ def test_pi_main_hook_reports_pending_work_without_repeated_reminders(coordinati
 
 
 @include_pi
-def test_done_wakes_main_after_result(coordination):
+@pytest.mark.parametrize("reply", [None, "Decision needs approval"])
+def test_done_wakes_main_after_result(coordination, reply):
     root, call, host = coordination
     route = ("converge", "converge")
     call("main-a", "init")
     call("main-a", "init", "--refuters", "1", "--no-gap-hunt", "--lenses", "example", route=route)
     first = call("main-a", "poll")
-    action = batch_body(first, [assignment_actions(first)[0]["input"]])
+    action = batch_body(first, [assignment_actions(first)[0]["input"]], **({"reply": reply} if reply else {}))
     call("main-a", "act", "--input", "-", route=route, body=action)
-    result = call("main-a", "poll")
-    assert result["kind"] == "result"
-    done = call("main-a", "poll", "--ack", result["message_id"], "--wait", "1")
+    if reply:
+        result = call("main-a", "poll")
+        assert result["kind"] == "result" and result["message"] == reply
+        call("main-a", "poll", "--ack", result["message_id"])
+    done = call("main-a", "poll", "--wait", "1")
     assert done["status"] == "done"
     assert "converged" in done["next"] and "--wait" not in done["next"]
     assert call("main-a", "poll")["status"] == "done"

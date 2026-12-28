@@ -15,6 +15,12 @@ CHOICES = {"stance": ["rebut", "withdraw"], "verdict": ["accept-reply", "reject-
 COMMUNICATION = {"message", "blocked", "result"}
 
 
+def communication_batch(messages):
+    """Keep one delivery or return the batch with its exact acknowledgement IDs."""
+    return (messages[0] if len(messages) == 1 else
+            {"kind": "messages", "message_id": ",".join(row["message_id"] for row in messages), "messages": messages})
+
+
 def _text(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -189,10 +195,11 @@ def _lookup(store, kind, identifier, offset, presentation):
               and assignment["executor_seat"] == store.seat and key in assignment.get("presentations", {})]
     value = None
     if kind == "delivery":
-        value = next((row["body"] for row in store.state["deliveries"]
-                      if row["body"]["message_id"] == identifier and row["body"]["kind"] in COMMUNICATION
-                      and row.get("paged_for", {}).get(store.seat)
-                      == store.state["seats"][store.seat]["generation"]), None)
+        identifiers = identifier.split(",")
+        messages = [row["body"] for row in store.state["deliveries"]
+                    if row["body"]["message_id"] in identifiers and row["body"]["kind"] in COMMUNICATION
+                    and row.get("paged_for", {}).get(store.seat) == store.state["seats"][store.seat]["generation"]]
+        value = communication_batch(messages) if len(messages) == len(identifiers) else None
     elif kind == "report":
         value = active.get("reports", {}).get(key, {}).get(identifier) if active else None
     elif kind in {"work", "result"}:
@@ -239,13 +246,14 @@ def bounded_report(caller, data):
     if len(_text(data).encode()) <= 10500:
         return data
     with coordination.transaction(caller) as store:
-        delivery = next((row for row in store.state["deliveries"] if row["body"] == data
+        deliveries = [row for row in store.state["deliveries"] if row["body"] in data.get("messages", [data])
                          and row["body"]["kind"] in COMMUNICATION
                          and (row["recipient"] == store.seat or row["body"].get("sender_seat") == store.seat
-                              or row["body"].get("seat") == store.seat)), None)
-        if delivery is not None:
-            delivery.setdefault("paged_for", {})[store.seat] = store.state["seats"][store.seat]["generation"]
-            return {"kind": "delivery", "id": data["message_id"], **page(_text(delivery["body"]), 0)}
+                              or row["body"].get("seat") == store.seat)]
+        if deliveries:
+            for delivery in deliveries:
+                delivery.setdefault("paged_for", {})[store.seat] = store.state["seats"][store.seat]["generation"]
+            return {"kind": "delivery", "id": data["message_id"], **page(_text(data), 0)}
         active = coordination.active_slate(store)
         if active is None:
             return data

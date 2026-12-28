@@ -136,6 +136,8 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
                 row["recovery"] = f"check the advisor session for seat {seat}. Resume it if it stopped"
             unknown.append({**row, "diagnostic": observation.get("diagnostic") or "participant status is unknown"})
         else:
+            if identity:
+                row["wake"] = clikit.gear_command("cli", "coordination", host=identity["host"]) + " poll"
             blocked.append({**row, "last_poll_age": age, "stale": age is not None and age > 600})
 
     result = {"status": "idle", "participants": participants}
@@ -198,6 +200,8 @@ def lines(result: coordination.Record, *, include_next: bool = True) -> list[str
                       f"pending: {row['pending']}; "
                       f"owes: {_owes(row['subjects'])}; {age}{flag}")
         output.append(f"recovery: {row['recovery']}")
+        if row.get("wake"):
+            output.append(f"wake: {row['seat']}: {row['wake']}")
     for row in result.get("unknown", []):
         output.append(f"unknown: {row['seat']} pending: {row['pending']}: {row['diagnostic']}; {row['recovery']}")
     output.extend(f"main: open work: {subject}" for subject in result.get("main_work", []))

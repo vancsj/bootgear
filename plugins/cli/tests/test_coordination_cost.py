@@ -5,7 +5,10 @@ from __future__ import annotations
 import fcntl
 import io
 import json
+import os
+import shlex
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +21,89 @@ from .test_coordination import (
 )
 
 __all__ = ["coordination"]
+
+
+@include_pi
+def test_unread_batch_ack_preserves_late_messages_and_rejects_foreign_ids(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    invite = call("main-a", "reserve", "reader", "advisor")["invitation"]
+    call("advisor-a", "join", invite)
+    work = call.plan("main", "Make the decision")
+    sent = call("advisor-a", "send", "main", "First question")
+    blocked = call("advisor-a", "blocked", "Missing input")
+    batch = call("main-a", "poll")
+    assert [row["message_id"] for row in batch["messages"]] == [sent["message_id"], blocked["message_id"]]
+    assert call("main-a", "poll") == batch
+    prose = call("main-a", "poll", prose=True)
+    assert f"--ack {batch['message_id']}" in prose.split("next: ")[-1]
+    assert all(row["message"] in prose for row in batch["messages"])
+    late = call("advisor-a", "send", "main", "Late question")
+    foreign = call("main-a", "send", "reader", "Private input")
+    index = root / "main-a" / "store.json"
+    before = index.read_bytes()
+    call("main-a", "poll", "--ack", batch["message_id"] + "," + foreign["message_id"], error="does not belong")
+    assert index.read_bytes() == before
+    assert call("main-a", "poll", "--ack", batch["message_id"])["message_id"] == late["message_id"]
+    assert call("main-a", "poll", "--ack", batch["message_id"])["message_id"] == late["message_id"]
+    assert call("main-a", "poll", "--ack", late["message_id"])["assignment_id"] == work["assignment_id"]
+
+
+@include_pi
+def test_live_wait_owns_next_poll_after_send(coordination):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_poll
+
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "reader", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    main = api.Caller(root, "main-a", host, None)
+    with coordination_poll.Pulse(main, 300, 5):
+        result = call("main-a", "send", "reader", "Read the current work")
+        assert "poll --wait" not in result["next"]
+        call("main-a", "poll", error="poll heartbeat is already fresh")
+    assert "poll --wait" in call("main-a", "send", "reader", "Read the next work")["next"]
+
+
+@include_pi
+@pytest.mark.real_gear
+def test_all_due_wakes_route_to_joined_seats(coordination):
+    root, call, host = coordination
+    call("main-a", "init")
+    for seat in ("reader", "finder"):
+        invite = call("main-a", "reserve", seat, "finder")["invitation"]
+        call("main-a", "join", invite, participant=seat)
+        call.plan(seat, "Read the change")
+    call("main-a", "poll")
+    _finish_native_refresh(root, host, {"reader": "ended", "finder": "ended"})
+    report = call("main-a", "poll")
+    assert {row["seat"] for row in report["blocked"]} == {"reader", "finder"}
+    for row in report["blocked"]:
+        argv = shlex.split(row["wake"])
+        assert argv[1:3] == ["--host", host]
+        assert argv[-3:] == ["cli", "coordination", "poll"]
+        assert Path(argv[0]).is_file()
+        assert os.access(argv[0], os.X_OK)
+        work = call("main-a", *argv[-1:], participant=row["identity"]["participant"])
+        assert work["executor_seat"] == row["seat"]
+
+
+@include_pi
+def test_live_wait_owns_converge_status_next(coordination):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_poll
+
+    from .test_coordination_act import CONVERGE, Slate
+
+    review = Slate(coordination)
+    main = api.Caller(review.root, "main-a", review.host, None)
+    with coordination_poll.Pulse(main, 300, 5):
+        for prose in (False, True):
+            result = review.call("main-a", "status", review.slate, route=CONVERGE, prose=prose)
+            step = result.split("next: ")[-1] if prose else result["next"]
+            assert "cli coordination poll" not in step
+
 
 
 @include_pi
@@ -362,6 +448,9 @@ def test_large_work_pages_remain_bounded_and_recover_every_character(coordinatio
 
 @include_pi
 def test_staged_owner_gets_a_launch_after_capacity_returns(coordination, monkeypatch):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_poll
+
     from .test_coordination_act import FILE, RUN, Slate, pick
 
     monkeypatch.setenv("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "1")
@@ -371,6 +460,11 @@ def test_staged_owner_gets_a_launch_after_capacity_returns(coordination, monkeyp
     staged = review.call("main-a", "reserve", "r1", "r1")
     assert staged["status"] == "staged" and "invitation" not in staged
     assert "poll --wait" in staged["next"]
+    main = api.Caller(review.root, "main-a", review.host, None)
+    with coordination_poll.Pulse(main, 300, 5):
+        staged = review.call("main-a", "reserve", "r1", "r1")
+        assert staged["recovery"] in staged["next"]
+        assert "poll --wait" not in staged["next"]
     assignment = review.poll("finder")
     review.act("finder", assignment, {**pick(assignment, "file"), **FILE},
                {**pick(assignment, "find-run"), **RUN, "result": ["actions[0]"]})
@@ -455,7 +549,7 @@ def test_replacement_gets_definitions_again_and_old_owner_loses_lookup(coordinat
 
 
 @pytest.mark.parametrize("kind,reader", [
-    ("large", "finder"), ("assignment", "finder"), ("history", None), ("history", "finder"),
+    ("large", "finder"), ("batch", "finder"), ("assignment", "finder"), ("history", None), ("history", "finder"),
 ])
 @include_pi
 def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordination, kind, reader):
@@ -483,6 +577,8 @@ def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordin
         return
     message = "é\t" * 12000
     call("main-a", "send", "finder", message)
+    if kind == "batch":
+        call("main-a", "send", "finder", "Another question")
     result = call("main-a", "poll", participant="finder")
     assert len(json.dumps(result, ensure_ascii=False).encode()) <= 16384
     assert result["kind"] == "delivery"
@@ -492,12 +588,17 @@ def test_large_standalone_delivery_stays_bounded_and_lookup_is_read_only(coordin
     while page["next_offset"] is not None:
         page = call("main-a", "lookup", "delivery", result["id"], "--offset", str(page["next_offset"]), participant="finder")
         text += page["text"]
-    assert json.loads(text)["message"] == message
+    recovered = json.loads(text)
+    assert (recovered["messages"][0] if kind == "batch" else recovered)["message"] == message
+    if kind == "batch":
+        assert recovered["messages"][1]["message"] == "Another question"
+        assert recovered["message_id"] == result["id"]
     assert (root / "main-a" / "store.json").read_bytes() == before
 
 
 @include_pi
-def test_standalone_pages_require_exposure_by_this_occupant_generation(coordination):
+@pytest.mark.parametrize("batched", [False, True])
+def test_standalone_pages_require_exposure_by_this_occupant_generation(coordination, batched):
     root, call, _ = coordination
     call("main-a", "init")
     for seat in ("reader", "other"):
@@ -505,6 +606,8 @@ def test_standalone_pages_require_exposure_by_this_occupant_generation(coordinat
         call("main-a", "join", invite, participant=seat)
     message = "é\tVisible only to this reader.\n" * 1500
     identifier = call("main-a", "send", "reader", message)["message_id"]
+    if batched:
+        identifier += "," + call("main-a", "send", "reader", "Second question")["message_id"]
     index = root / "main-a" / "store.json"
     before = index.read_bytes()
     for seat in ("reader", "other"):
@@ -532,7 +635,8 @@ def test_standalone_pages_require_exposure_by_this_occupant_generation(coordinat
         assert page["offset"] == offset
         assert len(json.dumps(page, ensure_ascii=False).encode()) <= 16384
         text += page["text"]
-    assert json.loads(text)["message"] == message
+    recovered = json.loads(text)
+    assert (recovered["messages"][0] if batched else recovered)["message"] == message
     assert index.read_bytes() == before
 
 

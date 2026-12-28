@@ -14,8 +14,8 @@ Only the Converge planner creates tracked assignments. Main uses `send` for mess
 Use the approved launcher and give it the seat invitation.
 
 Start the background heartbeat. Keep exactly one printed requester waiting poll active during coordinated work.
-After each return, start the next poll. Handle messages before assignments.
-Use `poll --ack mN` to acknowledge delivery. Acknowledgement does not complete work.
+Collect the current tool wait before another poll. Handle every returned message before assignments.
+Use one `poll --ack` with the exact returned `message_id` value. Acknowledgement does not complete work.
 Use `complete aN` to close an assignment without Converge work. The owner can repeat an acknowledgement.
 Main messages include context and whether action is needed.
 Keep shared seats until the owning workflow ends. To stop an advisor, release its seat.
@@ -25,7 +25,7 @@ The seat keeps open assignments and unread messages.
 
 Use `join <invitation>` to take the seat.
 Follow the printed waiting poll. Poll again after an empty result or a `retry` result.
-Poll returns messages before assignments. Acknowledge delivery with its `mN` ID.
+Poll returns all unread messages before assignments. Acknowledge them once with the exact returned `message_id` value.
 Resume open work after an interruption. Acknowledgement does not close an assignment.
 Close work with the command that poll prints. Include your reply in that call. It returns your next work.
 Converge work closes with `act`. Other work keeps `complete aN`.
@@ -33,7 +33,7 @@ Run the root heartbeat in the background, independent of poll. Restart it when i
 Use `send` to ask main a question. Use `blocked` when work cannot proceed.
 Never ask the end user in listening mode.
 Use `send` for context or reminders. State whether the recipient must act.
-Run poll after compaction. End the turn when poll returns `stopped`.
+After compaction, collect any current tool wait before polling. End the turn when poll returns `stopped`.
 Poll returns `stopped` when two conditions hold. Main has had no activity or poll past the restart grace. The advisor has no open work.
 A main heartbeat alone does not count as activity.
 
@@ -47,14 +47,14 @@ Report a missing launcher or host to the requester.
 ## Claude Code
 
 Follow the printed poll duration, timeout, and foreground or background instruction.
-Collect a backgrounded poll once before another poll starts.
+Collect the current poll result before another poll, including an acknowledgement.
 
 ## Codex
 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions for the foreground poll. Keep the same poll when input arrives.
+Follow the printed Codex wait instructions. Keep the same poll when input arrives; collect its result before another poll.
 
 ## Pi
 

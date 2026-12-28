@@ -23,7 +23,8 @@ Reuse the recorded seats. The consumer starts a deferred advisor when its first 
 Use the same seat to resume a stale participant. Replace its participant only when resume fails.
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
 During coordinated work, main keeps exactly one printed waiting poll active.
-Restart it after each return except `done`. At `done`, complete the slate checks before the next stage.
+Collect the current tool wait before another poll. Acknowledge all returned messages once with the exact `message_id` value.
+Restart after each return except `done`. At `done`, complete the slate checks before the next stage.
 Resume confirmed inactive native owners by saved seat ID, including owners of ready work without an assignment.
 Native participants follow Gear's printed waiting or idle-exit step. Keep advisor listeners and heartbeats active.
 For an independent request reader, pass the run ID and session directory before code. No review slate is required.
@@ -204,14 +205,14 @@ For missing sibling skills, report `cli:setup` for `engine`. Resume after setup 
 ### Claude Code
 
 Follow the printed poll duration, timeout, and foreground or background instruction.
-Collect a backgrounded poll once before another poll starts.
+Collect the current poll result before another poll, including an acknowledgement.
 
 ### Codex
 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions for the foreground poll. Keep the same poll when input arrives.
+Follow the printed Codex wait instructions. Keep the same poll when input arrives; collect its result before another poll.
 
 ### Pi
 

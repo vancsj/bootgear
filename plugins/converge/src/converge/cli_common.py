@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
-from bootgear_cli import coordination
+from bootgear_cli import coordination, coordination_cli
 from bootgear_cli.clikit import (
     Catalog,
     Refusal,
@@ -237,8 +237,12 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
                 return correction.recovery(slate)["command"]
         if phase == "cutoff" and saved and (active is None or active["id"] != slate.slate_id):
             return CATALOG.command(f"cutoff {shlex.quote(slate.slate_id)}")
-        return (f"{gear_command('converge', 'converge')} render" if phase == "done"
-                else f"{gear_command('cli', 'coordination')} poll")
+        if phase == "done":
+            return f"{gear_command('converge', 'converge')} render"
+        if _coordinated(args):
+            return coordination_cli.render("send", {}, coordination.Caller.from_environment(),
+                                           gear_command("cli", "coordination"))[2] or ""
+        return f"{gear_command('cli', 'coordination')} poll"
     if phase == "find":
         return _MISSING + _step(args, "coverage")
     if phase == "done":

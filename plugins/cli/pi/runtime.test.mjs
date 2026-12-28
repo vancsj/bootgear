@@ -109,6 +109,9 @@ test("coordination ignores elapsed drift and reports a replaced owner",async()=>
 for (const [name, pending, state, retained] of [
   ["acknowledged", {message_id:"m1"}, {poll:false}, false],
   ["refreshed", {message_id:"m1"}, {poll:true,unread:["m1"]}, true],
+  ["batch refreshed", {message_id:"m1,m2"}, {poll:true,unread:["m1","m2"]}, true],
+  ["batch partly acknowledged", {message_id:"m1,m2"}, {poll:true,unread:["m2"]}, true],
+  ["batch acknowledged", {message_id:"m1,m2"}, {poll:true,unread:["m3"]}, false],
   ["completed", {status:"done"}, {poll:false,unread:[]}, false],
   ["reopened", {status:"done"}, {poll:true,unread:[]}, false],
 ]) {
