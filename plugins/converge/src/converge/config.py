@@ -29,7 +29,6 @@ DEFAULTS: dict[str, Any] = {
         "lenses": {"default": {
             "attack_if": [
                 {"reach": ["normal", "crafted"], "impact": ["security", "data-loss", "wrong-output"]},
-                {"reach": ["normal", "crafted"], "tier": ["reproduced"]},
             ],
             "report_if": [
                 {"status": ["survived", "disputed"], "reach": ["normal", "crafted"],
@@ -48,9 +47,9 @@ DEFAULTS: dict[str, Any] = {
     "steps": {"escalate": True, "gap_hunt": True, "cut": "both"},
     "parallelism": model.DEFAULT_PARALLELISM.copy(),
 }
-# The Claude base layer also gives the native gap hunter a strong profile; the other hosts
-# use the session model. A higher layer merges its keys into the profile; `null` removes it.
-CLAUDE_NATIVE_PROFILES = {model.GAP_HUNTER: {"model": "opus", "effort": "high"}}
+# Higher layers override these profiles; `null` removes a profile.
+CLAUDE_NATIVE_PROFILES = {seat: {"model": "opus", "effort": "high"}
+                          for seat in (model.GAP_HUNTER, "cutter")}
 SCHEMA = {
     "cutoff": ("report_rules", "lenses", "rereview", "cheap", "difficulty_basis"),
     "caps": ("cut_rounds", "per_lens", "agents", "checks_per_batch", "fresh_eye", "batch_items", "claims"),

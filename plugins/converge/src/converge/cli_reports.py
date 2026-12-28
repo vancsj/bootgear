@@ -157,6 +157,7 @@ def cmd_status(args: argparse.Namespace) -> None:
             "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
             "cutoff": cutoff, "agents": agents, "agent_cap": slate.agent_cap,
             "parallelism": slate.parallelism,
+            **({"review_context": slate.events[0]["review_context"]} if "review_context" in slate.events[0] else {}),
             "task_config": slate.task_config,
             "gap_hunt_done": slate.gap_hunt_done,
             "phase": phase, "steps": slate.config["steps"], "caps": slate.config["caps"],

@@ -48,7 +48,8 @@ Never pass lens `claims`. The mode adds it.
 For an active slate, resume through `poll`.
 
 Use the returned seats, invitations, and native profiles. Give each invitation only to its participant.
-Use native model and effort profiles as guidance. Keep each participant for its reply work.
+Use native model and effort profiles as guidance. On Codex and Pi, use the strongest host model for the cutter.
+Never choose a cutter smaller than main. Explicit user profiles win. Keep each participant for its reply work.
 Use `advisor:advisor` for an advisor seat. Follow the approved launch from requester `poll`.
 When opening the slate, pass `--artifact` and `--advisor-brief` for the advisor.
 One advisor brief serves every advisor seat. Name no role in it.

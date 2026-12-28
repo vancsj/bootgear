@@ -69,12 +69,12 @@ def _resolved(cv: Converge) -> dict:
 @pytest.mark.parametrize("profile", [pytest.param("default", id="host-default"), pytest.param("custom", id="custom-gap"), pytest.param("clear", id="cleared-gap"), pytest.param("r2", id="separate-refuter")])
 def test_only_claude_has_a_default_gap_hunter_profile(cv: Converge, profile: str) -> None:
     default = DEFAULT_GAP_HUNTER if HOST == "claude" else None
-    assert _resolved(cv).get("native_profiles") == ({"gap-hunter": default} if default else None)
+    assert _resolved(cv).get("native_profiles") == ({"gap-hunter": default, "cutter": default} if default else None)
     if profile in ("custom", "clear"):
         layer = cv.project / ".bootgear" / "config" / "converge.yaml"
         layer.parent.mkdir(parents=True)
         layer.write_text(json.dumps({"native_profiles": {"gap-hunter": _profile()}}))
-        assert _resolved(cv)["native_profiles"] == {"gap-hunter": _profile()}
+        assert _resolved(cv)["native_profiles"] == {"gap-hunter": _profile(), **({"cutter": default} if default else {})}
         if profile == "clear":
             layer.write_text('{"native_profiles": {"gap-hunter": null}}')
     cv.init(config={"native_profiles": {"r2": _profile()}} if profile == "r2" else None)

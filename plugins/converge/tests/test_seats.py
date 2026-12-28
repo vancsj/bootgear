@@ -29,6 +29,29 @@ def _init_args(cv: Converge, *extra: str) -> list[str]:
             "--angles", str(cv.angles), "--project-root", str(cv.project), *extra]
 
 
+def test_settled_conflicts_reach_every_role_and_later_slates(cv: Converge) -> None:
+    import yaml
+
+    context = {"conflicts": [{"id": "conflict-1", "quotes": ["Keep every message.", "Hide private messages."],
+                              "input": "A private message arrives.", "chosen": "Hide private messages."}],
+               "reduction_returned": False}
+    path = _settlement(cv, yaml.safe_dump({"review_context": context}))
+    for slate_id in ("s1", "s2"):
+        cv.init(slate_id, "correctness", "orch", "--settlement", str(path))
+        assert json.loads(cv.ok("status", slate_id, "--json").stdout)["review_context"] == context
+        from converge import work
+
+        for role in ("orch", "finder", "r1", "r2", "cutter", "gap-hunter"):
+            public = work.package(ledger.read(cv.path(slate_id), slate_id), role, "claude", requested="main" if role == "orch" else role)
+            assert public["review_context"] == context
+        assert cv.file(slate=slate_id, lens="correctness", claim="An ordinary message is lost.") == "F001"
+    path.write_text(yaml.safe_dump({"review_context": {**context, "conflicts": [{}, {}]}}))
+    refused = cv.ok("init", "s3", "--as", "orch", "--lenses", "correctness", "--angles", str(cv.angles),
+                    "--project-root", str(cv.project), "--settlement", str(path), code=2)
+    assert "conflicts[0]" in refused.stderr and "conflicts[1]" in refused.stderr
+    assert not cv.path("s3").exists()
+
+
 NEXT_FIX = ("next: correct converge_seats or advisor_roles in {path} so they agree, then rerun "
             "init; in an engine run the settlement is fixed: stop blocked and report this refusal")
 

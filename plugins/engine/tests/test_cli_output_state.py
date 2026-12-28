@@ -30,7 +30,7 @@ class CliOutputTest(CliOutputTestCase):
     def test_reading_conflicts_keep_choices_in_recall_and_close(self):
         self._init_run("reading-choice", SETTLEMENT)
         source = self.tmp / "reader-choice.json"
-        source.write_text(json.dumps({"request": "Handle saved state.", "reading": "Read and write state.", "family": "test-author",
+        source.write_text(json.dumps({"request": "Handle saved state. Leave saved state unchanged.", "reading": "Read and write state.", "family": "test-author",
                                       "interpretations": [{"quote": "saved state", "reading": "Read and write state."}]}))
         recorded = self._reading_task("reading", "record", "reading-choice", "--dir", str(self.session_dir),
                               "--input", str(source), "--json", BOOTGEAR_COORDINATION_PARTICIPANT="fresh-reader")
@@ -47,12 +47,26 @@ class CliOutputTest(CliOutputTestCase):
         refused = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
         self.assertNotEqual(refused.returncode, 0)
         data["choices"] = [{"quote": "saved state", "chosen": "Read state.", "alternatives": ["Read and write state."],
-                            "basis": "resolved within the approved read-only scope", "uncertainty": "write behavior remains unspecified"}]
-        data["resolution"] = {key: value for key, value in data["choices"][0].items() if key != "quote"}
+                            "basis": "private-basis-marker", "uncertainty": "write behavior remains unspecified",
+                            "conflict": {"quote": "Leave saved state unchanged.", "input": "A state update arrives.",
+                                         "decided_by": "resolve", "change": "Ask to permit writes."}}]
+        data["resolution"] = {key: value for key, value in data["choices"][0].items() if key not in {"quote", "conflict"}}
         compare.write_text(json.dumps(data))
         result = self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=":host")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["comparison"]["reader"]["family"], "test-other")
+        exported = self._task("session", "read", "reading-choice", "--dir", str(self.session_dir), "--section", "settlement", "--prose")
+        self.assertNotIn("private-basis-marker", exported.stdout)
+        import yaml
+        context = yaml.safe_load(exported.stdout)["review_context"]
+        self.assertEqual(context["conflicts"][0]["quotes"], ["saved state", "Leave saved state unchanged."])
+        self.assertEqual(context["conflicts"][0]["chosen"], "Read state.")
+        self.assertFalse(context["reduction_returned"])
+        decision = self._task("session", "record-decision", "reading-choice", "--dir", str(self.session_dir),
+                              "--mode", "solo", "--summary", "whole-design-return: use the smaller complete design", "--json")
+        self.assertEqual(decision.returncode, 0, decision.stderr)
+        exported = self._task("session", "read", "reading-choice", "--dir", str(self.session_dir), "--section", "settlement", "--prose")
+        self.assertTrue(yaml.safe_load(exported.stdout)["review_context"]["reduction_returned"])
         recall = self._task("session", "recall", "reading-choice", "--dir", str(self.session_dir), "--json")
         self.assertEqual(json.loads(recall.stdout)["readings"]["choices"], data["choices"])
         end = self._task("state", "transition", "reading-choice", "--dir", str(self.session_dir),

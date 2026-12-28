@@ -33,7 +33,7 @@ The report separates findings, small fixes, follow-ups and disproved claims. A c
 
 Set the cutoff, the angles and the number of workers in `.bootgear/config/converge.yaml`. See [configuration](../../docs/configuration.md).
 
-A gap hunter looks for what the lenses missed. On Claude Code, a native gap hunter uses `opus` by default. Set `native_profiles.gap-hunter` to change the model, or set `steps.gap_hunt: false` to skip the gap hunt.
+A gap hunter looks for what the lenses missed. On Claude Code, the native gap hunter and cutter use `opus` with high effort by default. On Codex and Pi, choose the strongest host model for the cutter, never smaller than main. Explicit profiles win. Set `native_profiles.gap-hunter` to change the model, or set `steps.gap_hunt: false` to skip the gap hunt.
 
 ## Related docs
 

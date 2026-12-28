@@ -465,7 +465,7 @@ def test_requirement_override_records_each_open_quote(run: Run) -> None:
     assert run.call("gate", opened["slate"], "--dir", str(directory), route=CONVERGE)["ok"]
 
 
-def test_failed_requirement_stays_open_for_a_rare_follow_up(run: Run) -> None:
+def test_failed_requirement_keeps_a_rare_result_actionable(run: Run) -> None:
     slate = run.slate_one("finding", ("rare",), request="Handle state.")
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
         "complete": True, "checks": [{"quote": "Handle state.", "check": "state probe", "result": "state lost",
@@ -473,9 +473,9 @@ def test_failed_requirement_stays_open_for_a_rare_follow_up(run: Run) -> None:
     run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
         "quotes": ["Handle state."], "missing": [], "check": "read request and inventory", "result": "all listed"}}}))
     run.converge("cutoff")
-    refused = run.converge("finish", code=2, prose=True)
-    assert "Handle state." in refused.stderr
+    assert run.call("status", route=CONVERGE)["claims"][0]["result"] == "finding"
     assert run.call("status", route=CONVERGE)["requirements"]["failed"] == 1
+    run.converge("finish")
     assert run.ledger(slate)
 
 
@@ -528,6 +528,32 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
     assert delivery["work"]["requirements"]["request"] == "Handle saved state. Handle live state."
     assert "private-result-marker" not in json.dumps(delivery)
     assert run.call("status", route=CONVERGE)["requirements"]["passed"] == 2
+
+
+def test_settled_conflicts_reach_coordinated_judges_without_reasoning(run: Run) -> None:
+    context = {"conflicts": [{"id": "conflict-1", "quotes": ["Keep every message.", "Hide private messages."],
+                              "input": "A private message arrives.", "chosen": "Hide private messages."}],
+               "reduction_returned": False}
+    settlement = run.tmp / "settlement.yaml"
+    settlement.write_text(json.dumps({"review_context": context}))
+    run.call("init")
+    opened = run.open("--lenses", "example", "--settlement", str(settlement))
+    for row in opened["participants"]:
+        if row["seat"] in SEATS:
+            run.call("join", row["invitation"], participant=row["seat"])
+    assert run.call("poll", participant="finder")["work"]["review_context"] == context
+    run.find(("An ordinary message is lost.",))
+    assert run.call("poll", participant="r1")["work"]["review_context"] == context
+    run.drain("r1", run.attack)
+    assignment = run.call("poll", participant="cutter")
+    cutter = assignment["work"]
+    assert cutter["review_context"] == context
+    if run.host in {"codex", "pi"}:
+        assert cutter["model_rule"]
+    run.rate(("wide",), assignment)
+    run.drain("finder", run.accept)
+    run.converge("cutoff")
+    run.converge("finish")
 
 
 @pytest.mark.parametrize("source_pass,full_scope", [(1, False), (2, True), (2, False)])

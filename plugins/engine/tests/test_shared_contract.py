@@ -339,11 +339,10 @@ def test_spec_review_angles_resolve_as_find_angles(case):
     )
     case.assertEqual(result.returncode, 0, result.stderr)
     find_ids = {row["id"] for row in json.loads(result.stdout)["angles"]}
-    case.assertEqual(len(find_ids), 14)
     case.assertEqual(find_ids, {
-        "request-criterion", "missing-requirement", "unresolved-term", "architecture-call",
-        "architecture-choice", "simpler-alternative", "disproportionate-scope", "unverifiable-outcome",
-        "implied-requirement", "design-assumption", "whole-design-alternative", "implementation-level",
+        "request-against-itself", "spec-vs-request", "spec-vs-spec", "spec-vs-contract", "external-harm",
+        "missing-requirement", "architecture-call", "unverifiable-outcome",
+        "implied-requirement", "whole-design-alternative",
         "value-lineage", "lifecycle-composition",
     })
 

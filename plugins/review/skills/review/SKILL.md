@@ -12,7 +12,7 @@ Each iteration, return the slate ID, Converge directory, render, and iteration c
 Include ranked findings, status and choices, follow-ups with status, killed claims with evidence, `fix-now` patches, and `fix-checks`.
 Include each refuted or disputed assertion with its refuting attack.
 Include the original requirement rows, executed checks, results, and each unchecked quote with its reason.
-Include the author's chosen readings, alternatives, and outstanding uncertainties. Label each reading as open to challenge.
+Include the author's chosen readings, alternatives, and outstanding uncertainties. Keep unsettled readings open to challenge. Preserve settled conflicts and their reopening grounds.
 Return follow-ups for caller recording.
 
 | Outcome | Condition and handback |
@@ -148,7 +148,9 @@ Tell each role to read applicable files first.
 
 Give finder, gap hunter, and cutter these claim rules.
 
-- Before filing text concerns, name a plausible wrong action or false technical claim.
+- Before filing, name one concrete input, its required outcome, and the wrong outcome. Cite the request or contract.
+- For a request conflict, quote both statements and their common input. Use `request-against-itself`.
+- For maintenance costs, name a concrete change and avoidable work. File no wording claim.
 - For code structure, cite the existing cost. A runtime failure is unnecessary.
 - Keep conflicting required outcomes and false comments that would mislead a later change.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
@@ -163,8 +165,12 @@ The cutter rates the current text and any updated trigger or evidence. For `cosm
 For wrong-output, cite trigger frequency in size evidence. Use rare only for an evidenced uncommon combination.
 Use one or many for ordinary or unknown frequency. Security and data-loss keep their population rules.
 Where a claim breaks a project review rule, tag `--rule R###`. Keep its unmet requirement open independently of claim ranking.
-Rare wrong-output remains a follow-up. Keep other rule violations at or above the standard cutoff, even without runtime effects.
-Use Converge cutoff for other claims.
+Rare wrong-output remains a follow-up unless an independent failed check proves an explicit requirement failure. Keep other rule violations at or above the standard cutoff, even without runtime effects.
+Use Converge cutoff for other claims. Compare one complete smaller design, or explain why none meets every requirement.
+Ask whether the mechanism earns its maintenance cost. Cost reductions stay follow-ups in code review.
+Give every role the settled conflict projection from the current exported settlement.
+Reopen only for a new request quote, an incorrect decision fact, or security or data-loss evidence.
+Cite the conflict reference and new ground. Keep defects against the chosen outcome open.
 
 Fill this block yourself before each new or continued finder or gap hunter brief, and for overrides.
 
@@ -193,6 +199,9 @@ Do not start a repair or another review for rare wrong-output alone.
 Keep each follow-up's `choice` with it. For each finding with a choice, ask `deputy:ask` before routing.
 Cite answered slugs and report the answer. If deputy is absent, record `no-deputy:not-installed`.
 In Engine, return choices for `review-debate`. Standalone, return them to the user. Keep factual disputes in Converge.
+Route a surviving `request-against-itself` to the caller as a decision, regardless of its rating or missing choice field.
+The caller applies the current debate threshold and records both quotes, input, choice, basis, authority, and reversal.
+Preserve existing reading choices. Export the current settlement for later slates.
 
 After a patch-only pass, read [patch-checks.md](references/patch-checks.md) to record the previous slate's fix checks.
 Finish the active slate after its gate. Use its saved ID and directory in the handback.

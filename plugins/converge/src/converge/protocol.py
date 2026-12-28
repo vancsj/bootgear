@@ -282,9 +282,13 @@ def _report_rule(slate: Slate, claim: Claim) -> str | None:
 
 def gate1(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[bool, str]:
     """Attack or skip from the before rating. Assertions always receive attacks.
-    Rare wrong-output stays a follow-up; other findings use report rules and the lens policy."""
+    Decision claims and explicit requirement failures precede ordinary impact filters."""
     if claim.is_assertion:
         return True, "assertion"
+    if claim.angle == "request-against-itself" or _design_reduction(slate, claim):
+        return True, "independent decision challenge"
+    if _failed_requirement(slate, claim):
+        return True, "failed requirement"
     if model.rare_wrong_output(rating):
         return False, "rare trigger"
     reported = _report_rule(slate, claim)
@@ -308,8 +312,19 @@ def cheap(slate: Slate, claim: Claim) -> bool:
 
 
 def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[str, str]:
-    """Result and reason from the latest rating. Rare wrong-output is a follow-up before all remedy and report rules.
-    Other findings use report rules, fix checks, cheap fixes, and the lens policy. `gate_results` applies lens caps."""
+    """Route verified fixes, decision claims and explicit failures before ordinary cutoffs."""
+    check = claim.fix_check
+    if check is not None and check["outcome"] == "pass":
+        return "fixed", "fix-check passed"
+    if _failed_requirement(slate, claim):
+        return "finding", "failed requirement"
+    if claim.angle == "request-against-itself":
+        return ("finding", "request decision") if claim.state.status == "survived" else ("follow-up", "conflict disputed")
+    if _design_reduction(slate, claim):
+        if claim.state.status != "survived":
+            return "follow-up", "reduction disputed"
+        return (("follow-up", "whole-design return used") if slate.events[0].get("review_context", {}).get("reduction_returned")
+                else ("finding", "whole-design reduction"))
     if model.rare_wrong_output(rating):
         return "follow-up", "rare trigger"
     reported = _report_rule(slate, claim)
@@ -317,9 +332,6 @@ def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[st
         return "finding", reported
     if rating is None:
         return "finding", "cut none"
-    check = claim.fix_check
-    if check is not None and check["outcome"] == "pass":
-        return "fixed", "fix-check passed"
     if check is None and cheap(slate, claim):
         return "fix-now", f"cheap ({rating['difficulty']})"
     values = _rule_values(claim, rating, *model.CUT_FIELDS, *model.AFTER_FIELDS)
@@ -329,6 +341,18 @@ def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[st
         return ("follow-up" if matched is None else "finding"), "fix-check failed"
     return ("follow-up", "no rule matched") if matched is None else (
         "finding", f"report_if[{matched}]")
+
+
+def _failed_requirement(slate: Slate, claim: Claim) -> bool:
+    from . import review_evidence
+
+    return bool(slate.request) and any(row.get("claim") == claim.id and row["outcome"] == "fail"
+                                       for row in review_evidence.report(slate)["rows"])
+
+
+def _design_reduction(slate: Slate, claim: Claim) -> bool:
+    return (claim.lens == "simplicity" and claim.angle == "whole-design-alternative"
+            and slate.config["cutoff"]["difficulty_basis"] == "implementation")
 
 
 def unverified_ids(slate: Slate) -> set[str]:
@@ -354,7 +378,8 @@ def gate_results(slate: Slate) -> dict[str, tuple[str, str]]:
             results[claim.id] = ("follow-up", "rare trigger" if model.rare_wrong_output(claim.state.rating) else "unverified")
             continue
         result, reason = gate2(slate, claim, claim.state.rating)
-        if result == "finding" and _report_rule(slate, claim) is None:
+        if result == "finding" and _report_rule(slate, claim) is None and reason not in {
+                "request decision", "whole-design reduction", "failed requirement"}:
             counts[claim.lens] = counts.get(claim.lens, 0) + 1
             cap = slate.lens_cap(claim.lens)
             if counts[claim.lens] > cap:

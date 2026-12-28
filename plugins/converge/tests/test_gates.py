@@ -53,7 +53,8 @@ def _filed(cv: Converge, *tiers: str, cut: str = "before", lens: str = "correctn
 
 
 def test_gate1_uses_finder_tier(cv: Converge) -> None:
-    reproduced, traced = _filed(cv, "reproduced", "traced")
+    lenses = {"default": {"attack_if": {"append": [{"tier": ["reproduced"]}]}}}
+    reproduced, traced = _filed(cv, "reproduced", "traced", lenses=lenses)
     for cid in (reproduced, traced):
         cv.rate(cid, "before", impact="cosmetic", reach="normal")
     slate = _slate(cv)

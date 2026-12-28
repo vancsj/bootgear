@@ -131,6 +131,9 @@ def track_event(slate: Slate, event: dict[str, Any]) -> None:
     claim_id = event["id"] if kind == "file" else event.get("claim")
     if claim_id is not None:
         _track_claim(slate, slate.claims[claim_id])
+    elif kind == "review-check":
+        for claim in slate.claims.values():
+            _track_claim(slate, claim)
 
 
 def _is_unverified(slate: Slate, claim: Claim) -> bool:

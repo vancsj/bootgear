@@ -6,6 +6,8 @@ from collections.abc import Collection
 
 from .model import Slate
 
+CUTTER_MODEL_RULE = "Use the strongest host model, never smaller than main. Explicit profiles win."
+
 
 def saved_host(slate: Slate) -> str | None:
     return slate.events[0].get("native_host")

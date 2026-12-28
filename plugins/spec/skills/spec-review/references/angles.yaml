@@ -1,66 +1,57 @@
-- id: request-criterion
+- id: request-against-itself
   tag: find
   lens: request-fit
-  tell: The request, confirmed intent, or acceptance criteria names an outcome, constraint, boundary, or stage.
-  asks: "Does the artifact preserve current intent? Check stale ticket assumptions and exclusions that prevent the requested result."
+  tell: Two request statements govern the same input.
+  asks: Quote both statements and one input that meets both. Do they require different results?
+- id: spec-vs-request
+  tag: find
+  lens: request-fit
+  tell: The request names an outcome, boundary, constraint, or stage.
+  asks: Compare the artifact with the request. Name one input, its required result, and the artifact's wrong result.
+- id: spec-vs-spec
+  tag: find
+  lens: clarity-completeness
+  tell: Requirements, design, tasks, or diagrams describe the same behavior.
+  asks: Quote conflicting statements. For one input, which different outcomes follow? Check duplicate rules and their update cost.
+- id: spec-vs-contract
+  tag: find
+  lens: architecture-fit
+  tell: The artifact assumes code, library, platform, public instructions, or contract behavior.
+  asks: Verify the installed version and registered behavior. Which input gives a different result than the artifact assumes?
+- id: external-harm
+  tag: find
+  lens: architecture-fit
+  tell: The change can affect another user, region, caller, stored value, or previous version.
+  asks: Name an affected input outside the request. Which existing result breaks, and what contract requires it?
 - id: missing-requirement
   tag: find
   lens: clarity-completeness
   tell: The artifact states a behavior or boundary without its necessary counterpart.
-  asks: What required case, failure mode, or acceptance condition is absent?
-- id: unresolved-term
-  tag: find
-  lens: clarity-completeness
-  tell: The request or artifact gives competing meanings or conflicting instructions for required behavior.
-  asks: >-
-    Quote each reading and the concrete input. Which different actions or outputs would competent readers implement?
-    Keep incompatible required outcomes. File nothing if both readings permit the same behavior.
-    An undefined term or possible ambiguity alone is insufficient.
+  asks: Name the concrete input, required outcome, and wrong outcome caused by the missing case.
 - id: architecture-call
   tag: find
   lens: architecture-fit
   tell: The artifact changes a call path, boundary, relation, ownership, or state transition.
   asks: "Trace affected callers, relation ownership, update and deletion rules, and side effects. Do they meet existing contracts?"
-- id: architecture-choice
-  tag: find
-  lens: architecture-fit
-  tell: The design changes architecture or introduces a new pattern.
-  asks: "Does the design consider minimal, clean, and pragmatic options and relevant best practices?"
-- id: simpler-alternative
-  tag: find
-  lens: simplicity
-  tell: The design adds a component, branch, field, or mechanism.
-  asks: Is there a simpler clean way to implement the stated requirement?
-- id: disproportionate-scope
-  tag: find
-  lens: proportionality
-  tell: The artifact introduces scope not implied by the request.
-  asks: Does this requirement or design overcomplicate the original request?
 - id: unverifiable-outcome
   tag: find
   lens: testability
   tell: An acceptance condition or task needs verification of an observable outcome or boundary.
-  asks: "Inspect the fixture and assertion. Which plausible wrong result must fail? Check unchanged paths, sequences, and verification limits."
+  asks: "Name a requested behavior and a wrong build that the planned check accepts. Inspect its input and assertion."
 - id: implied-requirement
   tag: find
   lens: clarity-completeness
   tell: The request implies a behavior, constraint or boundary the artifact does not state.
   asks: "Quote the request sentence that implies it. Does the stated outcome fail without it?"
-- id: design-assumption
-  tag: find
-  lens: architecture-fit
-  tell: "Prose, diagrams, tables, or tasks assume behavior, config, a contract, or an exact representation."
-  asks: "Verify each assumption with evidence. Check version, region, form, and configuration where relevant. Would failure invalidate requirements or architecture?"
 - id: whole-design-alternative
   tag: find
   lens: simplicity
-  tell: The design as a whole is larger than the request needs.
-  asks: What smaller design meets the same requirement, and where does this one differ?
-- id: implementation-level
-  tag: find
-  lens: architecture-fit
-  tell: "A sound statement leaves a code detail open, such as naming, local structure, or message text."
-  asks: "Can implementation choose it and keep both contracts sound? Only then use the trigger prefix implementation-level:."
+  tell: The artifact proposes a design.
+  asks: >-
+    Write one complete smaller design, or explain why none meets every requirement.
+    Name removed and retained parts. Map each requirement to the replacement and compare concrete maintenance work.
+    Check unused code, settings, duplicate rules, and registered behavior before removing a part.
+    A parts-to-request mapping alone does not compare designs. Independent refuters must try to break the replacement.
 - id: value-lineage
   tag: find
   lens: architecture-fit

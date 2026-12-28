@@ -23,10 +23,14 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
-MATERIALITY_RULE = ("For text alone, show a plausible wrong action, conflicting outcomes or a misleading technical claim. "
+MATERIALITY_RULE = ("Before filing, name a concrete input, its required outcome, and the wrong outcome. Cite the request or contract. "
+                    "For a request conflict, quote both statements and their common input. "
                     "Skip wording, length, name preferences and peer differences alone. "
                     "Keep documented rule violations even without runtime effects. "
-                    "For structure or duplication, cite the current maintenance cost even when outputs agree. "
+                    "For structure, unused code or duplicate rules, name a concrete maintenance task and avoidable work. "
+                    "A whole-design reduction needs removed and retained parts and a replacement for every requirement. Refuters must challenge it. "
+                    "Settled conflicts override invitations to challenge readings. Reopen only with a new quote, incorrect fact, security or data-loss evidence. "
+                    "Cite its conflict reference and new ground. Keep defects against the chosen outcome open. "
                     "Check caller contracts and missing tests independently of wording. "
                     "Check each source and keep your own searches. "
                     "Artifact assertions still need factual checks.")
@@ -367,7 +371,11 @@ def package(slate: Slate, actor: str, role_host: str,
                          if role in ("main", "cutter")},
             "patch_limits": slate.config["cutoff"]["cheap"] if role == "cutter" else None,
             "actions": actions}
-    if parallel or routed and role in ("main", "finder") or profiles:
+    if "review_context" in slate.events[0]:
+        result["review_context"] = slate.events[0]["review_context"]
+    if role == "cutter" and role_host in {"codex", "pi"} and actor not in profiles:
+        result["model_rule"] = native_profiles.CUTTER_MODEL_RULE
+    if parallel or routed and role in ("main", "finder") or actor in profiles or profiles and role == "main":
         if role == "main":
             result["workers"] = _workers(slate, phase, plan, find_owners)
             if slate.finder_plan is not None:

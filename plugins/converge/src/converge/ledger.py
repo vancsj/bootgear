@@ -55,7 +55,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "init": ("snapshot", "pass", "since", "seats", "advisor", "project_root", "task_config",
-             "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "requirement_basis"),
+             "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "requirement_basis", "review_context"),
     "file": ("lens", "angle", "depends", "rule"),
     "escalate": ("wider", "evidence"),
     "find-run": (),
@@ -259,6 +259,10 @@ def _agent_budget(slate: Slate, agent: Any, problems: list[str]) -> None:
 def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
     from .angles import validate_rows
     from .config import validate_config
+    from .decisions import context_problems
+
+    if "review_context" in event:
+        problems.extend(context_problems(event["review_context"]))
 
     lenses = event.get("lenses")
     mode = event.get("mode") if "mode" in event else None

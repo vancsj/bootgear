@@ -160,7 +160,11 @@ Record `overall: equal|different` as a judgment of both complete readings. Never
 For `different`, supply `resolution` with the chosen reading, alternatives, actual decision basis, and outstanding uncertainty.
 For differing readings, resolve under the run's debate rules or permitted questions before code.
 Each choice states the quote, chosen reading, alternatives, basis, and outstanding uncertainty. Matching readings need no choice rows.
-Keep the author's reading open to challenge in later review. Disclose every choice and uncertainty at handoff.
+For an internal request conflict, settle it under the current debate threshold before drafting.
+Add `conflict` to its reading choice: second exact `quote`, common `input`, `decided_by`, and `change` instructions.
+Keep the first quote, chosen reading, and reason in the existing choice fields. Record the decision in run history.
+Use `solo`, `resolve`, `debate`, or `user` for `decided_by`.
+Keep unsettled readings open to challenge. Reopen settled conflicts only with a new quote, incorrect fact, or serious harm. Disclose every choice and uncertainty at handoff.
 Get a specific `permitted_mutations` list, including which Git, PR, ticket, or review actions are allowed.
 A general instruction to act autonomously supplies no mutation list.
 

@@ -1,6 +1,12 @@
 # Built-in find angles. Each angle belongs to one lens. Architecture angles state a cost.
 
 # correctness
+- id: request-against-itself
+  tag: find
+  lens: correctness
+  tell: Two request statements govern the same input.
+  asks: Quote both statements and their common input. Do they require different results?
+
 - id: request-vs-diff
   tag: find
   lens: correctness
@@ -72,6 +78,7 @@
   tell: The diff keeps, edits or skips an old guard, pin, permission, package, rule, constant, setting or reference. Or it loosens or bypasses a check or safety hook.
   asks: >-
     Is the old item unsafe, dead, stale or against a written rule on its own? Does anything still need it?
+    Search callers, framework hooks, and registrations before calling code unused. Name the avoidable maintenance work.
     Does the history show why it exists, and does that reason still hold?
     Does a bypass have a reason and a recorded follow-up, in a ticket or issue where the project tracks them, or did it only make a check pass?
     Which failure remains after the bypass?
@@ -98,6 +105,7 @@
     While old and new versions read each other's data, which old reader, writer or queued message fails?
     If writes move to another store or field, what orders the migration, the backfill and the dual write?
     Does each query or field selection match the type that receives it? Does the producer state the shape that a caller parses?
+    Which false public instruction causes a wrong call or edit? Check names, defaults, return values, errors, and guarantees.
     Must other copies of the same rule change too? Do sibling entry points write the same fields in the same way?
 
 # security
@@ -190,6 +198,8 @@
     Does a skipped or loosened test still guard a user-reachable failure and state a reason that still holds?
     Does a bypassed check have a recorded follow-up where the project tracks work?
     Does an enabled test run now, check the right behavior, and fail on the code before the fix?
+    Can time, shared state, or unfinished work make it fail without a defect?
+    Does each exit close or join resources? Does a timed-out wait fail the test?
 
 - id: untested-path
   tag: find
@@ -205,49 +215,24 @@
     Check the limit and both neighbors, invalid input, each role or state, and each sibling entry point.
     Does a test cover each reachable acceptance point, for every variant it names?
 
-- id: flaky-or-leaking-test
-  tag: find
-  lens: tests
-  tell: A test sleeps, sets a timeout, checks an absence after async work, or reads the clock, timezone, environment or machine state. Or it opens a stream, connection or thread, or shares static or global state, or a fixed path.
-  asks: >-
-    Which signal proves that the work finished? Does a wait that times out fail the test?
-    Does the test pass on a slow machine, in another timezone, and with other environment values?
-    Does the test setup force a value that users do not share?
-    Can two tests or runs see each other's writes?
-    Does each exit close or join the resource? Does a worker hold a connection that it does not use?
-
-# simplicity
-- id: duplicate-or-dead-code
-  tag: find
-  lens: simplicity
-  tell: The change adds a helper, copies a block, or leaves code, a setting or a parameter that nothing uses.
-  asks: >-
-    Search by behavior and by name. Does a helper in the repo or a library already do this job?
-    Would a fix in one copy miss the other copy?
-    Cite both copies and the current cost of maintaining them. Separate that cost from any predicted failure.
-    Does a caller, framework or registration use the code?
-
-# consistency
 - id: peer-and-written-convention
   tag: find
   lens: consistency
-  tell: The change adds a file, function, test or name beside others of the same kind, or touches code that a written convention covers. Or it adds a setting, a decision path or a consumer, or changes wording that comes from a request, ticket or source document.
+  tell: A written project rule covers the changed code or document.
   asks: >-
     Read the convention docs for the area, if any. Read the known traps that the project's principles or standards files name, if any.
     Which written rule does the change break? Cite the rule and the code, even without a runtime effect.
-    Compare peers for parameters, imports, errors, timeouts, helpers, assertions, placement, registration, and configuration.
+    File a convention violation only with its written rule. Peer differences alone are insufficient.
     For a difference in wording or names alone, show a plausible wrong action or a false technical claim.
     Does a new decision path or consumer report what the person who runs it needs, such as errors, logs, metrics or alerts?
     Which code reads a new setting, who needs it, and what removes a temporary one?
     Does a misleading name or changed term cause a wrong call, edit, or result? Show the concrete action.
 
-- id: comment-truth
+- id: whole-design-alternative
   tag: find
-  lens: consistency
-  tell: A comment, doc comment or instruction text changed, the code under one changed, or new code looks wrong on purpose.
+  lens: simplicity
+  tell: The change adds or keeps a mechanism.
   asks: >-
-    Does each stated name, default, return, error and guarantee match the code?
-    Which false statement would mislead a competent reader's next change or call? Name that action and its wrong result.
-    Do conflicting instructions require different behavior for the same input?
-    File only a plausible wrong action or false technical claim. Group related defects of one file.
-    Do not file length, repeated code, missing rationale, TODO detail, temporary labels, or wording alone.
+    Does this mechanism earn its maintenance cost? Write a complete smaller design for the same requirements.
+    Name removed and retained parts, callers, registrations, and each requirement's replacement. Otherwise explain why none works.
+    Keep proven cost reductions as follow-ups in code review.

@@ -170,7 +170,7 @@ def test_per_lens_cap_applies_per_lens(cv: Converge) -> None:
 
 
 @pytest.mark.parametrize("impact,size,reach,attacked", [
-    ("clarity", "one", "normal", True), ("cosmetic", "one", "normal", True),
+    ("clarity", "one", "normal", False), ("cosmetic", "one", "normal", False),
     ("wrong-output", "rare", "normal", False), ("wrong-output", "one", "normal", True),
     ("wrong-output", "rare", "crafted", False), ("wrong-output", "one", "crafted", True),
     ("security", "one", "normal", True), ("data-loss", "one", "normal", True),
@@ -187,15 +187,78 @@ def test_default_pre_attack_cut_preserves_reproduced_claims_except_rare_wrong_ou
     assert cv.status()["phase"] == ("attack" if attacked else "cutoff")
 
 
+def test_failed_requirement_reopens_a_skipped_rare_claim_for_challenge(cv: Converge) -> None:
+    import json
+
+    cv.init("s1", "correctness,security", "orch", "--request", "Keep the input.",
+            config={"steps": {"cut": "before", "gap_hunt": False, "escalate": False},
+                    "angles": {"disable": DISABLED}})
+    cv.file()
+    cv.cover()
+    cv.cut("F001", 1, CUTTER, "before", "wrong-output", "rare")
+    cv.accept("F001", 1, when="before")
+    assert cv.status()["phase"] == "cutoff"
+    path = cv.root / "requirement.json"
+    path.write_text(json.dumps({"requirements": {"checks": [{"quote": "Keep the input.",
+        "check": "run the input", "result": "input lost", "outcome": "fail", "claim": "F001"}]}}))
+    cv.ok("review-check", "s1", "--as", FINDER, "--input", str(path))
+    assert cv.status()["phase"] == "attack"
+    cv.no_refutation()
+    assert json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"][0]["result"] == "finding"
+    path.write_text(json.dumps({"requirements": {"checks": [{"quote": "Keep the input.",
+        "check": "rerun the input", "result": "input retained", "outcome": "pass"}]}}))
+    cv.ok("review-check", "s1", "--as", FINDER, "--input", str(path))
+    assert json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"][0]["result"] == "follow-up"
+
+
+@pytest.mark.parametrize("returned", [False, True])
+@pytest.mark.parametrize("angle", ["whole-design-alternative", "request-against-itself"])
+@pytest.mark.parametrize("survives", [True, False])
+def test_decision_claims_receive_challenge_before_low_ratings(
+        cv: Converge, angle: str, returned: bool, survives: bool) -> None:
+    import json
+
+    from conftest import REPO_ROOT
+
+    cv.angles.write_text(cv.angles.read_text() + f"\n- {{id: {angle}, tag: find, lens: simplicity, tell: design, asks: compare}}\n")
+    settlement = cv.root / "settlement.yaml"
+    settlement.write_text(json.dumps({"review_context": {"conflicts": [], "reduction_returned": returned}}))
+    defaults = REPO_ROOT / "plugins/spec/skills/spec-review/references/cutoff.yaml"
+    cv.init("s1", "simplicity", "orch", "--defaults", str(defaults), "--settlement", str(settlement),
+            config={"steps": {"cut": "both", "gap_hunt": False, "escalate": False},
+                    "angles": {"disable": [*DISABLED, "mixed-duties"]}})
+    cv.file(lens="simplicity", angle=angle, evidence="Remove the copy. Keep the owner. Both requirements use the owner.")
+    cv.cover(lenses=("simplicity",))
+    cv.ok("find-run", "s1", "--as", FINDER, "--lens", "simplicity", "--angle", angle,
+          "--tell", "design has a copy", "--searches", "read both parts", "--positive-control", "owner exists", "--result", "F001")
+    cv.cut("F001", 1, CUTTER, "before", "clarity")
+    cv.accept("F001", 1, when="before")
+    assert cv.status()["phase"] == "attack"
+    if survives:
+        cv.no_refutation()
+    else:
+        cv.batch_1(refuted=(BATCH_1[0],))
+        cv.fresh_eye()
+        cv.ok("reply", "s1", "--as", FINDER, "--claim", "F001", "--batch", "1",
+              "--stance", "rebut", "--evidence", "the owner supplies the requirement")
+        cv.ok("verdict", "s1", "--as", "r1", "--claim", "F001", "--batch", "1",
+              "--verdict", "reject-reply", "--evidence", "the owner drops a required input")
+    cv.cut("F001", 1, CUTTER, "after", "clarity", "one", "normal", "cross-cutting",
+           "--callers", "none", "--migration", "none")
+    cv.accept("F001", 1)
+    result = json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"][0]["result"]
+    assert result == ("follow-up" if not survives or angle == "whole-design-alternative" and returned else "finding")
+
+
 @pytest.mark.parametrize("plugin,lens,impact,expected", [
-    ("review", "contract", "clarity", "finding"),
-    ("review", "consistency", "clarity", "finding"),
+    ("review", "contract", "clarity", "follow-up"),
+    ("review", "consistency", "clarity", "follow-up"),
     ("review", "architecture", "clarity", "finding"),
     ("review", "correctness", "wrong-output", "finding"),
     ("review", "correctness", "security", "finding"),
     ("review", "correctness", "data-loss", "finding"),
-    ("spec", "request-fit", "clarity", "finding"),
-    ("spec", "simplicity", "clarity", "finding"),
+    ("spec", "request-fit", "clarity", "follow-up"),
+    ("spec", "simplicity", "clarity", "follow-up"),
     ("spec", "request-fit", "wrong-output", "finding"),
     ("spec", "request-fit", "security", "finding"),
     ("spec", "request-fit", "data-loss", "finding"),

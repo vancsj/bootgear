@@ -14,11 +14,11 @@
   Check transitions, reversals, updates, retries, recovery, dependencies, and caches. Compare validation and application order.
   Check relation updates, deletion, and side effects.
   For changed trust, permissions, external input, or sensitive data, trace STRIDE through controls. Verify them and explain omissions.
-  Apply design-pattern angles only with their cost scenario. Use `implementation-level:` only when both contracts hold.
+  Apply design-pattern angles only with their cost scenario. Leave sound local implementation choices open.
   Leave requirement wording with no behavior effect to other lenses.
-- **`simplicity`:** look for simpler designs that meet the same requirement. Check components, branches, fields, and whole-design alternatives.
-  Leave request and architecture fit to their lenses.
-- **`proportionality`:** check if requirements overcomplicate the request or design overcomplicates requirements. Leave correctness to its lens.
+- **`simplicity`:** write a complete smaller design for the same requirements, or explain why none works.
+  Name removed and retained parts. Map every requirement to its replacement. Compare the maintenance work.
+  Check scope and cost. A map from existing parts to request lines alone does not compare alternatives.
 - **`testability`:** check visible results, important boundaries, unchanged paths, and event sequences. Inspect fixtures and assertions.
   Show a plausible wrong result the check must reject. State unit, integration, and full-workflow limits separately.
   Leave required behavior and design to their lenses.

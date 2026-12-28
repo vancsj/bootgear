@@ -72,7 +72,18 @@ def disclosure(ledger: Path) -> tuple[dict[str, Any], list[str]]:
         lines.extend([f"QUOTE {row['quote']}", f"CHOSEN {row['chosen']}",
                       f"ALTERNATIVES {'; '.join(row['alternatives'])}",
                       f"BASIS {row['basis']}", f"UNCERTAINTY {row['uncertainty'] or 'none recorded'}"])
+        if conflict := row.get("conflict"):
+            lines.extend([f"CONFLICT {conflict['quote']}; input={conflict['input']}",
+                          f"DECIDED {conflict['decided_by']}; change={conflict['change']}"])
     return result, lines
+
+
+def review_context(ledger: Path, decisions: str) -> dict[str, Any]:
+    """Project settled conflicts without the author's basis or private reading."""
+    return {"conflicts": [{"id": f"conflict-{index}", "quotes": [row["quote"], row["conflict"]["quote"]],
+                            "input": row["conflict"]["input"], "chosen": row["chosen"]}
+                           for index, row in enumerate(status(ledger)["choices"], 1) if row.get("conflict")],
+            "reduction_returned": "whole-design-return:" in decisions}
 
 
 def code_entry(machine: dict[str, Any], destination: str) -> str | None:
@@ -119,7 +130,7 @@ def _compare(state: dict[str, Any], data: dict[str, Any], actor: str, host: str)
         sys.exit("choices must be a list; use an empty list when the readings agree")
     return {"author": author, "reader": reader, "choices": choices, "overall": data["overall"],
             **({"resolution": data["resolution"]} if data["overall"] == "different" else {}),
-            "notice": "the author's chosen reading remains open to challenge; disclose choices and uncertainties"}
+            "notice": "challenge unsettled readings; honor settled conflicts unless new evidence permits reopening; disclose choices and uncertainties"}
 
 
 def _input_problems(data: dict[str, Any], request: str, compare: bool) -> list[str]:
@@ -137,7 +148,7 @@ def _input_problems(data: dict[str, Any], request: str, compare: bool) -> list[s
         for index, row in enumerate(rows):
             label = f"{field}[{index}]"
             keys = {"quote", "reading"} if field == "interpretations" else {"quote", "chosen", "alternatives", "basis", "uncertainty"}
-            if not isinstance(row, dict) or set(row) != keys:
+            if not isinstance(row, dict) or set(row) - ({"conflict"} if field == "choices" else set()) != keys:
                 problems.append(f"{label}: needs " + ", ".join(sorted(keys)))
                 continue
             required = ("quote", "reading") if field == "interpretations" else ("quote", "chosen", "basis")
@@ -150,6 +161,13 @@ def _input_problems(data: dict[str, Any], request: str, compare: bool) -> list[s
             if field == "choices" and (not isinstance(row["uncertainty"], str)
                     or not isinstance(row["alternatives"], list) or not all(_text(item) for item in row["alternatives"])):
                 problems.append(f"{label}: alternatives must list readings; uncertainty must be text")
+            if field == "choices" and "conflict" in row:
+                conflict = row["conflict"]
+                if (not isinstance(conflict, dict) or set(conflict) != {"quote", "input", "decided_by", "change"}
+                        or not all(_text(value) for value in conflict.values())
+                        or conflict["quote"] not in request or conflict["quote"] == row["quote"]
+                        or conflict["decided_by"] not in {"solo", "resolve", "debate", "user"}):
+                    problems.append(f"{label}.conflict: needs another exact quote, input, decided_by solo|resolve|debate|user, and change")
     if compare:
         if data.get("overall") not in {"equal", "different"}:
             problems.append("overall: explicitly judge both complete readings as equal or different")
@@ -215,7 +233,7 @@ def _dispatch(args: argparse.Namespace) -> None:
                      *([f"CHOICE {row['quote']}: chosen={row['chosen']}; alternatives={row['alternatives']}; uncertainty={row['uncertainty']}"
                         for row in result["choices"]])],
                     "report your own reading to main for comparison" if args.cmd == "record" else
-                    "give reviewers the raw request and the author's reading as open to challenge; disclose choices in the final report"
+                    "give reviewers the raw request, unsettled readings and settled conflicts; disclose choices and reversals in the final report"
                     if result["ready"] else "obtain an independent reading, compare interpretations, then continue before implementation")
     except (OSError, UnicodeError, ValueError) as error:
         sys.exit(f"request-reading record unavailable: {error}")
@@ -227,5 +245,5 @@ def add_subparsers(sub, dir_parent):
         parser.add_argument("run_id", nargs="?", help="run identity; defaults to the host session")
         if verb != "status":
             parser.add_argument("--input", type=lambda value: value if value == "-" else clikit.caller_path(value),
-                                required=True, help="JSON file or - for stdin; record: request, reading, interpretations; compare: reading, interpretations, choices, overall equal|different; different needs resolution {chosen, alternatives, basis, uncertainty}")
+                                required=True, help="JSON file or - for stdin; record: request, reading, interpretations; compare: reading, interpretations, choices, overall equal|different; different needs resolution {chosen, alternatives, basis, uncertainty}. A choice has quote, chosen, alternatives, basis, uncertainty; optional conflict {quote, input, decided_by: solo|resolve|debate|user, change}")
         parser.set_defaults(func=_dispatch)

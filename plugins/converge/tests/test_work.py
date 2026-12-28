@@ -269,7 +269,7 @@ def test_generated_actions_cover_find_escalation_cuts_and_cutoff(cv: Converge) -
 
 
 def test_work_does_not_offer_judgment_on_the_actors_own_claim(cv: Converge) -> None:
-    cv.ready(cut="before")
+    cv.ready(cut="before", config={"native_profiles": None})
     package = work(cv, actor="finder", role="cutter")
     assert package["actions"] == []
     assert package["items"] == []

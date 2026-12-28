@@ -7,6 +7,25 @@ from . import protocol
 from .model import Claim, Slate
 
 
+def context_problems(value: Any) -> list[str]:
+    """Validate the public decision projection before saving it."""
+    if (not isinstance(value, dict) or set(value) != {"conflicts", "reduction_returned"}
+            or type(value.get("reduction_returned")) is not bool or not isinstance(value.get("conflicts"), list)):
+        return ["review_context needs conflicts and reduction_returned true|false"]
+    problems = []
+    seen = set()
+    for index, row in enumerate(value["conflicts"]):
+        if (not isinstance(row, dict) or set(row) != {"id", "quotes", "input", "chosen"}
+                or not all(isinstance(row.get(key), str) and row[key].strip() for key in ("id", "input", "chosen"))
+                or not isinstance(row.get("quotes"), list) or len(row["quotes"]) != 2
+                or not all(isinstance(quote, str) and quote.strip() for quote in row["quotes"])
+                or row["quotes"][0] == row["quotes"][1] or row["id"] in seen):
+            problems.append(f"review_context.conflicts[{index}] needs a unique id, two distinct quotes, input, and chosen")
+        elif row["id"]:
+            seen.add(row["id"])
+    return problems
+
+
 def kind(claim: Claim) -> str:
     return "assertion" if claim.is_assertion else "finding"
 

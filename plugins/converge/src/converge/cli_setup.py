@@ -166,6 +166,8 @@ def _init_seats(args: argparse.Namespace, gap_hunt: bool) -> tuple[dict[str, Any
     every = seats.resolved(chosen or {})
     held = _slate_seats(args.refuters, gap_hunt)
     fields: dict[str, Any] = {"seats": {seat: every[seat] for seat in held}}
+    if "review_context" in settlement:
+        fields["review_context"] = settlement["review_context"]
     notes: list[str] = []
     advisors: dict[str, dict[str, Any]] = {}
     inherited = seats.inherited(chosen or {})
@@ -427,6 +429,8 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
             record.pop("mechanism", None)
         member = {**reservation, "mechanism": record.get("mechanism", slate.mechanism(role)),
                   "profile": profiles.get(seat), "occupant": record["occupant"]}
+        if role == "cutter" and seat not in profiles and os.environ.get("BOOTGEAR_HOST") in {"codex", "pi"}:
+            member["model_rule"] = native_profiles.CUTTER_MODEL_RULE
         participants.append(member)
     return participants
 

@@ -15,8 +15,8 @@ from converge.config import rereview, validate_config
 from converge.model import rule_matches
 
 CUTOFF = PLUGIN_DIR / "skills/spec-review/references/cutoff.yaml"
-LENSES = {"default", "request-fit", "simplicity", "proportionality"}
-CHOICE_LENSES = ("simplicity", "proportionality")
+LENSES = {"default", "request-fit", "simplicity"}
+CHOICE_LENSES = ("simplicity",)
 
 
 def _table() -> dict:
@@ -58,7 +58,7 @@ def test_table_is_a_valid_config_layer() -> None:
 @pytest.mark.parametrize(
     ("impact", "reach", "attacked"),
     [
-        ("clarity", "normal", True),
+        ("clarity", "normal", False),
         ("wrong-output", "crafted", True),
         ("security", "unreachable", False),
         ("cosmetic", "normal", False),
@@ -74,7 +74,7 @@ def test_table_attacks(impact: str, reach: str, attacked: bool) -> None:
 @pytest.mark.parametrize(
     ("impact", "reach", "status", "reported"),
     [
-        ("clarity", "normal", "survived", True),
+        ("clarity", "normal", "survived", False),
         ("data-loss", "crafted", "disputed", True),
         ("wrong-output", "unreachable", "survived", False),
         ("cosmetic", "normal", "survived", False),
@@ -89,7 +89,7 @@ def test_table_reports(impact: str, reach: str, status: str, reported: bool) -> 
 
 
 @pytest.mark.parametrize("lens", sorted(LENSES), ids=sorted(LENSES))
-def test_simplicity_and_proportionality_carry_a_choice_for_a_wrong_result(lens: str) -> None:
+def test_simplicity_carries_a_choice_for_a_wrong_result(lens: str) -> None:
     expected = [{"impact": ["security", "data-loss", "wrong-output"]}] if lens in CHOICE_LENSES else []
     assert _rules(_table()["cutoff"], lens, "choice_if") == expected
     assert _rules(_rereview_cutoff(), lens, "choice_if") == expected
@@ -98,12 +98,11 @@ def test_simplicity_and_proportionality_carry_a_choice_for_a_wrong_result(lens: 
 @pytest.mark.parametrize("lens,reported", [
     pytest.param("default", False, id="default"),
     pytest.param("simplicity", False, id="simplicity"),
-    pytest.param("proportionality", False, id="proportionality"),
     pytest.param("clarity-completeness", False, id="clarity-completeness"),
-    pytest.param("request-fit", True, id="request-fit-exception"),
+    pytest.param("request-fit", False, id="request-fit"),
 ])
 def test_rereview_does_not_report_clarity(lens: str, reported: bool) -> None:
-    assert _reported(_table()["cutoff"], lens, "clarity")
+    assert not _reported(_table()["cutoff"], lens, "clarity")
     assert _reported(_rereview_cutoff(), lens, "clarity") is reported
 
 
@@ -114,5 +113,5 @@ def test_rereview_reports_the_three_impacts(lens: str, impact: str) -> None:
 
 
 @pytest.mark.parametrize("lens", sorted(LENSES))
-def test_rereview_still_attacks_clarity(lens: str) -> None:
-    assert _attacked(_rereview_cutoff(), lens, "clarity")
+def test_rereview_does_not_attack_clarity(lens: str) -> None:
+    assert not _attacked(_rereview_cutoff(), lens, "clarity")

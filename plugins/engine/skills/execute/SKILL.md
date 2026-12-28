@@ -157,6 +157,7 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
    Name any part of the request left undone.
    Include each unchecked requirement quote and actual unavailable reason, including runs that stop or hand off repairs.
    Include each chosen reading, alternatives, and outstanding uncertainty from `reading status` or recall.
+   For every request conflict, disclose both quotes, the chosen reading, deciding authority, and reversal instructions.
    - For success, name the work and ledger.
    - For condition met, name attempted work, the failed condition, and what would make the goal reachable.
    - For exhaustion, name attempted work, the stuck point, and the gap in the failed condition.

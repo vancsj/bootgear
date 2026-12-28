@@ -97,6 +97,14 @@ def cmd_read(args: argparse.Namespace) -> None:
         if args.section == "state":
             data |= _state_fields(body)
         prose = body.strip("\n")
+        if args.section == "settlement":
+            import yaml
+
+            from . import readings
+
+            context = readings.review_context(path, _section_body(text, "decisions"))
+            data["review_context"] = context
+            prose += "\n" + yaml.safe_dump({"review_context": context}, sort_keys=False).strip()
         if args.section == MACHINES_SECTION and not prose:
             prose = "(none)"
         emit(args.output_mode, data, prose)

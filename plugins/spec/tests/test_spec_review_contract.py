@@ -10,8 +10,7 @@ import yaml
 REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents
                  if (parent / "plugins/spec/skills").is_dir())
 SKILLS = REPO_ROOT / "plugins/spec/skills"
-LENSES = {"request-fit", "clarity-completeness", "architecture-fit", "simplicity",
-          "proportionality", "testability"}
+LENSES = {"request-fit", "clarity-completeness", "architecture-fit", "simplicity", "testability"}
 ANGLE_KEYS = {"id", "tag", "tell", "asks", "lens", "cost"}
 KEBAB = r"\A[a-z0-9]+(-[a-z0-9]+)*\Z"
 MARKDOWN_LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
@@ -47,7 +46,7 @@ class SpecReviewContractTest(unittest.TestCase):
                 ids.append(row["id"])
         self.assertEqual(len(ids), len(set(ids)))
 
-    def test_find_angles_cover_the_six_lenses_in_shared_source(self):
+    def test_find_angles_cover_the_selected_lenses_in_shared_source(self):
         rows = _rows("angles.yaml")
         self.assertEqual({row["lens"] for row in rows if row["tag"] == "find"}, LENSES)
         by_id = {row["id"]: row for row in rows}

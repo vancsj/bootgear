@@ -12,7 +12,7 @@ Accept an optional raw inventory as `observations_path`.
 
 Return the render path, slate, directory, and results to `execute` in Engine or the standalone user.
 Return original requirement rows, executed checks, results, and each unchecked quote with its reason.
-Return the author's chosen readings, alternatives, and outstanding uncertainties as interpretations open to challenge.
+Return unresolved readings as open to challenge. Preserve settled conflicts and their permitted reopening grounds.
 
 | Result | Handback |
 |---|---|
@@ -75,7 +75,7 @@ One advisor brief serves every advisor seat. Name no role in it.
 Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`. Never list it.
 Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
 Give independent readers the raw request and primary sources. Keep other readers' results private before their own checks.
-Label the author's interpretations as open to attack, including choices made before implementation.
+Keep unsettled interpretations open to attack. Give all roles the settled conflict projection from the exported settlement.
 The independent finder records one `review-check` row per quoted requirement while working.
 Each row names an executed check and its actual result. Use one short input for one or two requirements.
 Link shared results. On later visits, retain every row and refresh affected results after checking reused evidence.
@@ -89,7 +89,7 @@ For unavailable tools or access, use `unchecked` with the missing mechanism and 
 An unattended run may end with these rows. Report each unchecked quote and reason; never count them as passed.
 
 ```text
-request-fit,clarity-completeness,architecture-fit,simplicity,proportionality,testability
+request-fit,clarity-completeness,architecture-fit,simplicity,testability
 ```
 
 Pass absolute [angles.yaml](references/angles.yaml) and [design-patterns.yaml](references/design-patterns.yaml) paths in one `--angles`.
@@ -102,7 +102,8 @@ In Engine, read the round number with the round check. Use `--pass <round>` at r
 
 Read the `ROUND` line and ignore the exit code. Omit `--entry-node` when the machine has no `impl` node.
 Omit `--snapshot` and `--since`.
-In Engine, pass the exported settlement with `--settlement`.
+In Engine, export the current settlement before each slate and pass it with `--settlement`.
+Standalone, retain `whole-design-return:` in the run decision record and pass the resulting review context with the settlement.
 If the task folder has an approved `converge.yaml`, pass it with `--config` on every visit.
 For standalone advisor reviews, pass the user's approved launcher settings with `--settlement`.
 Before standalone launcher approval, use Converge's advisor startup steps. Show the effective worker counts.
@@ -129,7 +130,9 @@ Keep normal escalation, cuts, attacks, finder replies, narrowing, withdrawal, ve
 
 Use these rules for lens and gap-hunt claims.
 
-- Before filing text concerns, name a plausible wrong action or false technical claim.
+- Before filing, name one concrete input, its required outcome, and the wrong outcome. Cite the request or contract.
+- For a request conflict, quote both statements and their common input. Use `request-against-itself`.
+- File no wording claim. For a cost claim, name a concrete maintenance task and avoidable work.
 - Keep conflicting required outcomes and false instructions that cause different behavior.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - Set `loc` to the primary artifact's absolute path and line.
@@ -140,8 +143,9 @@ Use these rules for lens and gap-hunt claims.
 
 Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
 Use `wrong-output` for required implied behavior, false design assumptions, or incompatible required outcomes.
-Use `clarity` for simplicity and proportionality unless they cause a wrong result. Cite the design cost.
-Use `implementation-level:` only for code details that preserve sound requirement and design contracts.
+Use `clarity` for proven maintenance costs without wrong output. Keep local implementation choices out of findings.
+For a whole-design reduction, write removed parts, retained parts, and a replacement for every requirement.
+Refuters must try to break that complete alternative before any low-impact cut can discard it.
 Keep material contract defects visible. Apply the cutoff before routing choices or repairs.
 
 Use production remedy difficulty from public status. Cite paths, callers, scope, and migration needs.
@@ -161,16 +165,21 @@ Security and data-loss keep population rules. Keep rate counts and crafted reach
 
 Read public status. Apply the cutoff, then map in order.
 
-Send follow-ups to follow-up before choices or patch checks. Send reason `unverified` to `unchecked` as usual.
-Rare wrong-output never goes to inline, revise, or choices. Keep its trigger-frequency evidence in the report.
+Apply decision routes 2–3 before ordinary follow-up handling. Send other follow-ups to follow-up before choices or patch checks. Send reason `unverified` to `unchecked` as usual.
+Rare wrong-output stays a follow-up unless an independent failed check proves an explicit requirement failure.
 
 1. Missing role, coverage, evidence, open claim work, or failed gate gives `blocked`.
-2. A disputed finding gives `revise` except simplicity or proportionality under rules 4–5. A refuted or disputed assertion gives `revise`. Include its refuting attack.
-3. A survived `implementation-level:` trigger gives `deferred` only when the current claim preserves the contract.
-4. A simplicity or proportionality finding without choice goes to follow-up.
-5. A choice in the cut goes to `choices` even when `revise` also has claims.
-6. A survived, trivial, contract-preserving clarity finding with `artifact_patch_eligible: true` goes to `inline`.
-7. Other findings go to `revise`.
+2. A request conflict receives independent factual challenge, then goes to `choices`. The cutter cannot discard it as wording.
+   Main applies the current debate threshold and records both quotes, input, choice, basis, authority, and reversal.
+   Store the conflict in the existing reading choice and the decision in run history. Export the settlement again for later slates.
+   Reopen only with a new request quote, an incorrect decision fact, or security or data-loss evidence.
+   Cite the conflict reference and new ground. A deviation from the chosen outcome remains an ordinary defect.
+3. A surviving complete `whole-design-alternative` with reason `whole-design reduction` goes to `revise`, regardless of choice or rating.
+   Record `whole-design-return: <claim and slate>` in run decisions when taking this return. Export the settlement again.
+   Permit one such return per run within the current round cap. Later reductions stay follow-ups. Preserve explicit force.
+4. A disputed finding or a refuted or disputed assertion gives `revise`. Include the refuting attack.
+5. Other simplicity cost findings stay follow-ups. A choice in another finding goes to `choices`.
+6. Other findings go to `revise`.
 
 Send follow-ups with reason `unverified` to `unchecked`. Use `follow-up` for the rest.
 At the last allowed visit of a capped machine, block on remaining revise or choices. Before ready, run the public Converge gate.
