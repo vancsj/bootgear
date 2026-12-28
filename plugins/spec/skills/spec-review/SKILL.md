@@ -76,13 +76,17 @@ Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`.
 Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
 Give independent readers the raw request and primary sources. Keep other readers' results private before their own checks.
 Keep unsettled interpretations open to attack. Give all roles the settled conflict projection from the exported settlement.
-The independent finder records one `review-check` row per quoted requirement while working.
+The independent finder records one `review-check` row per quoted product requirement while working.
+Keep agent rules in run records. Keep delivery obligations for the end of the run.
 Each row names an executed check and its actual result. Use one short input for one or two requirements.
-Link shared results. On later visits, retain every row and refresh affected results after checking reused evidence.
-Record one shared reuse check for unchanged sources and link each quote. Re-run only affected checks.
+Link shared results. Retain every row on later visits. Full reviews check all rows.
+In patch scope, read the patch and name `affected` quotes, including `[]` when none changed.
+Recheck failed, unchecked, new and affected rows. Other passes keep their original pass numbers.
+If impact is uncertain, recheck the row. Use a full review for a changed request or baseline.
 Before completion, compare the inventory against the whole raw request and record `complete: true`.
 Another existing reader, including r1, records an independent inventory comparison through `review-check`.
-Its `comparison` names current `quotes`, `missing` quotes, the executed `check`, and the `result`.
+Its `comparison` names only `missing` quotes, the executed `check`, and the `result`.
+The assignment binds the inventory. Refresh work after an inventory change.
 The gate checks this record and named gaps. It does not judge request meaning.
 Keep feasible missing checks open. A failed check needs a finding and disposition.
 For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.

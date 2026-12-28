@@ -66,7 +66,7 @@ CONVERGE_AGENT = "converge"
 NON_AGENT_IDS = (CONVERGE_AGENT,)
 MAX_AGENTS = 5
 # Raise this replay version for incompatible config, cap, seat, or event rules.
-SEAT_MODEL = 3
+SEAT_MODEL = 4
 # The seat that owns the gap hunt. It is also the agent id that files gap-hunt claims.
 GAP_HUNTER = "gap-hunter"
 # The lens of claims about missing tests, and the most of them a gap hunt files.

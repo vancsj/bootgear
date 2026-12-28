@@ -128,18 +128,23 @@ Try resume before replacement. Keep advisor listeners and heartbeats active.
 Give the finder the actual diff, linked ticket, and the selected lens rows from [lenses.md](references/lenses.md).
 Give each finder the raw request. Give it the author's readings as interpretations open to attack.
 Keep other readers' requirement results private until that finder completes its own check.
-Require independent `review-check` rows while checking, before review completion, even when no findings remain.
+Keep agent rules in run records. Keep delivery obligations for the end of the run.
+Require independent product `review-check` rows while checking, before review completion, even when no findings remain.
 For one or two requirements, use short inline rows in one input. Link shared checks instead of repeating results.
 Each row quotes the requirement and names the executed check, actual result, and outcome.
-The finder compares its inventory against the whole raw request and sets `complete: true` only after that comparison.
+Full passes 1 and 2 check every product row. Patch passes begin with the finder reading the patch.
+It names `affected` quotes, including `[]` when none changed. Recheck failed, unchecked, new and affected rows.
+Keep other passes with their original pass numbers. If impact is uncertain, recheck the row.
+Use a full review for a changed request or baseline.
+The finder compares its product inventory against the whole raw request and sets `complete: true` only after that comparison.
 Another existing reader, including r1, independently compares the inventory with the raw request through `review-check`.
-It records `comparison` with current `quotes`, `missing` quotes, the executed `check`, and its `result`.
+It records `comparison` with only `missing` quotes, the executed `check`, and its `result`.
+The assignment binds the inventory. Refresh work after an inventory change.
 The gate checks this record and named gaps. It does not judge request meaning. Keep named gaps open until checked.
 Keep feasible missing checks open. A failed check needs a finding and independent disposition.
 For unavailable tools or access, record `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
 Such checks permit unattended completion. Report each unchecked quote and reason. Never count them as passed.
-On later passes, retain prior links. Independently check that reused evidence still applies, and refresh affected results.
-Record one shared reuse check for unchanged paths and link each quote. Re-run only affected checks.
+On later passes, retain prior links. Keep unchanged pass numbers. Recheck failures and every row the patch can affect.
 Read the changed behavior checks that apply. Give the cutter its selected cut dimensions. Skip unused lens rows.
 Require find coverage for every selected angle. In full review, run gap hunt after find coverage, before escalation and cut.
 

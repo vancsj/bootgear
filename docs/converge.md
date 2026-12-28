@@ -113,8 +113,13 @@ Main receives `done` even when a disputed claim prevents convergence.
 Main checks `converged`, verifies the gate and reads the render before it finishes the slate.
 Finish names each fix-now claim and the next review command.
 Code review passes one and two use the original base and full cutoffs. Later passes use the previous snapshot.
+An older prior pass starts a full review from its original base; no past evidence is reused.
 An explicit request for a full review retains full scope. Repair ancestry stays separate from review scope.
-Another existing reader compares the requirement inventory with the raw request and records missing quotes through review-check.
+Product checks exclude agent rules and delivery obligations. The run checks delivery obligations at its end.
+Patch reviews retain prior passes after the finder names affected rows. Other rows show their last checked pass.
+Failures, unchecked rows, and affected rows need current checks. Full reviews check every row.
+An inventory comparison is independent of the review phase. Its assignment binds the inventory; replies contain only gaps and evidence.
+A changed inventory invalidates the old comparison. Another existing reader compares the inventory with the raw request.
 The gate checks those records and named gaps. It does not judge the meaning of the request.
 Main records fix-check on the finished slate while the re-review slate is active.
 

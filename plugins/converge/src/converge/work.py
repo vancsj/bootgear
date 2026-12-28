@@ -207,7 +207,8 @@ def package(slate: Slate, actor: str, role_host: str,
     def add(kind: str, fields: dict[str, Any], required: list[str] | None = None,
             conditions: list[str] | None = None, context: dict[str, Any] | None = None) -> None:
         value = {"slate": slate.slate_id, "source_seq": len(slate.events), "role": actor,
-                 "seat": role, "action": kind, "context": {"phase": phase, **(context or {})},
+                 "seat": role, "action": kind,
+                 "context": (context or {}) if kind == "review-check" else {"phase": phase, **(context or {})},
                  **fields}
         description = decisions.describe(slate.claims[fields["claim"]], value) if fields.get("claim") in slate.claims else {}
         formats = {
@@ -215,7 +216,7 @@ def package(slate: Slate, actor: str, role_host: str,
             "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
             "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
             "review-check": {"requirements": {"comparison": {
-                "quotes": "all current requirements.rows[].quote values", "missing": ["<missing raw quote; use [] when none>"],
+                "missing": ["<missing raw quote; use [] when none>"],
                 "check": "<executed inventory comparison>", "result": "<actual result>"}}},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
                     "size": "wrong-output: cite trigger frequency in affected-count. Use rare only for an evidenced uncommon combination. Otherwise use one or many, including unknown frequency. Security and data-loss use population only",
@@ -223,6 +224,8 @@ def package(slate: Slate, actor: str, role_host: str,
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
                     "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
         }.get(kind, {})
+        if kind == "review-check" and "comparison" not in fields.get("requirements", {}):
+            formats = {"requirements": {"checks": "quote, check, result, outcome; a failed row's claim may name actions[N]"}}
         choices = {name: list(model.FIELD_ENUMS[name]) for name in fields if name in model.FIELD_ENUMS} if kind == "cut" else {}
         if kind == "cut" and "difficulty" in fields:
             choices["difficulty"] = list(model.DIFFICULTY)
@@ -265,6 +268,10 @@ def package(slate: Slate, actor: str, role_host: str,
             ["lens", "angle", "loc", "claim", "trigger", "evidence", "tier"])
         if not slate.coordinated:
             add("gap-hunt-done", {}, conditions=["record after gap hunt, including with zero claims"])
+
+    if slate.request and role in {"finder", model.GAP_HUNTER} and any(row["input"]["action"] == "file" for row in actions):
+        add("review-check", {"requirements": {"checks": []}}, ["requirements"],
+            ["optional product checks; fail claim may refer to a file action with actions[N]"])
 
     own_chunks = [chunk for chunk in plan if any(
         row["agent_role"] == role and row.get("agent", actor) == actor for row in chunk)]
@@ -355,9 +362,9 @@ def package(slate: Slate, actor: str, role_host: str,
 
     if review_evidence.audit_due(slate, actor):
         add("review-check", {"requirements": {"comparison": {
-            "quotes": [row["quote"] for row in review_evidence.report(slate)["rows"]],
             "missing": ["<exact missing quote; use [] when none>"], "check": "", "result": ""}}}, ["requirements"],
-            ["compare the raw request against every current quote. Name omitted quotes in missing. Use [] when none are missing."])
+            ["compare the raw request against every current quote. Name omitted quotes in missing. Use [] when none are missing."],
+            context={"inventory": [row["quote"] for row in review_evidence.report(slate)["rows"]]})
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
     result: dict[str, Any] = {
             "slate": slate.slate_id, "source_seq": len(slate.events), "role": actor, "seat": role,
@@ -399,10 +406,12 @@ def package(slate: Slate, actor: str, role_host: str,
                                       {"quote": "<exact request quote>", "check": "<executed check>",
                                        "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}},
                                   "unchecked": "add unavailable with mechanism and actual diagnostic; disclose each unchecked quote and reason",
-                                  "rule": "independently list every original requirement and record actual checks while working; never omit unchecked quotes"}
+                                  "rule": "Check product requirements only. Keep agent rules and delivery obligations in run records. Never omit unchecked outcomes."}
+        if slate.review_scope == "patch" and role in {"finder", model.GAP_HUNTER}:
+            result["requirements"]["template"]["requirements"]["affected"] = ["<quotes touched by the patch; use [] when none>"]
+            result["requirements"]["rule"] += " Read the patch and name affected quotes first. Recheck failed, unchecked, new and affected rows."
         if role in {"r1", "r2"}:
             result["requirements"]["template"] = {"requirements": {"comparison": {
-                "quotes": [row["quote"] for row in review_evidence.report(slate)["rows"]],
                 "missing": ["<missing raw quote; use [] when none>"], "check": "<executed check>", "result": "<actual result>"}}}
     if slate.review_scope:
         result["review"] = {"scope": slate.review_scope, "base": slate.review_base,
@@ -433,6 +442,8 @@ def event(slate: Slate, value: dict[str, Any], actor: str, basis: Slate | None =
     if not isinstance(context, dict):
         problems.append("action: context must be an object")
     else:
+        if "inventory" in context and context["inventory"] != [row["quote"] for row in review_evidence.report(context_slate)["rows"]]:
+            problems.append("action: stale inventory; refresh work")
         if "phase" in context and context["phase"] != protocol.slate_phase(context_slate):
             problems.append(f"action: stale phase {context['phase']!r}; refresh work")
         if "round" in context:

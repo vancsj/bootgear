@@ -44,6 +44,24 @@ def test_a_finder_batch_files_claims_and_names_them_in_find_run_by_reference(cv:
     assert [event["seq"] for event in events] == [1, 2, 3, 4]
 
 
+def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converge) -> None:
+    cv.init("s1", "correctness", "orch", "--request", "Keep the input. Keep the output.")
+    review = {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "review-check",
+              "requirements": {"checks": [{"quote": "Keep the input.", "check": "run input", "result": "input lost",
+                                             "outcome": "fail", "claim": "actions[1]"}]}}
+    batch = {"actions": [review, _file(cv, "The input is lost.")]}
+    before = cv.path().read_bytes()
+    bad = json.loads(json.dumps(batch))
+    bad["actions"][0]["requirements"]["checks"][0]["claim"] = "actions[4]"
+    bad["actions"][0]["requirements"]["checks"].append({"quote": "Keep the output.", "check": "run output",
+                                                       "result": "output lost", "outcome": "fail", "claim": "actions[5]"})
+    refused = cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, bad), code=2)
+    assert "actions[4]" in refused.stderr and "actions[5]" in refused.stderr
+    assert cv.path().read_bytes() == before
+    cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, batch))
+    assert cv.events()[-1]["requirements"]["checks"][0]["claim"] == "F001"
+
+
 def test_a_batch_of_attack_checks_for_two_claims_prints_each_event_and_claim(cv: Converge) -> None:
     cv.ready(claims=2)
 

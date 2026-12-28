@@ -69,7 +69,8 @@ Use `reading compare` for the author's reading and choices. Resolve differences 
 Record an explicit overall equal or different judgment. Different readings need a recorded resolution before code.
 For clear requests, use a short reading and empty interpretation and choice lists. Add no extra node or review pass.
 Keep unresolved interpretations out of success and failure conditions. Expose author choices to later reviewers as open to attack.
-Require independent original requirement checks from every review skill or override, even without a spec stage.
+Keep agent work rules in run records. Keep delivery obligations for the end of the run.
+Require independent original product requirement checks from every review skill or override, even without a spec stage.
 The review handback must quote every requirement beside an executed check and result, or an explicit unavailable reason.
 Keep feasible missing checks open. Unavailable tool or access checks may end unattended runs with each unchecked quote disclosed.
 Never treat omitted or unchecked rows as passed. Retain rows and links; refresh affected results when later patches change their basis.
@@ -153,7 +154,8 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
 
 1. At a terminal node, prune review snapshots with `<gear> --host <host> converge converge prune <slate>...` and `--project-root`.
    Name each slate from `review slate <slate> ...` decisions once. Skip if none exist.
-2. Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
+2. Before success, verify every delivery obligation against its real result. Keep this check outside artifact requirement coverage.
+   Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
    Name any part of the request left undone.
    Include each unchecked requirement quote and actual unavailable reason, including runs that stop or hand off repairs.
    Include each chosen reading, alternatives, and outstanding uncertainty from `reading status` or recall.

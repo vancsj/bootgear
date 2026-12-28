@@ -136,6 +136,8 @@ def cmd_act(args: argparse.Namespace) -> None:
             summary = {"assignment_id": assignment["assignment_id"], "status": assignment["status"],
                        "reply": assignment.get("reply")}
     except act_batch.BatchRefused as refusal:
+        if batch is not None and any(item.startswith("action: stale inventory") for _, item in refusal.problems):
+            steps["stale_step"] = f'close the stale comparison: {program} complete {batch.assignment_id} "inventory changed"; then {poll_step}'
         recorded = f"report the recorded mistake to main with source slate {slate_id}; wait for fresh review work"
         act_batch.refuse(args, refusal, recorded_step=recorded, **steps)
     except ledger.LedgerError as error:

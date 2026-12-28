@@ -291,13 +291,15 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
 
     p = command("review-check", cmd_review_check, write=True, coordinated=True)
     p.add_argument("--input", required=True, metavar="FILE|-", help="independent requirement checks and repair relations; - reads JSON stdin")
-    p.description = ('Record independent review evidence. requirements has quotes, complete, checks, and optional shared results. '
-                     'Another existing reader records requirements.comparison {quotes, missing, check, result}. '
-                     'quotes names the current inventory; missing quotes raw requirements omitted from it. '
+    p.description = ('Record independent product checks. requirements has quotes, complete, checks, optional affected quotes, and shared results. '
+                     'Patch reviews require affected quotes after reading the patch; [] means none. Full reviews recheck every row. '
+                     'Another existing reader records requirements.comparison {missing, check, result}. '
+                     'missing quotes raw product requirements omitted from the assigned inventory. '
                      'The comparison writer cannot write inventory rows. Gates check records, not request meaning. '
                      'Each check has quote, check, result, outcome pass|fail|unchecked. '
                      'Or link quote and ref to one named result in results. '
-                     'fail needs claim. unchecked needs unavailable {mechanism, diagnostic}. '
+                     'fail needs claim. In act, claim may name a file action with actions[N]. '
+                     'unchecked needs unavailable {mechanism, diagnostic}. '
                      'Short form: {"requirements":{"complete":true,"checks":[{"quote":"<exact request quote>",'
                      '"check":"<executed check>","result":"<actual result>","outcome":"pass"}]}}. '
                      'repairs entries have source, claim, check, result and findings. '

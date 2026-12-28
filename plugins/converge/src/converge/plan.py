@@ -93,7 +93,7 @@ def fixed_angles(slate: Slate, offer: dict[str, Any]) -> dict[str, list[str]]:
 def completion_events(slate: Slate, actor: str, role: str, completion: dict[str, Any],
                       role_host: str, saved: Slate | None = None) -> dict[str, Any]:
     """The workflow events that complete an assignment, or a `DomainRefusal` that names the remaining subjects."""
-    if completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
+    if role == "gap-hunter" and completion["work"]["phase"] == "gap-hunt" and protocol.slate_phase(slate) == "gap-hunt":
         event = {"event": "gap-hunt-done", "as": actor, "seq": len(slate.events) + 1, "ts": ledger.now()}
         if problems := ledger.validate_event(slate, event):
             raise DomainRefusal(problems)
@@ -148,6 +148,7 @@ def _focus(work: dict[str, Any]) -> set[str]:
         json.dumps({key: row["input"][key] for key in coordinates if key in row["input"]}, sort_keys=True)
         for row in work["actions"]
         if (row["input"]["action"], row["input"].get("phase")) != ("angle-na", "attack")
+        and not (row["input"]["action"] == "review-check" and "comparison" not in row["input"].get("requirements", {}))
     }
 
 
@@ -177,7 +178,7 @@ def _offer(slate: Slate, actor: str, role: str, role_host: str) -> dict[str, Any
 
 
 def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
-    message = "The work field lists the requested Converge actions. Send all of them in one act call. The call completes this assignment."
+    message = "The work field lists Converge actions. Complete required work in one act call. Add optional evidence when available."
     if package["phase"] == "gap-hunt":
         return ("Find gaps in the assigned scope. Send the claims in one act call, also with zero claims. "
                 "The call completes this assignment. "

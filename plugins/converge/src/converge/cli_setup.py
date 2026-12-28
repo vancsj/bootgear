@@ -94,6 +94,8 @@ def _since_problems(args: argparse.Namespace, root: Path | None
         return None, [f"--since: prev exists: no slate {args.since!r} in {args.dir}"]
     try:
         prev = ledger.read(prev_path, args.since, workflow=_workflow(args, args.since))
+    except ledger.OlderSlate:
+        raise
     except ledger.LedgerError as exc:
         return None, [f"--since: prev exists: slate {args.since!r} is unreadable: "
                       + "; ".join(exc.problems)]
@@ -346,7 +348,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
             _refuse(problems)
         event = _write(args, event, create=True)
     else:
-        event = _init_snapshot(args, event, problems)
+        event = _init_snapshot(args, event, problems, resolved["effective"])
     path = _path(args)
     data: dict[str, Any] = {"slate": args.slate, "lenses": event["lenses"], "angles": len(rows),
                             "path": str(path),
@@ -443,17 +445,29 @@ def _seat_invitation(store: coordination.Store, seat: str, role: str) -> dict[st
 
 
 def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
-                   problems: list[str]) -> dict[str, Any]:
+                   problems: list[str], full_config: dict[str, Any]) -> dict[str, Any]:
     """Check every --snapshot/--since precondition, pin the snapshot ref, then append init;
     a failed append deletes the ref."""
     root, reason = _git_root(args.project_root)
     if reason:
         problems.append(f"--snapshot requires a git --project-root: {reason}")
     since = None
-    if args.since is not None and args.review_pass is not None:
-        since, since_problems = _since_problems(args, root)
-        problems.extend(since_problems)
     original = None
+    if args.since is not None and args.review_pass is not None:
+        try:
+            since, since_problems = _since_problems(args, root)
+            problems.extend(since_problems)
+        except ledger.OlderSlate as older:
+            prior_pass = older.init.get("pass")
+            if type(prior_pass) is not int or args.review_pass != prior_pass + 1:
+                problems.append("--since: --pass must equal the older slate's pass + 1")
+            original = older.init.get("review_base") or args.base
+            if original is None:
+                problems.append("older prior review has no original base; supply its original --base for a full review")
+            args.full_scope = True
+            event["config"] = full_config
+            if older.init.get("request"):
+                event.setdefault("request", older.init["request"])
     if since is not None:
         assert args.since is not None
         previous = ledger.read(ledger.slate_path(args.dir, args.since), args.since, workflow=_workflow(args, args.since))

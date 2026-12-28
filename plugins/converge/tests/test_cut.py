@@ -253,7 +253,16 @@ def test_decision_claims_receive_challenge_before_low_ratings(
 @pytest.mark.parametrize("plugin,lens,impact,expected", [
     ("review", "contract", "clarity", "follow-up"),
     ("review", "consistency", "clarity", "follow-up"),
-    ("review", "architecture", "clarity", "finding"),
+    ("review", "architecture", "clarity", "follow-up"),
+    ("review", "architecture", "cosmetic", "follow-up"),
+    ("review", "architecture", "wrong-output", "finding"),
+    ("review", "architecture", "security", "finding"),
+    ("review", "architecture", "data-loss", "finding"),
+    ("review", "security", "clarity", "follow-up"),
+    ("review", "security", "cosmetic", "follow-up"),
+    ("review", "security", "wrong-output", "finding"),
+    ("review", "security", "security", "finding"),
+    ("review", "security", "data-loss", "finding"),
     ("review", "correctness", "wrong-output", "finding"),
     ("review", "correctness", "security", "finding"),
     ("review", "correctness", "data-loss", "finding"),
@@ -263,25 +272,32 @@ def test_decision_claims_receive_challenge_before_low_ratings(
     ("spec", "request-fit", "security", "finding"),
     ("spec", "request-fit", "data-loss", "finding"),
 ])
+@pytest.mark.parametrize("review_pass", [1, 2])
+@pytest.mark.parametrize("when", ["before", "after"])
 def test_shipped_cutoffs_keep_code_and_design_findings(
-        cv: Converge, plugin: str, lens: str, impact: str, expected: str) -> None:
+        cv: Converge, plugin: str, lens: str, impact: str, expected: str, review_pass: int, when: str) -> None:
     import json
 
     from conftest import REPO_ROOT
 
     defaults = REPO_ROOT / "plugins" / plugin / "skills" / ("spec-review" if plugin == "spec" else "review") / "references/cutoff.yaml"
-    cv.init("s1", lens, "orch", "--defaults", str(defaults),
-            config={"steps": {"cut": "after", "gap_hunt": False, "escalate": False},
+    cv.init("s1", lens, "orch", "--defaults", str(defaults), "--pass", str(review_pass),
+            config={"steps": {"cut": when, "gap_hunt": False, "escalate": False},
                     "angles": {"disable": [*DISABLED, "mixed-duties"]}})
-    cv.file(lens=lens)
+    cv.file(lens=lens, tier="reproduced")
     cv.cover(lenses=(lens,))
-    cv.no_refutation()
+    if when == "after":
+        cv.no_refutation()
     rate = (("--rate", "1", "--evidence", "call-site-count=rg sample finds one documented caller")
             if plugin == "review" and lens == "correctness" else ())
     if lens == "architecture":
         rate = ("--rate", "3", "--evidence", "call-site-count=three callers import the same duplicated policy")
-    cv.cut("F001", 1, CUTTER, "after", impact, "one", "normal", "cross-cutting",
-           "--callers", "none", "--migration", "none", *rate)
-    cv.accept("F001", 1)
+    after = ("--callers", "none", "--migration", "none") if when == "after" else ()
+    cv.cut("F001", 1, CUTTER, when, impact, "one", "normal", "cross-cutting", *after, *rate)
+    cv.accept("F001", 1, when=when)
+    if when == "before":
+        assert cv.status()["phase"] == ("attack" if expected == "finding" else "cutoff")
+        if expected == "finding":
+            cv.no_refutation()
     result = json.loads(cv.ok("cutoff", "s1", "--json").stdout)
     assert result["rows"][0]["result"] == expected

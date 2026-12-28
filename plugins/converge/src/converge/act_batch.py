@@ -187,8 +187,8 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
             guard: Callable[[Slate], None] | None = None) -> Applied:
     """Validate the whole batch under the slate lock, then write it, or raise `BatchRefused`.
 
-    Build order: claim actions, then workflow actions (`find-run`, `gap-hunt-done`, find-phase
-    `angle-na`); each group keeps list order. With `workflow` (a coordinated slate), workflow
+    Build order: claim actions, then requirement checks and workflow actions; each group keeps list order.
+    With `workflow` (a coordinated slate), workflow
     events go to that list after the claim lines. Without it, every event goes to the slate file.
 
     `problems` are the problems found before the lock (`parse`, the assignment); they join the
@@ -212,7 +212,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
         flags = {"stale": stale, "recorded": False}
         order = [index for index, item in enumerate(batch.actions) if isinstance(item, dict)
                  and "assignment_id" not in item]
-        order.sort(key=lambda index: _is_workflow(batch.actions[index]))
+        order.sort(key=lambda index: _is_workflow(batch.actions[index]) or batch.actions[index].get("action") == "review-check")
         for index in order:
             value = batch.actions[index]
             values = [value]
@@ -288,9 +288,25 @@ def _one(slate: Slate, basis: Slate, index: int, value: dict[str, Any], batch: B
             flags["stale"] = True
             return ["this assignment is complete"]
         stamp = {"action_id": action_id, "action_hash": action_hash}
-    data = dict(value)
+    data = copy.deepcopy(value)
     if coordinated:
         data.update(slate=slate.slate_id, role=actor)
+    if data.get("action") == "review-check" and isinstance(data.get("requirements"), dict):
+        evidence = data.get("requirements", {})
+        checks, shared = evidence.get("checks", []), evidence.get("results", {})
+        rows = [*(checks if isinstance(checks, list) else []), *(shared.values() if isinstance(shared, dict) else [])]
+        missing_links = []
+        for row in rows:
+            reference = row.get("claim") if isinstance(row, dict) else None
+            match = _REFERENCE.fullmatch(reference) if isinstance(reference, str) else None
+            if match:
+                target = results.get(int(match.group(1)))
+                if target is None or target.event["event"] != "file":
+                    missing_links.append(f"claim: {row['claim']} must name a file action in this batch")
+                else:
+                    row["claim"] = target.event["id"]
+        if missing_links:
+            return missing_links
     if data.get("action") == "find-run" and isinstance(data.get("result"), list):
         resolved: list[Any] = []
         refs: list[str] = []

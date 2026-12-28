@@ -84,7 +84,8 @@ class LedgerError(Exception):
 class OlderSlate(LedgerError):
     """A slate from an earlier replay contract."""
 
-    def __init__(self, slate_id: str):
+    def __init__(self, slate_id: str, init: dict[str, Any]):
+        self.init = init
         super().__init__([(f"slate {slate_id!r} was opened by an older converge version. "
                            f"Its replay contract is incompatible. If it is the active coordinated slate, "
                            f"run `{_program()} abort --reason \"<why>\"`. Then init a fresh slate with "
@@ -478,10 +479,10 @@ def _parse(lines: list[bytes], slate_id: str, workflow: list[dict[str, Any]]) ->
         if not problems and index == 1 and event.get("event") == "init":
             version = event.get("seat_model")
             if "seat_model" not in event:
-                raise OlderSlate(slate_id)
+                raise OlderSlate(slate_id, event)
             if type(version) is int and version > 0:
                 if version < model.SEAT_MODEL:
-                    raise OlderSlate(slate_id)
+                    raise OlderSlate(slate_id, event)
                 if version > model.SEAT_MODEL:
                     raise NewerSlate(slate_id, version)
         line_problems = validate_event(slate, event)

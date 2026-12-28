@@ -107,7 +107,7 @@ def _workflow(slate: Slate, claims: int) -> Iterator[dict[str, Any]]:
         yield {"event": "review-check", "as": FINDER, "requirements": {"complete": True, "checks": [
             {"quote": slate.request, "check": "parse('')", "outcome": "pass", "result": "empty list"}]}}
         yield {"event": "review-check", "as": R1, "requirements": {"comparison": {
-            "quotes": [slate.request], "missing": [], "check": "Read the request", "result": "One requirement"}}}
+            "missing": [], "check": "Read the request", "result": "One requirement"}}}
     for phase in protocol.CLAIM_PHASES:
         if phase == "attack":
             while protocol.slate_phase(slate) == "attack":
@@ -164,10 +164,10 @@ def _scan(slate: Slate) -> dict[str, Any]:
     for event in slate.events:
         if event["event"] == "review-check":
             evidence = event["requirements"]
-            rows.extend({**row, "reader": event["as"], "seq": event["seq"]} for row in evidence.get("checks", []))
+            rows.extend({**row, "reader": event["as"], "seq": event["seq"], "checked_pass": slate.review_pass or 1}
+                        for row in evidence.get("checks", []))
             if audit := evidence.get("comparison"):
-                compared = (not audit["missing"] and audit["quotes"] == [row["quote"] for row in rows]
-                            and all(event["as"] != row["reader"] for row in rows))
+                compared = not audit["missing"] and all(event["as"] != row["reader"] for row in rows)
         if event["event"] in ("no-refutation", "attack") or event["event"] == "angle-na" and "claim" in event:
             roles.setdefault(R2 if event.get("batch") == protocol.FRESH_EYE else R1, event["as"])
     return {"unverified": unverified, "phases": phases, "phase": phase, "roles": roles,

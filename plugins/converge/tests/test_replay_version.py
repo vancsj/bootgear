@@ -10,6 +10,18 @@ from converge import config, ledger, model
 from conftest import Converge
 
 
+def test_previous_replay_contract_has_a_public_recovery_answer(cv: Converge, monkeypatch) -> None:
+    with monkeypatch.context() as earlier:
+        earlier.setattr(model, "SEAT_MODEL", 3)
+        cv.init()
+    before = cv.path().read_bytes()
+    result = cv.ok("status", "s1", "--json", code=2)
+    assert "older converge version" in result.stderr
+    assert " abort " in result.stderr and " init" in result.stderr
+    assert "corrupt" not in result.stderr
+    assert cv.path().read_bytes() == before
+
+
 def test_older_snapshot_skips_new_config_and_cap_checks(cv: Converge, monkeypatch):
     cv.init()
     before = cv.path().read_bytes()

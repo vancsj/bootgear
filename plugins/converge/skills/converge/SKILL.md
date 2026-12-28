@@ -171,12 +171,17 @@ Let the CLI compute phases, role work, cutoff, and eligibility. Give evidence an
 ### Finish
 
 Follow requester `poll` for work. Use cutoff, render, and gates for final checks.
-Before normal completion, an independent finder records `review-check` evidence against every original requirement.
+Before normal completion, an independent finder records `review-check` evidence against every original product requirement.
+Keep agent work rules in run records. Keep delivery obligations for the final run check.
 Record rows while checking. Each row quotes the requirement and names the executed check, actual result, and outcome.
 Use one short inline input for a small request. Link a shared check from all relevant quotes.
 Check inventory completeness against the raw request, then set `complete: true`. An omitted row never passes.
 Another existing reader, including r1, compares that inventory with the raw request through `review-check`.
-It records `comparison` with current `quotes`, `missing` quotes, an executed `check`, and its `result`.
+It records `comparison` with only `missing` quotes, an executed `check`, and its `result`.
+The assignment binds the compared inventory. Refresh refused work after the inventory changes.
+Full passes check all rows. In patch scope, read the patch and record `affected` quotes, including `[]` when none changed.
+Recheck failed, unchecked, new and affected rows. Keep other passes with their original pass numbers.
+If impact is uncertain, recheck the row. Use a full check for a changed request or baseline.
 The gate checks the comparison record and named gaps. It does not judge request meaning.
 Keep feasible missing checks open. Link a failed check to a finding and preserve its disposition.
 For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
