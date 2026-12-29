@@ -66,9 +66,10 @@ Require independent requirement evidence from overrides too, including trimmed o
 Use the caller's depth or `full`.
 
 - `quick`: lenses `correctness,contract,tests,consistency`. Use main, F, R1, and C. Skip gap hunt.
-- `full`: lenses `correctness,security,architecture,tests,simplicity,contract,consistency`.
+- `full`: lenses `correctness,security,architecture,tests,contract,consistency`.
   Use main, F, R1, R2, gap hunter, and C.
 
+Add `simplicity` to `full` when the caller requests it.
 Reuse seats. Keep the depth's role budget. A later debate uses its own budget.
 Coordinated slate: omit the slate, `--dir` and `--as`. Standalone slate: use the same `--dir` on every command, and omit it when the slate is in `~/.bootgear/converge`.
 
@@ -81,7 +82,7 @@ Run each bare verb in this doc with its route prefix.
 
 Open the active slate in the coordination store. Use the slate ID and path from init for historical checks.
 
-Initialize the coordination store. Use Converge `init` with the depth's lenses and worktree root. For quick use `--refuters 1 --no-gap-hunt`.
+Initialize the coordination store. Use Converge `init` with the selected lenses and worktree root. For quick use `--refuters 1 --no-gap-hunt`.
 Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
 In Engine, recover the raw request through `engine task reading status`. Include confirmed amendments separately.
 Pass `--mode both` when the input has a PR body or ticket text. Otherwise pass `--mode finding`. The mode adds lens `claims`. Never list it.
@@ -171,8 +172,8 @@ For wrong-output, cite trigger frequency in size evidence. Use rare only for an 
 Use one or many for ordinary or unknown frequency. Security and data-loss keep their population rules.
 Where a claim breaks a project review rule, tag `--rule R###`. Keep its unmet requirement open independently of claim ranking.
 Rare wrong-output remains a follow-up unless an independent failed check proves an explicit requirement failure. Keep other rule violations at or above the standard cutoff, even without runtime effects.
-Use Converge cutoff for other claims. Compare one complete smaller design, or explain why none meets every requirement.
-Ask whether the mechanism earns its maintenance cost. Cost reductions stay follow-ups in code review.
+Use Converge cutoff for other claims. For `simplicity`, compare one complete smaller design or explain why none meets every requirement.
+Cost reductions stay follow-ups in code review.
 Give every role the settled conflict projection from the current exported settlement.
 Reopen only for a new request quote, an incorrect decision fact, or security or data-loss evidence.
 Cite the conflict reference and new ground. Keep defects against the chosen outcome open.

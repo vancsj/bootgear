@@ -39,7 +39,9 @@ class ReviewContractTest(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_each_full_depth_lens_has_a_find_angle(self):
-        self.assertEqual({row["lens"] for row in _rows("find-angles.yaml")}, set(_full_depth_lenses()))
+        full = set(_full_depth_lenses())
+        self.assertEqual(full, {"correctness", "security", "architecture", "tests", "contract", "consistency"})
+        self.assertEqual({row["lens"] for row in _rows("find-angles.yaml")}, full | {"simplicity"})
 
     def test_angle_text_is_project_free(self):
         words = re.compile(r"\b(" + "|".join(PROJECT_WORDS) + r")\b", re.IGNORECASE)

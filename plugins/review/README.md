@@ -1,7 +1,7 @@
 # review
 
 > **A finding is a claim until someone else fails to kill it.**
-> Look through every lens, then let converge decide what survives.
+> Look through each selected lens, then let converge decide what survives.
 
 An agent that checks its own findings repeats its own mistakes. `review` gives the work to separate agents: some find problems, and others try to disprove them. You see what survived, and what did not.
 
@@ -21,7 +21,8 @@ On Codex, add `cli@bootgear` and `review@bootgear`. Then run `cli:setup` for `re
 | `/review:review` (Codex: `$review:review`) | Review a diff, branch or PR, or apply its accepted comments |
 | `/review:self-review` (Codex: `$review:self-review`) | Check your own work before an independent review |
 
-- **Full** is the default depth. **Quick** checks only correctness, contract, tests and consistency.
+- **Full** is the default depth. It checks correctness, security, architecture, tests, contract and consistency.
+- **Quick** checks only correctness, contract, tests and consistency.
 - To apply feedback, say "apply the accepted comments on this PR". This skips the review.
 - In standalone use, `review` changes nothing until you accept a comment. A question, silence or an overall PR approval is not acceptance.
 
@@ -37,7 +38,7 @@ On Codex, add `cli@bootgear` and `review@bootgear`. Then run `cli:setup` for `re
 | `tests` | Changed behaviour that no test protects, and tests that cannot fail | Yes |
 | `security` | Access or effects that an untrusted input should not get | |
 | `architecture` | A design choice that makes a later change harder | |
-| `simplicity` | Code that the change could remove | |
+| `simplicity` | Code you can remove. Optional in full reviews. Ask for `simplicity`. | |
 | `contract` | A caller or consumer that the change breaks | |
 | `consistency` | A difference from similar code in the repository | |
 
