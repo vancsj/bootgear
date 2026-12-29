@@ -52,6 +52,8 @@ Install `engine` for the full workflow, or start with one plugin. Setup adds the
 
 bootgear runs on **Claude Code**, **Codex CLI** and **Pi**. Install at least one of them first.
 
+Bootgear is designed for strong models. For the main agent, choose a model built for complex, multi-step coding tasks (Sonnet-class or better). Smaller models can misread the workflow.
+
 On macOS, open Bootgear Setup from a terminal:
 
 ```sh
