@@ -346,7 +346,14 @@ def _one(slate: Slate, basis: Slate, index: int, value: dict[str, Any], batch: B
 
 
 def _data(event: dict[str, Any]) -> dict[str, Any]:
-    return {key: item for key, item in event.items() if key not in _HIDDEN}
+    data = {key: item for key, item in event.items() if key not in _HIDDEN}
+    if "requirements" in data:
+        evidence = data["requirements"]
+        counts = {key: len(evidence[key]) for key in ("quotes", "checks", "results", "affected") if key in evidence}
+        if "comparison" in evidence:
+            counts["missing"] = len(evidence["comparison"]["missing"])
+        data["requirements"] = {**counts, **({"complete": evidence["complete"]} if "complete" in evidence else {})}
+    return data
 
 
 def report(applied: Applied) -> tuple[dict[str, Any], list[str]]:
@@ -360,6 +367,8 @@ def report(applied: Applied) -> tuple[dict[str, Any], list[str]]:
         claim = event.get("id") if event["event"] == "file" else event.get("claim")
         events.append({**_data(event), **({"saved": True} if result.saved else {})})
         lines.append(f"{event['event'].upper()} seq={event['seq']}" + (f" {claim}" if isinstance(claim, str) else ""))
+        if counts := events[-1].get("requirements"):
+            lines[-1] += "".join(f" {key}={count}" for key, count in counts.items())
         if isinstance(claim, str):
             latest[claim] = event
     claims = [state["claim_state"] for event in latest.values()

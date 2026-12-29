@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from typing import Any
 
@@ -90,6 +91,17 @@ def cmd_rebut(args: argparse.Namespace) -> None:
 def cmd_review_check(args: argparse.Namespace) -> None:
     from . import review_evidence
 
+    if args.show:
+        if not _coordinated(args) and not args.agent:
+            _refuse(["a standalone requirement read needs --as <agent>"])
+        slate = _read(args)
+        if slate.coordinated and not _coordinated(args):
+            _refuse(["read coordinated requirements through your current seat; omit --dir and --as"])
+        actor = None if args.agent == slate.events[0]["as"] else args.agent
+        coverage = review_evidence.report(slate, actor)
+        emit(args.output_mode, {"requirements": coverage},
+             [f"REQUEST: {slate.request}", *review_evidence.lines(coverage)], "resume assigned work")
+        return
     try:
         data = json.loads(sys.stdin.read() if args.input == "-" else caller_path(args.input).read_text())
     except (OSError, UnicodeError, ValueError) as error:
@@ -99,7 +111,9 @@ def cmd_review_check(args: argparse.Namespace) -> None:
     if extra := sorted(set(data) - {"requirements", "repairs"}):
         _refuse([f"review-check input cannot set {name}" for name in extra])
     _write(args, {**data, "event": "review-check"})
-    coverage = review_evidence.report(_read(args), args.agent)
+    coverage = review_evidence.summary(review_evidence.report(_read(args), args.agent))
+    actor = () if _coordinated(args) else ("--as", shlex.quote(args.agent))
+    coverage["read"] = _step(args, "review-check", *actor, "--show")
     emit(args.output_mode, {"requirements": coverage},
          review_evidence.lines(coverage),
          "report the evidence to main and resume assigned work")

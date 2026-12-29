@@ -522,11 +522,13 @@ def test_inventory_needs_another_existing_reader_and_retains_named_gaps(run: Run
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {"checks": [{
         "quote": "Handle live state.", "check": "live probe", "result": "passed", "outcome": "pass"}]}}))
     assignment = run.call("poll", participant="r1")
+    assert [row["quote"] for row in assignment["work"]["requirements"]["rows"]] == ["Handle saved state.", "Handle live state."]
     schema = assignment["work"]["templates"]["review-check"]["formats"]["requirements"]["comparison"]
     assert set(schema) == {"missing", "check", "result"}
     action = run.inputs(assignment, "review-check")[0]
     comparison["requirements"]["comparison"].update(missing=[], result="all requirements listed")
-    run.act("r1", assignment, [{**action, **comparison}])
+    receipt = run.act("r1", assignment, [{**action, **comparison}])
+    assert receipt["events"][0]["requirements"]["missing"] == 0
     run.converge("cutoff")
     assert run.call("finish", route=CONVERGE)["status"] == "finished"
 
@@ -564,13 +566,16 @@ def test_finder_assignment_can_file_a_failure_and_its_requirement_check_together
     finder = next(row for row in opened["participants"] if row["seat"] == "finder")
     run.call("join", finder["invitation"], participant="finder")
     assignment = run.call("poll", participant="finder")
+    assert assignment["work"]["requirements"]["request"] == "Keep the input."
     review = run.inputs(assignment, "review-check")[0]
     review["requirements"] = {"checks": [{"quote": "Keep the input.", "check": "run input", "result": "lost",
                                            "outcome": "fail", "claim": "actions[1]"}]}
     file = run.inputs(assignment, "file")[0]
     file.update(angle="sample", origin="lens", loc="src/a.py:10", claim="The input is lost.",
                 trigger="Read the input", evidence="a.py:10 drops the input", tier="traced")
-    run.act("finder", assignment, [review, file], complete=False)
+    receipt = run.act("finder", assignment, [review, file], complete=False)
+    assert receipt["events"][0]["requirements"]["checks"] == 1
+    assert "Keep the input." not in json.dumps(receipt)
     assert run.call("status", route=CONVERGE)["requirements"]["rows"][0]["claim"] == "F001"
 
 
@@ -614,11 +619,40 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
         "checks": [{"quote": quote, "ref": "both-shapes"} for quote in ("Handle saved state.", "Handle live state.")]}}
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(body))
     assert run.ledger(opened["slate"]).decode().count("private-result-marker") == 1
+    finder = run.call("poll", participant="finder")["work"]["requirements"]
+    assert "rows" not in finder and "request" not in finder
     run.find()
     delivery = run.call("poll", participant="gap-hunter")
     assert delivery["work"]["requirements"]["request"] == "Handle saved state. Handle live state."
+    assert "rows" not in delivery["work"]["requirements"]
+    assert "--show" in delivery["work"]["requirements"]["read"]
     assert "private-result-marker" not in json.dumps(delivery)
+    before = {path: path.read_bytes() for path in run.root.rglob("*.json*")}
+    for seat in (":host", "finder", "gap-hunter"):
+        for prose in (False, True):
+            result = run.converge("review-check", "--show", participant=seat, prose=prose)
+            assert "Handle saved state. Handle live state." in result.stdout
+            assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter")
+    spoofed = run.converge("review-check", "--show", "--as", "main", participant="gap-hunter")
+    assert "private-result-marker" not in spoofed.stdout
+    directory = next(run.root.rglob(f"{opened['slate']}.jsonl")).parent
+    run.converge("review-check", opened["slate"], "--dir", str(directory), "--as", "main", "--show",
+                 participant="gap-hunter", code=2)
+    assert before == {path: path.read_bytes() for path in run.root.rglob("*.json*")}
     assert run.call("status", route=CONVERGE)["requirements"]["passed"] == 2
+
+
+def test_second_finder_does_not_repeat_a_completed_inventory(run: Run) -> None:
+    (run.tmp / "converge.yaml").write_text(CONFIG.replace("finder: 1", "finder: 2"))
+    run.call("init")
+    opened = run.open("--lenses", "example,other", "--request", "Keep input.")
+    for row in opened["participants"]:
+        if row["role"] == "finder":
+            run.call("join", row["invitation"], participant=row["seat"])
+    run.converge("review-check", "--input", "-", participant="finder", body=json.dumps({"requirements": {
+        "complete": True, "checks": [{"quote": "Keep input.", "check": "read", "result": "kept", "outcome": "pass"}]}}))
+    summary = run.call("poll", participant="finder-2")["work"]["requirements"]
+    assert "rows" not in summary and "rule" not in summary
 
 
 def test_inherited_passes_stay_private_to_their_original_finder(run: Run) -> None:
@@ -633,7 +667,10 @@ def test_inherited_passes_stay_private_to_their_original_finder(run: Run) -> Non
     (run.tmp / "converge.yaml").write_text(CONFIG.replace("gap_hunt: false", "gap_hunt: true"))
     opened = run.rereview(finished)
     assert any(row["seat"] == "gap-hunter" for row in opened["participants"])
+    run.converge("review-check", "--input", "-", participant="finder",
+                 body=json.dumps({"requirements": {"complete": True}}))
     finder_work = run.call("poll", participant="finder")
+    assert "affected" in finder_work["work"]["requirements"]["template"]["requirements"]
     assert "private-inherited-marker" in json.dumps(finder_work)
     run.find()
     gap_work = run.call("poll", participant="gap-hunter")

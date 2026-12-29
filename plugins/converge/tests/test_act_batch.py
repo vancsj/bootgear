@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from typing import Any
 
 import pytest
@@ -44,7 +45,8 @@ def test_a_finder_batch_files_claims_and_names_them_in_find_run_by_reference(cv:
     assert [event["seq"] for event in events] == [1, 2, 3, 4]
 
 
-def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converge) -> None:
+@pytest.mark.parametrize("mode", ["--json", "--prose"])
+def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converge, mode: str) -> None:
     cv.init("s1", "correctness", "orch", "--request", "Keep the input. Keep the output.")
     review = {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "review-check",
               "requirements": {"checks": [{"quote": "Keep the input.", "check": "run input", "result": "input lost",
@@ -58,8 +60,40 @@ def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converg
     refused = cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, bad), code=2)
     assert "actions[4]" in refused.stderr and "actions[5]" in refused.stderr
     assert cv.path().read_bytes() == before
-    cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, batch))
+    result = cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, batch), mode)
+    if mode == "--json":
+        assert json.loads(result.stdout)["events"][0]["requirements"]["checks"] == 1
+    else:
+        assert "checks=1" in result.stdout
+    assert "Keep the input." not in result.stdout
     assert cv.events()[-1]["requirements"]["checks"][0]["claim"] == "F001"
+
+
+@pytest.mark.parametrize("actor", ["orch", "finder", "gap-hunter", "r1", "r2", "cutter"])
+def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Converge, actor: str) -> None:
+    # R004, R006: explicit reads expose the raw request and only the reader's own checks.
+    request = "Keep the input. Keep the output."
+    cv.init("s1", "correctness", "orch", "--request", request)
+    body = {"requirements": {"complete": True, "checks": [
+        {"quote": "Keep the input.", "check": "private-probe", "result": "private-result", "outcome": "pass"}]}}
+    result = cv.ok("review-check", "s1", "--as", "finder", "--input", _write(cv, body), "--json")
+    receipt = json.loads(result.stdout)["requirements"]
+    assert receipt["passed"] == 1 and "rows" not in receipt
+    assert "review-check" in receipt["read"] and "--show" in receipt["read"]
+    command = shlex.split(receipt["read"])
+    read = cv(*command[command.index("review-check"):], "--json")
+    assert json.loads(read.stdout)["requirements"]["rows"][0]["result"] == "private-result"
+    before = cv.path().read_bytes()
+    for mode in ("--json", "--prose"):
+        result = cv.ok("review-check", "s1", "--as", actor, "--show", mode)
+        assert request in result.stdout
+        assert ("private-result" in result.stdout) == (actor in {"orch", "finder"})
+        if mode == "--json":
+            coverage = json.loads(result.stdout)["requirements"]
+            assert coverage["rows"][0]["quote"] == "Keep the input."
+    cv.ok("review-check", "s1", "--as", actor, "--show", "--input", _write(cv, body), code=2)
+    cv.ok("review-check", "s1", "--show", code=2)
+    assert cv.path().read_bytes() == before
 
 
 def test_a_batch_of_attack_checks_for_two_claims_prints_each_event_and_claim(cv: Converge) -> None:

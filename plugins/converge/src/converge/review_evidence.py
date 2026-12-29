@@ -79,13 +79,20 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
                for name, outcome in (("passed", "pass"), ("failed", "fail"), ("unchecked", "unchecked"), ("open", "open"))}}
 
 
+def summary(coverage: dict[str, Any]) -> dict[str, Any]:
+    return {name: coverage[name] for name in
+            ("inventory_complete", "inventory_compared", "passed", "failed", "unchecked", "open")}
+
+
 def lines(coverage: dict[str, Any] | None) -> list[str]:
     if coverage is None:
         return []
     output = [f"REQUIREMENTS passed={coverage['passed']} failed={coverage['failed']} unchecked={coverage['unchecked']} open={coverage['open']}"]
+    if "read" in coverage:
+        output.append(f"READ: {coverage['read']}")
     if not coverage["inventory_complete"]:
         output.append("REQUIREMENTS inventory incomplete; compare every requirement against the original request")
-    for row in coverage["rows"]:
+    for row in coverage.get("rows", []):
         text = f"REQUIREMENT {row['outcome']}: {row['quote']}"
         if row.get("check"):
             text += f"; check={row['check']}; result={row['result']}"
@@ -95,7 +102,7 @@ def lines(coverage: dict[str, Any] | None) -> list[str]:
             missing = row["unavailable"]
             text += f"; unavailable={missing['mechanism']}: {missing['diagnostic']}"
         elif row["outcome"] == "open":
-            text += "; reason=no executed check recorded"
+            text += "; reason=no executed check in this view"
         output.append(text)
     return output
 
@@ -119,10 +126,9 @@ def problems(slate: Slate) -> list[str]:
     return found
 
 
-def audit_due(slate: Slate, actor: str) -> bool:
-    if not slate.request:
+def audit_due(slate: Slate, actor: str, current: dict[str, Any] | None) -> bool:
+    if current is None:
         return False
-    current = report(slate)
     authors = {event["as"] for event in slate.events if event["event"] == "review-check"
                and (event.get("requirements", {}).get("checks") or event.get("requirements", {}).get("quotes"))}
     reader = next((seat for seat, role in assignments.workers(slate).items()

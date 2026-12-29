@@ -363,11 +363,13 @@ def package(slate: Slate, actor: str, role_host: str,
         if phase == "cutoff":
             add("cutoff", {})
 
-    if review_evidence.audit_due(slate, actor):
+    inventory = review_evidence.report(slate) if slate.request else None
+    compare_inventory = review_evidence.audit_due(slate, actor, inventory)
+    if inventory and compare_inventory:
         add("review-check", {"requirements": {"comparison": {
             "missing": ["<exact missing quote; use [] when none>"], "check": "", "result": ""}}}, ["requirements"],
             ["compare the raw request against every current quote. Name omitted quotes in missing. Use [] when none are missing."],
-            context={"inventory": [row["quote"] for row in review_evidence.report(slate)["rows"]]})
+            context={"inventory": [row["quote"] for row in inventory["rows"]]})
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
     result: dict[str, Any] = {
             "slate": slate.slate_id, "source_seq": len(slate.events), "role": actor, "seat": role,
@@ -402,20 +404,34 @@ def package(slate: Slate, actor: str, role_host: str,
         result["correction"] = slate.correction
     if result.get("review_context", {}).get("conflicts") or any(row["input"]["action"] == "file" for row in actions):
         result["filing_rule"] = MATERIALITY_RULE
-    if slate.request and role in {"main", "finder", model.GAP_HUNTER, "r1", "r2"}:
-        result["requirements"] = {**review_evidence.report(slate, None if role == "main" else actor),
-                                  "record": gear_command("converge", "converge", host=role_host) + " review-check --input <evidence.json>",
-                                  "template": {"requirements": {"complete": True, "checks": [
-                                      {"quote": "<exact request quote>", "check": "<executed check>",
-                                       "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}},
-                                  "unchecked": "add unavailable with mechanism and actual diagnostic; disclose each unchecked quote and reason",
-                                  "rule": "Check product requirements only. Keep agent rules and delivery obligations in run records. Never omit unchecked outcomes."}
-        if slate.review_scope == "patch" and role in {"finder", model.GAP_HUNTER}:
-            result["requirements"]["template"]["requirements"]["affected"] = ["<quotes touched by the patch; use [] when none>"]
-            result["requirements"]["rule"] += " Read the patch and name affected quotes first. Recheck failed, unchecked, new and affected rows."
-        if role in {"r1", "r2"}:
-            result["requirements"]["template"] = {"requirements": {"comparison": {
+    write_inventory = False
+    if inventory:
+        report = inventory if role == "main" else review_evidence.report(slate, actor)
+        needs_inventory = role == "finder" and (
+            not inventory["inventory_complete"] or inventory["open"] > 0
+            or (slate.review_scope == "patch" and inventory["affected"] is None))
+        write_inventory = needs_inventory and phase == "find"
+        result["requirements"] = report if write_inventory or compare_inventory else review_evidence.summary(report)
+        result["requirements"]["read"] = gear_command("converge", "converge", host=role_host) + " review-check --show"
+        if actor == model.GAP_HUNTER and phase == "gap-hunt":
+            result["requirements"]["request"] = slate.request
+        if needs_inventory and not write_inventory:
+            result["requirements"]["rule"] = "Read the inventory and complete outstanding checks with review-check --input before finishing."
+    if write_inventory or compare_inventory:
+        requirements = result["requirements"]
+        requirements["record"] = gear_command("converge", "converge", host=role_host) + " review-check --input <evidence.json>"
+        if compare_inventory:
+            requirements["template"] = {"requirements": {"comparison": {
                 "missing": ["<missing raw quote; use [] when none>"], "check": "<executed check>", "result": "<actual result>"}}}
+        else:
+            requirements["template"] = {"requirements": {"complete": True, "checks": [
+                {"quote": "<exact request quote>", "check": "<executed check>",
+                 "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}}
+            requirements["rule"] = ("Check product requirements only. Keep agent rules and delivery obligations in run records. "
+                                    "For unchecked rows add unavailable with mechanism and actual diagnostic. Disclose each quote and reason.")
+            if slate.review_scope == "patch":
+                requirements["template"]["requirements"]["affected"] = ["<quotes touched by the patch; use [] when none>"]
+                requirements["rule"] += " Read the patch and name affected quotes first. Recheck failed, unchecked, new and affected rows."
     if slate.review_scope:
         result["review"] = {"scope": slate.review_scope, "base": slate.review_base,
                             "diff": model.delta_command(slate), "previous": slate.since}

@@ -290,7 +290,12 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--round", required=True, type=int)
 
     p = command("review-check", cmd_review_check, write=True, coordinated=True)
-    p.add_argument("--input", required=True, metavar="FILE|-", help="independent requirement checks and repair relations; - reads JSON stdin")
+    evidence = p.add_mutually_exclusive_group(required=True)
+    evidence.add_argument("--input", metavar="FILE|-", help="independent requirement checks and repair relations; - reads JSON stdin")
+    evidence.add_argument("--show", action="store_true",
+                          help="read the request, all quotes and your own results without writing. Main sees all results. "
+                               "Use review-check --show on your seat. Standalone reads require a slate, --dir and --as AGENT. "
+                               "For large tables, save --show --json output and read requirements.rows in sections.")
     p.description = ('Record independent product checks. requirements has quotes, complete, checks, optional affected quotes, and shared results. '
                      'Patch reviews require affected quotes after reading the patch; [] means none. Full reviews recheck every row. '
                      'Another existing reader records requirements.comparison {missing, check, result}. '

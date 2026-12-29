@@ -177,6 +177,7 @@ Follow requester `poll` for work. Use cutoff, render, and gates for final checks
 Before normal completion, an independent finder records `review-check` evidence against every original product requirement.
 Keep agent work rules in run records. Keep delivery obligations for the final run check.
 Record rows while checking. Each row quotes the requirement and names the executed check, actual result, and outcome.
+Use `review-check --show` for the current table. For large tables, save its JSON output and read it in sections.
 Use one short inline input for a small request. Link a shared check from all relevant quotes.
 Check inventory completeness against the raw request, then set `complete: true`. An omitted row never passes.
 Another existing reader, including r1, compares that inventory with the raw request through `review-check`.
