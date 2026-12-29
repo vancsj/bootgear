@@ -32,7 +32,10 @@
   tag: find
   lens: architecture-fit
   tell: The artifact changes a call path, boundary, relation, ownership, or state transition.
-  asks: "Trace affected callers, relation ownership, update and deletion rules, and side effects. Do they meet existing contracts?"
+  asks: >-
+    Trace affected callers, relation ownership, update and deletion rules, and side effects. Do they meet existing contracts?
+    If a step moves or its trigger changes, does the spec list everything it refused, checked and triggered?
+    Does the spec keep each item or require a reason for its removal in the final report?
 - id: unverifiable-outcome
   tag: find
   lens: testability

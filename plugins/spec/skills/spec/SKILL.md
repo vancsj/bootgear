@@ -58,6 +58,8 @@ Add a compatibility target or feature model only if it defines behavior.
 Use relevant arc42 sections. Keep facts, assumptions, constraints, decisions, and Open questions visible.
 For material assumptions or status distinctions, use [document-status.md](references/document-status.md).
 State each contract once and cite it elsewhere. Keep necessary numbers, identifiers, and evidence. Remove avoidable counts.
+When a step moves or its trigger changes, list what it refused, checked and triggered.
+Keep each item or explain its removal in the final report.
 Keep run controls in settlement. Keep rationale in `requirements-notes.md`.
 If an exclusion blocks the requested result, return that scope choice. Leave unresolved interpretations with the caller.
 

@@ -100,6 +100,8 @@
   asks: >-
     List every caller, reader, external client and implementer of the old contract. Which one breaks?
     What relied on the removed behavior?
+    If a step moves or its trigger changes, list what it refused, checked and triggered.
+    Check each item against the code. File unexplained removals. Give the main agent each stated reason for the final report.
     Who catches a new exception or error value, and does that roll back a transaction or other work?
     Does a new error form or a generic wrapper hide the real result from a caller?
     While old and new versions read each other's data, which old reader, writer or queued message fails?
