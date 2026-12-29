@@ -154,13 +154,16 @@ Tell each role to read applicable files first.
 
 Give finder, gap hunter, and cutter these claim rules.
 
+- Apply this PR assertion scope to every filer. Check each load-bearing statement on the first pass.
+  Later, skip a statement only if its last check was `upheld` and both text and supporting code stayed unchanged.
+  Read the source and intervening patches independently. Recheck uncertain cases, edits and reversions. Keep ticket checks unchanged.
 - Before filing, name one concrete input, its required outcome, and the wrong outcome. Cite the request or contract.
 - For a request conflict, quote both statements and their common input. Use `request-against-itself`.
 - For maintenance costs, name a concrete change and avoidable work. File no wording claim.
 - For code structure, cite the existing cost. A runtime failure is unnecessary.
 - Keep conflicting required outcomes and false comments that would mislead a later change.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
-- For lens `claims`, file each load-bearing statement of the PR body or ticket text as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
+- For lens `claims`, file each load-bearing statement due under that scope as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
 - In `claim`, name the expected behavior or rule, who relies on it, and the consequence or maintenance cost.
 - In `trigger`, name the caller action, input, or state.
 - In `evidence`, cite the requirement or contract and the source path to the result. Mark any unverified link.
@@ -188,9 +191,12 @@ Tests already ran:
 Use the latest recorded command, even if narrow. Exclude exit code and record path. Do not combine commands.
 Use `none recorded` if absent. Tell roles to skip covered runs and probe gaps when needed.
 
-From pass 2, give the finder the diff command from init and the previous render.
-Require out-of-diff claims to show a behavior change caused by the diff.
-For a `fix-now` re-review, use one round limited to patch-caused problems.
+From pass two, give the finder the previous render, current review diff and `previous_diff` from init.
+For skipped PR statements, follow earlier renders to the latest check. Never reuse an older verdict after a later change.
+Give filing roles only eligible PR quotes and their snapshot IDs as candidates. Keep normal angle coverage.
+Give no prior evidence, reasoning or render to the gap hunter or cutter.
+Require out-of-diff findings to show a behavior change caused by the diff. Keep the assertion scope above.
+For a `fix-now` re-review, use one round and limit findings to patch-caused problems.
 
 Include the diff, linked ticket, and test summary in the gap hunter's brief file.
 Give it no render: its work lists the filed claims.
