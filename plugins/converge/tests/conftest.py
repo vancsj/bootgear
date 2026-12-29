@@ -79,6 +79,14 @@ MAIN, FINDER, R1, R2, CUTTER = "orch", "finder", "r1", "r2", "cutter"
 GAP = "gap-hunter"
 
 
+@pytest.fixture(autouse=True)
+def empty_host_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude"))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(home / ".pi"))
+
+
 class Converge:
     def __init__(self, root: Path, *, process: bool = False):
         self.process = process
@@ -101,8 +109,6 @@ class Converge:
                     "BOOTGEAR_OUTPUT": "prose"}
         for var in ("BOOTGEAR_HOST", "BOOTGEAR_PROG", "GEAR_CALLER_CWD", "VIRTUAL_ENV"):
             self.env.pop(var, None)
-        if HOST == "pi":
-            self.env["PI_CODING_AGENT_DIR"] = str(self.home / ".pi")
 
     def run(self, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         host = (env or {}).get("BOOTGEAR_HOST", HOST)
