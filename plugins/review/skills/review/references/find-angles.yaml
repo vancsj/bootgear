@@ -96,7 +96,7 @@
 - id: contract-and-callers
   tag: find
   lens: contract
-  tell: A signature, return value, error, field, stored shape or behavior changes, lines are deleted, or a caller parses prose or relies on field order.
+  tell: A signature, return value, error, field, stored shape or behavior changes. Or the diff deletes lines, creates a record or links records. Or a caller parses prose or relies on field order.
   asks: >-
     List every caller, reader, external client and implementer of the old contract. Which one breaks?
     What relied on the removed behavior?
@@ -109,6 +109,7 @@
     Does each query or field selection match the type that receives it? Does the producer state the shape that a caller parses?
     Which false public instruction causes a wrong call or edit? Check names, defaults, return values, errors, and guarantees.
     Must other copies of the same rule change too? Do sibling entry points write the same fields in the same way?
+    Which existing paths can edit or delete a new record or a link between records, and what breaks afterward?
 
 # security
 - id: access-control

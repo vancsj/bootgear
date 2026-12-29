@@ -21,8 +21,10 @@
 - id: external-harm
   tag: find
   lens: architecture-fit
-  tell: The change can affect another user, region, caller, stored value, or previous version.
-  asks: Name an affected input outside the request. Which existing result breaks, and what contract requires it?
+  tell: The change creates a record or link, or can affect another user, region, caller, stored value or previous version.
+  asks: >-
+    Name an affected input outside the request. Which existing result breaks, and what contract requires it?
+    Which existing paths can edit or delete a new record or a link between records, and what breaks afterward?
 - id: missing-requirement
   tag: find
   lens: clarity-completeness
