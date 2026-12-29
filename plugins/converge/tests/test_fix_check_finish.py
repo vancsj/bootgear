@@ -678,27 +678,30 @@ def test_inherited_passes_stay_private_to_their_original_finder(run: Run) -> Non
     assert source == run.call("status", route=CONVERGE)["requirements"]["previous"]["slate"]
 
 
-def test_settled_conflicts_reach_coordinated_judges_without_reasoning(run: Run) -> None:
+@pytest.mark.parametrize("settled", [False, True])
+def test_settled_conflicts_reach_coordinated_judges_without_reasoning(run: Run, settled: bool) -> None:
     context = {"conflicts": [{"id": "conflict-1", "quotes": ["Keep every message.", "Hide private messages."],
                               "input": "A private message arrives.", "chosen": "Hide private messages."}],
                "reduction_returned": False}
     settlement = run.tmp / "settlement.yaml"
-    settlement.write_text(json.dumps({"review_context": context}))
+    settlement.write_text(json.dumps({"review_context": context} if settled else {}))
     run.call("init")
     opened = run.open("--lenses", "example", "--settlement", str(settlement))
     for row in opened["participants"]:
         if row["seat"] in SEATS:
             run.call("join", row["invitation"], participant=row["seat"])
-    assert run.call("poll", participant="finder")["work"]["review_context"] == context
+    finder = run.call("poll", participant="finder")["work"]
+    assert finder["filing_rule"]
     run.find(("An ordinary message is lost.",))
     refuter = run.call("poll", participant="r1")["work"]
-    assert refuter["review_context"] == context
-    assert refuter["filing_rule"]
     run.drain("r1", run.attack)
     assignment = run.call("poll", participant="cutter")
     cutter = assignment["work"]
-    assert cutter["review_context"] == context
-    assert cutter["filing_rule"]
+    assert "filing_rule" not in refuter and "filing_rule" not in cutter
+    for work in (finder, refuter, cutter):
+        assert bool(work.get("conflict_rule")) == settled
+        if settled:
+            assert work["review_context"] == context
     if run.host in {"codex", "pi"}:
         assert cutter["model_rule"]
     run.rate(("wide",), assignment)

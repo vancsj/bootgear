@@ -69,6 +69,28 @@ def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converg
     assert cv.events()[-1]["requirements"]["checks"][0]["claim"] == "F001"
 
 
+def test_large_requirement_read_can_be_reassembled_without_writes(cv: Converge) -> None:
+    request = "Retain résumé. " * 800
+    cv.init("s1", "correctness", "orch", "--request", request)
+    before = cv.path().read_bytes()
+    args = ("review-check", "s1", "--as", FINDER, "--show", "--json")
+    first = json.loads(cv.ok(*args, "--offset", "0").stdout)
+    assert first["next_offset"] and len(first["text"]) < len(request)
+    text, page = first["text"], first
+    while page["next_offset"] is not None:
+        page = json.loads(cv.ok(*args, "--offset", str(page["next_offset"])).stdout)
+        assert page["source_seq"] == first["source_seq"]
+        text += page["text"]
+    assert json.loads(text) == json.loads(cv.ok(*args).stdout)["requirements"]
+    body = {"requirements": {"quotes": ["Retain résumé."]}}
+    cv.ok("review-check", "s1", "--as", FINDER, "--offset", "0", "--input", _write(cv, body), code=2)
+    assert cv.path().read_bytes() == before
+    cv.file()
+    assert json.loads(cv.ok(*args, "--offset", "0").stdout)["source_seq"] == first["source_seq"]
+    cv.ok("review-check", "s1", "--as", FINDER, "--input", _write(cv, body))
+    assert json.loads(cv.ok(*args, "--offset", "0").stdout)["source_seq"] != first["source_seq"]
+
+
 @pytest.mark.parametrize("actor", ["orch", "finder", "gap-hunter", "r1", "r2", "cutter"])
 def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Converge, actor: str) -> None:
     # R004, R006: explicit reads expose the raw request and only the reader's own checks.

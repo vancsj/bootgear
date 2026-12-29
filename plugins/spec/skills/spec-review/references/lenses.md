@@ -4,7 +4,7 @@
   Check stale ticket assumptions, stage boundaries, and exclusions that block the result. Block without authoritative request evidence.
   Leave wording alone, design quality, and test implementation to other lenses.
 - **`clarity-completeness`:** check behavior, boundaries, failures, and acceptance. Preserve primary Open questions.
-  For an implied requirement, cite the request and show how the result fails without it.
+  Show how an omitted case fails through the request or existing behavior.
   For competing readings, name different required actions or outputs for the same input. Keep contradictions.
   Skip undefined terms or ambiguity without a plausible wrong action or false technical claim.
   Leave local names open if behavior is fixed. Leave sound design choices to the caller.

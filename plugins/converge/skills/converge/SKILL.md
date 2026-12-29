@@ -134,22 +134,21 @@ Use `send` for questions to main. Never ask the end user from an advisor seat.
 
 - **Finder:** check each applicable tell. Search and run a positive control before filing.
   Record coverage or why a tell is absent. Use observed output or complete source paths. Classify reproduced, traced, or inferred.
-  Before filing text concerns, name a plausible wrong action or false technical claim.
-  Keep conflicting required outcomes and false comments that would mislead a later change.
-  Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
+  Apply `filing_rule` to findings. Check caller contracts, missing tests, misleading instructions and conflicting outcomes.
+  For maintenance costs, name a concrete task and avoidable work.
+  For `request-against-itself`, quote both statements and their common input.
 - **Gap hunter:** find what lenses missed. Send an empty `actions` list when you find zero claims.
   Follow the rule of the `gap-hunt` item. Read the source yourself, and repeat no claim that the item lists.
   The `act` call that completes the assignment records `gap-hunt-done`.
   `gap-hunt-done` closes the gap hunt. `last: true` closes only a fresh-eye batch.
   Use `request-against-itself` for conflicting request statements. Use any one-line label for other gaps.
   Handle finder replies for your own gap-hunt claims.
-- **Assertion finder (lens `claims`):** file each load-bearing statement of the artifact as one claim.
+- **Assertion finder (lens `claims`):** file each in-scope load-bearing statement as one claim.
   Quote the artifact and name where it says it. `caps.claims` limits the count. Do not widen an assertion at escalate.
 - **Claim finder:** check for higher severity and record the check even if the claim stays the same.
   Use a concrete route to support widening.
   Answer refutations and cuts with new evidence or the applicable acceptance action.
 - **Refuter:** assume refuted until checked sources establish the claim. Check applicable table angles and record absent tells separately.
-  Refute a repeated settled conflict unless it cites the decision and new grounds. Check deviations from the chosen outcome separately.
   Use `no-refutation` for checked angles that do not refute the claim. Use `attack` only for a refutation.
   Complete all fixed and fresh checks before finder replies. Submit the assigned replies and verdicts once per owner.
   A rejected reply leaves the claim disputed.
@@ -177,7 +176,7 @@ Follow requester `poll` for work. Use cutoff, render, and gates for final checks
 Before normal completion, an independent finder records `review-check` evidence against every original product requirement.
 Keep agent work rules in run records. Keep delivery obligations for the final run check.
 Record rows while checking. Each row quotes the requirement and names the executed check, actual result, and outcome.
-Use `review-check --show` for the current table. For large tables, save its JSON output and read it in sections.
+Use `review-check --show` for the table. For large tables, add `--offset 0 --json`. Restart if `source_seq` changes.
 Use one short inline input for a small request. Link a shared check from all relevant quotes.
 Check inventory completeness against the raw request, then set `complete: true`. An omitted row never passes.
 Another existing reader, including r1, compares that inventory with the raw request through `review-check`.

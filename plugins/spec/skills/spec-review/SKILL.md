@@ -134,19 +134,19 @@ Keep normal escalation, cuts, attacks, finder replies, narrowing, withdrawal, ve
 
 Use these rules for lens and gap-hunt claims.
 
-- Before filing, name one concrete input, its required outcome, and the wrong outcome. Cite the request or contract.
+- For gaps, show how existing behavior fails on an omitted input, even if the request is silent.
 - For a request conflict, quote both statements and their common input. Use `request-against-itself`.
 - File no wording claim. For a cost claim, name a concrete maintenance task and avoidable work.
 - Keep conflicting required outcomes and false instructions that cause different behavior.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - Set `loc` to the primary artifact's absolute path and line.
 - In `claim`, state expected behavior, dependent party, and visible consequence. In `trigger`, name the action or input.
-- In `evidence`, cite the governing requirement or contract and each path step. Name unverified links. Set the checked tier.
+- In `evidence`, trace the result through sources or observed behavior. Name unverified links. Set the checked tier.
 - For lens `claims`, file each load-bearing statement of the artifact as one claim. Quote it in `claim` and cite its line in `evidence`. The cutter rates no assertion.
 - Keep context on replacement. Include any new anchors, trigger details, and unverified links.
 
 Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
-Use `wrong-output` for required implied behavior, false design assumptions, or incompatible required outcomes.
+Use `wrong-output` for omissions that produce wrong results, false design assumptions or incompatible required outcomes.
 Use `clarity` for proven maintenance costs without wrong output. Keep local implementation choices out of findings.
 For a whole-design reduction, write removed parts, retained parts, and a replacement for every requirement.
 Refuters must try to break that complete alternative before any low-impact cut can discard it.

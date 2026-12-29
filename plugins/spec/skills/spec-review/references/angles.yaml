@@ -23,13 +23,13 @@
   lens: architecture-fit
   tell: The change creates a record or link, or can affect another user, region, caller, stored value or previous version.
   asks: >-
-    Name an affected input outside the request. Which existing result breaks, and what contract requires it?
+    Name an input outside the request. Which existing result breaks? Trace it to behavior or a contract.
     Which existing paths can edit or delete a new record or a link between records, and what breaks afterward?
 - id: missing-requirement
   tag: find
   lens: clarity-completeness
-  tell: The artifact states a behavior or boundary without its necessary counterpart.
-  asks: Name the concrete input, required outcome, and wrong outcome caused by the missing case.
+  tell: A case or failure can occur that the artifact does not address.
+  asks: What case or failure is missing? What does existing behavior do with that input? Show the wrong result.
 - id: architecture-call
   tag: find
   lens: architecture-fit

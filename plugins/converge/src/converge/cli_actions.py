@@ -91,6 +91,7 @@ def cmd_rebut(args: argparse.Namespace) -> None:
 def cmd_review_check(args: argparse.Namespace) -> None:
     from . import review_evidence
 
+    identity = () if _coordinated(args) else ("--as", shlex.quote(args.agent or ""))
     if args.show:
         if not _coordinated(args) and not args.agent:
             _refuse(["a standalone requirement read needs --as <agent>"])
@@ -99,9 +100,22 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             _refuse(["read coordinated requirements through your current seat; omit --dir and --as"])
         actor = None if args.agent == slate.events[0]["as"] else args.agent
         coverage = review_evidence.report(slate, actor)
+        if args.offset is not None:
+            from bootgear_cli.coordination_delivery import page
+
+            chunk = page(json.dumps(coverage, ensure_ascii=False, separators=(",", ":")), args.offset)
+            chunk["source_seq"] = next((event["seq"] for event in reversed(slate.events) if "requirements" in event), 1)
+            step = "resume assigned work"
+            if chunk["next_offset"] is not None:
+                step = _step(args, "review-check", *identity, "--show", "--offset", str(chunk["next_offset"]), "--json")
+            emit(args.output_mode, chunk, [f"source_seq={chunk['source_seq']}", chunk["text"]], step)
+            return
         emit(args.output_mode, {"requirements": coverage},
-             [f"REQUEST: {slate.request}", *review_evidence.lines(coverage)], "resume assigned work")
+             [f"REQUEST: {slate.request}", *review_evidence.lines(coverage)],
+             "if truncated, repeat with --offset 0 --json. Otherwise resume assigned work.")
         return
+    if args.offset is not None:
+        _refuse(["--offset requires --show"])
     try:
         data = json.loads(sys.stdin.read() if args.input == "-" else caller_path(args.input).read_text())
     except (OSError, UnicodeError, ValueError) as error:
@@ -112,8 +126,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
         _refuse([f"review-check input cannot set {name}" for name in extra])
     _write(args, {**data, "event": "review-check"})
     coverage = review_evidence.summary(review_evidence.report(_read(args), args.agent))
-    actor = () if _coordinated(args) else ("--as", shlex.quote(args.agent))
-    coverage["read"] = _step(args, "review-check", *actor, "--show")
+    coverage["read"] = _step(args, "review-check", *identity, "--show")
     emit(args.output_mode, {"requirements": coverage},
          review_evidence.lines(coverage),
          "report the evidence to main and resume assigned work")

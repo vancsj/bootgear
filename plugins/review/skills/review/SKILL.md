@@ -157,16 +157,15 @@ Give finder, gap hunter, and cutter these claim rules.
 - Apply this PR assertion scope to every filer. Check each load-bearing statement on the first pass.
   Later, skip a statement only if its last check was `upheld` and both text and supporting code stayed unchanged.
   Read the source and intervening patches independently. Recheck uncertain cases, edits and reversions. Keep ticket checks unchanged.
-- Before filing, name one concrete input, its required outcome, and the wrong outcome. Cite the request or contract.
+- For gaps, show how existing behavior fails on an omitted input, even if the request is silent.
 - For a request conflict, quote both statements and their common input. Use `request-against-itself`.
-- For maintenance costs, name a concrete change and avoidable work. File no wording claim.
-- For code structure, cite the existing cost. A runtime failure is unnecessary.
+- For maintenance or structure, name a concrete change and avoidable work. A runtime failure is unnecessary.
 - Keep conflicting required outcomes and false comments that would mislead a later change.
 - Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
 - For lens `claims`, file each load-bearing statement due under that scope as one claim. Quote it in `claim` and cite its source in `evidence`. Set `loc` to `<source>:<line>`, such as `ticket:12`. The cutter rates no assertion.
 - In `claim`, name the expected behavior or rule, who relies on it, and the consequence or maintenance cost.
 - In `trigger`, name the caller action, input, or state.
-- In `evidence`, cite the requirement or contract and the source path to the result. Mark any unverified link.
+- In `evidence`, trace the result through sources or observed behavior. Mark unverified links.
 - Set the tier from the checks you ran. For test gaps, name a wrong result that can pass.
 - Preserve relevant context when widening or revising. Include new source anchors, trigger details, and unverified links.
 
@@ -177,9 +176,6 @@ Where a claim breaks a project review rule, tag `--rule R###`. Keep its unmet re
 Rare wrong-output remains a follow-up unless an independent failed check proves an explicit requirement failure. Keep other rule violations at or above the standard cutoff, even without runtime effects.
 Use Converge cutoff for other claims. For `simplicity`, compare one complete smaller design or explain why none meets every requirement.
 Cost reductions stay follow-ups in code review.
-Give every role the settled conflict projection from the current exported settlement.
-Reopen only for a new request quote, an incorrect decision fact, or security or data-loss evidence.
-Cite the conflict reference and new ground. Keep defects against the chosen outcome open.
 
 Fill this block yourself before each new or continued finder or gap hunter brief, and for overrides.
 

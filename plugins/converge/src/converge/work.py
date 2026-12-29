@@ -23,22 +23,16 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
-MATERIALITY_RULE = ("Before filing, name a concrete input, its required outcome, and the wrong outcome. Cite the request or contract. "
-                    "For a request conflict, use angle request-against-itself. Quote both statements and their common input. "
-                    "Skip wording, length, name preferences and peer differences alone. "
-                    "Keep documented rule violations even without runtime effects. "
-                    "For structure, unused code or duplicate rules, name a concrete maintenance task and avoidable work. "
-                    "A whole-design reduction needs removed and retained parts and a replacement for every requirement. Refuters must challenge it. "
-                    "Settled conflicts override invitations to challenge readings. Reopen only with a new quote, incorrect fact, security or data-loss evidence. "
-                    "Refute a repeat without its conflict reference and new grounds. Keep defects against the chosen outcome open. "
-                    "Route current explicit failed requirements before rarity; preserve verified fixes. "
-                    "Check caller contracts and missing tests independently of wording. "
-                    "Check each source and keep your own searches. "
-                    "Artifact assertions still need factual checks.")
-GAP_RULE = ("Find what the lenses missed. Apply filing_rule before filing. "
+MATERIALITY_RULE = ("Using this artifact, which input causes a wrong result, data loss, a security fault or a regression? "
+                    "Include omitted cases where current behavior fails. Check each source yourself. Give the trigger and evidence. "
+                    "File real faults even when their weight is unclear. The cutoff decides later. "
+                    "File documented rule violations and cite the rule. Skip wording, length, names, style and peer differences alone.")
+CONFLICT_RULE = ("Apply settled decisions. To reopen one, cite it and give new grounds. "
+                 "Use a new request quote, a factual error, security risk or data loss. Check deviations separately.")
+GAP_RULE = ("Find what the lenses missed. Apply filing_rule to findings. "
             "Include code quality, design costs, behavior, interface, security and data. "
             f"File at most {model.GAP_TEST_CLAIMS} missing-test claims with lens "
-            "{test_lens}. Keep false instructions and behavior conflicts. Skip text polish alone. "
+            "{test_lens}. Keep false instructions and behavior conflicts. "
             "Do not repeat a claim in filed. Report when done.")
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
@@ -402,8 +396,12 @@ def package(slate: Slate, actor: str, role_host: str,
                     result["waiting_for_reply"] = _waiting_replies(slate, actor, role, plan)
     if slate.correction is not None:
         result["correction"] = slate.correction
-    if result.get("review_context", {}).get("conflicts") or any(row["input"]["action"] == "file" for row in actions):
+    if any(row["input"]["action"] == "file" for row in actions):
         result["filing_rule"] = MATERIALITY_RULE
+    if result.get("review_context", {}).get("conflicts"):
+        result["conflict_rule"] = CONFLICT_RULE
+        if role in {"r1", "r2"}:
+            result["conflict_rule"] += " Refute repeats without the decision reference and new grounds."
     write_inventory = False
     if inventory:
         report = inventory if role == "main" else review_evidence.report(slate, actor)
