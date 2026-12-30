@@ -30,7 +30,10 @@ Messages have numbered `m` IDs. The recipient acknowledges them in poll.
 Poll also admits the next eligible Converge batch and returns ready participant launches.
 Delivery uses occupant generations, compact action coordinates, changed fields, and bounded retrieval pages.
 Authorized lookup restores delivered angle, claim, work, and result text from committed offers.
-The advisor receives the current artifact and brief with its work.
+The review stage and roster role select one goal and the applicable sections of one role document.
+Both refuters use the same document with separate goals.
+The caller supplies paths and limits. Gear separates shared, filing and finder inputs before delivery.
+The slate keeps the original request for validation. Workers receive its verified file reference or the bound text once.
 Work names each claim's kind, truth target, and assigned reviewers.
 Decision actions state their target and effect. Action results show the claim and relevant batch states.
 Withdrawal kills the whole claim. An `accept-reply` verdict accepts the rebuttal and closes its batch.
@@ -179,4 +182,5 @@ It names a mechanism for each seat: main, finder, r1, r2, gap-hunter, and cutter
 Every seat is a native subagent by default. Only r2 and gap-hunter can be advisors.
 With no `gap-hunter` entry, an advisor r2 gives the gap hunter its mechanism and launcher. `init` states this.
 Each advisor seat has its own listener. It launches with `advisor_roles.launchers.<seat>`, else with `launcher`.
-Advisor seats share one brief file, and each seat takes its role from its work.
+Native launches receive the selected prompt and a private join command.
+An advisor receives its brief on joining. A retained seat receives the new brief with its first work.

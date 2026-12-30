@@ -17,7 +17,7 @@ from converge.model import rule_matches
 
 REPO_ROOT = PLUGIN_DIR.parents[1]
 REFERENCES = PLUGIN_DIR / "skills/review/references"
-FILES = ("cutoff.yaml", "evaluate-angles.yaml", "find-angles.yaml", "lenses.md")
+FILES = ("cutoff.yaml", "evaluate-angles.yaml", "find-angles.yaml")
 
 def _effective(review_pass: int = 1) -> dict:
     """The built-in defaults with review's cutoff table as the caller layer."""

@@ -392,7 +392,8 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
 
         lines = coordination_report.lines(result, include_next=False)
     else:
-        lines = [f"{key}: {value}" for key, value in result.items()]
+        lines = [*([result["prompt"]] if result.get("prompt") else []),
+                 *(f"{key}: {value}" for key, value in result.items() if key != "prompt")]
     return result, lines, next_step
 
 

@@ -1,0 +1,136 @@
+"""Role input delivery through the public CLI (test-standard R004, R006)."""
+
+import hashlib
+import json
+
+import pytest
+
+from .test_coordination import coordination, include_pi
+from .test_coordination_act import CONVERGE, FILE, RUN, pick
+
+__all__ = ["coordination"]
+
+
+def open_review(fixture, *, stage="code", file_request=False, crlf=False, **scope):
+    root, call, _ = fixture
+    folder = root.parent
+    artifact = folder / "sample.txt"
+    artifact.write_text("Return the supplied value.\n")
+    private = folder / "finder.txt"
+    private.write_text("Prior public diff.\n")
+    brief = folder / "scope.yaml"
+    import yaml
+
+    brief.write_text(yaml.safe_dump({"stage": stage, "paths": [str(artifact)],
+                                     "limits": ["Read only."], "finder_paths": [str(private)], **scope}))
+    config = folder / "config.yaml"
+    config.write_text("steps: {cut: none, escalate: false, gap_hunt: false}\n"
+                      "parallelism: {max_workers: 6}\n")
+    angles = folder / "angles.yaml"
+    angles.write_text("- {id: caller, tag: find, tell: caller, asks: caller}\n")
+    request = folder / "request.txt"
+    request.write_bytes(b"Return the supplied value.\r\n" if crlf else b"Return the supplied value.")
+    call("main-a", "init")
+    opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
+                  "--config", str(config), "--artifact", str(artifact), "--advisor-brief", str(brief),
+                  *( ("--request-file", str(request)) if file_request else ("--request", request.read_text()) ),
+                  route=CONVERGE)
+    seats = {row["seat"]: row for row in opened["participants"]}
+    return call, opened, seats, artifact, private, request
+
+
+@include_pi
+def test_native_briefs_select_scope_and_deliver_inputs_once(coordination):
+    call, _, seats, artifact, private, request = open_review(coordination)
+    for row in seats.values():
+        assert row["prompt"].splitlines()[0]
+        assert "join_command" in row and row["invitation"] not in row["prompt"]
+        assert str(artifact) in row["prompt"]
+        assert (str(private) in row["prompt"]) == (row["role"] == "finder")
+        assert request.read_text() not in row["prompt"]
+    joined = call("main-a", "join", seats["finder"]["invitation"], participant="finder")
+    assert "prompt" in joined
+    first = call("main-a", "poll", participant="finder")
+    assert first["work"]["request"]["text"] == request.read_text()
+    assert "role_brief" not in first["work"]
+    assert "rule" in first["work"]["templates"]["file"]["fields"]
+    saved = call("main-a", "review-check", "--show", participant="finder", route=CONVERGE)
+    assert request.read_text() not in json.dumps(saved)
+    done = call("main-a", "act", "--input", "-", participant="finder", route=CONVERGE,
+                body=json.dumps({"assignment_id": first["assignment_id"], "actions": [
+                    {**pick(first, "file"), **FILE},
+                    {**pick(first, "find-run"), **RUN, "result": ["actions[0]"]}], "reply": "Search complete."}))
+    assert request.read_text() not in json.dumps(done)
+
+
+@include_pi
+@pytest.mark.parametrize("crlf", [False, True])
+def test_request_file_digest_and_changed_source_refusal(coordination, crlf):
+    call, _, seats, _, _, request = open_review(coordination, file_request=True, crlf=crlf)
+    source = {"path": str(request), "sha256": hashlib.sha256(request.read_bytes()).hexdigest()}
+    call("main-a", "join", seats["finder"]["invitation"], participant="finder")
+    assignment = call("main-a", "poll", participant="finder")
+    assert assignment["work"]["request"] == source
+    files = [*coordination[0].rglob("store.json"), *coordination[0].rglob("*.jsonl")]
+    snapshot = {path: path.read_bytes() for path in files}
+    request.write_text("A different request.")
+    call("main-a", "poll", participant="finder", error="original request changed")
+    assert snapshot == {path: path.read_bytes() for path in files}
+
+
+@include_pi
+def test_scope_refusals_leave_the_store_unchanged(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    artifact = root.parent / "artifact.txt"
+    artifact.write_text("Read the value.")
+    brief = root.parent / "scope.yaml"
+    import yaml
+
+    record = root / "main-a" / "store.json"
+    before = record.read_bytes()
+    for scope, diagnostic in [({"stage": []}, "scope stage"),
+                              ({"stage": "spec", "paths": "bad"}, "scope paths"),
+                              ({"stage": "code", "limits": [False]}, "scope limits"),
+                              ({"stage": "artefact", "finder_paths": [str(artifact)]}, "must be separate"),
+                              ({"stage": "generic", "filing_paths": [str(root / "missing")]}, "does not exist")]:
+        brief.write_text(yaml.safe_dump(scope))
+        call("main-a", "init", "--lenses", "example", "--artifact", str(artifact),
+             "--advisor-brief", str(brief), route=CONVERGE, error=diagnostic)
+        assert record.read_bytes() == before
+
+
+@include_pi
+@pytest.mark.parametrize("stage", ["spec", "code", "artefact", "generic"])
+def test_stages_share_scope_without_other_role_rules(coordination, stage):
+    eligible = coordination[0].parent / "eligible.txt"
+    eligible.write_text("Assertion scope.")
+    call, _, seats, _, private, _ = open_review(coordination, stage=stage, filing_paths=[eligible.name])
+    first_lines = {seat: row["prompt"].splitlines()[0] for seat, row in seats.items()}
+    assert len(set(first_lines.values())) == len(first_lines)
+    for seat, row in seats.items():
+        assert (str(eligible) in row["prompt"]) == (row["role"] in {"finder", "gap-hunter"})
+        joined = call("main-a", "join", row["invitation"], participant=seat)
+        assert first_lines[seat] not in joined["prompt"]
+        assert str(private) not in joined["prompt"]
+        assert all(goal not in joined["prompt"] for other, goal in first_lines.items() if other != seat)
+
+
+@include_pi
+@pytest.mark.parametrize("command", ["reserve", "replace"])
+def test_new_occupant_gets_rules_and_request_again(coordination, command):
+    call, _, seats, _, _, request = open_review(coordination)
+    goal = seats["finder"]["prompt"].splitlines()[0]
+    original = call("main-a", "join", seats["finder"]["invitation"], participant="finder")
+    initial = call("main-a", "poll", participant="finder")
+    call("main-a", "release", "finder")
+    replacement = call("main-a", command, "finder", *(("finder",) if command == "reserve" else ()))
+    joined = call("main-a", "join", replacement["invitation"], participant="replacement")
+    assert original["prompt"] in joined["prompt"]
+    assert (goal in joined["prompt"]) == (command == "reserve")
+    incoming = call("main-a", "poll", participant="replacement")
+    assert incoming["assignment_id"] == initial["assignment_id"]
+    assert incoming["work"]["request"]["text"] == request.read_text()
+    assert incoming["work"]["definitions"] == initial["work"]["definitions"]
+    assert "request" not in call("main-a", "poll", participant="replacement")["work"]
+    call("main-a", "lookup", "work", initial["assignment_id"], participant="finder", error="participant has no seat")

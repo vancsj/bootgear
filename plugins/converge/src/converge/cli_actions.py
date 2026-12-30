@@ -89,7 +89,7 @@ def cmd_rebut(args: argparse.Namespace) -> None:
 
 
 def cmd_review_check(args: argparse.Namespace) -> None:
-    from . import review_evidence
+    from . import review_evidence, role_inputs
 
     identity = () if _coordinated(args) else ("--as", shlex.quote(args.agent or ""))
     if args.show:
@@ -100,6 +100,13 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             _refuse(["read coordinated requirements through your current seat; omit --dir and --as"])
         actor = None if args.agent == slate.events[0]["as"] else args.agent
         coverage = review_evidence.report(slate, actor)
+        try:
+            if _coordinated(args) and actor is not None:
+                role_inputs.validate_request(slate)
+        except ledger.LedgerError as error:
+            _refuse(error.problems)
+        if actor is not None and slate.coordinated:
+            coverage.pop("request", None)
         if args.offset is not None:
             from bootgear_cli.coordination_delivery import page
 
@@ -111,7 +118,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             emit(args.output_mode, chunk, [f"source_seq={chunk['source_seq']}", chunk["text"]], step)
             return
         emit(args.output_mode, {"requirements": coverage},
-             [f"REQUEST: {slate.request}", *review_evidence.lines(coverage)],
+             [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []), *review_evidence.lines(coverage)],
              "if truncated, repeat with --offset 0 --json. Otherwise resume assigned work.")
         return
     if args.offset is not None:
@@ -124,7 +131,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
         _refuse(["review evidence must be one JSON object"])
     if extra := sorted(set(data) - {"requirements", "repairs"}):
         _refuse([f"review-check input cannot set {name}" for name in extra])
-    _write(args, {**data, "event": "review-check"})
+    _write(args, {**data, "event": "review-check"}, build=lambda slate: role_inputs.validate_request(slate) or {})
     coverage = review_evidence.summary(review_evidence.report(_read(args), args.agent))
     coverage["read"] = _step(args, "review-check", *identity, "--show")
     emit(args.output_mode, {"requirements": coverage},

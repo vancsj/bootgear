@@ -13,7 +13,16 @@ from typing import Any, NoReturn
 
 from bootgear_cli import clikit, coordination, coordination_cli
 
-from . import act_batch, ledger, native_profiles, plan, protocol, review_evidence, work
+from . import (
+    act_batch,
+    ledger,
+    native_profiles,
+    plan,
+    protocol,
+    review_evidence,
+    role_inputs,
+    work,
+)
 from .cli_common import CATALOG, EXAMPLES, _refuse, _refuse_next, rereview_step
 from .model import Slate
 
@@ -93,7 +102,7 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     path = ledger.slate_path(store.path / "slates", active["id"])
     applied = act_batch.execute(path, active["id"], batch, actor=store.seat, workflow=active["workflow"],
                                 assignment=assignment, coordinated=True, completion=completion,
-                                problems=problems, stale=stale)
+                                problems=problems, stale=stale, guard=role_inputs.validate_request)
     assert assignment is not None
     if applied.wrote:
         active["claim_seq"] = applied.last_seq
@@ -219,10 +228,13 @@ def cmd_fallback(args: argparse.Namespace) -> None:
             store.state["seats"][args.seat]["mechanism"] = "native_subagent"
             gaps[args.seat] = diagnostic
         result = {**reservation, "mechanism": "native_subagent", "diagnostic": gaps[args.seat],
-                  "join_command": coordination.native_join_command(reservation["invitation"], caller.host),
                   "profile": native_profiles.profiles(slate, native={args.seat}).get(args.seat)}
+        from bootgear_cli.coordination_delivery import native_brief
+
+        result.update(native_brief(store, args.seat, reservation["invitation"]))
     clikit.emit(args.output_mode, result,
-                [f"ADVISOR GAP {args.seat} {result['diagnostic']}", f"INVITATION {result['invitation']}",
+                [*([result["prompt"]] if result.get("prompt") else []),
+                 f"ADVISOR GAP {args.seat} {result['diagnostic']}", f"INVITATION {result['invitation']}",
                  f"join_command: {result['join_command']}"],
                 "put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call.")
 

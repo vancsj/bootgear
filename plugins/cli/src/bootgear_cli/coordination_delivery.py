@@ -5,14 +5,55 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from pathlib import Path
 
 from bootgear_cli import clikit, coordination, participant_evidence
 
 COORDINATES = {"action", "claim", "lens", "angle", "batch", "when", "round", "phase", "origin"}
-RULES = ("difficulty_basis", "caps", "steps", "policies", "patch_limits", "correction", "scope", "filing_rule", "conflict_rule", "requirements", "review", "review_context", "model_rule")
+RULES = ("difficulty_basis", "caps", "steps", "policies", "patch_limits", "correction", "scope", "conflict_rule", "requirements", "review", "review_context", "model_rule", "request")
 CHOICES = {"stance": ["rebut", "withdraw"], "verdict": ["accept-reply", "reject-reply"],
            "tier": ["reproduced", "traced", "inferred"]}
 COMMUNICATION = {"message", "blocked", "result"}
+
+
+def role_brief(store, seat):
+    """Deliver the current role rules to a new or retained occupant once."""
+    active = coordination.active_slate(store)
+    entry = store.state["seats"][seat]
+    generation = [active["id"], entry["generation"]] if active else None
+    if not active or entry.get("role_input_generation") == generation:
+        return None
+    selected = active.get("role_inputs", {}).get(entry["role"])
+    if selected:
+        entry["role_input_generation"] = generation
+        return "\n\n".join([*([selected["opening"]]
+            if entry.get("role_opening_generation") != generation else []), selected["instructions"],
+            *(["Use bootgear_gear for Gear commands."] if clikit.host() == "pi" else [])])
+    return None
+
+
+def native_brief(store, seat, invitation):
+    """Keep launch instructions private and role instructions separate."""
+    active = coordination.active_slate(store)
+    entry = store.state["seats"][seat]
+    selected = active.get("role_inputs", {}).get(entry["role"]) if active else None
+    prompt = selected["opening"] if selected else None
+    if prompt:
+        entry["role_opening_generation"] = [active["id"], entry["generation"] + 1]
+    return {"join_command": coordination.native_join_command(invitation, clikit.host() or "claude"),
+            **({"prompt": prompt} if prompt else {})}
+
+
+def validate_request(source):
+    """Refuse a changed bound request before delivering or accepting worker work."""
+    if "path" not in source:
+        return
+    try:
+        digest = hashlib.sha256(Path(source["path"]).read_bytes()).hexdigest()
+    except OSError as error:
+        clikit.refuse(f"cannot read original request: {error}")
+    if digest != source["sha256"]:
+        clikit.refuse("original request changed; restore the original file or start a fresh review")
 
 
 def communication_batch(messages):
@@ -60,10 +101,13 @@ def project(store, result):
     key = _generation(store)
     history = active.setdefault("delivery_history", {}).setdefault(key, {})
     offer = result["work"]
+    validate_request(offer.get("request", {}))
     assignment = store.state["assignments"][result["assignment_id"]]
     left = assignment.get("remaining_angles")
     needed = {angle for angles in left.values() for angle in angles} if left is not None else None
     work = {"phase": offer["phase"]}
+    if store.seat != "main" and (brief := role_brief(store, store.seat)):
+        work["role_brief"] = brief
     for name in RULES:
         if name in offer and _delta(history, "rule:" + name, offer[name]):
             work[name] = offer[name]

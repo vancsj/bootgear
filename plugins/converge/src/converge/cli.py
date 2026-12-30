@@ -128,9 +128,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--settlement", type=caller_path, metavar="FILE",
                    help="engine settlement YAML; its converge_seats and advisor_roles seat the slate")
     p.add_argument("--artifact", type=caller_path, metavar="PATH",
-                   help="artifact or review input file for the advisor; use with --advisor-brief")
+                   help="common review input file for every role; use with --advisor-brief")
     p.add_argument("--advisor-brief", type=caller_path, metavar="FILE",
-                   help="review instructions for the advisor; use with --artifact")
+                   help="role scope YAML: stage (spec|code|artefact|generic), paths, limits, optional finder_paths and filing_paths; use with --artifact")
     p.add_argument("--refuters", type=int, choices=(1, 2), default=2,
                    help="refuter seats on the slate; 1 drops r2")
     p.add_argument("--no-gap-hunt", action="store_true",

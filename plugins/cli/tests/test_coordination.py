@@ -674,10 +674,8 @@ def test_review_coverage_and_empty_gap_hunt_share_store_with_advice(coordination
          participant="native-finder")
     gap = call("advisor-gap", "poll")
     assert gap["work"]["phase"] == "gap-hunt"
-    assert "gap-hunt-done" in gap["message"]
-    assert "even with zero claims" in gap["message"]
-    assert "last: true" in gap["message"]
-    assert "--last" not in gap["message"]
+    assert gap["work"]["items"][0]["lenses"] == ["example"]
+    assert "filed" not in gap["work"]["items"][0]
     advisor_host = "codex" if main_host == "claude" else "claude"
     _record_activity(root, advisor_host, "advisor-gap")
     result = call("main-a", "poll")
@@ -746,6 +744,7 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
     assert done["assignment"]["status"] == "complete"
     assert len(done["claims"]) == 3
     first = call("main-a", "poll", participant="r1")
+    assert first["work"]["caps"]["fresh_eye"] == 5
     first_checks = [row["input"] for row in assignment_actions(first) if row["input"]["action"] == "no-refutation"]
     assert len(first_checks) == 3
     call("main-a", "complete", first["assignment_id"], participant="r1", error="fixed angles left")
@@ -765,10 +764,6 @@ def test_three_claims_can_complete_successive_attack_batches(coordination):
     for _ in range(8):
         if work.get("status") == "idle":
             break
-        fresh = any(row["input"].get("batch") == "fresh-eye" for row in assignment_actions(work))
-        if fresh:
-            assert "5 checks" in work["message"]
-            assert "last: true" in work["message"]
         batch = [checked(row["input"], **({"last": True} if row["input"]["batch"] == "fresh-eye" else {}))
                  for row in assignment_actions(work) if row["input"]["action"] == "no-refutation"]
         result = act("r1", work, batch)
@@ -1196,6 +1191,7 @@ def test_advisor_stop_uses_poll_heartbeat_on_both_hosts(coordination, monkeypatc
 
 
 @pytest.mark.real_gear
+@include_pi
 def test_reused_advisor_gets_scope_from_each_slate(coordination):
     root, call, _ = coordination
     converge = ("converge", "converge")
@@ -1214,10 +1210,10 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         artifact = root.parent / f"artifact-{visit}.md"
         brief = root.parent / f"brief-{visit}.md"
         artifact.write_text(f"Review sample {visit}.")
-        brief.write_text(f"Check only sample {visit}.")
+        brief.write_text(f"stage: code\nlimits: [Check only sample {visit}.]\n")
         before = (root / "main-a" / "store.json").read_bytes()
         call("main-a", "init", "--lenses", "example", "--artifact", str(root.parent),
-             "--advisor-brief", str(brief), route=converge, error="must name files")
+             "--advisor-brief", str(brief), route=converge, error="artifact file does not exist")
         assert (root / "main-a" / "store.json").read_bytes() == before
         opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
                       "--config", str(config), "--settlement", str(settlement), "--require-advisor",
@@ -1237,7 +1233,9 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
         next_step = call("main-a", "poll")
         if visit == 1:
             assert next_step["kind"] == "launch"
-            call("advisor-a", "join", next_step["next"].split()[-1])
+            joined = call("advisor-a", "join", next_step["next"].split()[-1])
+            assert str(artifact.resolve()) in joined["prompt"]
+            assert str(brief.resolve()) not in joined["prompt"]
         else:
             assert next_step["status"] == "blocked", next_step
             assert any(row["seat"] == "gap-hunter" and row["activeness"] == "inactive"
@@ -1245,7 +1243,9 @@ def test_reused_advisor_gets_scope_from_each_slate(coordination):
 
         gap = call("advisor-a", "poll")
         assert gap["work"]["phase"] == "gap-hunt"
-        assert gap["work"]["scope"] == {"artifact": str(artifact.resolve()), "brief": str(brief.resolve())}
+        if visit != 1:
+            assert str(artifact.resolve()) in gap["work"]["role_brief"]
+        assert str(brief.resolve()) not in json.dumps(gap)
         call("advisor-a", "act", "--input", "-", body=batch_body(gap, []), route=converge)
         result = call("main-a", "poll")
         assert result["work"]["phase"] == "cutoff"

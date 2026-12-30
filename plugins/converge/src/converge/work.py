@@ -23,17 +23,8 @@ from .model import Claim, Slate
 
 ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-check"))
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
-MATERIALITY_RULE = ("Using this artifact, which input causes a wrong result, data loss, a security fault or a regression? "
-                    "Include omitted cases where current behavior fails. Check each source yourself. Give the trigger and evidence. "
-                    "File real faults even when their weight is unclear. The cutoff decides later. "
-                    "File documented rule violations and cite the rule. Skip wording, length, names, style and peer differences alone.")
 CONFLICT_RULE = ("Apply settled decisions. To reopen one, cite it and give new grounds. "
                  "Use a new request quote, a factual error, security risk or data loss. Check deviations separately.")
-GAP_RULE = ("Find what the lenses missed. Apply filing_rule to findings. "
-            "Include code quality, design costs, behavior, interface, security and data. "
-            f"File at most {model.GAP_TEST_CLAIMS} missing-test claims with lens "
-            "{test_lens}. Keep false instructions and behavior conflicts. "
-            "Do not repeat a claim in filed. Report when done.")
 COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
 
 
@@ -207,7 +198,11 @@ def package(slate: Slate, actor: str, role_host: str,
                  **fields}
         description = decisions.describe(slate.claims[fields["claim"]], value) if fields.get("claim") in slate.claims else {}
         formats = {
-            "file": {"loc": "path:line or path:start-end; separate ranges with ',' and files with ';'; example a.py:1-5,9;b.py:3"},
+            "file": {"loc": "path:line or path:start-end; separate ranges with ',' and files with ';'; example a.py:1-5,9;b.py:3",
+                     "rule": "optional documented rule ID",
+                     "guidance": "File real faults even when rare. The cutoff decides repair. "
+                         "Give the trigger and evidence. Cite documented rule violations with rule. "
+                         "Report wording only when it causes a wrong action. Use searches and positive controls for every search angle."},
             "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
             "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
             "review-check": {"requirements": {"comparison": {
@@ -215,7 +210,7 @@ def package(slate: Slate, actor: str, role_host: str,
                 "check": "<executed inventory comparison>", "result": "<actual result>"}}},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
                     "size": {"wrong-output": ["many", "one", "rare"], "other impacts": ["many", "one"],
-                             "basis": "rare needs an evidenced uncommon trigger combination and frequency in affected-count. Other sizes describe affected population. Unknown frequency uses one|many"},
+                             "basis": "affected-count"},
                     "rate": "integer count backed by the rate evaluate angle; required when rate appears in required",
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
                     "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
@@ -236,7 +231,7 @@ def package(slate: Slate, actor: str, role_host: str,
                     continue
                 definitions.add(("find", angle))
                 items.append({"lens": lens, "angle": angle, "action": "find"})
-                add("file", {"lens": lens, "angle": angle, "origin": "lens", "loc": "",
+                add("file", {"lens": lens, "angle": angle, "origin": "lens", "rule": "", "loc": "",
                              "claim": "", "trigger": "", "evidence": "", "tier": ""},
                     ["loc", "claim", "trigger", "evidence", "tier"],
                     ["tier: reproduced, traced, or inferred; file each supported claim",
@@ -244,23 +239,19 @@ def package(slate: Slate, actor: str, role_host: str,
                        if lens == model.CLAIM_LENS else [])])
                 add("find-run", {"lens": lens, "angle": angle, "tell": "", "searches": "",
                                  "positive_control": "", "result": ""},
-                    ["tell", "searches", "positive_control", "result"],
-                    ["result: none, or a list of claim IDs; name a claim filed in this batch as actions[N]"])
+                    ["tell", "searches", "positive_control", "result"])
                 add("angle-na", {"phase": "find", "lens": lens, "angle": angle, "reason": ""},
                     ["reason"], ["use only when the angle's tell does not apply"])
 
     if actor == model.GAP_HUNTER and phase == "gap-hunt":
-        rule = GAP_RULE.format(test_lens=model.CLAIM_LENS if slate.mode == "claim" else model.TEST_LENS)
-        if slate.mode != "finding":
-            rule += (f"; this slate's mode is {slate.mode}; lens {model.CLAIM_LENS} is for the "
-                     "artifact's own assertions"
-                     + ("; file every claim with lens claims" if slate.mode == "claim" else ""))
         # Only these fields: the gap hunter reads the source itself, not another seat's evidence.
         filed = [{"id": claim.id, "lens": claim.lens, "loc": claim.loc, "claim": claim.text}
                  for claim in slate.claims.values()]
-        items.append({"action": "gap-hunt", "rule": rule, "filed": filed})
+        items.append({"action": "gap-hunt", "filed": filed, "lenses": slate.lenses,
+                      "missing_test_cap": model.GAP_TEST_CLAIMS,
+                      "test_lens": model.CLAIM_LENS if slate.mode == "claim" else model.TEST_LENS})
         definitions.update(("find", angle["id"]) for angle in slate.angles if angle["tag"] == "find")
-        add("file", {"origin": "gap-hunt", "lens": "", "angle": "", "loc": "", "claim": "",
+        add("file", {"origin": "gap-hunt", "lens": "", "angle": "", "rule": "", "loc": "", "claim": "",
                      "trigger": "", "evidence": "", "tier": ""},
             ["lens", "angle", "loc", "claim", "trigger", "evidence", "tier"])
         if not slate.coordinated:
@@ -304,13 +295,13 @@ def package(slate: Slate, actor: str, role_host: str,
                 definitions.update(("attack", name) for name in row["angles"])
                 conditions = ["include only checks with no refutation; record refutations separately"]
                 if batch == protocol.FRESH_EYE:
-                    conditions.append("Use unused names. Set last=true per claim. Use checks=[] to close saved checks.")
+                    conditions.append("Each check counts toward caps.fresh_eye. The cap closes the batch. "
+                                      "Set last=true per claim to close below the cap. Use checks=[] to close saved checks.")
                 add("no-refutation", {**base, "checks": [_check(name) for name in names]},
                     ["checks[].angle", "checks[].tell", "checks[].evidence", "checks[].searches",
                      "checks[].positive_control"], conditions)
                 add("attack", {**base, **_check("")}, list(protocol_event_checks.CHECK_FIELDS),
-                    ["choose one angle from the current item; fresh-eye uses a new name",
-                     "records one refuted angle; fresh-eye permits last=true"])
+                    ["records one refuted angle; fresh-eye permits last=true"])
                 if batch != protocol.FRESH_EYE:
                     add("angle-na", {"phase": "attack", "claim": claim.id, "angle": "",
                                      "reason": ""}, ["reason"],
@@ -322,7 +313,7 @@ def package(slate: Slate, actor: str, role_host: str,
                 assert batch is not None
                 context = {"reply_stage": protocol.batch_state(slate, claim, batch)}
                 add("reply", {**base, "stance": "rebut", "evidence": ""}, ["evidence"],
-                    ["new evidence is required; text may clarify the claim"], context=context)
+                    ["reply to your own claim with new evidence or withdraw; text may clarify the claim"], context=context)
                 add("reply", {**base, "stance": "withdraw"}, context=context)
             elif kind == "verdict":
                 add("verdict", {**base, "verdict": "accept-reply"})
@@ -333,7 +324,8 @@ def package(slate: Slate, actor: str, role_host: str,
                 context = {"claim": claim.id, "when": when, "round": track.round}
                 if kind == "accept":
                     add("accept", {**base, "when": when, "round": track.round}, context=context)
-                    add("rebut", {**base, "when": when, "evidence": ""}, ["evidence"], context=context)
+                    add("rebut", {**base, "when": when, "evidence": ""}, ["evidence"],
+                        ["accept your rating or rebut it with evidence"], context=context)
                 else:
                     fields = [field for field in model.CUT_FIELDS if field != "rate" or slate.counts_rate(claim.lens)]
                     if when == "after":
@@ -362,7 +354,6 @@ def package(slate: Slate, actor: str, role_host: str,
     if inventory and compare_inventory:
         add("review-check", {"requirements": {"comparison": {
             "missing": ["<exact missing quote; use [] when none>"], "check": "", "result": ""}}}, ["requirements"],
-            ["compare the raw request against every current quote. Name omitted quotes in missing. Use [] when none are missing."],
             context={"inventory": [row["quote"] for row in inventory["rows"]]})
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
     result: dict[str, Any] = {
@@ -396,8 +387,6 @@ def package(slate: Slate, actor: str, role_host: str,
                     result["waiting_for_reply"] = _waiting_replies(slate, actor, role, plan)
     if slate.correction is not None:
         result["correction"] = slate.correction
-    if any(row["input"]["action"] == "file" for row in actions):
-        result["filing_rule"] = MATERIALITY_RULE
     if result.get("review_context", {}).get("conflicts"):
         result["conflict_rule"] = CONFLICT_RULE
         if role in {"r1", "r2"}:
@@ -411,8 +400,8 @@ def package(slate: Slate, actor: str, role_host: str,
         write_inventory = needs_inventory and phase == "find"
         result["requirements"] = report if write_inventory or compare_inventory else review_evidence.summary(report)
         result["requirements"]["read"] = gear_command("converge", "converge", host=role_host) + " review-check --show"
-        if actor == model.GAP_HUNTER and phase == "gap-hunt":
-            result["requirements"]["request"] = slate.request
+        if role != "main" and slate.coordinated:
+            result["requirements"].pop("request", None)
         if needs_inventory and not write_inventory:
             result["requirements"]["rule"] = "Read the inventory and complete outstanding checks with review-check --input before finishing."
     if write_inventory or compare_inventory:
@@ -425,14 +414,12 @@ def package(slate: Slate, actor: str, role_host: str,
             requirements["template"] = {"requirements": {"complete": True, "checks": [
                 {"quote": "<exact request quote>", "check": "<executed check>",
                  "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}}
-            requirements["rule"] = ("Check product requirements only. Keep agent rules and delivery obligations in run records. "
-                                    "For unchecked rows add unavailable with mechanism and actual diagnostic. Disclose each quote and reason.")
             if slate.review_scope == "patch":
                 requirements["template"]["requirements"]["affected"] = ["<quotes touched by the patch; use [] when none>"]
-                requirements["rule"] += " Read the patch and name affected quotes first. Recheck failed, unchecked, new and affected rows."
     if slate.review_scope:
         result["review"] = {"scope": slate.review_scope, "base": slate.review_base,
-                            "diff": model.delta_command(slate), "previous": slate.since}
+                            "diff": model.delta_command(slate),
+                            **({"previous": slate.since} if role in {"main", "finder"} else {})}
     if actor in profiles:
         result["profile"] = profiles[actor]
     return result
@@ -472,6 +459,7 @@ def event(slate: Slate, value: dict[str, Any], actor: str, basis: Slate | None =
     if kind not in ACTION_KINDS:
         raise ledger.LedgerError(problems)
     fields = {key: field for key, field in value.items() if key not in META | COMPUTED
+              and not (kind == "file" and key == "rule" and field == "")
               and not (kind == "cut" and key in ("patch", "callers", "migration", "choice") and field == "")}
     built = {"event": kind, "as": actor, **fields}
     if kind == "file":

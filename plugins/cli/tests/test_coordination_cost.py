@@ -489,8 +489,10 @@ def test_staged_owner_gets_a_launch_after_capacity_returns(coordination, monkeyp
     launch = review.main_work()
     assert launch["kind"] == "launch" and launch["seat"] == "r1"
     assert launch["invitation"] in launch["join_command"]
+    assert launch["prompt"] and launch["invitation"] not in launch["prompt"]
     joined = review.call("main-a", "join", launch["invitation"], participant="r1")
     assert joined["status"] == "joined"
+    assert launch["prompt"].splitlines()[0] not in joined["prompt"]
 
 
 @include_pi
@@ -556,7 +558,10 @@ def test_replacement_gets_definitions_again_and_old_owner_loses_lookup(coordinat
     initial = review.poll("finder")
     review.call("main-a", "release", "finder")
     replacement = review.call("main-a", "replace", "finder")
-    review.call("main-a", "join", replacement["invitation"], participant="replacement")
+    assert replacement["prompt"]
+    joined = review.call("main-a", "join", replacement["invitation"], participant="replacement")
+    assert joined["prompt"]
+    assert replacement["prompt"].splitlines()[0] not in joined["prompt"]
     work = review.poll("replacement")
     assert work["assignment_id"] == initial["assignment_id"]
     assert work["work"]["definitions"] == initial["work"]["definitions"]

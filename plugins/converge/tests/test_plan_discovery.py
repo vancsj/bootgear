@@ -156,9 +156,7 @@ def test_public_ordinary_plan_keeps_launch_and_completion_shapes(cv: Converge, h
     assert offer.returncode == 0, offer.stderr
     data = json.loads(offer.stdout)
     assert set(data) == {"batch", "receiver", "message", "work"}
-    assert "gap-hunt-done" in data["message"]
-    assert "even with zero claims" in data["message"]
-    assert "last: true" in data["message"]
+    assert data["work"]["phase"] == "gap-hunt"
     request["complete"] = {"work": data["work"]}
     completed = _call(request, host)
     assert completed.returncode == 0, completed.stderr

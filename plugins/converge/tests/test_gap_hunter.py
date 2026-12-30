@@ -178,10 +178,11 @@ def test_planned_gap_hunt_work_holds_no_evidence_of_another_seat(cv: Converge, h
     assert result.returncode == 0, result.stderr
     work = json.loads(result.stdout)["work"]
     [item] = work["items"]
-    assert set(item) == {"action", "rule", "filed"}
+    assert set(item) == {"action", "filed", "lenses", "missing_test_cap", "test_lens"}
     assert item["filed"] == [{"id": "F001", "lens": "correctness", "loc": "src/a.py:7", "claim": "None crashes the parser"}]
     assert item["action"] == "gap-hunt"
-    assert item["rule"].strip() and work["filing_rule"].strip()
+    assert item["lenses"] and item["missing_test_cap"] == 3
+    assert "rule" in next(row["input"] for row in work["actions"] if row["input"]["action"] == "file")
     assert "private-evidence" not in result.stdout
     assert "caller passes None" not in result.stdout
 

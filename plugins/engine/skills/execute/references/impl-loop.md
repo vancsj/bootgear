@@ -62,6 +62,7 @@ File the observation before you revise the spec. Use a unique ID and the raw evi
 ```
 
 Revise the spec. Review the revision delta with `converge:converge`. The independent finder writes checks that name the observation ID.
+Use `stage: spec` for that review. Include the raw observations in `finder_paths` and name the checks destination.
 Settle each choice at or above `debate_threshold` through `resolve`, then `debate` if `resolve` escalates it.
 
 Then close the observation. Use `reviewed` when the revision is in the spec. Use `deferred` with a todo reference. Use `rejected` with a one-line reason.

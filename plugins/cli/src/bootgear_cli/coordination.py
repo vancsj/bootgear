@@ -360,7 +360,9 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
         result = _reservation(Store(snapshot.path, state, "main"), seat, record, "replaced")
         if (slate and seat in slate.get("roster", {}) and record.get("mechanism") != "advisor"
                 and "invitation" in result):
-            result["join_command"] = native_join_command(result["invitation"], caller.host)
+            from bootgear_cli.coordination_delivery import native_brief
+
+            result.update(native_brief(Store(snapshot.path, state, "main"), seat, result["invitation"]))
         updated = coordination_store.publish(snapshot.path, index, before, state)
         _write(record_path, updated)
     return result
@@ -454,6 +456,9 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                 for assignment in state["assignments"].values():
                     if assignment["executor_seat"] == seat and assignment["status"] == "open":
                         assignment["progress_at"] = now
+                from bootgear_cli.coordination_delivery import role_brief
+
+                prompt = role_brief(Store(path, state, seat), seat)
                 linked = _link(caller, path)
                 try:
                     updated = coordination_store.publish(path, index, previous, state)
@@ -462,7 +467,8 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                     if linked:
                         caller.path.unlink()
                     raise
-                return {"status": "joined", "seat": seat, "role": record["role"]}
+                return {"status": "joined", "seat": seat, "role": record["role"],
+                        **({"prompt": prompt} if prompt else {})}
         used = any(record.get("bound_invitation") == key for record in state["seats"].values())
         condition = "Key already used" if used else "No vacant seat matches the key"
         clikit.refuse(f"coordination invitation is no longer valid. {condition}. "

@@ -11,6 +11,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "init": ("snapshot", "pass", "since", "seats", "advisor", "project_root", "task_config",
-             "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "requirement_basis", "review_context"),
+             "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "request_source", "requirement_basis", "review_context"),
     "file": ("lens", "angle", "depends", "rule"),
     "escalate": ("wider", "evidence"),
     "find-run": (),
@@ -337,6 +338,15 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
             problems.append("init: `since` needs `snapshot`")
     if "request" in event:
         nonempty(event, "request", problems)
+    if "request_source" in event:
+        source = event["request_source"]
+        if (not isinstance(source, dict) or set(source) != {"path", "sha256"}
+                or not isinstance(source.get("path"), str) or not Path(source["path"]).is_absolute()
+                or not isinstance(source.get("sha256"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", source["sha256"])
+                or not isinstance(event.get("request"), str)
+                or hashlib.sha256(event["request"].encode()).hexdigest() != source["sha256"]):
+            problems.append("request_source needs the absolute original path and SHA-256 of the bound request")
     if "requirement_basis" in event:
         basis = event["requirement_basis"]
         if (not isinstance(basis, dict) or set(basis) != {"slate", "rows"}

@@ -354,9 +354,11 @@ def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEO
                 entry = store.state["seats"][seat]
                 if entry.get("staged") and entry["occupant"] is None and coordination_wait.available(store, caller.host, seat):
                     reservation = coordination.reserve(store, seat, entry["role"])
-                    command = coordination.native_join_command(reservation["invitation"], caller.host)
-                    return {**reservation, "kind": "launch", "mechanism": "native_subagent", "join_command": command,
-                            "launch": f"start the native {entry['role']} participant; its first command is {command}"}
+                    from bootgear_cli.coordination_delivery import native_brief
+
+                    brief = native_brief(store, seat, reservation["invitation"])
+                    return {**reservation, **brief, "kind": "launch", "mechanism": "native_subagent",
+                            "launch": f"start the native {entry['role']} participant; its first command is {brief['join_command']}"}
             return report
         return {"status": "retry", "reason": "report inputs changed; poll again"}
 

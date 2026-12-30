@@ -550,14 +550,14 @@ def test_role_delivery_keeps_independent_evidence_and_exposes_input_formats(coor
                                           "--presentation", str(presentation), participant=seat))
 
     finding = poll("finder")
-    assert finding["work"]["filing_rule"]
+    assert "rule" in finding["work"]["templates"]["file"]["fields"]
     assert "loc" in finding["work"]["templates"]["file"]["formats"]
     assert "result" in finding["work"]["templates"]["find-run"]["formats"]
     source = "source-evidence-marker " * 700
     review.act("finder", finding, {**pick(finding, "file"), **FILE, "evidence": source},
                {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
     gap = poll("gap-hunter")
-    assert gap["work"]["filing_rule"]
+    assert "rule" in gap["work"]["templates"]["file"]["fields"]
     gap_text = json.dumps(gap)
     assert FILE["claim"] in gap_text
     assert "source-evidence-marker" not in gap_text

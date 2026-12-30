@@ -162,6 +162,7 @@ def test_two_advisor_seats_have_two_launch_commands_and_each_needs_coverage(coor
 
 
 @pytest.mark.parametrize("seat", ["r2", "gap-hunter"])
+@include_pi
 def test_optional_fallback_works_for_each_advisor_seat(coordination, seat):
     review = Review(coordination, "{r2: advisor, gap-hunter: advisor}", "")
     review.find(claim=True)
@@ -176,6 +177,9 @@ def test_optional_fallback_works_for_each_advisor_seat(coordination, seat):
         assert _command(review.launch())[1] == "r2"
     replacement = review.call("main-a", "fallback", seat, "launcher exited 1", route=CONVERGE)
     assert replacement["seat"] == seat and replacement["mechanism"] == "native_subagent"
+    assert replacement["prompt"] and replacement["invitation"] not in replacement["prompt"]
+    prose = review.call("main-a", "fallback", seat, "launcher exited 1", route=CONVERGE, prose=True)
+    assert prose.startswith(replacement["prompt"])
     status = review.call("main-a", "status", route=CONVERGE)
     assert status["advisor_gaps"] == {seat: "launcher exited 1"}
     assert "launch" not in next(row for row in status["ready"] if row["seat"] == seat)

@@ -45,16 +45,9 @@ def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -
     text = json.dumps(offer)
     for hidden in ("PRIVATE_", "read a.py:10", "rg foo", "rg bar finds bar", "accept-reply"):
         assert hidden not in text
-    for prompt in (
-        "Try to defeat the claim through a different source, observation or reasoning method from the previous checks.",
-        "Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments.",
-    ):
-        assert prompt in item["rule"]
-
     action = next(row["input"] for row in offer["work"]["actions"] if row["input"]["action"] == "no-refutation")
     assert action["checks"][0]["angle"] == ""
     assert offer["work"]["caps"]["fresh_eye"] == 7
-    assert "last=true" in json.dumps(offer["work"]["actions"])
 
 
 @pytest.mark.parametrize("refuters", [1, 2])

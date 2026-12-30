@@ -11,7 +11,7 @@ from typing import Any
 
 from bootgear_cli import clikit
 
-from . import ledger, protocol, seats, work
+from . import ledger, protocol, role_inputs, seats, work
 from .model import Slate
 
 DOMAIN_REFUSAL_CODE = 3
@@ -36,8 +36,8 @@ def plan(request: dict[str, Any]) -> dict[str, Any] | None:
         return completion_events(slate, actor, role, completion, role_host)
     offer = _offer(slate, actor, role, role_host)
     if offer is not None:
-        if actor in active.get("advisors", ()) and active.get("advisor_scope"):
-            offer["work"]["scope"] = active["advisor_scope"]
+        if role != "main" and (source := role_inputs.request_source(slate)):
+            offer["work"]["request"] = source
         return offer
     if role == "main":
         for seat in request.get("pending_advisors", ()):
@@ -169,38 +169,11 @@ def _offer(slate: Slate, actor: str, role: str, role_host: str) -> dict[str, Any
                                             "caps", "steps", "policies", "patch_limits", "actions")}
     if slate.correction is not None:
         public["correction"] = slate.correction
-    for key in ("filing_rule", "conflict_rule", "requirements", "review", "review_context", "model_rule"):
+    for key in ("conflict_rule", "requirements", "review", "review_context", "model_rule"):
         if key in package:
             public[key] = package[key]
-    return {"batch": identity, "receiver": "main", "message": _description(public, actions), "work": public}
-
-
-def _description(package: dict[str, Any], actions: list[dict[str, Any]]) -> str:
-    message = "The work field lists Converge actions. Complete required work in one act call. Add optional evidence when available."
-    if package["phase"] == "gap-hunt":
-        return ("Find gaps in the assigned scope. Send the claims in one act call, also with zero claims. "
-                "The call completes this assignment. "
-                "Completing this assignment records gap-hunt-done, even with zero claims. "
-                "last: true closes only a fresh-eye batch.")
-    if not any(action.get("batch") == "fresh-eye" for action in actions):
-        return message
-    kinds = {action.get("action") for action in actions}
-    if "reply" in kinds:
-        return message + " Use rebut with evidence or withdraw for each assigned attack."
-    if "verdict" in kinds:
-        return message + " Use accept-reply or reject-reply with evidence for each assigned reply."
-    cap = package.get("caps", {}).get("fresh_eye", 5)
-    return ("The work field lists the fresh-eye checks. "
-            "attacks lists prior checks for this claim and batch, including attack and no-refutation rows. "
-            "Choose your own angle names for fresh-eye checks. Avoid names in used across all batches. "
-            "reviewers names the assigned fixed and fresh-eye seats for each claim. "
-            "Use no-refutation for checks that do not refute the claim. Use attack only for a refutation. "
-            f"The cap is {cap} checks. Each attack and each no-refutation check row counts once. "
-            "The batch closes automatically at the cap. "
-            "Put last: true on the final fresh-eye action of each claim to close its batch below the cap. "
-            "For a claim with saved checks, use its no-refutation coordinate with checks: [] and last: true to close it. "
-            "last: true does not close a gap hunt. "
-            "Send all actions in one act call. The call completes this assignment.")
+    message = "Completion records gap-hunt-done." if package["phase"] == "gap-hunt" else f"{actor}: {package['phase']}"
+    return {"batch": identity, "receiver": "main", "message": message, "work": public}
 
 
 def main() -> None:

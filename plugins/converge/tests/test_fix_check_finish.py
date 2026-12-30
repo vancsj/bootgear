@@ -566,7 +566,7 @@ def test_finder_assignment_can_file_a_failure_and_its_requirement_check_together
     finder = next(row for row in opened["participants"] if row["seat"] == "finder")
     run.call("join", finder["invitation"], participant="finder")
     assignment = run.call("poll", participant="finder")
-    assert assignment["work"]["requirements"]["request"] == "Keep the input."
+    assert assignment["work"]["request"]["text"] == "Keep the input."
     review = run.inputs(assignment, "review-check")[0]
     review["requirements"] = {"checks": [{"quote": "Keep the input.", "check": "run input", "result": "lost",
                                            "outcome": "fail", "claim": "actions[1]"}]}
@@ -623,7 +623,7 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
     assert "rows" not in finder and "request" not in finder
     run.find()
     delivery = run.call("poll", participant="gap-hunter")
-    assert delivery["work"]["requirements"]["request"] == "Handle saved state. Handle live state."
+    assert delivery["work"]["request"]["text"] == "Handle saved state. Handle live state."
     assert "rows" not in delivery["work"]["requirements"]
     assert "--show" in delivery["work"]["requirements"]["read"]
     assert "private-result-marker" not in json.dumps(delivery)
@@ -631,7 +631,7 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
     for seat in (":host", "finder", "gap-hunter"):
         for prose in (False, True):
             result = run.converge("review-check", "--show", participant=seat, prose=prose)
-            assert "Handle saved state. Handle live state." in result.stdout
+            assert ("Handle saved state. Handle live state." in result.stdout) == (seat == ":host")
             assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter")
     spoofed = run.converge("review-check", "--show", "--as", "main", participant="gap-hunter")
     assert "private-result-marker" not in spoofed.stdout
@@ -691,13 +691,13 @@ def test_settled_conflicts_reach_coordinated_judges_without_reasoning(run: Run, 
         if row["seat"] in SEATS:
             run.call("join", row["invitation"], participant=row["seat"])
     finder = run.call("poll", participant="finder")["work"]
-    assert finder["filing_rule"]
+    assert "rule" in finder["templates"]["file"]["fields"]
     run.find(("An ordinary message is lost.",))
     refuter = run.call("poll", participant="r1")["work"]
     run.drain("r1", run.attack)
     assignment = run.call("poll", participant="cutter")
     cutter = assignment["work"]
-    assert "filing_rule" not in refuter and "filing_rule" not in cutter
+    assert "file" not in refuter.get("templates", {}) and "file" not in cutter.get("templates", {})
     for work in (finder, refuter, cutter):
         assert bool(work.get("conflict_rule")) == settled
         if settled:

@@ -34,63 +34,25 @@ For ready with inline patches, return through drafting. Use the same slate and r
 
 ## Procedure
 
-### Choose an override and brief roles
+### Choose an override
 
 In Engine, read settlement through the public session command. Use `spec_review_override` with the latest valid amendment.
 Use its bare name or matching stage. Otherwise use this workflow.
 Standalone, delegate once to a matching registered project skill. Require the same handback.
 Require independent requirement evidence from overrides too. Keep this check when the flow has no separate spec stage.
 
-Fill this block yourself for each new or continued role, advisor request, and override.
-
-```text
-Tests already ran:
-- latest test: <recorded command>; result: <one recorded result line>
-```
-
-Use the latest recorded command, even when narrow. Exclude exit code and record path. Keep separate commands separate.
-Use `none recorded` if absent. Pass these instructions to overrides and require the block in each role brief.
-Tell roles to skip covered runs and probe gaps. Allow memory-ledger reads and writes within role limits.
-
-Give each role confirmed intent, primary artifacts, relevant repo evidence, standards, and role scope.
-Include raw observations when present. Keep author notes, transcripts, hypotheses, private lists, and other role reasoning out.
-Retain each advisor listener's earlier slate context.
-Name host user principles and project principles and standards, when present. Include settlement principles in Engine.
-Tell roles to read them before finding, attacking, or cutting.
+Pass the override the request, amendments, paths, limits, standards and current test evidence.
+The override owns its instructions. Only workers it starts through Converge receive Converge role inputs.
 
 ### Start or resume the slate
 
-Use separate finder, refuter, gap hunter, and cutter roles. Resume an existing slate through public role work.
-Each later visit starts a new slate. Reuse the seated native judges and advisors.
-
-Initialize the coordination store. Open one active slate with Converge.
-Use the returned invitations and role profiles. Let each role poll and act on its own work. `act` completes each assignment.
-Main keeps exactly one printed waiting poll active during coordinated work.
-Restart it after each return except `done`. At `done`, check convergence, the gate and the render before finishing.
-Native roles follow Gear's printed waiting or idle-exit step. Resume the saved owner when inactive with ready work.
-Try resume before replacement. Keep advisor listeners and heartbeats active.
-For an advisor, pass the primary artifact with `--artifact`. Pass its scope and other input paths in `--advisor-brief FILE`.
-One advisor brief serves every advisor seat. Name no role in it.
-
-Supply the project root, `--mode both`, and lenses. The mode adds lens `claims`. Never list it.
-Bind the raw original request with `--request "<text>"` or `--request-file <existing-request-file>`.
-Give independent readers the raw request and primary sources. Keep other readers' results private before their own checks.
-Keep unsettled interpretations open to attack. Give all roles the settled conflict projection from the exported settlement.
-The independent finder records one `review-check` row per quoted product requirement while working.
-Keep agent rules in run records. Keep delivery obligations for the end of the run.
-Each row names an executed check and its actual result. Use one short input for one or two requirements.
-Link shared results. Retain every row on later visits. Full reviews check all rows.
-In patch scope, read the patch and name `affected` quotes, including `[]` when none changed.
-Recheck failed, unchecked, new and affected rows. Other passes keep their original pass numbers.
-If impact is uncertain, recheck the row. Use a full review for a changed request or baseline.
-Before completion, compare the inventory against the whole raw request and record `complete: true`.
-Another existing reader, including r1, records an independent inventory comparison through `review-check`.
-Its `comparison` names only `missing` quotes, the executed `check`, and the `result`.
-The assignment binds the inventory. Refresh work after an inventory change.
-The gate checks this record and named gaps. It does not judge request meaning.
-Keep feasible missing checks open. A failed check needs a finding and disposition.
-For unavailable tools or access, use `unchecked` with the missing mechanism and actual diagnostic in `unavailable`.
-An unattended run may end with these rows. Report each unchecked quote and reason; never count them as passed.
+Use `converge:converge` for coordination, role delivery, recovery and independent coverage.
+Resume the active slate. Open a fresh slate on each later visit. Retain the judges across visits.
+Set `stage: spec` in the scope file. Pass it with `--advisor-brief` and the primary document with `--artifact`.
+Include confirmed intent, primary documents, open questions, base commit and raw sources.
+Keep author notes, transcripts and other readers’ results private. Leave unsettled readings open to challenge.
+For observations, read [observations.md](references/observations.md). Put the observation file in `finder_paths`.
+Pass the project root, bound request, `--mode both` and these lenses.
 
 ```text
 request-fit,clarity-completeness,architecture-fit,simplicity,testability
@@ -108,58 +70,13 @@ Read the `ROUND` line and ignore the exit code. Omit `--entry-node` when the mac
 Omit `--snapshot` and `--since`.
 In Engine, export the current settlement before each slate and pass it with `--settlement`.
 Standalone, retain `whole-design-return:` in the run decision record and pass the resulting review context with the settlement.
-If the task folder has an approved `converge.yaml`, pass it with `--config` on every visit.
-For standalone advisor reviews, pass the user's approved launcher settings with `--settlement`.
-Before standalone launcher approval, use Converge's advisor startup steps. Show the effective worker counts.
-Save the approved standalone config with the task. Use it for later visits and approved retries.
-Follow Converge's launch failure path. Include advisor gaps in the handback.
-Use Converge's seat roster and retain invited advisors until the outer review ends.
 
 ```text
 <gear> --host <host> engine task session read --section settlement --prose > <task-folder>/settlement.yaml
 ```
 
-Use only the selected lens sections of [lenses.md](references/lenses.md) when briefing.
-When observations are supplied, read [observations.md](references/observations.md) for independent checks and the gate.
-Skip other reference sections. Apply architecture checks wherever architecture appears, even in requirements alone.
-Check hidden assumptions in prose, diagrams, tables, and tasks. Trace STRIDE when trust, permissions, external input, or sensitive data changes.
-Mark a check inapplicable only when the affected mechanism is absent.
-
-Cover each find angle from both files or record inapplicability. For an absent spec-only trigger, use `angle-na` with `trigger absent: <why>`.
-Run gap hunt for missed concerns and request fit in both directions.
-Give the gap hunter no render and no other role's evidence. Its work lists the filed claims.
-Keep normal escalation, cuts, attacks, finder replies, narrowing, withdrawal, verdicts, coverage, and gates.
-
-### Write and rate claims
-
-Use these rules for lens and gap-hunt claims.
-
-- For gaps, show how existing behavior fails on an omitted input, even if the request is silent.
-- For a request conflict, quote both statements and their common input. Use `request-against-itself`.
-- File no wording claim. For a cost claim, name a concrete maintenance task and avoidable work.
-- Keep conflicting required outcomes and false instructions that cause different behavior.
-- Skip ambiguity, undefined terms, names, length, style, and peer differences alone.
-- Set `loc` to the primary artifact's absolute path and line.
-- In `claim`, state expected behavior, dependent party, and visible consequence. In `trigger`, name the action or input.
-- In `evidence`, trace the result through sources or observed behavior. Name unverified links. Set the checked tier.
-- For lens `claims`, file each load-bearing statement of the artifact as one claim. Quote it in `claim` and cite its line in `evidence`. The cutter rates no assertion.
-- Keep context on replacement. Include any new anchors, trigger details, and unverified links.
-
-Rate the current claim and its updated trigger and evidence. For `cosmetic`, name the outcomes and actions left intact.
-Use `wrong-output` for omissions that produce wrong results, false design assumptions or incompatible required outcomes.
-Use `clarity` for proven maintenance costs without wrong output. Keep local implementation choices out of findings.
-For a whole-design reduction, write removed parts, retained parts, and a replacement for every requirement.
-Refuters must try to break that complete alternative before any low-impact cut can discard it.
-Keep material contract defects visible. Apply the cutoff before routing choices or repairs.
-
-Use production remedy difficulty from public status. Cite paths, callers, scope, and migration needs.
-Measure artifact patch difficulty separately. Document size cannot determine production remedy difficulty.
-For inline correction, submit a real unified diff. Use only CLI-derived `artifact_patch_eligible`.
-Use no fix-now or fix-check treatment. The cutoff disables automatic cheap fixes.
-Every visit retains material wrong output, security, and data loss. Text polish alone never triggers another visit.
-For wrong-output, cite trigger frequency in size evidence. Use rare only for an evidenced uncommon combination.
-Population alone does not prove rarity. Use one or many for ordinary or unknown frequency.
-Security and data-loss keep population rules. Keep rate counts and crafted reach separate.
+Report unchecked requirements with each diagnostic.
+Keep eligible inline edits separate from automatic fixes. Never use fix-now or fix-check for this review.
 
 ### Render, map, and gate
 
@@ -169,8 +86,7 @@ Security and data-loss keep population rules. Keep rate counts and crafted reach
 
 Read public status. Apply the cutoff, then map in order.
 
-Apply decision routes 2–3 before ordinary follow-up handling. Send other follow-ups to follow-up before choices or patch checks. Send reason `unverified` to `unchecked` as usual.
-Rare wrong-output stays a follow-up unless an independent failed check proves an explicit requirement failure.
+Apply routes 2 and 3 before ordinary follow-ups. Route other follow-ups before choices or patches.
 
 1. Missing role, coverage, evidence, open claim work, or failed gate gives `blocked`.
 2. A request conflict receives independent factual challenge, then goes to `choices`. The cutter cannot discard it as wording.
@@ -214,17 +130,11 @@ Keep `session_dir`. Use `--dir` only for a custom session directory.
 
 Use `claude` for `<host>` and `$CLAUDE_CODE_SESSION_ID` for `<run-id>`.
 Invoke skills through Skill. Take the absolute path from `cli:gear`.
-Follow Gear's printed duration, timeout, and foreground or background instruction.
-Collect a backgrounded poll once before another poll starts.
 Run `<gear> --host claude engine task <command>` and `<gear> --host claude spec spec-feedback <command>`.
 Use `converge:converge` through the declared dependency. If needed, run `/plugin install cli@bootgear`.
 
 ### Codex
 
-Run each Gear coordination command directly through native command tools.
-Use native completion notifications and collect each completed result once.
-Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions for the foreground poll. Keep the same poll when input arrives.
 Use `codex` for `<host>` and `$CODEX_SESSION_ID` for `<run-id>`.
 Invoke skills by public name. Take the absolute path from `cli:gear`.
 Run `<gear> --host codex engine task <command>` and `<gear> --host codex spec spec-feedback <command>`.
@@ -234,8 +144,3 @@ If a required sibling is missing, return `blocked` with the diagnostic and `cli:
 ### Pi
 
 Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
-Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
-Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
-Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
-Use `bootgear_worker_abort` only for an authorized cancellation.
-The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.

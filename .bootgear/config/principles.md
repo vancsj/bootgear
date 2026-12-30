@@ -30,12 +30,12 @@
 - Explicit host and session arguments win, including standalone calls. Gear exports `BOOTGEAR_HOST`. It uses that variable or infers the host from session variables. For ties use the nearest `claude`, `codex` or `pi` ancestor, else Claude. Read `BOOTGEAR_SESSION_ID` first. Pi then uses only `PI_SESSION_ID`. Claude and Codex prefer their own variable, then the other (`CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`).
 - Bootgear execution on Claude Code and Codex requires an environment without the host sandbox. Bootgear code has no fallback for an operation that a sandbox denies. A denied operation is an environment fault.
 - Design the CLI output for an LLM reader. Minimize total task tokens and retries, including instruction reads, discovery, and recovery. Keep enough CLI guidance to complete the task, and keep skill docs brief.
-- Put the most important information last in the CLI output. The result, the errors, and the next step are the final lines. Readers often use `tail` on the output.
+- End CLI output with results, errors and the next step. Start each role brief with its goal.
 - Write the CLI output for the role that sees it: the user, the main agent, or a role agent. Write each `next` line for the same role. Name only commands that this role can run.
-- Skills describe the overall workflow and keep judgment, safety, orchestration, fallbacks, and public handbacks. The CLI controls normal steps and transitions. It prints deterministic detail from validated CLI-owned state or configuration as needed. Callers can force a transition past workflow gates with a recorded reason. Role checks and ledger validation still apply. Skills may give short examples of common, stable commands. Keep CLI-owned, state-dependent details out of skill text.
+- Main skills cover only main’s flow, decisions, safety, fallbacks and handback. Each role reads its own instruction document only. The CLI controls steps from validated state. Forced transitions need a reason. Keep role checks and ledger validation.
 - A script enforces a rule about data or behavior that the script can check (CLI validation, a gate, a cap). Do not state such a rule in text only. The review standard enforces rules about doc content. Tests and scripts do not, except mechanical repo hygiene such as `check_content.py`.
 - Apply Occam's razor. Use the least restrictive rule that addresses the observed problem.
-- Support valid inputs and common mistakes from an LLM caller. Report clear errors and leave the workflow state ready for a corrected call. Invented or very rare cases do not require defensive handling.
+- Design Bootgear for strong models. Add no mechanism for mistakes only small models make. Support valid inputs and common errors. Explain errors and allow retries. Invented or very rare cases need no defensive handling.
 
 ## Docs and repo content
 
@@ -48,10 +48,10 @@
 ## Run behavior
 
 - If an advisor from a different vendor is available, it takes the refuter or adversarial role by default. The user can say no.
-- Reviews (including spec reviews), refutations, and tests cover valid inputs and common mistakes from an LLM caller. Exclude invented or very rare cases, hand-edited state, and environments that the run never uses.
+- Test valid inputs and common mistakes. Reviews and refutations exclude only invented cases. File real faults even when rare. The cutoff decides repair. Report wording only when it makes a reader take a wrong action.
 - Read-only roles may read and write memory-ledger entries. Their other write limits still apply.
-- The main agent keeps reviewers, refuters, cutters, gap hunters, and other judging roles independent. It gives each role only the context that the task needs. That context is: the request, the artifacts, the evidence, the applicable principles and standards, and the role brief. It never gives a role its own conclusions, hypotheses, preferred answers, or the reasoning of another role.
-- Give each judging or writing role the principles and standards that apply to its task. Name the files in the role brief. The role reads them. They are context, not the conclusions of another role.
+- Give each judge only its brief, request, artefact, evidence and rules. Give each input once. Keep author conclusions, hypotheses, preferred answers and other roles’ reasoning private.
+- Name applicable principles and standards in each brief. Judges and writers read them. Each judge checks sources independently.
 - A claim slate is immutable. Each review or triage visit uses a new slate. To keep a claim from an earlier slate, copy it to the new slate. Never change a claim or its events on an earlier slate.
 
 ## Artefacts and review

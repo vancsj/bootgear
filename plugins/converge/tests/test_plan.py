@@ -28,10 +28,6 @@ def _fresh_row(claim: str, role: str, used: tuple[str, ...]) -> dict[str, Any]:
             "angles": [], "used": list(used)}
 
 
-def _strip_rule(plan: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
-    return [[{k: v for k, v in row.items() if k != "rule"} for row in chunk] for chunk in plan]
-
-
 def test_escalate_rows_name_each_claims_finder(cv: Converge) -> None:
     cv.init(config={"steps": {"cut": "both", "gap_hunt": True, "escalate": True},
                     "angles": {"disable": DISABLED}})
@@ -63,7 +59,7 @@ def test_attack_rows(cv: Converge) -> None:
     for angle in BATCH_1[2:]:
         assert cv.check("F001", angle) == []
     cv.batch_1("F002")
-    assert _strip_rule(_plan(cv)) == [[_fresh_row("F001", "r2", (BATCH_1[0], *BATCH_1[2:])),
+    assert _plan(cv) == [[_fresh_row("F001", "r2", (BATCH_1[0], *BATCH_1[2:])),
                                        _fresh_row("F002", "r2", BATCH_1)]]
     cv.finish_checks()
     assert cv.append("reply", FINDER, claim="F001", batch=1, stance="rebut", evidence="e",
@@ -82,10 +78,6 @@ def test_fresh_eye_row_has_empty_angles_and_used_list(cv: Converge) -> None:
     [[row]] = _plan(cv)
     assert row["angles"] == []
     assert row["used"] == [*BATCH_1, "retry timing"]
-    assert "choose a new angle name not listed in `used`, including names outside the fixed list." in row["rule"]
-    assert "The fixed list is not a menu for this batch." in row["rule"]
-    assert ("Do not expose another refuter's reasoning for diversity, including source selections, "
-            "observations, conclusions, or arguments.") in row["rule"]
 
     status = cv.status()
     assert status["by_id"]["F001"]["fixed_remaining"] == []

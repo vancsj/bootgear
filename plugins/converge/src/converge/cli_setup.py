@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -15,7 +16,15 @@ from bootgear_cli import coordination
 from bootgear_cli.clikit import argv_template, emit, gear_command
 
 from . import angles as angles_mod
-from . import assignments, correction, ledger, model, native_profiles, seats
+from . import (
+    assignments,
+    correction,
+    ledger,
+    model,
+    native_profiles,
+    role_inputs,
+    seats,
+)
 from . import config as config_mod
 from .cli_common import (
     CATALOG,
@@ -283,14 +292,10 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
     if args.no_gap_hunt:
         effective["steps"]["gap_hunt"] = False
     seat_fields, notes = _init_seats(args, effective["steps"]["gap_hunt"])
-    if args.artifact is not None or args.advisor_brief is not None:
-        if store is None or args.artifact is None or args.advisor_brief is None:
-            _refuse(["use --artifact and --advisor-brief together when opening the active coordination slate"])
-        if not args.artifact.is_file() or not args.advisor_brief.is_file():
-            _refuse(["--artifact and --advisor-brief must name files"])
-        active = coordination.active_slate(store)
-        assert active is not None
-        active["advisor_scope"] = {"artifact": str(args.artifact), "brief": str(args.advisor_brief)}
+    try:
+        selected_scope = role_inputs.scope(args.artifact, args.advisor_brief)
+    except ledger.LedgerError as error:
+        _refuse(error.problems)
     launch_argvs = _launch_argvs(seat_fields.get("advisor", {})) if store is not None else {}
     report_rules = effective["cutoff"]["report_rules"]
     for rule in args.report_rule:
@@ -313,7 +318,11 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
                              "seat_model": model.SEAT_MODEL, "project_root": resolved["project_root"]}
     if args.request is not None or args.request_file is not None:
         try:
-            event["request"] = args.request if args.request is not None else args.request_file.read_text()
+            raw_request = args.request_file.read_bytes() if args.request_file is not None else None
+            event["request"] = raw_request.decode() if raw_request is not None else args.request
+            if raw_request is not None and args.request_file is not None:
+                event["request_source"] = {"path": str(args.request_file.resolve()),
+                    "sha256": hashlib.sha256(raw_request).hexdigest()}
         except (OSError, UnicodeError) as error:
             _refuse([f"cannot read original request: {error}"])
     if correction_link is not None:
@@ -341,6 +350,13 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         if problems := ledger.validate_event(slate, initial):
             _refuse(problems)
         ledger.apply_event(slate, initial)
+        active = coordination.active_slate(store)
+        assert active is not None
+        try:
+            active["role_inputs"] = {role: role_inputs.brief(role, selected_scope, args.mode, has_request=bool(slate.request))
+                                     for role in role_inputs.ROLES}
+        except ledger.LedgerError as error:
+            _refuse(error.problems)
         participants = _prepare_seats(store, slate, launch_argvs, args.require_advisor)
     problems = _snapshot_problems(args)
     if not args.snapshot:
@@ -349,6 +365,13 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         event = _write(args, event, create=True)
     else:
         event = _init_snapshot(args, event, problems, resolved["effective"])
+    if store is not None and event.get("request") and not (args.request is not None or args.request_file is not None):
+        active = coordination.active_slate(store)
+        assert active is not None
+        active["role_inputs"]["finder"] = role_inputs.brief("finder", selected_scope, args.mode, has_request=True)
+        for member in participants or []:
+            if member["role"] == "finder" and member.get("prompt"):
+                member["prompt"] = active["role_inputs"]["finder"]["opening"]
     path = _path(args)
     data: dict[str, Any] = {"slate": args.slate, "lenses": event["lenses"], "angles": len(rows),
                             "path": str(path),
@@ -431,6 +454,10 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
             record.pop("mechanism", None)
         member = {**reservation, "mechanism": record.get("mechanism", slate.mechanism(role)),
                   "profile": profiles.get(seat), "occupant": record["occupant"]}
+        if member["mechanism"] != "advisor" and member.get("invitation"):
+            from bootgear_cli.coordination_delivery import native_brief
+
+            member.update(native_brief(store, seat, member["invitation"]))
         if role == "cutter" and seat not in profiles and os.environ.get("BOOTGEAR_HOST") in {"codex", "pi"}:
             member["model_rule"] = native_profiles.CUTTER_MODEL_RULE
         participants.append(member)
@@ -474,10 +501,16 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
         original = previous.review_base
         if previous.request:
             from . import review_evidence
+            try:
+                role_inputs.validate_request(previous)
+            except ledger.LedgerError as error:
+                _refuse(error.problems)
             if event.get("request", previous.request) != previous.request:
                 problems.append("--since must retain the original request; record amendments in review evidence")
             else:
                 event["request"] = previous.request
+                if "request_source" in previous.events[0]:
+                    event.setdefault("request_source", previous.events[0]["request_source"])
                 event["requirement_basis"] = {"slate": previous.slate_id, "rows": review_evidence.report(previous)["rows"]}
     if args.base and args.base.startswith("-"):
         problems.append("--base cannot start with a dash")

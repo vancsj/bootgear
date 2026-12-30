@@ -1,6 +1,6 @@
 {
   "name": "review",
-  "version": "0.11.37",
+  "version": "0.11.38",
   "description": "Review a diff, branch or PR for correctness, security, architecture, tests, contract and consistency. Add simplicity on request. Apply accepted feedback or delegate to a registered project review skill. Works standalone with the converge plugin.",
   "author": {
     "name": "vancsj",

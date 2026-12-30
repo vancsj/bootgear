@@ -20,12 +20,6 @@ def _program() -> str:
     return current_program("converge", "converge")
 
 FRESH_EYE = "fresh-eye"
-FRESH_EYE_RULE = (
-    "choose a new angle name not listed in `used`, including names outside the fixed list. "
-    "The fixed list is not a menu for this batch. "
-    "Try to defeat the claim through a different source, observation or reasoning method from the previous checks. "
-    "Do not expose another refuter's reasoning for diversity, including source selections, observations, conclusions, or arguments."
-)
 WHEN = ("before", "after")
 STANCE = ("rebut", "withdraw")
 VERDICT = ("accept-reply", "reject-reply")
@@ -487,7 +481,7 @@ def _claim_rows(slate: Slate, claim: Claim, phase: str) -> dict[str, Any]:
     if state == "open":
         if batch == FRESH_EYE:
             return _plan_row(claim, "attack", fresh_eye_role(slate), batch,
-                             used=used_angles(claim), rule=FRESH_EYE_RULE)
+                             used=used_angles(claim))
         assert isinstance(batch, int)
         return _plan_row(claim, "attack", "r1", batch, open_angles(slate, claim, batch))
     if state == "awaiting-verdict":
