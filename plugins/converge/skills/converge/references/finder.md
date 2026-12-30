@@ -55,6 +55,9 @@ First find the faults. Then check every quoted product requirement. Record each 
 ## common
 
 Check each assigned tell. Record each result or explain why the tell is absent.
+For findings, state the expected result, affected party and consequence. For costs, name the task and avoidable work.
+Cite observed output (`reproduced`) or each source step (`traced`). Otherwise use `inferred` and mark unverified steps.
+At escalation, check for worse effects. Retain source locations, triggers and unverified steps in revisions.
 Trace inputs through writers, copies, timing, readers and outputs. Check validation order, reversals, retries, ownership and caches.
 For changes to trust, permissions, external input or sensitive data, trace STRIDE through controls. Explain inapplicable checks.
 Use the assigned assertion angle for load-bearing statements. Keep assertions separate from findings.

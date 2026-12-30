@@ -42,7 +42,7 @@ Try to disprove each claim with a new line of evidence.
 
 Assume the claim fails until checked sources establish it. Read each cited source.
 Test the exact statement or reported defect. Try to break any proposed whole-design replacement before accepting its coverage.
-For claims about intent or existing safeguards, verify relevant memory-ledger evidence first.
+For intent, safeguards or existing capabilities, verify relevant memory-ledger evidence first.
 For fixed checks, test applicable tells and explain each absence separately.
 For fresh checks, choose new angle names. Use the original evidence and used names only.
 Try a different source, observation or reasoning method.

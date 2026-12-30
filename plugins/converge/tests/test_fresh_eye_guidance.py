@@ -60,6 +60,9 @@ def test_public_fresh_eye_generated_actions_complete_with_a_free_name(cv: Conver
     _submit(cv, fixed, "no-refutation", checks=checks)
     actor = R1 if refuters == 1 else R2
     fresh = _offer(cv, actor)
+    for offer in (fixed, fresh):
+        attack = next(row for row in offer["work"]["actions"] if row["input"]["action"] == "attack")
+        assert any("no-refutation" in condition for condition in attack["conditions"])
     _submit(cv, fresh, "no-refutation", last=True,
             checks=[{"angle": "counterexample with accurate inputs", "tell": "inference applies",
                      "evidence": "no counterexample found", "searches": "derive from original input",
