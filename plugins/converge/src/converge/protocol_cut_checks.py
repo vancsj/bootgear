@@ -17,6 +17,7 @@ from .protocol import (
     _no_assertion,
     _program,
     _rule_values,
+    exact_basis,
 )
 
 
@@ -151,6 +152,10 @@ def _validate_cut(slate: Slate, event: dict[str, Any], problems: list[str]) -> N
                   problems)
     if claim is None:
         return
+    if when and exact_basis(slate, claim, when):
+        ledger.enum(event, "exact", ("yes", "no"), problems)
+    elif "exact" in event:
+        problems.append("cut: exact applies only at the first cut stage for a failed patch requirement")
     if counts_rate and "rate" not in event:
         problems.append(f"cut: {claim.id}'s lens {claim.lens} has a rate_at_least rule; "
                         f"`rate` is required")

@@ -166,7 +166,7 @@ def cmd_cut(args: argparse.Namespace) -> None:
                   "impact": args.impact, "size": args.size, "reach": args.reach,
                   "evidence": evidence},
                  rate=args.rate, difficulty=args.difficulty, patch=args.patch,
-                 callers=args.callers, migration=args.migration, choice=args.choice)
+                 callers=args.callers, migration=args.migration, choice=args.choice, exact=args.exact)
     written = _write(args, event)
     _written(args,
              {"seq": written["seq"], "claim": args.claim, "when": args.when, "round": args.round},

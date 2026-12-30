@@ -239,7 +239,7 @@ def slate_phase(slate: Slate) -> str:
 
 
 def _cut_values(event: dict[str, Any]) -> tuple[Any, ...]:
-    return tuple(event.get(f) for f in (*model.CUT_FIELDS, *model.AFTER_FIELDS))
+    return tuple(event.get(f) for f in (*model.CUT_FIELDS, *model.AFTER_FIELDS, "exact"))
 
 
 def cut_track_state(track: CutTrack, cap: int) -> str:
@@ -337,12 +337,31 @@ def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[st
         "finding", f"report_if[{matched}]")
 
 
-def _failed_requirement(slate: Slate, claim: Claim) -> bool:
+def failed_quotes(slate: Slate, claim: Claim) -> list[str]:
     from . import review_evidence
 
-    return bool(slate.request) and any(failure.get("claim") == claim.id and failure["outcome"] == "fail"
-                                      for row in review_evidence.report(slate)["rows"]
-                                      for failure in row.get("failures", [row]))
+    if not slate.request:
+        return []
+    return [row["quote"] for row in review_evidence.report(slate)["rows"]
+            if any(link.get("claim") == claim.id and link["outcome"] == "fail"
+                   for link in row.get("failures", [row]))]
+
+
+def exact_basis(slate: Slate, claim: Claim, when: str) -> list[str]:
+    """Only the first cut stage judges the finding against its linked quotes."""
+    if slate.review_scope != "patch" or when not in _cut_steps(slate)[:1]:
+        return []
+    quotes = failed_quotes(slate, claim)
+    return [claim.text, *quotes] if quotes else []
+
+
+def _failed_requirement(slate: Slate, claim: Claim) -> bool:
+    quotes = failed_quotes(slate, claim)
+    if not quotes:
+        return False
+    # Only a current broad verdict lets the ordinary cutoff decide.
+    return not any(cut and cut.get("exact") == "no" and cut.get("exact_basis") == [claim.text, *quotes]
+                   for cut in (track.latest() for track in claim.state.cuts.values()))
 
 
 def _design_reduction(slate: Slate, claim: Claim) -> bool:

@@ -176,7 +176,7 @@ def problems(slate: Slate) -> list[str]:
     dispositions = {row.claim.id: row.result for row in protocol.compute_cutoff(slate)}
     found.extend(f"failed requirement remains open: {failure['quote']} ({failure['claim']})"
                  for row in current["rows"] for failure in row.get("failures", [row])
-                 if failure["outcome"] == "fail" and dispositions.get(failure.get("claim")) not in {"finding", "fix-now", "fixed"})
+                 if failure["outcome"] == "fail" and dispositions.get(failure.get("claim")) not in {"finding", "fix-now", "fixed", "follow-up"})
     return found
 
 

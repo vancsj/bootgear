@@ -206,6 +206,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                    help="whether the fix needs a data or interface migration")
     p.add_argument("--evidence", action="append", default=[], metavar="ANGLE=TEXT",
                    help="repeat ANGLE=TEXT for each applicable evaluate angle")
+    p.add_argument("--exact", choices=("yes", "no"),
+                   help="first cut stage for a patch finding with failed quotes: does a quote alone require the result? "
+                        "Only a work-page answer carries the reviewed text. Direct cuts retain failure priority.")
     p.add_argument("--choice", help="decision options; required when choice_if matches or cheap policy requires a noncheap decision")
 
     p = command("attack", cmd_attack, write=True)

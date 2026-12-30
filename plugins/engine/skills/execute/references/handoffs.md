@@ -56,6 +56,7 @@ A loop-back exit that the round check refuses lands in `spec-cap`. Run no review
 ## Review claims and fixes
 
 For `handoff`, stay at review and check claim IDs first.
+Report each follow-up with any failed requirement and skip its repair in the loop unless the user requests it.
 Before adding an unnamed mechanism, run `resolve` in `scope and outcome`.
 Give `resolve` the request, signed-off spec and relevant ticket or PR.
 A mechanism can be a new command, flag, check, guard, node, or file.

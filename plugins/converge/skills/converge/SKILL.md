@@ -108,7 +108,7 @@ Preserve unchecked quotes and diagnostics in every handback.
 Only a person can override coverage with `finish --force --reason`. Disclose all gaps.
 Keep agent rules in run records and delivery duties in the final run check.
 Use the OPEN summary or full JSON to check open IDs.
-Keep status separate from cutoff. Preserve verified fixes and route explicit failed requirements before rarity.
+Keep status separate from cutoff. Preserve verified fixes. Keep failed rows linked to their findings, including follow-ups.
 Route rare wrong-output follow-ups before choices or repairs. Never start another pass for such a follow-up alone.
 Report assertions separately. Include refuting attacks for refuted or disputed assertions.
 Before finishing, save any observation checks the finder sends as JSON unchanged at the caller’s checks destination.

@@ -123,7 +123,7 @@ For a `fix-now` re-review, limit scope to the patch and use one round.
 ### Report and route findings
 
 Report each assigned case with its code evidence and result, including correct behaviour. Identify missing checks and unavailable evidence.
-Use the current Converge cutoff and render. Report follow-ups before routing choices and repairs.
+Use the current Converge cutoff and render. Report follow-ups and their failed quotes before routing choices and repairs.
 Keep trigger-frequency evidence for rare wrong output.
 Keep each follow-up's `choice` with it. Keep factual disputes in Converge.
 In Engine, hand each finding and its choice to `execute` for a decision before repair.
@@ -170,7 +170,7 @@ In Engine, only the `fix` node applies or reverts claims. Under `accepted_only`,
 A human can accept it. In Engine, `execute` can accept it under its repair rules. Re-review after a fix.
 
 For `auto_within_permitted_mutations`, auto-apply only `fix-now` patches within permissions.
-Handle findings, disputed, follow-up, killed, choice, and out-of-permission claims under `accepted_only`.
+Handle findings, disputed, killed, choice, and out-of-permission claims under `accepted_only`.
 In `fix`, apply and test eligible patches. Re-review and record `fix-check`. On failure, the `fix` node reverts that patch.
 Standalone automatic mode reports all claims without applying them. Apply-only still uses individual acceptance.
 

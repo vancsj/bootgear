@@ -68,7 +68,7 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "attack": ("last",),
     "reply": ("evidence", "evidence_sha256", "text"),
     "verdict": ("evidence",),
-    "cut": ("rate", "difficulty", "patch", "callers", "migration", "choice"),
+    "cut": ("rate", "difficulty", "patch", "callers", "migration", "choice", "exact", "exact_basis"),
     "rebut": (),
     "accept": (),
     "cutoff": (),

@@ -506,6 +506,78 @@ def test_failed_requirement_can_finish_a_revision_handoff(run: Run, rating: str,
     assert run.ledger(slate)
 
 
+@pytest.mark.parametrize("mode,exact", [("both", "yes"), ("both", "no"), ("after", "no"), ("before", "late"), ("after", "stale")])
+def test_patch_requirement_priority_and_finish(run: Run, mode: str, exact: str) -> None:
+    """R004, R006: a failed broad quote stays visible even when its rare finding needs no repair."""
+    quote = "Keep the saved value on retry." if exact == "yes" else "Handle state."
+    extra = "Keep the saved value on retry."
+    run.slate_one("finding", ("local",), review_pass=2, request=quote + " " + extra if exact == "stale" else quote)
+
+    def evidence(actor, **fields):
+        run.converge("review-check", "--input", "-", participant=actor, body=json.dumps({"requirements": fields}))
+
+    def compare():
+        inventory = run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]["inventory"]
+        evidence("r1", comparison={"inventory": inventory, "missing": [], "check": "read request", "result": "all listed"})
+
+    evidence("finder", complete=True, quotes=[quote], results={"C1": {"check": "save", "result": "kept", "pass": ["Q1"]}})
+    compare()
+    run.converge("cutoff")
+    (run.tmp / "converge.yaml").write_text(CONFIG.replace("cut: after", f"cut: {mode}"))
+    slate = run.rereview(run.converge("finish", prose=True).stdout)["slate"]
+    run.find(("Retry drops the saved value.",))
+    if exact == "late":
+        # A finder can link a missed requirement after a rare cut (R004).
+        first = run.call("poll", participant="cutter")
+        initial, = run.inputs(first, "cut")
+        assert "exact" not in first["work"]["templates"]["cut"]["fields"]
+        run.act("cutter", first, [{**initial, "impact": "wrong-output", "size": "rare", "reach": "normal",
+                                   "evidence": dict.fromkeys(initial["evidence"], "rare retry")}])
+        run.drain("finder", run.accept)
+    evidence("finder", complete=True, affected=[quote], quotes=[quote],
+             results={"C1": {"check": "retry", "result": "lost", "fail": {"Q1": "F001"}}})
+    compare()
+    if mode == "after":
+        run.drain("r1", run.attack)
+    if exact == "late":
+        assert run.call("status", route=CONVERGE)["phase"] == "attack"
+        run.drain("r1", run.attack)
+    else:
+        assignment = run.call("poll", participant="cutter")
+        template = assignment["work"]["templates"]["cut"]
+        assert "exact" in template["required"]
+        assert quote in json.dumps(assignment["work"]["items"])
+        action, = run.inputs(assignment, "cut")
+        action.update(impact="wrong-output", size="rare", reach="normal",
+                      evidence={angle: "retry loses a saved value" for angle in action["evidence"]})
+        if mode == "after":
+            action["difficulty"] = "cross-cutting"
+        before = run.ledger(slate)
+        refused = run.converge("act", "--input", "-", participant="cutter", code=2,
+                               body=json.dumps({"assignment_id": assignment["assignment_id"], "actions": [action]}))
+        assert "exact" in refused.stderr and before == run.ledger(slate)
+        if exact == "stale":
+            evidence("finder", quotes=[quote, extra], results={
+                "C2": {"check": "recheck", "result": "only retry fails", "pass": ["Q1"], "fail": {"Q2": "F001"}}})
+            compare()
+        run.act("cutter", assignment, [{**action, "exact": "no" if exact == "stale" else exact}])
+        run.drain("finder", run.accept)
+    if mode == "both" and exact == "yes":
+        assert run.call("status", route=CONVERGE)["phase"] == "attack"
+        run.drain("r1", run.attack)
+        run.drain("cutter", lambda work: run.rate(("rare",), work))
+        run.drain("finder", run.accept)
+    run.converge("cutoff")
+    status = run.call("status", route=CONVERGE)
+    assert status["claims"][0]["result"] == ("follow-up" if exact == "no" else "finding")
+    assert status["finish_ready"] and run.call("gate", route=CONVERGE)["ok"]
+    report = run.call("render", route=CONVERGE)
+    assert report["requirements"]["failed"] == 1
+    assert any("F001" in row.get("fail", {}).values() for row in report["requirements"]["results"].values())
+    assert quote in report["markdown"] and "F001" in report["markdown"]
+    assert run.call("finish", route=CONVERGE)["status"] == "finished"
+
+
 def test_cut_template_keeps_rare_out_of_population_choices(run: Run) -> None:
     run.call("init")
     opened = run.open("--lenses", "example")

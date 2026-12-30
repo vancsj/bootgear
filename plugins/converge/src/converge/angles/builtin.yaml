@@ -130,7 +130,7 @@
     Use rare only for an evidenced uncommon combination. A small population alone does not establish rarity.
     With ordinary or unknown frequency, count distinct users, records, or dependent artifact statements as one or many.
     For security and data-loss, keep the affected population. Never use rare for those impacts.
-    Keep current explicit failed requirements actionable before rarity routing; preserve verified fixes.
+    Rate frequency independently of requirement priority. Preserve verified fixes.
   values:
     many: at least 2 affected users, records, or dependent statements unless rare applies
     one: at most 1 affected user, record, or dependent statement unless rare applies

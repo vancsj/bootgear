@@ -26,7 +26,7 @@ ACTION_KINDS = tuple(kind for kind in model.EVENTS if kind not in ("init", "fix-
 META = {"slate", "source_seq", "role", "seat", "action", "context"}
 CONFLICT_RULE = ("Apply settled decisions. To reopen one, cite it and give new grounds. "
                  "Use a new request quote, a factual error, security risk or data loss. Check deviations separately.")
-COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256"}
+COMPUTED = {"event", "as", "seq", "ts", "id", "results", "evidence_sha256", "exact_basis"}
 
 
 def seat(slate: Slate, actor: str, requested: str | None = None) -> str:
@@ -230,6 +230,13 @@ def package(slate: Slate, actor: str, role_host: str,
                 formats["requirements"]["results"] = "check ID -> check, result, fail:{Q1:actions[N]}; link only your own product findings"
         choices = {name: list(model.FIELD_ENUMS[name]) for name in fields
                    if name in model.FIELD_ENUMS and name != "size"} if kind == "cut" else {}
+        if kind == "cut" and "exact" in fields:
+            choices["exact"] = ["yes", "no"]
+            formats["exact"] = (
+                "Does any failed quote alone state the result for this case? "
+                "yes: the quoted text by itself names the case or its rule, and the code breaks it. "
+                "no: the text states only a general aim, a list heading, a place to change, or asks for tests; "
+                "the exact right result needs an inference or a decision.")
         if kind == "cut" and "difficulty" in fields:
             choices["difficulty"] = list(model.DIFFICULTY)
         actions.append({"input": value, "required": required or [], "conditions": conditions or [],
@@ -355,6 +362,10 @@ def package(slate: Slate, actor: str, role_host: str,
                     evaluate = [angle for angle in slate.angles if angle["tag"] == "evaluate"
                                 and angle.get("field") in fields and angle.get("lens") in (None, claim.lens)]
                     definitions.update(("evaluate", angle["id"]) for angle in evaluate)
+                    if basis := protocol.exact_basis(slate, claim, when):
+                        context["exact_basis"] = basis
+                        items[-1]["failed_quotes"] = basis[1:]
+                        fields.append("exact")
                     values = {field: "" for field in fields}
                     if when == "after":
                         values.update(patch="", callers="", migration="", choice="")
@@ -491,6 +502,8 @@ def event(slate: Slate, value: dict[str, Any], actor: str, basis: Slate | None =
     built = {"event": kind, "as": actor, **fields}
     if kind == "file":
         built["id"] = model.claim_id(len(slate.claims) + 1)
+    if kind == "cut" and isinstance(context, dict) and "exact_basis" in context:
+        built["exact_basis"] = context["exact_basis"]
     if kind in ("reply", "rebut") and isinstance(built.get("evidence"), str):
         built["evidence_sha256"] = ledger.evidence_hash(built["evidence"])
     if kind == "cutoff":

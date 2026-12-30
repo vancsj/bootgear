@@ -106,8 +106,10 @@ and `abort` still closes such an active slate.
 The cutoff gives each finding a result: fix-now, fixed, finding, follow-up, or killed.
 Code quality findings use the lens policy even without a runtime effect. Reviewers check wording before filing.
 The size rating keeps ordinary or unknown-frequency population counts and adds rare for evidenced uncommon wrong-output triggers.
-Current failed requirements, request conflicts and qualifying whole-design reductions receive independent challenge before impact filtering.
-After verified fixes, a current failed requirement check takes priority over rarity and gives a finding.
+Request conflicts and qualifying whole-design reductions receive independent challenge before impact filtering.
+Verified fixes take priority. Full reviews give failed requirements priority over impact filters and rarity.
+In patch reviews the ordinary cutoff applies when the cutter finds only broad quotes.
+A missing verdict or a change to the claim text or quotes preserves priority. A failed row linked to a follow-up stays failed and permits completion.
 Surviving request conflicts require a decision. A surviving complete reduction can return the spec once per run.
 Disputed conflicts, disputed reductions and later reductions become follow-ups unless a failed requirement takes priority.
 Other rare wrong-output stays a follow-up. Security and data-loss retain their population rules.
