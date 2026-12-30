@@ -101,14 +101,17 @@ Complete main’s cutoff through the printed action. Inspect current claims with
 At `done`, check `converged`, the gate and the render. Include disputed claims.
 Check the requirement inventory and independent comparison before normal completion.
 Use `review-check --show` for details. For large tables add `--offset 0 --json`. Restart if `source_seq` changes.
-Keep missing checks open. Preserve unchecked quotes and diagnostics in every handback.
+Return missing quotes to the writer. Keep missing checks open.
+If a missing quote needs a new finding after filing closes, abort and preserve the incomplete slate.
+Start a fresh slate on the same sources with that quote in scope.
+Preserve unchecked quotes and diagnostics in every handback.
 Only a person can override coverage with `finish --force --reason`. Disclose all gaps.
 Keep agent rules in run records and delivery duties in the final run check.
 Use the OPEN summary or full JSON to check open IDs.
 Keep status separate from cutoff. Preserve verified fixes and route explicit failed requirements before rarity.
 Route rare wrong-output follow-ups before choices or repairs. Never start another pass for such a follow-up alone.
 Report assertions separately. Include refuting attacks for refuted or disputed assertions.
-If a finder returns observation checks in its reply, save the JSON unchanged at the caller’s checks destination.
+Before finishing, save any observation checks the finder sends as JSON unchanged at the caller’s checks destination.
 The caller tests applied fix-now patches and obtains independent patch review. Record fix checks.
 After a failed check, the caller reverts within permissions.
 Finish after the gate and handback. Keep run decisions and todos with the task.

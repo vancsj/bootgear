@@ -241,7 +241,7 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
             if result.event["event"] != "file" or "requirement" not in result.event:
                 continue
             linked = any(row["outcome"] == "fail" and row.get("claim") == result.event["id"]
-                         and row["quote"] == result.event["requirement"]
+                         and row["quote"] == result.event["requirement"].replace("\r\n", "\n")
                          for other in results.values() if other.event["event"] == "review-check"
                          for row in review_evidence._checks(other.event.get("requirements", {}), []))
             if not linked:

@@ -471,6 +471,10 @@ def event(slate: Slate, value: dict[str, Any], actor: str, basis: Slate | None =
     else:
         if "inventory" in context and context["inventory"] != [row["quote"] for row in review_evidence.report(context_slate)["rows"]]:
             problems.append("action: stale inventory; refresh work")
+        requirements = value.get("requirements")
+        audit = requirements.get("comparison") if isinstance(requirements, dict) else None
+        if kind == "review-check" and isinstance(audit, dict) and "inventory" not in context and "inventory" not in audit:
+            problems.append("action: stale inventory; copy the inventory ID from review-check --show")
         if "phase" in context and context["phase"] != protocol.slate_phase(context_slate):
             problems.append(f"action: stale phase {context['phase']!r}; refresh work")
         if "round" in context:

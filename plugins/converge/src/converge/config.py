@@ -335,6 +335,9 @@ def resolve(project_root: Path, task_path: Path | None,
     staged = isinstance(routing, dict) and any(stage in routing for stage in finder_routing.STAGES)
     if not problems:
         problems.extend(validate_config(effective, "effective", complete=True))
+    elif staged:
+        host = os.environ.get("BOOTGEAR_HOST", "claude")
+        problems.extend(finder_routing.validate(routing, host, "effective: finder_routing", complete=True))
     if staged and routing.get("groups"):
         files = ", ".join(dict.fromkeys(routing_paths))
         problems.append(f"finder_routing.groups conflicts with stage profiles. Check {files}. "

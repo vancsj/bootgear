@@ -57,7 +57,7 @@ def lines(view: dict[str, Any] | None) -> list[str]:
         if check.get("fail") or check.get("unchecked"):
             output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] {check['check']} → {check['result']}")
         if passed := check.get("pass"):
-            output.append(f"{name} → {', '.join(passed)} pass")
+            output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] → {', '.join(passed)} pass")
         for qid, claim in check.get("fail", {}).items():
             output.append(f"{name} → {qid} fail {claim}")
         for qid, reason in check.get("unchecked", {}).items():

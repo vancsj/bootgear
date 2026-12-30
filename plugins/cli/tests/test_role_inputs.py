@@ -30,7 +30,7 @@ def open_review(fixture, *, stage="code", file_request=False, crlf=False, routin
     angles = folder / "angles.yaml"
     angles.write_text("- {id: caller, tag: find, tell: caller, asks: caller}\n")
     request = folder / "request.txt"
-    request.write_bytes(b"Return the supplied value.\r\n" if crlf else b"Return the supplied value.")
+    request.write_bytes(b"Return the supplied value.\r\nKeep zero." if crlf else b"Return the supplied value.")
     call("main-a", "init")
     opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
                   "--config", str(config), "--artifact", str(artifact), "--advisor-brief", str(brief),
@@ -109,6 +109,13 @@ def test_request_file_digest_and_changed_source_refusal(coordination, crlf):
     call("main-a", "join", seats["finder"]["invitation"], participant="finder")
     assignment = call("main-a", "poll", participant="finder")
     assert assignment["work"]["request"] == source
+    if crlf:
+        for quote in (request.read_text(), request.read_bytes().decode()):
+            checks = {"quotes": [quote], "results": {"C1": {"check": "Try zero.", "result": "Zero.", "pass": ["Q1"]}}}
+            call("main-a", "review-check", "--input", "-", participant="finder", route=CONVERGE,
+                 body=json.dumps({"requirements": checks}))
+        shown = call("main-a", "review-check", "--show", participant="finder", route=CONVERGE)
+        assert shown["requirements"]["quotes"] == [request.read_text()]
     files = [*coordination[0].rglob("store.json"), *coordination[0].rglob("*.jsonl")]
     snapshot = {path: path.read_bytes() for path in files}
     request.write_text("A different request.")
@@ -143,6 +150,7 @@ def test_scope_refusals_leave_the_store_unchanged(coordination):
     error = call("main-a", "init", "--lenses", "example", "--artifact", str(artifact),
                  "--advisor-brief", str(brief), route=CONVERGE, error=True)
     assert len(json.loads(error)["error"]["problems"][0]["items"]) == 2
+    assert str(artifact) in error
     assert record.read_bytes() == before
 
 
@@ -151,11 +159,15 @@ def test_scope_refusals_leave_the_store_unchanged(coordination):
 def test_stages_share_scope_without_other_role_rules(coordination, stage):
     eligible = coordination[0].parent / "eligible.txt"
     eligible.write_text("Assertion scope.")
-    call, _, seats, _, private, _ = open_review(coordination, stage=stage, filing_paths=[eligible.name])
+    shared = eligible.with_name("shared.txt")
+    shared.write_text("Shared evidence.")
+    call, _, seats, _, private, _ = open_review(coordination, stage=stage, paths=[shared.name],
+                                               filing_paths=[eligible.name, shared.name])
     first_lines = {seat: row["prompt"].splitlines()[0] for seat, row in seats.items()}
     assert len(set(first_lines.values())) == len(first_lines)
     for seat, row in seats.items():
         assert (str(eligible) in row["prompt"]) == (row["role"] in {"finder", "gap-hunter"})
+        assert row["prompt"].count(str(shared)) == 1
         joined = call("main-a", "join", row["invitation"], participant=seat)
         assert first_lines[seat] not in joined["prompt"]
         assert str(private) not in joined["prompt"]

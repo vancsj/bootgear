@@ -270,6 +270,8 @@ def test_patch_keeps_unaffected_passes_and_rechecks_other_outcomes(run: Run):
     assert [row["checked_pass"] for row in report["rows"]] == [2, 3, 3, 3]
     assert report["rows"][0]["slate"] == first["slate"]
     assert report["rows"][1]["slate"] == second["slate"]
+    prose = run.converge("render", prose=True).stdout
+    assert "[finder pass 2]" in prose and "[finder pass 3]" in prose
     write(run, "finder", {"affected": [QUOTES[0]]})
     assert expanded(run, "finder")[1]["rows"][0]["outcome"] == "open"
 
@@ -322,12 +324,18 @@ def test_new_quote_invalidates_the_fixed_reader_comparison(run: Run):
 
 
 @pytest.mark.parametrize("host", ["claude", "codex", "pi"])
-def test_direct_comparison_binds_the_shown_inventory(cv, host):
+@pytest.mark.parametrize("command", ["review-check", "act"])
+def test_direct_comparison_binds_the_shown_inventory(cv, host, command):
     cv.init("s1", "example", "orch", "--request", "Keep zero. Keep one.")
     path = cv.root / "evidence.json"
     def record(value, actor="finder", code=0):
-        path.write_text(json.dumps({"requirements": value}))
-        return cv(*cv.with_dir("review-check", "s1", "--as", actor, "--input", str(path)), code=code,
+        action = {"requirements": value}
+        verb = command if actor == "r1" else "review-check"
+        if verb == "act":
+            action = {"actions": [{**action, "slate": "s1", "source_seq": len(cv.events()),
+                                    "role": actor, "action": "review-check"}]}
+        path.write_text(json.dumps(action))
+        return cv(*cv.with_dir(verb, "s1", "--as", actor, "--input", str(path)), code=code,
                   env={"BOOTGEAR_HOST": host})
     record(evidence(QUOTES[:1], passed=["Q1"], complete=True))
     shown = json.loads(cv(*cv.with_dir("review-check", "s1", "--as", "r1", "--show", "--json"),
@@ -374,13 +382,15 @@ def test_pass_only_prose_uses_ids_and_json_keeps_details(run: Run):
     write(run, "finder", evidence(passed=["Q1", "Q2", "Q3", "Q4"], complete=True, marker="detailed-check-marker"))
     prose = run.converge("review-check", "--show", participant="finder", prose=True).stdout
     assert "C1" in prose and "Q1" in prose
+    assert "[finder pass 1]" in prose
     assert "detailed-check-marker" not in prose
     full = run.call("review-check", "--show", participant="finder", route=CONVERGE)
     assert "detailed-check-marker" in json.dumps(full)
 
 
 @pytest.mark.parametrize("context", ["current", "inherited", "live-link"])
-def test_peer_withdrawal_needs_a_fresh_writer_pass(run: Run, context):
+@pytest.mark.parametrize("outcome", ["pass", "unchecked"])
+def test_peer_withdrawal_needs_a_fresh_writer_pass(run: Run, context, outcome):
     passed = evidence(passed=["Q1", "Q2", "Q3", "Q4"], complete=True)
     first = opened(run, finders=2, snapshot=("--snapshot", "--pass", "2"))
     if context == "inherited":
@@ -421,18 +431,27 @@ def test_peer_withdrawal_needs_a_fresh_writer_pass(run: Run, context):
         *[{**action, "requirements": {"comparison": {"missing": [], "check": "Read source request.",
             "result": "All duties listed."}}} for action in run.inputs(fresh, "review-check")]])
     reply = run.call("poll", participant="finder-2")
+    old_page = run.call("review-check", "--show", "--offset", "0", route=CONVERGE)
     run.act("finder-2", reply, [{**run.inputs(reply, "reply")[0], "stance": "withdraw"}])
+    new_page = run.call("review-check", "--show", "--offset", "0", route=CONVERGE)
     assert expanded(run)[1]["rows"][0]["outcome"] == ("fail" if context == "live-link" else "open")
     private = run.call("review-check", "--show", participant="finder", route=CONVERGE)["requirements"]
     assert "Q1" in private["pending"]
     assert "private-peer-evidence" not in json.dumps(private)
-    write(run, "finder", passed)
+    fresh_check = passed if outcome == "pass" else evidence(passed=["Q2", "Q3", "Q4"],
+        unchecked={"Q1": {"mechanism": "preview", "diagnostic": "fresh access denied"}}, complete=True)
+    write(run, "finder", fresh_check)
     slate, report = expanded(run)
     row = report["rows"][0]
     if context == "live-link":
         assert {link["claim"] for link in row["failures"]} == {"F002"}
     else:
-        assert row["outcome"] == "pass" and row["slate"] == slate.slate_id
+        assert row["outcome"] == outcome and row["slate"] == slate.slate_id
+    if outcome == "unchecked":
+        public = run.call("review-check", "--show", participant="finder", route=CONVERGE)["requirements"]
+        assert "fresh access denied" in json.dumps(public)
+        assert "fresh access denied" in run.converge("render", prose=True).stdout
+    assert old_page["source_seq"] != new_page["source_seq"]
     settle_reader(run)
     run.converge("cutoff")
     assert run.call("gate", route=CONVERGE)["ok"]

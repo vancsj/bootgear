@@ -17,7 +17,8 @@ For supplied observations, check each ID against the primary documents, rules an
 Write the requested checks file with `slate` and `checks`. Use an empty array for empty observations.
 Give each check its `id`, `state`, independent `evidence_refs`, `disposition` and current `claim_ids`.
 Use `unassessed` until complete. Mark `checked` only with evidence and a conclusion about required behaviour.
-If you cannot write files, return the exact checks JSON in `act.reply` for main to save.
+If you cannot write files, wait for the claim IDs from `act`.
+Then use coordination `send main` to return the exact checks JSON.
 
 ## code
 
@@ -67,5 +68,6 @@ Mark each quote passed, failed or unchecked. Link failures to findings.
 For unchecked quotes, name the missing mechanism and actual diagnostic.
 On full passes check every requirement. On patch passes name affected quotes first, including an empty list.
 Recheck failed, unchecked, new, affected and uncertain rows. Keep other pass numbers.
+Check each returned missing quote. If filing has closed and no existing finding covers its failure, tell main.
 Set `requirements.complete` only after checking for omissions.
 If no product requirement applies, submit empty quotes and results for independent comparison.

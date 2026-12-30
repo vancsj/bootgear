@@ -44,16 +44,18 @@ def native_brief(store, seat, invitation):
             **({"prompt": prompt} if prompt else {})}
 
 
-def validate_request(source):
+def validate_request(source, *, main=False):
     """Refuse a changed bound request before delivering or accepting worker work."""
     if "path" not in source:
         return
+    recovery = ("Restore the original file or start a fresh review." if main
+                else "Notify main to restore the file or start a fresh review.")
     try:
         digest = hashlib.sha256(Path(source["path"]).read_bytes()).hexdigest()
     except OSError as error:
-        clikit.refuse(f"cannot read original request: {error}. Report this to main for recovery.")
+        clikit.refuse(f"cannot read original request: {error}. {recovery}")
     if digest != source["sha256"]:
-        clikit.refuse("original request changed. Notify main. Only main can arrange restoration or start a fresh review.")
+        clikit.refuse(f"original request changed: {source['path']}. {recovery}")
 
 
 def communication_batch(messages):
@@ -101,7 +103,7 @@ def project(store, result):
     key = _generation(store)
     history = active.setdefault("delivery_history", {}).setdefault(key, {})
     offer = result["work"]
-    validate_request(offer.get("request", {}))
+    validate_request(offer.get("request", {}), main=store.seat == "main")
     assignment = store.state["assignments"][result["assignment_id"]]
     left = assignment.get("remaining_angles")
     needed = {angle for angles in left.values() for angle in angles} if left is not None else None

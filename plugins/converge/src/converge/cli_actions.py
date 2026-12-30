@@ -111,7 +111,8 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             from bootgear_cli.coordination_delivery import page
 
             chunk = page(json.dumps(coverage, ensure_ascii=False, separators=(",", ":")), args.offset)
-            chunk["source_seq"] = next((event["seq"] for event in reversed(slate.events) if "requirements" in event), 1)
+            chunk["source_seq"] = next((event["seq"] for event in reversed(slate.events)
+                                        if "requirements" in event or event["event"] == "reply" and event.get("stance") == "withdraw"), 1)
             step = "resume assigned work"
             if chunk["next_offset"] is not None:
                 step = _step(args, "review-check", *identity, "--show", "--offset", str(chunk["next_offset"]), "--json")

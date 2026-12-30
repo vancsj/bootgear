@@ -13,6 +13,17 @@ def _text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def contains_quote(slate: Slate, quote: str) -> bool:
+    """Compare text with normal newlines while keeping the bound request bytes intact."""
+    return quote.replace("\r\n", "\n") in (slate.request or "").replace("\r\n", "\n")
+
+
+def _quotes(values: Any) -> Any:
+    if not isinstance(values, list):
+        return values
+    return [q.replace("\r\n", "\n") if isinstance(q, str) else q for q in values]
+
+
 def writer(slate: Slate) -> str | None:
     """The finder that owns the first product search pair, independent of request inheritance."""
     return next((owner for (lens, _), owner in assignments.find_owners(slate).items()
@@ -20,7 +31,7 @@ def writer(slate: Slate) -> str | None:
 
 
 def _checks(evidence: dict[str, Any], problems: list[str]) -> list[dict[str, Any]]:
-    quotes, results = evidence.get("quotes", []), evidence.get("results", {})
+    quotes, results = _quotes(evidence.get("quotes", [])), evidence.get("results", {})
     if not isinstance(quotes, list) or not all(_text(quote) for quote in quotes):
         problems.append("requirements.quotes must list exact nonempty product quotes")
         quotes = []
@@ -92,15 +103,15 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
             if row["outcome"] == "fail" and event["as"] != selected and row["claim"] in withdrawn:
                 peer_withdrawals[row["quote"]] = max(peer_withdrawals.get(row["quote"], 0), withdrawn[row["claim"]])
         if "affected" in evidence:
-            affected = (affected or set()) | set(evidence["affected"])
+            affected = (affected or set()) | set(_quotes(evidence["affected"]))
             checks = {key: row for key, row in checks.items()
                       if row["quote"] not in affected or row.get("checked_pass") == slate.review_pass}
         audit = evidence.get("comparison")
         if audit:
-            comparison = {**audit, "reader": event["as"], "quotes": list(quotes)}
-        quotes.update(dict.fromkeys(evidence.get("quotes", [])))
+            comparison = {**audit, "missing": _quotes(audit["missing"]), "reader": event["as"], "quotes": list(quotes)}
+        quotes.update(dict.fromkeys(_quotes(evidence.get("quotes", []))))
         if audit:
-            quotes.update(dict.fromkeys(audit["missing"]))
+            quotes.update(dict.fromkeys(_quotes(audit["missing"])))
         for row in resolved if actor is None or event["as"] == actor else []:
             reader, quote = event["as"], row["quote"]
             current = {**row, "slate": slate.slate_id, "reader": reader, "seq": event["seq"],
@@ -129,7 +140,7 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
         else:
             checked = checks.get(quote)
             latest_withdrawal = peer_withdrawals.get(quote, 0)
-            if latest_withdrawal and (not checked or checked["outcome"] != "pass"
+            if latest_withdrawal and (not checked or checked["outcome"] not in {"pass", "unchecked"}
                                       or checked["slate"] != slate.slate_id or checked["seq"] <= latest_withdrawal):
                 checked = None
             rows.append(checked or {"quote": quote, "outcome": "open"})
@@ -189,7 +200,7 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     if evidence and not slate.request:
         problems.append("requirements need the original request from init --request or --request-file")
     checks = _checks(evidence, problems)
-    quotes = evidence.get("quotes", [])
+    quotes = _quotes(evidence.get("quotes", []))
     if not isinstance(quotes, list) or not all(_text(quote) for quote in quotes):
         quotes = []
     selected = writer(slate)
@@ -216,11 +227,11 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
         else:
             if "inventory" in audit and audit["inventory"] != current["inventory"]:
                 problems.append("comparison inventory is stale; read review-check --show again")
-            if any(q not in (slate.request or "") for q in audit["missing"]):
+            if any(not contains_quote(slate, q) for q in audit["missing"]):
                 problems.append("comparison.missing must quote the raw request")
     known = {row["quote"] for row in current["rows"]} | set(quotes)
     if "affected" in evidence:
-        affected = evidence["affected"]
+        affected = _quotes(evidence["affected"])
         if not isinstance(affected, list) or not all(_text(quote) for quote in affected):
             problems.append("requirements.affected must list exact requirement quotes; use [] when none")
         elif unknown := set(affected) - known:
@@ -245,7 +256,7 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
         elif unavailable is not None:
             problems.append(f"{label}: unavailable is only for unchecked outcomes")
     for quote in sorted(known):
-        if slate.request is not None and quote not in slate.request:
+        if slate.request is not None and not contains_quote(slate, quote):
             problems.append(f"requirement quote is absent from the raw request: {quote!r}")
     if evidence.get("complete") is True and "quotes" not in evidence and not known and not current["inventory_complete"]:
         problems.append("an empty inventory needs an explicit quotes list before completeness")

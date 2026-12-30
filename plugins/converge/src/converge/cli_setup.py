@@ -529,7 +529,7 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
         if event.setdefault("request", prior["request"]) != prior["request"]:
             problems.append("--since must retain the original request; record amendments in review evidence")
         if source := prior.get("request_source"):
-            coordination_delivery.validate_request(source)
+            coordination_delivery.validate_request(source, main=True)
             event.setdefault("request_source", source)
     _check_inventory(args.slate, event)
     if args.base and args.base.startswith("-"):

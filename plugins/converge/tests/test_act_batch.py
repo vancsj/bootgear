@@ -111,7 +111,7 @@ def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Conver
     for mode in ("--json", "--prose"):
         result = cv.ok("review-check", "s1", "--as", actor, "--show", mode)
         assert request in result.stdout
-        assert result.stdout.count("private-result") == int(actor in {"orch", "finder"})
+        assert result.stdout.count("private-result") == int(mode == "--json" and actor in {"orch", "finder"})
         if mode == "--json":
             coverage = json.loads(result.stdout)["requirements"]
             assert coverage["quotes"] == body["requirements"]["quotes"]

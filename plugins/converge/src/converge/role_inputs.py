@@ -46,8 +46,8 @@ def scope(artifact: Path | None, brief: Path | None) -> dict[str, Any]:
     shared = {*data["paths"], *data["filing_paths"]}
     if str(brief.resolve()) in shared or str(brief.resolve()) in data["finder_paths"]:
         problems.append(f"the role scope is private and cannot be a source: {brief}")
-    if shared.intersection(data["finder_paths"]):
-        problems.append("finder_paths must be separate from common paths and filing_paths")
+    if overlap := shared.intersection(data["finder_paths"]):
+        problems.append("finder_paths must be separate from common paths and filing_paths: " + ", ".join(sorted(overlap)))
     if problems:
         raise ledger.LedgerError(problems)
     return data
@@ -77,7 +77,10 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
     if not stage:
         raise ledger.LedgerError([f"{name}.md has no {selected['stage']} instructions for {role}"])
     goal, _, rules = stage.partition("\n\n")
-    paths = [*selected["paths"], *(selected["finder_paths"] if role == "finder" else [])]
+    filing = selected["filing_paths"] if role in {"finder", "gap-hunter"} else []
+    paths = [path for path in selected["paths"] if path not in filing]
+    if role == "finder":
+        paths.extend(selected["finder_paths"])
     parts = [goal.replace("{mode}", mode)]
     if role == "finder" and inventory:
         parts.append(_section(text, "order"))
@@ -86,11 +89,11 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
     if selected["limits"]:
         parts.append("Limits:\n" + "\n".join(selected["limits"]))
     if paths:
-        parts.append("Sources:\n" + "\n".join(dict.fromkeys(paths)))
-    if role in {"finder", "gap-hunter"} and selected["filing_paths"]:
+        parts.append("Sources:\n" + "\n".join(paths))
+    if filing:
         label = ("File PR assertions only from the eligible quotes below. An empty list excludes all PR assertions."
                  if selected["stage"] == "code" else "Filing sources:")
-        parts.append(label + "\n" + "\n".join(selected["filing_paths"]))
+        parts.append(label + "\n" + "\n".join(filing))
     opening = "\n\n".join(parts)
     parts = [("Keep artefacts read only. Write only assigned workflow records and permitted memory-ledger entries. "
              "Keep other roles' reasoning private. Read every work page before acting. "
