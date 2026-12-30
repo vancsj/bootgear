@@ -58,11 +58,11 @@ Use the assigned assertion angle for load-bearing statements. Keep assertions se
 
 ## inventory
 
-Check the full inventory even with zero findings.
-Exclude background, agent instructions and delivery duties. Keep the checks independent.
-Index each exact product quote once. Give each check its observed result.
-Name the quotes that pass, fail or remain unchecked. Link each failure to a finding.
-For unavailable checks, record the missing mechanism and actual diagnostic. Never mark them passed.
+Check all product requirements even with zero findings.
+Exclude background, agent instructions and delivery duties.
+Index exact quotes once. Record each check’s observed result. Link a quote only to a result that answers it.
+Mark each quote passed, failed or unchecked. Link failures to findings.
+For unchecked quotes, name the missing mechanism and actual diagnostic.
 On full passes check every requirement. On patch passes name affected quotes first, including an empty list.
 Recheck failed, unchecked, new, affected and uncertain rows. Keep other pass numbers.
 Set `requirements.complete` only after checking for omissions.
