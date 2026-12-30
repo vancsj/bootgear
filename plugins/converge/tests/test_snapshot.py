@@ -296,8 +296,9 @@ def _requirement_input(cv: Converge):
 
 def test_patch_review_reuses_only_untouched_passes_and_keeps_original_pass_numbers(cv: Converge) -> None:
     repo(cv)
-    request = "Keep saved state. Keep live state. Keep empty state."
-    quotes = request.split(". ")
+    request = cv.root / "request.txt"
+    request.write_bytes(b"Keep saved\r\nstate. Keep live state. Keep empty state.")
+    quotes = request.read_text().split(". ")
     quotes = [quote if quote.endswith(".") else quote + "." for quote in quotes]
     path = cv.root / "checks.json"
 
@@ -308,7 +309,7 @@ def test_patch_review_reuses_only_untouched_passes_and_keeps_original_pass_numbe
     for number in (1, 2):
         slate = f"s{number}"
         cv(*init_args(cv, slate, "--snapshot", "--pass", str(number),
-                      *(("--since", "s1") if number == 2 else ("--request", request))))
+                      *(("--since", "s1") if number == 2 else ("--request-file", str(request)))))
         assert json.loads(cv.ok("status", slate, "--json").stdout)["requirements"]["open"] == (0 if number == 1 else 3)
         cv.file(slate=slate)
         record(slate, {"complete": True, "quotes": quotes, "results": {"C1": {

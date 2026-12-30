@@ -107,11 +107,11 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
     return {"opening": opening, "instructions": "\n\n".join(parts)}
 
 
-def validate_request(slate) -> None:
+def validate_request(slate, *, main=False) -> None:
     """Refuse changed sources before a coordinated worker uses the request."""
     source = slate.events[0].get("request_source") if slate.coordinated else None
     if source:
-        coordination_delivery.validate_request(source)
+        coordination_delivery.validate_request(source, main=main)
 
 
 def request_source(slate) -> dict[str, str] | None:

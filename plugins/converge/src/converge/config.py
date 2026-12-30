@@ -307,18 +307,21 @@ def resolve(project_root: Path, task_path: Path | None,
         effective["native_profiles"] = copy.deepcopy(CLAUDE_NATIVE_PROFILES)
     sources = []
     routing_paths: list[str] = []
+    layers_read = True
     for layer in LAYER_NAMES:
         path = paths[layer]
         if path is None:
             sources.append({"layer": layer, "path": "<none>", "present": False})
             continue
         if layer in ("caller", "task") and not path.is_file():
+            layers_read = False
             problems.append(f"{layer} config does not exist: {path}")
             sources.append({"layer": layer, "path": str(path), "present": False})
             continue
         try:
             value, present = _load(path, layer)
         except ConfigError as exc:
+            layers_read = False
             problems.extend(exc.problems)
             continue
         layer_problems = validate_config(value, f"{layer} {path}")
@@ -335,10 +338,9 @@ def resolve(project_root: Path, task_path: Path | None,
     staged = isinstance(routing, dict) and any(stage in routing for stage in finder_routing.STAGES)
     if not problems:
         problems.extend(validate_config(effective, "effective", complete=True))
-    elif staged:
-        host = os.environ.get("BOOTGEAR_HOST", "claude")
-        problems.extend(finder_routing.validate(routing, host, "effective: finder_routing", complete=True))
-    if staged and routing.get("groups"):
+    elif staged and layers_read:
+        problems.extend(finder_routing.missing_profiles(routing, "effective: finder_routing"))
+    if staged and layers_read and routing.get("groups"):
         files = ", ".join(dict.fromkeys(routing_paths))
         problems.append(f"finder_routing.groups conflicts with stage profiles. Check {files}. "
                         "Set groups: [] or remove the stage profiles.")

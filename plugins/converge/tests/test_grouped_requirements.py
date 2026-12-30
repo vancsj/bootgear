@@ -173,6 +173,16 @@ def test_invalid_result_refuses_without_writing(run: Run, kind):
     assert run.ledger(result["slate"]) == before
 
 
+@pytest.mark.parametrize("quote", ["Keep\nzero.", "Keep\r\nzero."])
+def test_writer_links_a_multiline_peer_failure(run: Run, quote):
+    opened(run, finders=2, request="Keep\r\nzero.")
+    work = run.call("poll", participant="finder")
+    extra = {**file_action(run, work, angle="route-1"), "requirement": quote}
+    payload = evidence([quote], failed={"Q1": "actions[0]"}, complete=True)
+    run.act("finder", work, [extra, *find_actions(run, work), {**run.inputs(work, "review-check")[0], "requirements": payload}])
+    assert expanded(run)[1]["rows"][0]["claim"] == "F001"
+
+
 def test_writer_files_a_peer_product_failure_without_claiming_peer_coverage(run: Run):
     result = opened(run, finders=2)
     work = run.call("poll", participant="finder")

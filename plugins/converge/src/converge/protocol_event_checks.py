@@ -253,7 +253,7 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
         if "requirement" in event:
             quote = ledger.nonempty(event, "requirement", problems)
             if (event.get("as") != review_evidence.writer(slate) or lens == model.CLAIM_LENS
-                    or not slate.find_open or quote is None or not review_evidence.contains_quote(slate, quote)):
+                    or not slate.find_open or quote is None or not review_evidence.contains_quote(slate.request, quote)):
                 problems.append("file: only the product writer may file an exact requirement during open find work")
         else:
             _find_owner(slate, event.get("as"), lens, row["id"], "file", problems)

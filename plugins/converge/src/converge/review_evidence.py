@@ -13,9 +13,9 @@ def _text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def contains_quote(slate: Slate, quote: str) -> bool:
+def contains_quote(request: str | None, quote: str) -> bool:
     """Compare text with normal newlines while keeping the bound request bytes intact."""
-    return quote.replace("\r\n", "\n") in (slate.request or "").replace("\r\n", "\n")
+    return isinstance(request, str) and quote.replace("\r\n", "\n") in request.replace("\r\n", "\n")
 
 
 def _quotes(values: Any) -> Any:
@@ -227,7 +227,7 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
         else:
             if "inventory" in audit and audit["inventory"] != current["inventory"]:
                 problems.append("comparison inventory is stale; read review-check --show again")
-            if any(not contains_quote(slate, q) for q in audit["missing"]):
+            if any(not contains_quote(slate.request, q) for q in audit["missing"]):
                 problems.append("comparison.missing must quote the raw request")
     known = {row["quote"] for row in current["rows"]} | set(quotes)
     if "affected" in evidence:
@@ -256,7 +256,7 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
         elif unavailable is not None:
             problems.append(f"{label}: unavailable is only for unchecked outcomes")
     for quote in sorted(known):
-        if slate.request is not None and not contains_quote(slate, quote):
+        if slate.request is not None and not contains_quote(slate.request, quote):
             problems.append(f"requirement quote is absent from the raw request: {quote!r}")
     if evidence.get("complete") is True and "quotes" not in evidence and not known and not current["inventory_complete"]:
         problems.append("an empty inventory needs an explicit quotes list before completeness")

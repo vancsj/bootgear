@@ -103,7 +103,8 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     path = ledger.slate_path(store.path / "slates", active["id"])
     applied = act_batch.execute(path, active["id"], batch, actor=store.seat, workflow=active["workflow"],
                                 assignment=assignment, coordinated=True, completion=completion,
-                                problems=problems, stale=stale, guard=role_inputs.validate_request)
+                                problems=problems, stale=stale,
+                                guard=lambda slate: role_inputs.validate_request(slate, main=store.seat == "main"))
     assert assignment is not None
     if applied.wrote:
         active["claim_seq"] = applied.last_seq

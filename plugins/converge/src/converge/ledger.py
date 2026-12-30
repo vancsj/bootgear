@@ -25,6 +25,7 @@ from . import (
     protocol,
     protocol_event_checks,
     protocol_replay,
+    review_evidence,
     seats,
 )
 from .model import Claim, Slate
@@ -353,7 +354,8 @@ def _validate_init(event: dict[str, Any], problems: list[str]) -> None:
                 or not isinstance(basis.get("slate"), str) or not model.ID_RE.fullmatch(basis["slate"])
                 or not isinstance(basis.get("rows"), list)
                 or any(not isinstance(row, dict) or not isinstance(row.get("quote"), str)
-                       or row["quote"] not in event.get("request", "") for row in basis.get("rows", []))):
+                       or not review_evidence.contains_quote(event.get("request"), row["quote"])
+                       for row in basis.get("rows", []))):
             problems.append("requirement_basis needs the prior slate and quoted rows from the original request")
     if "review_base" in event or "review_scope" in event:
         if not isinstance(event.get("review_base"), str) or not model.SHA_RE.fullmatch(event["review_base"]):

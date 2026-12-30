@@ -102,11 +102,17 @@ def test_stage_profile_refusals_identify_invalid_fields(cv: Converge) -> None:
     ]:
         path.write_text(json.dumps({"finder_routing": {"default": fallback, **overrides}}))
         error = cv("config", "resolve", "--project-root", str(cv.project), "--config", str(path), code=2).stderr
-        assert all(field in error for field in fields), error
+        assert all(error.count(field) == 1 for field in fields), error
     path.write_text(json.dumps({"parallelism": {"finder": 0}, "finder_routing": {
         "default": fallback, "spec": {"effort": "high"}}}))
     error = cv("config", "resolve", "--project-root", str(cv.project), "--config", str(path), code=2).stderr
     assert "parallelism.finder" in error and "spec.model" in error
+    user = cv.home / f".{HOST}" / "converge.yaml"
+    user.parent.mkdir(exist_ok=True)
+    user.write_text("finder_routing: [")
+    path.write_text(json.dumps({"finder_routing": {"spec": fallback}}))
+    error = cv("config", "resolve", "--project-root", str(cv.project), "--config", str(path), code=2).stderr
+    assert str(user) in error and "finder_routing.default" not in error
 
 
 def test_report_rules_extend_the_task_configuration(cv: Converge) -> None:

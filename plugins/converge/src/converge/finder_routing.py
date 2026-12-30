@@ -49,6 +49,16 @@ def _profile(value: dict[str, Any], host: str, where: str, problems: list[str]) 
         problems.append(f"{where}.effort must be one of {', '.join(EFFORTS[host])}; got {value['effort']!r}")
 
 
+def missing_profiles(value: dict, where: str) -> list[str]:
+    """Only completeness depends on the merged routing layers."""
+    problems = [] if "default" in value else [f"{where}.default is missing"]
+    for name in ("default", *STAGES):
+        profile = value.get(name)
+        if isinstance(profile, dict):
+            problems.extend(f"{where}.{name}.{key} is missing" for key in PROFILE_FIELDS if key not in profile)
+    return problems
+
+
 def validate(value: Any, host: str, where: str, *, complete: bool) -> list[str]:
     if value is None:
         return []
@@ -61,10 +71,10 @@ def validate(value: Any, host: str, where: str, *, complete: bool) -> list[str]:
         if name in value:
             profile = value[name]
             location = f"{where}.{name}"
-            if _mapping(profile, PROFILE_FIELDS, location, problems, complete=complete):
+            if _mapping(profile, PROFILE_FIELDS, location, problems, complete=False):
                 _profile(profile, host, location, problems)
-    if "default" not in value and complete:
-        problems.append(f"{where}.default is missing")
+    if complete:
+        problems.extend(missing_profiles(value, where))
     groups = value.get("groups", [])
     if not isinstance(groups, list):
         return [*problems, f"{where}.groups must be a list"]
