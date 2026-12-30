@@ -17,7 +17,9 @@ Take the disagreement, caller, `<engine-root>`, and `<session-dir>`. Return one 
   Send other checkable factual disputes to `converge`. A refusal or inconclusive result records no outcome.
 - **Not settled** — no domain settled a stuck round. Let `debate` continue toward `round_cap`.
 
-Use before debate for disagreements at or above `debate_threshold`. In threshold mode, `execute` decides lower claims solo.
+For review repairs, follow the decision from `execute`. Pass open choices directly to `debate` with their claim IDs.
+Skip deputy settlement for those choices. Return **Not settled** on a stalled review debate.
+For other choices, use before debate for disagreements at or above `debate_threshold`. In threshold mode, `execute` decides lower claims solo.
 In a stalled debate, use the positions supplied by `debate` before it reaches the cap.
 
 ## Procedure
@@ -42,7 +44,7 @@ In a stalled debate, use the positions supplied by `debate` before it reaches th
    Update the affected source within your permissions or report it as outdated.
    Otherwise, check whether the requested outcome is possible with the rule unchanged.
    If it is impossible, name both sides of the conflict and go to step 5. Neither source alone settles it.
-4. If the sources settle the choice, record the decision.
+4. If the sources settle the choice, record the decision. Include `--claim <slate>:<id>` for a review repair.
 
    ```text
    <gear> --host <host> engine task session record-decision --mode resolve --summary "<decision and source_of_truth domain>"

@@ -154,11 +154,11 @@ class Scratch(unittest.TestCase):
         self.assertEqual(covered.returncode, 0, covered.stderr)
         return covered
 
-    def _attack(self, slate, agent, batch, angle, *extra):
+    def _attack(self, slate, agent, batch, angle, *extra, claim="F001"):
         action = {
             "slate": slate,
             "source_seq": len((self.ledgers / f"{slate}.jsonl").read_text().splitlines()),
-            "role": agent, "action": "no-refutation", "claim": "F001",
+            "role": agent, "action": "no-refutation", "claim": claim,
             "batch": batch if batch == "fresh-eye" else int(batch),
             "checks": [{"angle": angle, "tell": "tell applies",
                         "evidence": "re-ran it: 1 failed", "searches": "uv run pytest -q",

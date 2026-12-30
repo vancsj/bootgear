@@ -46,6 +46,7 @@ from engine import session_paths
 from engine.flow import bindings  # noqa: F401
 from engine.session_decisions import (
     _open_question_ids,
+    cmd_check_decisions,
     cmd_next_question_id,
     cmd_record_decision,
 )
@@ -381,7 +382,15 @@ def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.Argumen
                         "--mode debate/debate-capped/debate-degraded/"
                         "scope-settled, refused for any other mode — get one "
                         "from `next-question-id`")
+    s.add_argument("--claim", action="append", metavar="SLATE:ID",
+                   help="link one review claim to this decision or debate close, for example review-1:F001")
     s.set_defaults(func=_run_id_command(cmd_record_decision))
+
+    s = sub.add_parser("check-decisions", parents=[dir_parent], help="check surviving review choices before repair")
+    s.add_argument("run_id", nargs="?", help=RUN_ID_HELP)
+    s.add_argument("--slate", required=True, help="review slate ID from the latest handback")
+    s.add_argument("--converge-dir", required=True, type=caller_path, help="directory of that review slate")
+    s.set_defaults(func=_run_id_command(cmd_check_decisions))
 
     s = sub.add_parser("update-todo", parents=[dir_parent],
                         help="add a todo, or toggle one done")

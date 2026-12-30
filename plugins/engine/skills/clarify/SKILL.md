@@ -127,7 +127,8 @@ Adjust for the task type. Omit the approach domain for triage when it adds no va
 
 ### 6. Set the debate rules
 
-Record `debate_threshold`. By default, resolve a choice if any condition below applies. Debate it if it remains unresolved.
+Record `debate_threshold`. Exclude review repair decisions governed by `execute` from these defaults.
+Resolve other choices if any condition below applies. Debate each unresolved choice above or at this threshold.
 
 - An option leaves part of the request undone.
 - Keeping a rule would prevent the requested outcome, and the request does not clearly ask to change that rule.
@@ -181,7 +182,7 @@ Ask once about specialized skills for the domains this machine calls.
 For `spec_override`, `test_override`, and `review_override`, use a bare skill name or a `{sub-task-label: skill-name}` map.
 Use project labels. At call time, apply valid amendments and match the current label. Use the general default if absent or unmatched.
 
-Default `debate_mode` to `threshold`. Decide lower choices solo and resolve choices at or above the threshold.
+Outside the review repair rules in `execute`, default `debate_mode` to `threshold`. Decide lower choices solo and resolve choices at or above the threshold.
 For `mandatory`, resolve every choice. In both modes, debate only unresolved choices at or above the threshold.
 `execute` rereads the mode at each debate node. An absent mode means `threshold`.
 

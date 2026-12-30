@@ -9,7 +9,9 @@ import sys
 from bootgear_cli.clikit import emit, refuse
 
 from .session_decision_rules import (
+    CLAIM_ID,
     DEBATE_MODES,
+    DECISION_ENTRY_RE,
     QUESTION_ID_RE,
     ROUND_ENTRY_RE,
     _is_closing_entry,
@@ -141,6 +143,11 @@ def cmd_record_decision(args: argparse.Namespace) -> None:
     # question-id rules only apply to a well-formed id under a debate mode
     # (anything else is already a shape problem).
     problems = _validate_decision_shape(args.mode, args.question, summary)
+    if args.claim:
+        if len(args.claim) != 1 or not re.fullmatch(CLAIM_ID, args.claim[0]):
+            problems.append("--claim takes one slate and claim ID, for example review-1:F001")
+        if args.mode in DEBATE_MODES and not _is_closing_entry(args.mode, summary):
+            problems.append("attach --claim to the final decision, not a debate round or its scope")
     question: str | None = args.question
     tagged = (question if args.mode in DEBATE_MODES and question is not None
               and QUESTION_ID_RE.match(question) else None)
@@ -234,7 +241,12 @@ def cmd_record_decision(args: argparse.Namespace) -> None:
         refuse(f"record-decision refused for {path}: {len(problems)} problem(s)",
                [("record-decision", p) for p in problems])
     tag = f"[{args.question}] " if args.question else ""
-    line = f"- {_now()} [{args.mode}] {tag}{summary}"
+    if args.mode == "solo" and summary.startswith("review slate "):
+        from .state_rounds import round_count
+
+        summary += f" visit={round_count(text, 'review', None)}"
+    claim = f"[claim {args.claim[0]}] " if args.claim else ""
+    line = f"- {_now()} {claim}[{args.mode}] {tag}{summary}"
     _write_atomic(path, _append_to_section(text, "decisions", line))
     next_step = None
     if args.mode == "scope-settled":
@@ -242,3 +254,37 @@ def cmd_record_decision(args: argparse.Namespace) -> None:
             "session record-decision", args.run_id, path,
             f"--mode debate --question {args.question} --summary \"round 1, party '<role>': <position>\"")
     emit(args.output_mode, {"line": line}, "DECISION recorded", next_step)
+
+
+def cmd_check_decisions(args: argparse.Namespace) -> None:
+    """Require a separate decision for every surviving choice on this review slate."""
+    from .artefact_validation import public_converge
+    from .state_rounds import round_count
+
+    path = _ledger_path(args.run_id, args.dir)
+    text = _read_text(path)
+    decisions = _section_body(text, "decisions")
+    recorded = set()
+    review = ""
+    for line in decisions.split("\n"):
+        if not (entry := DECISION_ENTRY_RE.match(line)):
+            continue
+        if entry["claim"]:
+            recorded.add(entry["claim"])
+        elif entry["mode"] == "solo" and entry["rest"].startswith("review slate "):
+            review = entry["rest"]
+    expected = f"review slate {args.slate} "
+    if not review.startswith(expected) or not review.endswith(f" visit={round_count(text, 'review', None)}"):
+        refuse(f"Use the current review handback. Latest: {review or 'none'}. Record {expected}converge_dir=<dir> snapshot=<sha> <counts>")
+    status = public_converge("status", args.slate, args.converge_dir)
+    if status.get("cutoff") != "current" or status.get("phase") != "done":
+        refuse("finish the review and run cutoff before checking decisions")
+    rendered = public_converge("render", args.slate, args.converge_dir)
+    survived = {row["id"] for row in status["claims"] if row["status"] == "survived"}
+    required = {f"{args.slate}:{row['claim']}" for row in rendered["choices"] if row["claim"] in survived}
+    if missing := sorted(required - recorded):
+        command = _ledger_command("session record-decision", args.run_id, path,
+                                  f'--claim {missing[0]} --mode resolve --summary "<decision and evidence>"')
+        refuse(f"missing review decisions for {', '.join(missing)}. Record each separately. Next: {command}")
+    emit(args.output_mode, {"slate": args.slate, "claims": sorted(required)}, "DECISIONS ok",
+         "return to the repair transition")

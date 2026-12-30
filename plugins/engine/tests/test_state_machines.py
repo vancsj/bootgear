@@ -82,7 +82,7 @@ class SharedStateMachineTest(unittest.TestCase):
                         self.assertIn("fix", nodes["review"]["next"])
                         self.assertIn("fix", nodes["review-debate"]["next"])
                         self.assertEqual(nodes["fix"]["max_visits"], 4)
-                        self.assertEqual(nodes["review-debate"]["max_visits"], 3)
+                        self.assertNotIn("max_visits", nodes["review-debate"])
 
     def test_every_v1_task_type_has_a_valid_shared_builtin(self):
         for source, directory, prefix, kinds in (

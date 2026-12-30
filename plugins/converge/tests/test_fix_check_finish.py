@@ -151,9 +151,11 @@ class Run:
         actions = []
         for value in self.inputs(assignment, "cut"):
             rating = ratings[int(value["claim"][1:]) - 1]
-            local = rating == "local"
+            local = rating in ("local", "options")
             fix = ({"difficulty": "local", "patch": patch(lines=4), "callers": "none", "migration": "none"}
                    if local else {"difficulty": "cross-cutting", "choice": "patch the caller or move the check"})
+            if rating == "options":
+                fix["choice"] = "skip or retry"
             if rating == "rare":
                 fix = {"difficulty": "cross-cutting"}
             actions.append({**value, "impact": "wrong-output", "size": "rare" if rating == "rare" else "one", "reach": "normal", **fix,
@@ -221,6 +223,12 @@ def test_finish_names_the_fix_now_claims_and_the_rereview(run: Run, mode: str) -
     assert f"fix-check {slate}" in last
     assert "claims" not in last.split("--lenses")[1].split()[0]
     assert run.rereview(prose)["slate"] != slate
+
+
+def test_fix_now_retains_a_cutter_choice(run: Run) -> None:
+    run.slate_one("finding", ("options",))
+    report = run.call("render", route=CONVERGE)
+    assert report["choices"] == [{"claim": "F001", "result": "fix-now", "choice": "skip or retry"}]
 
 
 def test_finish_json_names_the_fix_now_claims(run: Run) -> None:

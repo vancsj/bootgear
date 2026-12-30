@@ -118,7 +118,7 @@ def _unresolved_choices(slate: Slate) -> list[dict[str, str]]:
         return []
     return [{"claim": row.claim.id, "result": row.result, "choice": choice}
             for row in protocol.compute_cutoff(slate)
-            if row.result == "finding"
+            if row.result in {"finding", "fix-now"}
             and (choice := (row.claim.state.rating or {}).get("choice"))]
 
 

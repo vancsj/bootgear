@@ -2,7 +2,7 @@
 
 The session ledger is the on-disk record of one engine run. It holds the run's settlement, decision trail, open work, progress reports and state-machine position. A long run compacts its context, and the ledger is what keeps the settled facts outside the model's context. `recall` re-reads the ledger from disk instead of trusting what the model remembers. The ledger belongs to one run and is not shared between runs. Durable facts shared across sessions belong in [memory-ledger](memory-ledger.md).
 
-Code: `plugins/engine/src/engine/session.py`, exposed as `task session init|validate|read|recall|record-decision|next-question-id|update-todo|record-pitch|write-ticket|close`. The `## state` and `## machines` sections are written by `task state`; see [state-machine.md](state-machine.md). Only these commands write the file. No skill edits it directly.
+Code: `plugins/engine/src/engine/session.py`, exposed as `task session init|validate|read|recall|record-decision|check-decisions|next-question-id|update-todo|record-pitch|write-ticket|close`. The `## state` and `## machines` sections are written by `task state`; see [state-machine.md](state-machine.md). Only these commands write the file. No skill edits it directly.
 
 ## Location
 
@@ -61,7 +61,7 @@ The `state_machine` block holds the expanded graph. The `session_dir` field iden
 - `init` refuses a settlement that `session validate` refuses, and writes no ledger. Both check that every required field is present, the value and type of each field, that `autonomy.no_further_questions` is true, that `autonomy.permitted_mutations` is a non-empty list, that `goal` has `succeeded` and `failed`, and that `state_machine` passes `state validate`. `validate --settlement-file` binds `session_dir` the same way `init` does, so the file needs no `session_dir:` line.
 - After `init`, only `write-ticket` rewrites the settlement. It sets `ticket_path` and `owned_artifacts` and nothing else. `init` and `validate --settlement-file` refuse those two fields in a settlement file.
 
-**Decisions.** This section is append-only. Each entry has the form `- <ts> [<mode>] [<qN>] <summary>`. The mode is `solo`, `resolve`, `debate`, `debate-capped`, `debate-degraded` or `scope-settled`. Only the four debate modes carry a question tag, and they must carry one. The debate rules are:
+**Decisions.** This section is append-only. Each entry has the form `- <ts> [<mode>] [<qN>] <summary>`. A review decision can carry one `[claim <slate>:<id>]` before its mode. Only the final debate entry can carry that link. Ordinary repair exits require the current visit’s handback and links for surviving choices, including automatic patches. A reasoned force bypasses this check. The mode is `solo`, `resolve`, `debate`, `debate-capped`, `debate-degraded` or `scope-settled`. Only the four debate modes carry a question tag, and they must carry one. The debate rules are:
 
 - Question IDs start at `q1` and have no gaps. `next-question-id` issues them and refuses to issue one while another question is open, so at most one question is open at a time.
 - A question starts with `round 0, party '<role>': ...` for scoping. It must be closed with `scope-settled` before any round 1 or later entry. Round numbers never go down.

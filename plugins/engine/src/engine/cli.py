@@ -35,6 +35,7 @@ EXAMPLES = {
     "session validate": "session validate --dir <session-dir>",
     "session read": "session read --dir <session-dir> --section state",
     "session recall": "session recall --dir <session-dir>",
+    "session check-decisions": "session check-decisions --slate review-1 --converge-dir <converge-dir>",
     "session record-decision": ('session record-decision --dir <session-dir> '
                                 '--mode solo --summary "<decision>"'),
     "session update-todo": ('session update-todo --dir <session-dir> '

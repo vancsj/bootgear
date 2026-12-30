@@ -13,7 +13,9 @@ QUESTION_TAG_RE = re.compile(r"^\[(q[0-9]+)\]\s")
 # bracket so a solo/resolve summary that happens to start with "[qN] " text
 # is never mistaken for a real tag — only entries whose actual --mode was a
 # debate mode ever carry one.
-DECISION_ENTRY_RE = re.compile(r"^- \S+ \S+ \[(?P<mode>[^\]]+)\] (?P<rest>.*)$")
+CLAIM_ID = r"[a-z0-9][a-z0-9._-]{0,80}:F[0-9]{3,}"
+DECISION_ENTRY_RE = re.compile(
+    rf"^- \S+ \S+ (?:\[claim (?P<claim>{CLAIM_ID})\] )?\[(?P<mode>[^\]]+)\] (?P<rest>.*)$")
 # A single bracket group: "[...]" with no nested brackets inside.
 _BRACKET_GROUP_RE = re.compile(r"\[[^\[\]]*\]")
 # The line's leading run: "- " (record-decision's fixed entry start), any

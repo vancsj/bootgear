@@ -49,6 +49,10 @@ open question
         |  choice --> rounds --> closing outcome
 ```
 
+Review repairs have a separate rule. Each choice or return to an earlier repair gets its own decision.
+An exact request or spec line or an obvious fault can settle it. Other visible differences require unanimous debate.
+The final report includes the alternatives or open question.
+
 The default `debate_threshold` covers multiple reverts, shared state, multiple people, money, legal matters, security and data loss.
 It also covers options that leave requested work undone and rule conflicts identified by `resolve`.
 An unknown condition also meets the threshold.
@@ -149,7 +153,7 @@ Invalid configuration prints a diagnostic and skips ASK. The hooks print nothing
 
 ## Debate: choices only
 
-`debate` runs when `resolve` and `deputy` cannot settle a choice that passes
+`debate` runs for open review repairs and when `resolve` and `deputy` cannot settle a choice that passes
 `debate_threshold`.
 
 - **Admission.** Only skills named in `debate_admission` may call `debate`

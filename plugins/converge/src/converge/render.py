@@ -184,7 +184,7 @@ def render(slate: Slate) -> str:
     fix_now = [r for r in rows if r.result == "fix-now"]
     fixed = [r for r in rows if r.result == "fixed"]
     follow_up = [r for r in rows if r.result == "follow-up"]
-    choices = [r for r in findings if (r.claim.state.rating or {}).get("choice")]
+    choices = [r for r in rows if r.result in {"finding", "fix-now"} and (r.claim.state.rating or {}).get("choice")]
     lines = [f"# converge slate `{slate.slate_id}`", "",
              f"difficulty_basis: {slate.config['cutoff']['difficulty_basis']}", "",
              f"{counts(rows, slate.mode)} converged={'yes' if converged(slate) else 'no'}", "",

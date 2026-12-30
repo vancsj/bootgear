@@ -22,7 +22,7 @@ Return follow-ups for caller recording.
 | `clean` | The re-review or Engine pass has no findings, `fix-now`, or follow-ups. |
 | `below_cutoff` | Only follow-ups remain. |
 | `blocked` | Author check, confirmation, role, or coverage missing. Also use for a disputed finding or blocked Converge result. |
-| `blocked` | A finding or `fix-now` lacks required acceptance, remedy choice, or permission. |
+| `blocked` | A required permission is missing, or standalone review lacks acceptance or a remedy choice. |
 | `no_progress` | The same claim returns unchanged after a fix, without new evidence. |
 | `iteration_cap` | Live claims remain at the cap and no other outcome applies. Default cap is 5. |
 
@@ -125,11 +125,12 @@ For a `fix-now` re-review, limit scope to the patch and use one round.
 Report each assigned case with its code evidence and result, including correct behaviour. Identify missing checks and unavailable evidence.
 Use the current Converge cutoff and render. Report follow-ups before routing choices and repairs.
 Keep trigger-frequency evidence for rare wrong output.
-Keep each follow-up's `choice` with it. For each finding with a choice, ask `deputy:ask` before routing.
-Cite answered slugs and report the answer. If deputy is absent, record `no-deputy:not-installed`.
-In Engine, return choices for `review-debate`. Standalone, return them to the user. Keep factual disputes in Converge.
+Keep each follow-up's `choice` with it. Keep factual disputes in Converge.
+In Engine, hand each finding and its choice to `execute` for a decision before repair.
+Standalone, ask `deputy:ask` about each choice and report the answer and cited slugs to the user.
+If deputy is absent, record `no-deputy:not-installed`.
 Route a surviving `request-against-itself` to the caller as a decision, regardless of its rating or missing choice field.
-The caller applies the current debate threshold and records both quotes, input, choice, basis, authority, and reversal.
+The caller follows its decision rules and records both quotes, input, choice, basis, authority, and reversal.
 Preserve existing reading choices. Export the current settlement for later slates.
 
 After a patch-only pass, read [patch-checks.md](references/patch-checks.md) to record the previous slate's fix checks.
@@ -161,12 +162,12 @@ Preserve other write limits and role independence. Keep private author analysis 
 Require explicit agreement on the individual comment, such as “do this,” a thumbs-up, or `resolved-as-agreed`.
 Questions, pushback, silence, overall PR approval, `resolved-as-rejected`, and `won't-fix` give no acceptance.
 A survived finding still needs external acceptance. Report ambiguous acceptance or intent as `unclear`. Do not apply it.
-In Engine, let the caller use `resolve` or `debate` with its authority. Apply only after settlement and explicit acceptance.
+In Engine, use the repair decisions from `execute`. Apply only after settlement and explicit acceptance.
 
 ### Fix modes
 
 In Engine, only the `fix` node applies or reverts claims. Under `accepted_only`, require explicit acceptance per claim.
-A human can accept it. In Engine, `execute` can accept it after resolve or debate. Re-review after a fix.
+A human can accept it. In Engine, `execute` can accept it under its repair rules. Re-review after a fix.
 
 For `auto_within_permitted_mutations`, auto-apply only `fix-now` patches within permissions.
 Handle findings, disputed, follow-up, killed, choice, and out-of-permission claims under `accepted_only`.

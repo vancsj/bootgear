@@ -183,6 +183,8 @@ def cmd_transition(args: argparse.Namespace) -> None:
                                   args.leave_arg or [], task_folder, str(path.parent))
         operation = _run_machine(text, path)[1].get("operations", {}).get(current, {})
         for check, program in zip(checks, programs):
+            if program[:3] == ["task", "session", "check-decisions"]:
+                program = [*program, args.run_id, "--dir", str(path.parent)]
             if program == ["task", "test", "gate", "--expect", "passed"]:
                 program = [*program, "--run-id", args.run_id, "--dir", str(path.parent)]
             try:

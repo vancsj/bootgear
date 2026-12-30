@@ -300,7 +300,7 @@ def cmd_finish(args: argparse.Namespace) -> None:
         return
     record = (f"{clikit.gear_command('converge', 'converge')} fix-check {slate_id} --claim <id> "
               '--outcome pass|fail --evidence "<checks run and their result>"')
-    next_step = (f"apply and test the patches, then {rereview_step(slate)}. "
+    next_step = (f"return choices to the caller for separate decisions before repair. Test approved patches, then {rereview_step(slate)}. "
                  f"Then record the result for each claim: {record}")
     if coverage and (coverage["unchecked"] or coverage["open"] or not coverage["inventory_complete"]):
         next_step = "include each unchecked requirement quote and its reason in the final report; then " + next_step

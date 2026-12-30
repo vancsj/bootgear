@@ -35,23 +35,23 @@ nodes:
         Receive complete primary artifacts, confirmed intent, raw evidence and standards. On authoring paths,
         complete code-stage self-review before independent review or override delegation.'
       leave: '`converge gate` exited 0 for this review''s slate and its render is recorded in the run ledger.'
+      exit_checks:
+        fix: {argv: [task, session, check-decisions, --slate, "{slate}", --converge-dir, "{converge_dir}"]}
       branches:
-        review-debate: A finding or requested fix needs an above-threshold decision.
-        fix: An accepted finding requires a correction.
+        review-debate: A review choice needs debate.
+        fix: An accepted finding has a settled repair.
         succeeded: The review outcome is reported and permitted application work is complete.
   review-debate:
     uses: decide
-    max_visits: 3
     next:
       accepted: fix
       retry: review
       done: succeeded
     reminder:
-      do: Apply debate_mode to the choice claims. In threshold mode, decide claims below debate_threshold solo,
-        and resolve or debate claims at or above it. In mandatory mode, resolve every claim and debate only
-        unresolved claims at or above debate_threshold. Record each decision. Factual disputes go back to review.
-      leave: The decision is recorded in the run ledger with mode resolve or debate, and any required correction
-        or further review pass is recorded with it.
+      do: Follow the review decisions in execute for each claim. Check disputed facts through Converge.
+      leave: Record each decision or open question and the next action.
+      exit_checks:
+        fix: {argv: [task, session, check-decisions, --slate, "{slate}", --converge-dir, "{converge_dir}"]}
       branches:
         fix: The decision requires a correction.
         review: The decision needs another review pass.
@@ -70,8 +70,8 @@ nodes:
         another review. A sound-contract code defect follows the ordinary correction path. For a contract gap
         use public spec-feedback intake and the fixed feedback destination. First authoring uses spec; existing
         requirements with optional design uses spec-review. Intake guards both entries.
-      leave: Every accepted claim id is applied or recorded as rejected, and the affected suite result is recorded
-        in the run ledger. Alternatively, a requirement or design gap has raw evidence and is ready for intake.
+      leave: Record each applied, rejected or unresolved claim and the affected test results.
+        Alternatively, a requirement or design gap has raw evidence and is ready for intake.
       branches:
         review: The fixes are applied and need a fresh review pass.
         spec: A requirement or design gap is recorded; public intake validates this destination within the authorized

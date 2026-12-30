@@ -144,8 +144,8 @@ nodes:
         checkpoints only from related independent feedback. Check recurrence causes before another review. A
         sound-contract code defect follows the ordinary correction path. For a contract gap use public spec-feedback
         intake and the fixed feedback destination.
-      leave: Every accepted claim id is applied or recorded as rejected, and the affected suite result is recorded
-        in the run ledger. Alternatively, a requirement or design gap has raw evidence and is ready for intake.
+      leave: Record each applied, rejected or unresolved claim and the affected test results.
+        Alternatively, a requirement or design gap has raw evidence and is ready for intake.
       branches:
         test-code: The current work is complete and ready for the next validation step.
         spec-review: A requirement or design gap is recorded; public intake validates this destination within
@@ -162,9 +162,11 @@ nodes:
         Receive complete primary artifacts, confirmed intent, raw evidence and standards. On authoring paths,
         complete code-stage self-review before independent review or override delegation.
       leave: '`converge gate` exited 0 for this review''s slate and its render is recorded in the run ledger.'
+      exit_checks:
+        fix: {argv: [task, session, check-decisions, --slate, "{slate}", --converge-dir, "{converge_dir}"]}
       branches:
-        review-debate: A finding or requested fix needs an above-threshold decision.
-        fix: An accepted finding requires a correction.
+        review-debate: A review choice needs debate.
+        fix: An accepted finding has a settled repair.
         delivery: The review is clean or all permitted findings are resolved.
   review-debate:
     uses: decide
@@ -172,10 +174,10 @@ nodes:
       accepted: fix
       done: delivery
     reminder:
-      do: Debate the choice claims from the review render with the debate skill; factual disputes go back to
-        review.
-      leave: The decision is recorded in the run ledger with mode resolve or debate, and any required correction
-        or further review pass is recorded with it.
+      do: Follow the review decisions in execute for each claim. Check disputed facts through Converge.
+      leave: Record each decision or open question and the next action.
+      exit_checks:
+        fix: {argv: [task, session, check-decisions, --slate, "{slate}", --converge-dir, "{converge_dir}"]}
       branches:
         fix: The decision requires a correction.
         delivery: The finding is settled without another correction.

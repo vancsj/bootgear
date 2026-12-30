@@ -35,9 +35,10 @@ For an independent request reader, pass the run ID and session directory before 
    Use `state current` for the reminder, legal destinations, and exit gates.
 2. **Act.** Follow the current `do`, or work toward `goal` if absent.
    Use `session update-todo` when work starts or ends. Check new facts through the memory-ledger rules below.
-   Apply `debate_mode` to each choice. In `mandatory`, resolve every choice.
+   For review repairs, use [Review claims and fixes](references/handoffs.md#review-claims-and-fixes) first.
+   Apply `debate_mode` to other choices. In `mandatory`, resolve every choice.
    In `threshold`, decide lower choices solo and resolve choices at or above `debate_threshold`.
-   Debate only if `resolve` escalates an unresolved choice at or above the threshold.
+   For those choices, debate only when `resolve` escalates at or above the threshold.
    Follow printed branches from `spec-debate` through `spec` and `spec-review`.
 3. **Report.** Use `session record-pitch` for milestones, blockers, and changes of direction. Keep questions out.
 4. **Check the goal.** End only on success, failure, or the stopped path in Fallbacks.
@@ -51,7 +52,7 @@ For an independent request reader, pass the run ID and session directory before 
 
 Check the full settled `debate_threshold` before deciding solo, even for a reversible choice.
 The user owns scope. Leaving part of the request undone cuts scope.
-With `no_further_questions: true`, debate decides how to proceed within the approved goal and permissions.
+Keep debate outcomes within the approved goal and permissions.
 
 For a narrow, reversible choice below the threshold in `threshold` mode, give `deputy:ask` the question, options, and stakes.
 Use an `answered` result only if every cited slug matches a candidate. Record the slugs and below-threshold basis as `solo`.

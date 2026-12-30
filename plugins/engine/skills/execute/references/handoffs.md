@@ -59,10 +59,23 @@ For `handoff`, stay at review and check claim IDs first.
 Before adding an unnamed mechanism, run `resolve` in `scope and outcome`.
 Give `resolve` the request, signed-off spec and relevant ticket or PR.
 A mechanism can be a new command, flag, check, guard, node, or file.
-Drop rejected fixes. For an undecided result, go to `review-debate`.
-Take the `fix` branch for remaining IDs. If none remain, take the branch for the outcome without them.
+Drop rejected fixes. Record rejected or open choices separately, even when another claim needs repair.
+Take the `fix` branch for remaining settled repairs. If none remain, take the branch for the outcome without them.
 
-At `fix` with `auto_within_permitted_mutations`, apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
+Before `fix`, give each claim with a `choice` a separate decision.
+Do the same for each claim about behavior or a document an earlier fix changed in this run.
+Main identifies these claims. Never settle several claims in one decision.
+Use `session record-decision --claim <slate>:<id>` on each decision or final debate entry.
+Use these rules in order, regardless of the debate threshold.
+
+1. A request or spec line states the result for this exact case. Quote the line and repair.
+   Test the quote: the other option must break that line as written. If both options fit the line, it settles nothing.
+2. No such line exists, but every reader would accept one result. Repair obvious faults such as crashes, lost records or duplicates.
+3. If users would see different results, take `review-debate`. Debate both options, including business and legal choices.
+   Write a unanimous result into the spec, repair it and report the choice and alternative in the final report.
+   Without unanimity, leave the claim open, skip the repair and include the question in the final report.
+
+At `fix` with `auto_within_permitted_mutations`, skip unresolved claims. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
 Return to `review` with `--since` the previous pass for repair ancestry and recording each `fix-check`.
 Use the original base and full cutoffs on passes 1 and 2. Review only the patch from pass 3.

@@ -1,6 +1,6 @@
 ---
 name: debate
-description: Settle an unresolved Engine choice with several parties. Use when the choice passes the debate threshold.
+description: Settle an unresolved Engine choice with several parties. Use for review repairs or choices that meet the debate threshold.
 ---
 
 ## Inputs and outcomes
@@ -17,7 +17,8 @@ Return one result to `resolve` or the admitted caller.
 | **Deputy assertion** | Answer and cited slugs on an admitted direct call. Dispatch no parties. |
 | **Closed question** | Question ID, closing outcome, answer, dissent, and absence data. |
 
-For `consented_stop` or `round_cap`, return main's decision. Include any answer from `resolve` after a stall.
+For review repairs, return non-unanimous outcomes as open questions to `execute`.
+For other choices at `consented_stop` or `round_cap`, return main's decision. Include any answer from `resolve` after a stall.
 `scope_settled` ends only round 0.
 
 ## Procedure
@@ -38,7 +39,8 @@ The caller uses an unchanged observation as evidence without another choice reco
 The caller rechecks before reuse after relevant source, input, environment, or state changes.
 Preserve the original claim and all mandatory verification duties.
 
-For a direct choice, require all four conditions.
+Admit review repairs routed by `execute` with the claim ID and two live options. Skip threshold and deputy checks.
+For other direct choices, require all four conditions.
 
 - `debate_admission` names the caller.
 - The caller supplies a plain decision and at least two conflicting live options.
@@ -59,7 +61,7 @@ Give each party these items at round 0 and each later round.
 
 Include `deputy_slugs` from `resolve` as past user decisions. Ask each party if each still applies.
 Record the reason for each departure. Do not ask deputy again.
-For an admitted direct call, ask `deputy:ask` before dispatch. Use cited slugs in the same brief.
+For other admitted direct calls, ask `deputy:ask` before dispatch. Use cited slugs in the same brief.
 Return an `assertion` without dispatch only if it settles the choice, including any conflict.
 If deputy is absent, record `no-deputy:not-installed` and omit slugs.
 
@@ -112,6 +114,7 @@ Use one line. For closure, omit `round N`. Include the question ID and required 
 | `debate-degraded` | `degraded_convergence:` |
 | `scope-settled` | `scope_settled:` with topic, scope, principles, cutoff, and dissent. Requires a real round-0 position. |
 
+For review repairs, add `--claim <slate>:<id>` only to the closing entry.
 Close each question once. Record nothing after closure.
 
 ### End a round
@@ -121,7 +124,7 @@ Close each question once. Record nothing after closure.
 - **`consented_stop`:** require `consented_stop_allowed: true` and an explicit `CUT` from every party in the round.
   Silence, absence, non-response, or `continue` prevents consent. Record final positions and CUT voters.
   Main states its position and strongest unresolved objection. Check consent yourself. Gear checks only summary presence.
-- **`round_cap`:** at the cap (default 4), main decides. Record its position and strongest unresolved objection.
+- **`round_cap`:** at the cap (default 4), main decides except for review repairs. Record its position and strongest unresolved objection.
 - **`degraded_convergence`:** apply only the conditions in [unavailable-party.md](references/unavailable-party.md) after dispatch failure.
 
 For a tie, continue toward the cap unless all parties explicitly vote `CUT`.
