@@ -230,7 +230,8 @@ Use the requester's launch command to select the model and effort.
 Give a Converge advisor seat its own launcher when `r2` and `gap-hunter` need different models or efforts.
 Show each exact launcher and the planned roles at sign-off. Report any failure with its diagnostic.
 
-Write task configs for both settings. Set selected debate parties to `advisor` and the rest to `native_subagent`.
+Merge the selected mechanisms into the task files. Preserve existing party and writer settings.
+Set selected debate parties to `advisor` and the rest to `native_subagent`.
 Set `r2` to `advisor` only for refuter, and `gap-hunter` to `advisor` only for gap hunter.
 Name every Converge seat, except an inherited `gap-hunter` that keeps the gap hunter role.
 Write `gap-hunter: native_subagent` when the user declines gap hunter and `r2` is `advisor`.
@@ -240,7 +241,9 @@ Use the following route. Add `--task-config-file <task-config-file>` for each ta
 <gear> --host <host> engine task config resolve --name <name> --project-root <project-root> --json
 ```
 
-For `debate-parties`, add `--report models`. Show `model_report`. Follow `next` and store `debate_party_config`, never `effective`.
+For `debate-parties`, add `--report models`. Show `model_report` and the assigned roles.
+Save the resolved `debate_party_config` and any `native_profiles` in settlement. Do not copy `effective`.
+Keep configured native debate parties in the enabled roster unless explicitly disabled or assigned to an advisor.
 For `converge-seats`, follow `next` and store `converge_seats`.
 Record `advisor_roles: {roles, brief, startup}`, with one line for the brief. Add an approved one-line `launcher` when supplied.
 Add each seat's own launcher as `launchers: {r2: <one line>, gap-hunter: <one line>}`, with only the seats that differ.

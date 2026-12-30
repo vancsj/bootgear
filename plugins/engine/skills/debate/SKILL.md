@@ -70,6 +70,10 @@ If deputy is absent, record `no-deputy:not-installed` and omit slugs.
 Dispatch only enabled stable IDs in `debate_roster`. Use 2–5 parties, including `main-agent`. Exclude external review and Converge roles from that count.
 Use configured labels in prose only. Record the stable ID.
 Apply `label`, `prompt`, `mechanism`, and `enabled` from `debate_party_config.parties.<id>`.
+Use the full enabled roster for review choices too.
+On every native launch, including retries, use the `native_launch` arguments for `parties.<id>` from recall.
+Leave omitted settings to the host. Keep main on its session model and advisors on their launchers.
+If the host refuses a setting, report its diagnostic and follow the dispatch failure rules.
 Append `advisor_roles.brief` for an advisor. Reject invalid configuration before dispatch.
 Custom parties use `{id, label, prompt, mechanism}`. Use a host-supported mechanism.
 
@@ -167,12 +171,12 @@ Use `--host claude`. If Gear is absent, install with `/plugin install cli@bootge
 Use a fresh subagent for `independent-reviewer`. Give it the full brief without main's position.
 By default, `adversarial-reviewer` uses `advisor`, `--mode asking`, direct communication, and `review`.
 Use the same dispatch for all advisor seats. Send the full brief and request counterexamples.
-For a native mechanism, use a subagent.
+For a native mechanism, use Agent with the configured launch arguments.
 
 ### Codex
 
 Use `--host codex`. If Gear is absent, run `codex plugin add cli@bootgear`.
-Use a native subagent for a native seat. Treat a spawn timeout as unavailability.
+Use `spawn_agent` with `fork_turns: none` for native party overrides. Treat a spawn timeout as unavailability.
 Use direct advice when the settlement selects `direct`.
 For persistent advice, send the first request to the debate seat and run the approved launcher.
 Reuse the seat for later requests. Report a missing listener through the unavailable-party path.

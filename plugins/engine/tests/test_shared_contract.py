@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+import yaml
 from bootgear_cli import runtime
 from contract_test_support import (
     ADVISOR_PARTY,
@@ -75,7 +76,8 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, party, 
             settings += f"    mechanism: {mechanism}\n"
         if misspelt:
             settings = f"defaults:\n  model: base-model\nparties:\n  {party}:\n    enable: false\n    model: party-model\n    profile: reviewer\n"
-        task.write_text(settings)
+        model = {"pi": "provider/model", "claude": "opus", "codex": "party-model"}[case.host]
+        task.write_text(settings.replace("party-model", model))
         result = subprocess.run(
             [*case.task_command, "config", "resolve", "--name", "debate-parties",
              "--project-root", str(root), "--user-config", str(root / "none.yaml"),
@@ -84,13 +86,14 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, party, 
             capture_output=True, text=True, check=True,
         )
         payload = json.loads(result.stdout)
-    case.assertEqual(payload["model_report"][1]["model"], "party-model")
+    case.assertEqual(payload["model_report"][1]["model"], model)
     config = payload["debate_party_config"]
     expected = {"label": label, "enabled": True}
     if mechanism:
         expected["mechanism"] = mechanism
     if misspelt:
         expected = {'enable': False}
+    expected["model"] = model
     case.assertEqual(config, {"parties": {party: expected}})
     case.assertIn('debate_party_config', payload['next'])
     custom = party == "critic"
@@ -360,3 +363,83 @@ def test_spec_review_angles_resolve_as_find_angles(case):
         "trigger-exists-today", "already-settled-or-old", "convention-or-preference", "existing-proof",
         "settled-elsewhere", "wrong-outcome-test", "style-not-defect",
     })
+
+
+def test_native_role_settings_merge_and_survive_recall(case, tmp_path):
+    """R004, R006: native dispatch uses the settled roles even after task settings change."""
+    model = {"pi": "provider/model", "claude": "opus", "codex": "writer-model"}[case.host]
+    user, project, task = (tmp_path / name for name in ("user", "project", "task"))
+    user.write_text(f"native_profiles:\n  spec-author: {{model: {model}, effort: low}}\n")
+    project.write_text(f"native_profiles:\n  impl: {{model: {model}}}\nparties:\n  independent-reviewer: {{model: {model}}}\n")
+    task.write_text("native_profiles:\n  spec-author: {effort: high}\n  impl: {effort: medium}\n"
+                    "parties:\n  independent-reviewer: {effort: high}\n")
+
+    def call(*args):
+        return json.loads(subprocess.check_output([*case.task_command, *args, "--json"], text=True))
+
+    result = call("config", "resolve", "--name", "debate-parties", "--user-config", str(user),
+                  "--project-config", str(project), "--task-config-file", str(task), "--report", "models")
+    strong = {"model": model, "effort": "high"}
+    assert result["native_profiles"] == {"spec-author": strong, "impl": {"model": model, "effort": "medium"}}
+    assert result["debate_party_config"]["parties"]["independent-reviewer"] == strong
+    assert {row["path"]: row["effort"] for row in result["model_report"]} == {
+        "native_profiles.spec-author": "high", "native_profiles.impl": "medium", "parties.independent-reviewer": "high"}
+    settings = {key: result[key] for key in ("native_profiles", "debate_party_config")}
+    source = tmp_path / "settlement"
+    source.write_text(case._settlement(yaml.safe_dump(settings), task_folder=tmp_path / "work"))
+    call("session", "init", "roles", "--dir", str(tmp_path), "--settlement-file", str(source))
+    task.write_text("{}")
+    recall = call("session", "recall", "roles", "--dir", str(tmp_path))
+    saved = yaml.safe_load("\n".join(recall["settlement"]))
+    assert {key: saved[key] for key in settings} == settings
+    for role, effort in (("spec-author", "high"), ("impl", "medium"), ("parties.independent-reviewer", "high")):
+        expected = {"model": model, "effort": effort}
+        if case.host == "codex":
+            expected = {"model": model, "fork_turns": "none", "reasoning_effort": effort}
+        if case.host == "pi":
+            expected["role"] = {"spec-author": "writer", "impl": "impl"}.get(role, "debate")
+        assert recall["native_launch"][role] == expected
+
+
+def test_invalid_native_profiles_are_reported_together(case):
+    result = case._validate("native_profiles: {main: {}, impl: {effort: extreme, typo: high}, spec-author: {model: false}}\n"
+                            "debate_party_config: {parties: {critic: {model: ' ', effort: true}}}\n")
+    assert result.returncode == 1
+    for key in ("native_profiles.main", "impl.typo", "impl.effort", "spec-author.model", "critic.model", "critic.effort"):
+        assert key in result.stderr
+
+
+def test_native_model_defaults_and_advisor_routing(case):
+    assert case._resolve_parties("{}")["debate_party_config"] == {}
+    config = case._resolve_parties("parties:\n  main-agent: {model: ignored}\n"
+                                  "  critic: {mechanism: advisor, model: external, effort: high}\n")
+    assert config["debate_party_config"]["parties"] == {"main-agent": {}, "critic": {"mechanism": "advisor"}}
+
+
+def test_native_host_limits():
+    claude = EngineContractCase("claude")
+    for alias in ("haiku", "sonnet", "opus", "fable"):
+        valid = claude._validate(f"native_profiles: {{impl: {{model: {alias}}}}}\ndebate_party_config: {{}}\n")
+        assert valid.returncode == 0, valid.stderr
+    bad = claude._validate("native_profiles: {impl: {model: full-model-id}}\ndebate_party_config: {}\n")
+    assert bad.returncode == 1 and "impl.model" in bad.stderr
+    pi = EngineContractCase("pi")
+    profile = "native_profiles: {impl: {effort: off}}\ndebate_party_config: {}\n"
+    bad = pi._validate(profile)
+    assert bad.returncode == 1 and '"off"' in bad.stderr
+    assert pi._validate(profile.replace("off", '"off"')).returncode == 0
+
+
+def test_null_party_config_is_refused(case):
+    result = case._validate("debate_party_config: null\n")
+    assert result.returncode == 1 and "debate_party_config" in result.stderr
+
+
+def test_custom_advisor_omits_native_launch(case, tmp_path):
+    extra = case._party("advisor") + "debate_party_config: {parties: {critic: {effort: high}}}\n"
+    source = tmp_path / "settlement"
+    source.write_text(case._settlement(extra, task_folder=tmp_path / "work"))
+    subprocess.run([*case.task_command, "session", "init", "roles", "--dir", str(tmp_path),
+                    "--settlement-file", str(source)], check=True, capture_output=True)
+    result = subprocess.check_output([*case.task_command, "session", "recall", "roles", "--dir", str(tmp_path), "--json"])
+    assert "native_launch" not in json.loads(result)

@@ -1,6 +1,6 @@
 # Impl loop
 
-Use at the `impl` node of a ticket-to-PR run. Main is the spec-author and the only writer of the spec.
+Use at the `impl` node of a ticket-to-PR run. Keep the sole spec author assigned by `execute`.
 The impl agent builds the code and reports spec problems to main. Main keeps one task folder and one seat.
 
 ## Start
@@ -8,7 +8,7 @@ The impl agent builds the code and reports spec problems to main. Main keeps one
 At each entry into `impl`, do these steps in order.
 
 1. Initialize the coordination store once. Reserve the seat `impl` once per run and reuse it on re-entry.
-2. Start the impl agent as a native sub-agent on that seat. Give it the brief below.
+2. Start or resume the native impl agent on that seat with the settled `impl` profile. Give it the brief below.
 3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
    When a lock exists, run the check command. Do not lock again at entry. Follow Invariant change if the check fails.
    Lock again only after the user approves a change in Invariant change.
@@ -61,7 +61,7 @@ File the observation before you revise the spec. Use a unique ID and the raw evi
 <gear> --host <host> spec spec-feedback file --task-folder <task-folder> --id <id> --evidence-path <raw-file>
 ```
 
-Revise the spec. Review the revision delta with `converge:converge`. The independent finder writes checks that name the observation ID.
+Have the assigned author revise the spec. Review the revision delta with `converge:converge`. The independent finder writes checks that name the observation ID.
 Use `stage: spec` for that review. Include the raw observations in `finder_paths` and name the checks destination.
 Settle each choice at or above `debate_threshold` through `resolve`, then `debate` if `resolve` escalates it.
 
@@ -77,7 +77,7 @@ After the close, resume the ended agent with the new revision number. Send the m
 
 A revision that changes the invariant text needs the user's decision. Ask once with the user-question tool.
 This question is allowed under `no_further_questions`.
-Record the answer as a decision. After approval, run the lock command again. Without approval, restore the text.
+Record the answer as a decision. After approval, run the lock command again. Without approval, have the same author restore the text.
 Run the check command to compare the text with the lock.
 
 ```text

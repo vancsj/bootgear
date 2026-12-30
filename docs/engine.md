@@ -59,9 +59,9 @@ start -> clarify --(goal confirmed, settlement written)--> execute
   implementation approach, correctness;
 - debate settings: `debate_threshold`, `debate_round_cap`,
   `convergence_policy` (`unanimous`), `consented_stop_allowed`, custom
-  `debate_parties`, and the resolved `debate_party_config` snapshot (party
-  `label`/`prompt`/`mechanism`/`enabled` only; model and profile stay in the
-  `task config resolve` report);
+  `debate_parties`, and the resolved `debate_party_config` snapshot.
+  Each native party can have its own model and effort, including during review decisions.
+  Optional `native_profiles` select the spec author and implementation worker.
 - advisor settings: `advisor_roles` (`{roles, brief, startup}`; the roles the other
   vendor's host takes, from `independent-reviewer`, `adversarial-reviewer`,
   `refuter` and `gap-hunter`) and `converge_seats` (each converge seat `main`,
@@ -157,9 +157,10 @@ Only skills listed in `debate_admission` may call `debate` directly.
   Only a closed check permits the review. A `fix` node that finds a requirement
   or design gap returns to spec review through a validated spec-feedback intake.
   A spec-feedback gate guards the return.
-- In `ticket-to-pr`, main is the spec-author during `impl`. The impl agent reports
+- In `ticket-to-pr`, one author writes the spec throughout the run. Main writes it by default.
+  A configured author resumes by saved ID for edits and restores. The impl agent reports
   a spec problem through a coordination seat. Main files a blocking observation in
-  the spec plugin's store, revises the spec and closes the observation. The invariant
+  the spec plugin's store and closes it after the author revises the spec. The invariant
   text of `requirements.md` is locked, and a change needs the user's decision.
   `impl` leaves for its validation node only when no observation is open and the lock
   matches. It leaves for `spec-review` only after the fifth observation of the run.

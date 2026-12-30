@@ -161,7 +161,7 @@ nodes:
     - spec
   impl:
     reminder:
-      do: Implement the reviewed design. Follow the impl loop in the execute skill; main is the spec-author.
+      do: Implement the reviewed design. Follow the impl loop and writer assignments in the execute skill.
       leave: Every item in the task breakdown is implemented with its failing-first test recorded in the run ledger.
         Alternatively, a requirement or design gap has raw evidence and is ready for intake.
       branches:

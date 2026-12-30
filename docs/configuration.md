@@ -19,7 +19,7 @@ A standard lists `severities:` and `cutoff:`, then one heading for each rule: `#
 | File | Used by | Purpose |
 |---|---|---|
 | `state-machine-<task_type>.yaml` | `engine` | Replaces the whole built-in workflow of that task type. See [state-machine.md](state-machine.md). |
-| `debate-parties.yaml` | `engine` | Who takes part in a debate. |
+| `debate-parties.yaml` | `engine` | Native writers and debate parties. |
 | `converge-seats.yaml` | `engine` | Which roles run on this host or through an advisor. `seats.gap-hunter` follows an advisor `seats.r2` when absent. |
 | `artefact-review.yaml` | `engine` | Criteria for an artefact review. |
 | `cutoff-one-user.yaml` | `engine` | Cutoff for the triage of a problem that affects one user. |
@@ -28,6 +28,26 @@ A standard lists `severities:` and `cutoff:`, then one heading for each rule: `#
 | `deputy.yaml` | `deputy` | How often the reminder to ask `deputy` appears. |
 
 Most YAML settings have layers: defaults, user, project, then an optional task file. A later layer wins. Mappings merge, and lists and single values replace the earlier value. `converge.yaml` can also append to a rule list.
+
+### Engine role models
+
+`debate-parties.yaml` takes optional settings for native work. This example uses Claude Code.
+
+```yaml
+native_profiles:
+  spec-author: {model: opus, effort: high}
+  impl: {model: sonnet, effort: high}
+parties:
+  independent-reviewer: {mechanism: native_subagent, model: opus, effort: high}
+```
+
+The user, project and task layers merge by field. Engine saves the result for the run.
+Recall gives each configured role its native launch arguments. Omitted settings use host defaults.
+Claude Code uses Agent aliases. Pi model IDs use `provider/model`. The Pi effort `"off"` needs YAML quotes.
+Main keeps its session model and writes the spec unless a spec author is configured.
+One configured author resumes for all spec changes. The implementation profile also applies to repairs.
+Native parties use their settings in every debate. Advisor launchers select advisor models.
+The party `profile` label is informational. Converge worker settings remain separate.
 
 ### Finder profiles by stage
 

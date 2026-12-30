@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 
@@ -158,7 +159,12 @@ def cmd_recall(args: argparse.Namespace) -> None:
         *_recall_section("current node", current_node),
         *_recall_section("recent pitches (last 3)", "\n".join(pitches[-3:])),
     ]
-    from . import readings
+    from . import config, readings
+    from .state_views import effective_settlement
+
+    if view is not None and (launches := config.native_launch(effective_settlement(text))):
+        data["native_launch"] = launches
+        prose.extend(f"LAUNCH {role} {json.dumps(args)}" for role, args in launches.items())
     data["readings"], reading_lines = readings.disclosure(path)
     prose.extend(reading_lines)
     emit(args.output_mode, data, prose)

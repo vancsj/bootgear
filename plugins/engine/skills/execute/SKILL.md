@@ -59,6 +59,22 @@ Use an `answered` result only if every cited slug matches a candidate. Record th
 On a failed citation check, `escalate`, or `not-applicable`, use the threshold without asking.
 If deputy is absent, record `no-deputy:not-installed` and continue.
 
+### Assign writers
+
+Main keeps its session model, coordination, transitions, decisions and checks.
+Read the settled `native_profiles`. Use the matching `native_launch` arguments from recall on each new launch.
+Leave omitted settings to the host. If a required launch or resume fails, report the diagnostic and stop affected work.
+
+- Without `spec-author`, main writes the spec. Otherwise launch one native author on the first spec task.
+  Record its agent ID and role as a solo decision. Resume that ID for every edit, including after compaction.
+  Send the original run ID, session directory, task folder, assigned spec call and any settled changes.
+  Require the author to use the original run ID explicitly and return the full skill handback.
+  Only that author writes the spec, including inline patches, findings, debate outcomes, stop revisions and restores.
+  Wait for each handback before review or implementation. Keep invariant checks and approvals with main.
+- Use `impl` for the implementation agent. When configured, delegate code fixes and reverts to that agent too.
+  Resume the existing agent or start it with that profile if the run starts with a fix.
+  Keep the same permissions, tests and review gates. Without this profile, keep the usual fix path.
+
 ### Dispatch the current node
 
 Use the machine's `do` to choose the work and skill. Check the required skill and invoke its public name.
@@ -206,10 +222,14 @@ For missing sibling skills, report `cli:setup` for `engine`. Resume after setup 
 
 ### Claude Code
 
+Use Agent for configured writers. Resume through SendMessage with the saved ID.
+
 Follow the printed poll duration, timeout, and foreground or background instruction.
 Collect the current poll result before another poll, including an acknowledgement.
 
 ### Codex
+
+Use `spawn_agent` with `fork_turns: none` for overrides. Use `followup_task` with the saved ID.
 
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
@@ -221,6 +241,7 @@ Follow the printed Codex wait instructions. Keep the same poll when input arrive
 Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.
 Use `PI_SESSION_ID` for the run ID. For the Engine root, go up five directories and append `/plugins/engine`.
 Use `bootgear_worker_start` with the role, independent task, and assigned `provider/model` and effort.
+Use role `writer` for the spec author and `impl` for the implementation agent.
 Use `bootgear_worker_status` and `bootgear_worker_wait` with the worker ID. A timeout leaves the worker active.
 Use `bootgear_worker_followup` for another task. Use `bootgear_worker_resume` after reload.
 Read-only readers use `bootgear_gear` with `engine task reading record`, the explicit run ID, and JSON input.

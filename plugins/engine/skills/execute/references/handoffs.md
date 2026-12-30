@@ -73,10 +73,11 @@ Use these rules in order, regardless of the debate threshold.
    Test the quote: the other option must break that line as written. If both options fit the line, it settles nothing.
 2. No such line exists, but every reader would accept one result. Repair obvious faults such as crashes, lost records or duplicates.
 3. If users would see different results, take `review-debate`. Debate both options, including business and legal choices.
-   Write a unanimous result into the spec, repair it and report the choice and alternative in the final report.
+   Have the spec author record a unanimous result in the spec. Repair it and report the choice and alternative.
    Without unanimity, leave the claim open, skip the repair and include the question in the final report.
 
-At `fix` with `auto_within_permitted_mutations`, skip unresolved claims. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
+At `fix`, use the assigned implementation worker for configured repairs.
+With `auto_within_permitted_mutations`, skip unresolved claims. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
 Return to `review` with `--since` the previous pass for repair ancestry and recording each `fix-check`.
 Use the original base and full cutoffs on passes 1 and 2. Review only the patch from pass 3.

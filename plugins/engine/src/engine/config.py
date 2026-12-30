@@ -48,10 +48,11 @@ def _model_report(value: Any, path: tuple[str, ...] = ()) -> list[dict[str, Any]
     if not isinstance(value, dict):
         return []
     report = []
-    if "model" in value or "profile" in value:
+    if {"model", "effort", "profile"} & value.keys():
         report.append({
             "path": ".".join(path) or "<root>",
             "model": value.get("model"),
+            "effort": value.get("effort"),
             "profile": value.get("profile"),
         })
     for key, child in value.items():
@@ -60,9 +61,8 @@ def _model_report(value: Any, path: tuple[str, ...] = ()) -> list[dict[str, Any]
     return report
 
 
-# Resolved per-party fields shown to the user but never written to settlement.
-REPORT_ONLY_FIELDS = frozenset({"model", "profile"})
-SETTLE_NEXT = "write `debate_party_config` into settlement verbatim; model/profile are report-only"
+SETTLE_NEXT = ("write `debate_party_config` and any `native_profiles` into settlement verbatim. "
+               "Only native workers use model and effort. Profile labels are informational.")
 SEATS_NEXT = ("write `converge_seats` into settlement verbatim together with `advisor_roles`; "
               "do not add an inherited seat; "
               "`refuter` in `advisor_roles.roles` needs `r2: advisor`, `gap-hunter` needs an advisor "
@@ -70,19 +70,44 @@ SEATS_NEXT = ("write `converge_seats` into settlement verbatim together with `ad
 
 
 def _debate_party_config(effective: Any) -> dict[str, Any]:
-    """Drop the report-only model/profile fields from resolved debate-parties
-    config. Every other field is kept, so settlement validation still refuses
-    a misspelt or unsupported one."""
+    """Keep native dispatch settings and leave advisor launch settings with the launcher."""
     parties = effective.get("parties") if isinstance(effective, dict) else None
     if parties is None:
         return {}
-    if not isinstance(parties, dict):
-        return {"parties": parties}
-    return {"parties": {
-        party_id: {k: v for k, v in config.items() if k not in REPORT_ONLY_FIELDS}
-        if isinstance(config, dict) else config
-        for party_id, config in parties.items()
-    }}
+    saved = copy.deepcopy(parties)
+    if isinstance(saved, dict):
+        for party_id, config in saved.items():
+            if isinstance(config, dict):
+                config.pop("profile", None)
+                if party_id == "main-agent" or config.get("mechanism") == "advisor":
+                    config.pop("model", None)
+                    config.pop("effort", None)
+    return {"parties": saved}
+
+
+def native_launch(settlement: dict) -> dict[str, dict]:
+    """Native tool arguments for configured roles in this run."""
+    current = host()
+    roles = dict(settlement.get("native_profiles", {}))
+    parties = (settlement.get("debate_party_config") or {}).get("parties", {})
+    custom = {item["id"]: item["mechanism"] for item in settlement.get("debate_parties") or []}
+    for name, party in parties.items():
+        mechanism = party.get("mechanism", custom.get(name))
+        if name != "main-agent" and party.get("enabled", True) and mechanism != "advisor":
+            roles[f"parties.{name}"] = party
+    launches = {}
+    for role, profile in roles.items():
+        args = {key: profile[key] for key in ("model", "effort") if key in profile}
+        if not args:
+            continue
+        if current == "codex":
+            args["fork_turns"] = "none"
+            if "effort" in args:
+                args["reasoning_effort"] = args.pop("effort")
+        elif current == "pi":
+            args["role"] = {"spec-author": "writer", "impl": "impl"}.get(role, "debate")
+        launches[role] = args
+    return launches
 
 
 def _converge_seats(effective: Any) -> tuple[Any, dict[str, str]]:
@@ -134,6 +159,8 @@ def resolve(name: str, project_root: Path, user_path: Path | None,
     }
     if name == "debate-parties":
         result["debate_party_config"] = _debate_party_config(effective)
+        if isinstance(effective, dict) and "native_profiles" in effective:
+            result["native_profiles"] = effective["native_profiles"]
         result["next"] = SETTLE_NEXT
     if name == "converge-seats":
         result["converge_seats"], inherited = _converge_seats(effective)
@@ -160,7 +187,7 @@ def cmd_resolve(args: argparse.Namespace) -> None:
         prose.append(f"SOURCE    {source['layer']} {state} {source['path']}")
     for model in result.get("model_report", []):
         prose.append(f"MODEL     {model['path']} model={model['model'] or '<native default>'} "
-                     f"profile={model['profile'] or '<none>'}")
+                     f"effort={model['effort'] or '<native default>'} profile={model['profile'] or '<none>'}")
     if "debate_party_config" in result:
         prose.append(f"next: {SETTLE_NEXT}")
     if "converge_seats" in result:

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from bootgear_cli.clikit import host
 
 from engine import seats
 from engine.flow import bind, bindings, builtin_sources, review_routes
@@ -31,7 +32,30 @@ OPTIONAL_SKILL_FIELDS = ("spec_review_skill", "spec_review_override")
 # skill.
 PARTY_MECHANISMS = seats.MECHANISMS
 # Fields a `debate_party_config.parties.<id>` entry may carry in settlement.
-PARTY_CONFIG_FIELDS = frozenset({"label", "prompt", "mechanism", "enabled"})
+PROFILE_FIELDS = frozenset({"model", "effort"})
+PARTY_CONFIG_FIELDS = frozenset({"label", "prompt", "mechanism", "enabled"}) | PROFILE_FIELDS
+EFFORTS = {
+    "claude": ("low", "medium", "high", "xhigh", "max"),
+    "codex": ("none", "minimal", "low", "medium", "high", "xhigh"),
+    "pi": ("off", "minimal", "low", "medium", "high", "xhigh", "max"),
+}
+
+
+def _profile_problems(path: str, profile: dict) -> list[tuple[str, str]]:
+    current = host() or "claude"
+    problems = []
+    if "model" in profile:
+        model = profile["model"]
+        if not isinstance(model, str) or not re.fullmatch(r"[^-\s]\S*", model):
+            problems.append((f"{path}.model", "must be a nonempty model ID without spaces"))
+        elif current == "claude" and model not in ("haiku", "sonnet", "opus", "fable"):
+            problems.append((f"{path}.model", "use an Agent alias: haiku, sonnet, opus or fable"))
+        elif current == "pi" and ("/" not in model or not all(model.split("/", 1))):
+            problems.append((f"{path}.model", "must be provider/model"))
+    if "effort" in profile and profile["effort"] not in EFFORTS[current]:
+        hint = ' (quote "off" in YAML)' if current == "pi" else ""
+        problems.append((f"{path}.effort", "must be one of " + ", ".join(EFFORTS[current]) + hint))
+    return problems
 
 
 def _triage_cutoff_problems(data: dict, needs: set[str],
@@ -365,8 +389,23 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
                 if missing:
                     problems.append(("debate_parties", f"party IDs missing from debate_roster: {missing}"))
 
+    profiles = data.get("native_profiles", {})
+    if not isinstance(profiles, dict):
+        problems.append(("native_profiles", "must map writer roles to profiles"))
+    else:
+        for role, profile in profiles.items():
+            field = f"native_profiles.{role}"
+            if role not in ("spec-author", "impl"):
+                problems.append((field, "expected spec-author or impl"))
+            if not isinstance(profile, dict) or not profile:
+                problems.append((field, "supply model, effort or both"))
+                continue
+            for key in profile.keys() - PROFILE_FIELDS:
+                problems.append((f"{field}.{key}", "expected model or effort"))
+            problems.extend(_profile_problems(field, profile))
+
     party_config = data.get("debate_party_config")
-    if party_config is not None:
+    if "debate_party_config" in data:
         if not isinstance(party_config, dict):
             problems.append(("debate_party_config", "must be a mapping; empty mapping means native defaults"))
         elif party_config:
@@ -380,6 +419,11 @@ def _validate_settlement(body: str, run_id: str, session_dir: Path,
                     if not isinstance(config, dict):
                         problems.append((f"debate_party_config.parties.{party_id}", "must be a mapping"))
                         continue
+                    if PROFILE_FIELDS.intersection(config):
+                        field = f"debate_party_config.parties.{party_id}"
+                        if party_id == "main-agent" or config.get("mechanism") == "advisor":
+                            problems.append((field, "only native workers take model and effort"))
+                        problems.extend(_profile_problems(field, config))
                     if set(config) - PARTY_CONFIG_FIELDS:
                         problems.append((f"debate_party_config.parties.{party_id}", "contains unsupported fields"))
                     if any(not isinstance(value, (str, bool)) for value in config.values()):
