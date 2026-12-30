@@ -35,7 +35,7 @@
 - Main skills cover only main’s flow, decisions, safety, fallbacks and handback. Each role reads its own instruction document only. The CLI controls steps from validated state. Forced transitions need a reason. Keep role checks and ledger validation.
 - A script enforces a rule about data or behavior that the script can check (CLI validation, a gate, a cap). Do not state such a rule in text only. The review standard enforces rules about doc content. Tests and scripts do not, except mechanical repo hygiene such as `check_content.py`.
 - Apply Occam's razor. Use the least restrictive rule that addresses the observed problem.
-- Design Bootgear for strong models. Add no mechanism for mistakes only small models make. Support valid inputs and common errors. Explain errors and allow retries. Invented or very rare cases need no defensive handling.
+- Design, test and review Bootgear for strong models in normal use. Support valid inputs and common mistakes. Explain errors and allow retries. Leave out mistakes only small models make, invented cases, and a main that works around a gate on purpose. A gate only stops a forgotten step. File every other real fault, even a rare one. The cutoff decides repair. Report wording only when it makes a reader take a wrong action.
 
 ## Docs and repo content
 
@@ -48,7 +48,6 @@
 ## Run behavior
 
 - If an advisor from a different vendor is available, it takes the refuter or adversarial role by default. The user can say no.
-- Test valid inputs and common mistakes. Reviews and refutations exclude only invented cases. File real faults even when rare. The cutoff decides repair. Report wording only when it makes a reader take a wrong action.
 - Read-only roles may read and write memory-ledger entries. Their other write limits still apply.
 - Give each judge only its brief, request, artefact, evidence and rules. Give each input once. Keep author conclusions, hypotheses, preferred answers and other roles’ reasoning private.
 - Name applicable principles and standards in each brief. Judges and writers read them. Each judge checks sources independently.
