@@ -11,43 +11,70 @@ def _text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def writer(slate: Slate) -> str | None:
+    """The finder that owns the first product search pair, independent of request inheritance."""
+    return next((owner for (lens, _), owner in assignments.find_owners(slate).items()
+                 if lens != model.CLAIM_LENS), None)
+
+
 def _checks(evidence: dict[str, Any], problems: list[str]) -> list[dict[str, Any]]:
-    results, checks = evidence.get("results", {}), evidence.get("checks", [])
-    if not isinstance(results, dict) or any(not _text(key) or not isinstance(row, dict) for key, row in results.items()):
-        problems.append("requirements.results must map result IDs to check records")
-        results = {}
-    if not isinstance(checks, list):
-        problems.append("requirements.checks must be a list")
+    quotes, results = evidence.get("quotes", []), evidence.get("results", {})
+    if not isinstance(quotes, list) or not all(_text(quote) for quote in quotes):
+        problems.append("requirements.quotes must list exact nonempty product quotes")
+        quotes = []
+    if len(set(quotes)) != len(quotes):
+        problems.append("requirements.quotes must not repeat a quote")
+    if not isinstance(results, dict):
+        problems.append("requirements.results must map check IDs to executed check records")
         return []
+    index = {f"Q{i}": quote for i, quote in enumerate(quotes, 1)}
     output = []
-    for row in checks:
-        if not isinstance(row, dict):
-            problems.append("each requirement check must be an object")
+    seen = set()
+    for ref, result in results.items():
+        label = f"requirements.results[{ref}]"
+        if not _text(ref) or not isinstance(result, dict):
+            problems.append(f"{label}: use a nonempty check ID and a check record")
             continue
-        if "ref" in row:
-            if set(row) != {"quote", "ref"} or not _text(row["ref"]) or row["ref"] not in results:
-                problems.append("a shared check needs quote and a known result ref")
+        if set(result) - {"check", "result", "pass", "fail", "unchecked"}:
+            problems.append(f"{label}: expected check, result, pass, fail or unchecked")
+        for name in ("check", "result"):
+            if not _text(result.get(name)):
+                problems.append(f"{label}: {name} must name the executed check and observed result")
+        references = 0
+        for outcome in ("pass", "fail", "unchecked"):
+            values = result.get(outcome, [] if outcome == "pass" else {})
+            if not isinstance(values, list if outcome == "pass" else dict):
+                problems.append(f"{label}: {outcome} must be " + ("a list of quote IDs" if outcome == "pass" else "a quote ID mapping"))
                 continue
-            output.append({**results[row["ref"]], **row})
-        else:
-            output.append(row)
-    unused = set(results) - {row.get("ref") for row in output}
-    if unused:
-        problems.append("shared results need quoted requirement links: " + ", ".join(sorted(unused)))
+            for identifier in values:
+                references += 1
+                if not isinstance(identifier, str) or identifier not in index:
+                    problems.append(f"{label}: unknown quote ID {identifier!r}")
+                    continue
+                if identifier in seen:
+                    problems.append(f"{label}: duplicate outcome for {identifier}")
+                seen.add(identifier)
+                row = {"quote": index[identifier], "ref": ref,
+                       "check": result.get("check"), "result": result.get("result"), "outcome": outcome}
+                if outcome != "pass" and isinstance(values, dict):
+                    row["claim" if outcome == "fail" else "unavailable"] = values[identifier]
+                output.append(row)
+        if not references:
+            problems.append(f"{label}: an executed check needs at least one quoted outcome")
     return output
 
 
 def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
     basis = slate.requirement_basis
-    quotes: list[str] = [row["quote"] for row in basis["rows"]] if basis else []
+    quotes = dict.fromkeys(row["quote"] for row in basis["rows"]) if basis else {}
     checks: dict[str, dict[str, Any]] = {
         row["quote"]: row for row in basis["rows"]
         if row["outcome"] == "pass" and (actor is None or row.get("reader") == actor)
     } if basis and slate.review_scope == "patch" else {}
+    failures: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}
     affected: set[str] | None = None
     complete = False
     comparison = None
-    authors = set()
     for event in slate.events:
         if event["event"] != "review-check":
             continue
@@ -55,21 +82,42 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
         resolved = _checks(evidence, [])
         if "affected" in evidence:
             affected = (affected or set()) | set(evidence["affected"])
-            checks = {quote: row for quote, row in checks.items()
-                      if quote not in affected or row.get("checked_pass") == slate.review_pass}
+            checks = {key: row for key, row in checks.items()
+                      if row["quote"] not in affected or row.get("checked_pass") == slate.review_pass}
         audit = evidence.get("comparison")
         if audit:
             comparison = {**audit, "reader": event["as"], "quotes": list(quotes)}
-        if resolved or evidence.get("quotes"):
-            authors.add(event["as"])
-        for quote in [*evidence.get("quotes", []), *(row["quote"] for row in resolved), *(audit or {}).get("missing", [])]:
-            if quote not in quotes:
-                quotes.append(quote)
+        quotes.update(dict.fromkeys(evidence.get("quotes", [])))
+        if audit:
+            quotes.update(dict.fromkeys(audit["missing"]))
         for row in resolved if actor is None or event["as"] == actor else []:
-            checks[row["quote"]] = {**row, "reader": event["as"], "seq": event["seq"], "checked_pass": slate.review_pass or 1}
+            reader, quote = event["as"], row["quote"]
+            current = {**row, "slate": slate.slate_id, "reader": reader, "seq": event["seq"],
+                       "checked_pass": slate.review_pass or 1}
+            if row["outcome"] == "fail":
+                links = failures.setdefault(quote, {})
+                key = (reader, row["claim"])
+                links.pop(key, None)
+                links[key] = current
+                if checks.get(quote, {}).get("reader") == reader:
+                    del checks[quote]
+            else:
+                # Only the writer can recheck a pass. A peer's failure survives that recheck.
+                checks[quote] = current
+                if row["outcome"] == "pass" and quote in failures:
+                    failures[quote] = {k: v for k, v in failures[quote].items() if k[0] != reader}
         complete = complete or evidence.get("complete", False)
-    rows = [checks.get(quote, {"quote": quote, "outcome": "open"}) for quote in quotes]
-    compared = bool(comparison and comparison["reader"] not in authors and set(comparison["quotes"]) == set(quotes)
+    rows = []
+    for quote in quotes:
+        retained = list(failures.get(quote, {}).values())
+        if retained:
+            row = {**retained[-1], "failures": retained}
+            if quote in checks:
+                row["evidence"] = [*retained, checks[quote]]
+            rows.append(row)
+        else:
+            rows.append(checks.get(quote, {"quote": quote, "outcome": "open"}))
+    compared = bool(comparison and comparison["reader"] == "r1" and set(comparison["quotes"]) == set(quotes)
                     and not comparison["missing"])
     return {"request": slate.request, "inventory_complete": complete, "inventory_compared": compared, "rows": rows,
             **({"affected": sorted(affected) if affected is not None else None} if slate.review_scope == "patch" else {}),
@@ -82,29 +130,6 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
 def summary(coverage: dict[str, Any]) -> dict[str, Any]:
     return {name: coverage[name] for name in
             ("inventory_complete", "inventory_compared", "passed", "failed", "unchecked", "open")}
-
-
-def lines(coverage: dict[str, Any] | None) -> list[str]:
-    if coverage is None:
-        return []
-    output = [f"REQUIREMENTS passed={coverage['passed']} failed={coverage['failed']} unchecked={coverage['unchecked']} open={coverage['open']}"]
-    if "read" in coverage:
-        output.append(f"READ: {coverage['read']}")
-    if not coverage["inventory_complete"]:
-        output.append("REQUIREMENTS inventory incomplete; compare every requirement against the original request")
-    for row in coverage.get("rows", []):
-        text = f"REQUIREMENT {row['outcome']}: {row['quote']}"
-        if row.get("check"):
-            text += f"; check={row['check']}; result={row['result']}"
-        if row.get("checked_pass"):
-            text += f"; last checked in pass {row['checked_pass']}"
-        if row.get("unavailable"):
-            missing = row["unavailable"]
-            text += f"; unavailable={missing['mechanism']}: {missing['diagnostic']}"
-        elif row["outcome"] == "open":
-            text += "; reason=no executed check in this view"
-        output.append(text)
-    return output
 
 
 def problems(slate: Slate) -> list[str]:
@@ -121,19 +146,16 @@ def problems(slate: Slate) -> list[str]:
     found.extend(f"requirement has no executed check: {row['quote']}" for row in current["rows"] if row["outcome"] == "open")
     from . import protocol
     dispositions = {row.claim.id: row.result for row in protocol.compute_cutoff(slate)}
-    found.extend(f"failed requirement remains open: {row['quote']}" for row in current["rows"]
-                 if row["outcome"] == "fail" and dispositions.get(row.get("claim")) not in {"finding", "fix-now", "fixed"})
+    found.extend(f"failed requirement remains open: {failure['quote']} ({failure['claim']})"
+                 for row in current["rows"] for failure in row.get("failures", [row])
+                 if failure["outcome"] == "fail" and dispositions.get(failure.get("claim")) not in {"finding", "fix-now", "fixed"})
     return found
 
 
 def audit_due(slate: Slate, actor: str, current: dict[str, Any] | None) -> bool:
     if current is None:
         return False
-    authors = {event["as"] for event in slate.events if event["event"] == "review-check"
-               and (event.get("requirements", {}).get("checks") or event.get("requirements", {}).get("quotes"))}
-    reader = next((seat for seat, role in assignments.workers(slate).items()
-                   if role in {"r1", "r2", model.GAP_HUNTER} and seat not in authors), "r1")
-    return actor == reader and current["inventory_complete"] and not current["open"] and not current["inventory_compared"]
+    return actor == "r1" and current["inventory_complete"] and not current["open"] and not current["inventory_compared"]
 
 
 def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
@@ -144,20 +166,32 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     if "requirements" not in event and "repairs" not in event:
         problems.append("review-check needs requirements or repairs")
     evidence = event.get("requirements", {})
-    if not isinstance(evidence, dict) or set(evidence) - {"quotes", "checks", "results", "complete", "comparison", "affected"}:
-        problems.append("requirements must contain quotes, checks, results, or complete")
+    if not isinstance(evidence, dict) or set(evidence) - {"quotes", "results", "complete", "comparison", "affected"}:
+        problems.append("requirements must contain quotes, results, complete, comparison or affected")
         return
     if evidence and not slate.request:
         problems.append("requirements need the original request from init --request or --request-file")
-    quotes, checks = evidence.get("quotes", []), _checks(evidence, problems)
-    if (checks or quotes or "affected" in evidence or event.get("repairs")) and role not in {"finder", model.GAP_HUNTER}:
+    checks = _checks(evidence, problems)
+    quotes = evidence.get("quotes", [])
+    if not isinstance(quotes, list) or not all(_text(quote) for quote in quotes):
+        quotes = []
+    selected = writer(slate)
+    current = report(slate)
+    if (checks or quotes or "complete" in evidence or "affected" in evidence or event.get("repairs")) and role not in {"finder", model.GAP_HUNTER}:
         problems.append("only independent finders record requirement checks and repair evidence")
+    if evidence and "comparison" not in evidence and selected is None:
+        problems.append("product evidence needs a finder with a product filing lens")
+    if actor != selected and "comparison" not in evidence:
+        if "complete" in evidence or "affected" in evidence or any(row["outcome"] != "fail" for row in checks):
+            problems.append("only the product writer records passes, unchecked checks, completeness or affected quotes")
+        if set(quotes) - {row["quote"] for row in checks}:
+            problems.append("other finders attach quotes only through their own failed findings")
     if "comparison" in evidence:
         audit = evidence["comparison"]
-        authors = {item["as"] for item in slate.events if item["event"] == "review-check"
-                   and (item.get("requirements", {}).get("checks") or item.get("requirements", {}).get("quotes"))}
-        if actor in authors or checks or quotes:
-            problems.append("inventory comparison needs another existing reader, separate from its inventory writers")
+        if actor != "r1" or set(evidence) != {"comparison"}:
+            problems.append("inventory comparison belongs only to r1, separate from product evidence")
+        if not current["inventory_complete"]:
+            problems.append("inventory comparison needs the writer's completed inventory first")
         if (not isinstance(audit, dict) or set(audit) != {"missing", "check", "result"}
                 or not isinstance(audit.get("missing"), list) or not all(_text(q) for q in audit["missing"])
                 or not all(_text(audit.get(name)) for name in ("check", "result"))):
@@ -165,40 +199,25 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
         else:
             if any(q not in (slate.request or "") for q in audit["missing"]):
                 problems.append("comparison.missing must quote the raw request")
+    known = {row["quote"] for row in current["rows"]} | set(quotes)
     if "affected" in evidence:
         affected = evidence["affected"]
         if not isinstance(affected, list) or not all(_text(quote) for quote in affected):
             problems.append("requirements.affected must list exact requirement quotes; use [] when none")
-        elif unknown := set(affected) - {row["quote"] for row in report(slate)["rows"]}:
+        elif unknown := set(affected) - known:
             problems.append("requirements.affected names unknown quotes: " + "; ".join(sorted(unknown)))
-    if not isinstance(quotes, list) or not all(_text(quote) for quote in quotes):
-        problems.append("requirements.quotes must be a list of nonempty quoted requirements")
-        quotes = []
     if "complete" in evidence and not isinstance(evidence["complete"], bool):
         problems.append("requirements.complete must be true or false")
-    known = {row["quote"] for row in report(slate)["rows"]} | set(quotes)
-    seen = set()
-    for index, row in enumerate(checks):
-        label = f"requirements.checks[{index}]"
-        if set(row) - {"quote", "check", "result", "outcome", "claim", "unavailable", "ref"}:
-            problems.append(f"{label}: expected quote, check, result, outcome, optional claim and unavailable")
-            continue
-        quote = row.get("quote")
-        if not _text(quote):
-            problems.append(f"{label}: quote is required")
-            continue
-        known.add(quote)
-        if quote in seen:
-            problems.append(f"{label}: duplicate quote {quote!r}")
-        seen.add(quote)
-        for field in ("check", "result"):
-            if not _text(row.get(field)):
-                problems.append(f"{label}: {field} must name the actual check and its result")
+    for row in checks:
+        label = f"requirements.results[{row['ref']}]"
         outcome = row.get("outcome")
-        if outcome not in ("pass", "fail", "unchecked"):
-            problems.append(f"{label}: outcome must be pass, fail, or unchecked")
-        if outcome == "fail" and row.get("claim") not in slate.claims:
-            problems.append(f"{label}: a failed check needs a known finding in claim")
+        if outcome == "fail":
+            reference = row.get("claim")
+            claim = slate.claims.get(reference) if isinstance(reference, str) else None
+            if claim is None or claim.is_assertion:
+                problems.append(f"{label}: a failed check needs a known product finding")
+            elif actor != selected and claim.finder != actor:
+                problems.append(f"{label}: other finders link only their own findings")
         unavailable = row.get("unavailable")
         if outcome == "unchecked":
             if (not isinstance(unavailable, dict) or set(unavailable) != {"mechanism", "diagnostic"}
@@ -209,8 +228,8 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
     for quote in sorted(known):
         if slate.request is not None and quote not in slate.request:
             problems.append(f"requirement quote is absent from the raw request: {quote!r}")
-    if evidence.get("complete") is True and not known:
-        problems.append("a complete inventory needs at least one quoted requirement")
+    if evidence.get("complete") is True and "quotes" not in evidence and not known and not current["inventory_complete"]:
+        problems.append("an empty inventory needs an explicit quotes list before completeness")
     repairs = event.get("repairs", [])
     if not isinstance(repairs, list):
         problems.append("repairs must be a list")

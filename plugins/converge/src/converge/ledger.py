@@ -57,7 +57,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "init": ("snapshot", "pass", "since", "seats", "advisor", "project_root", "task_config",
              "native_host", "coordinated", "correction", "review_base", "review_scope", "request", "request_source", "requirement_basis", "review_context"),
-    "file": ("lens", "angle", "depends", "rule"),
+    "file": ("lens", "angle", "depends", "rule", "requirement"),
     "escalate": ("wider", "evidence"),
     "find-run": (),
     "review-check": ("requirements", "repairs"),

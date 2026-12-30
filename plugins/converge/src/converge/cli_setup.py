@@ -12,7 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 import yaml
-from bootgear_cli import coordination
+from bootgear_cli import coordination, coordination_delivery
 from bootgear_cli.clikit import argv_template, emit, gear_command
 
 from . import angles as angles_mod
@@ -22,6 +22,7 @@ from . import (
     ledger,
     model,
     native_profiles,
+    review_evidence,
     role_inputs,
     seats,
 )
@@ -272,6 +273,16 @@ def _mode_problems(mode: str, lenses: list[str]) -> list[str]:
     return problems
 
 
+def _check_inventory(slate_id: str, event: dict[str, Any]) -> None:
+    if not event.get("request"):
+        return
+    if event["mode"] == "claim":
+        _refuse(["product checks need --mode both and a finding lens, or omit the request"])
+    scope = Slate(slate_id, lenses=event["lenses"], angles=event["angles"])
+    if not review_evidence.writer(scope):
+        _refuse(["product checks need a finding lens with an active search angle. Supply --angles."])
+
+
 def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> None:
     lenses = _ids(args.lenses)
     if problems := _mode_problems(args.mode, lenses):
@@ -344,6 +355,7 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         event["pass"] = args.review_pass
     event.update(seat_fields)
     participants = None
+    inventory_briefs = {}
     if store is not None:
         slate = Slate(args.slate)
         initial = {**event, "as": args.agent}
@@ -353,8 +365,15 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         active = coordination.active_slate(store)
         assert active is not None
         try:
-            active["role_inputs"] = {role: role_inputs.brief(role, selected_scope, args.mode, has_request=bool(slate.request))
-                                     for role in role_inputs.ROLES}
+            writer = review_evidence.writer(slate)
+            roster = {**assignments.workers(slate), "cutter": "cutter"}
+            active["roster"] = roster
+            active["role_inputs"] = {}
+            for seat, role in roster.items():
+                if seat in (writer, "r1") and (slate.request or args.since):
+                    inventory_briefs[seat] = role_inputs.brief(role, selected_scope, args.mode, inventory=True)
+                if seat not in inventory_briefs or not slate.request:
+                    active["role_inputs"][seat] = role_inputs.brief(role, selected_scope, args.mode)
         except ledger.LedgerError as error:
             _refuse(error.problems)
         participants = _prepare_seats(store, slate, launch_argvs, args.require_advisor)
@@ -362,16 +381,18 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
     if not args.snapshot:
         if problems:
             _refuse(problems)
+        _check_inventory(args.slate, event)
         event = _write(args, event, create=True)
     else:
         event = _init_snapshot(args, event, problems, resolved["effective"])
-    if store is not None and event.get("request") and not (args.request is not None or args.request_file is not None):
+    if store is not None and participants is not None:
         active = coordination.active_slate(store)
         assert active is not None
-        active["role_inputs"]["finder"] = role_inputs.brief("finder", selected_scope, args.mode, has_request=True)
-        for member in participants or []:
-            if member["role"] == "finder" and member.get("prompt"):
-                member["prompt"] = active["role_inputs"]["finder"]["opening"]
+        if event.get("request"):
+            active["role_inputs"].update(inventory_briefs)
+        for member in participants:
+            if member["mechanism"] != "advisor" and member.get("invitation"):
+                member.update(coordination_delivery.native_brief(store, member["seat"], member["invitation"]))
     path = _path(args)
     data: dict[str, Any] = {"slate": args.slate, "lenses": event["lenses"], "angles": len(rows),
                             "path": str(path),
@@ -422,10 +443,9 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
 
 def _prepare_seats(store: coordination.Store, slate: Slate,
                    launch_argvs: dict[str, list[str]], require_advisor: bool) -> list[dict[str, Any]]:
-    roster = {**assignments.workers(slate), "cutter": "cutter"}
     active = coordination.active_slate(store)
     assert active is not None
-    active["roster"] = roster
+    roster = active["roster"]
     active["max_workers"] = slate.parallelism["max_workers"]
     advisors = [seat for seat, role in roster.items() if slate.mechanism(role) == "advisor"]
     if require_advisor and not advisors:
@@ -454,10 +474,6 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
             record.pop("mechanism", None)
         member = {**reservation, "mechanism": record.get("mechanism", slate.mechanism(role)),
                   "profile": profiles.get(seat), "occupant": record["occupant"]}
-        if member["mechanism"] != "advisor" and member.get("invitation"):
-            from bootgear_cli.coordination_delivery import native_brief
-
-            member.update(native_brief(store, seat, member["invitation"]))
         if role == "cutter" and seat not in profiles and os.environ.get("BOOTGEAR_HOST") in {"codex", "pi"}:
             member["model_rule"] = native_profiles.CUTTER_MODEL_RULE
         participants.append(member)
@@ -480,6 +496,7 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
         problems.append(f"--snapshot requires a git --project-root: {reason}")
     since = None
     original = None
+    prior: dict[str, Any] = {}
     if args.since is not None and args.review_pass is not None:
         try:
             since, since_problems = _since_problems(args, root)
@@ -493,25 +510,21 @@ def _init_snapshot(args: argparse.Namespace, event: dict[str, Any],
                 problems.append("older prior review has no original base; supply its original --base for a full review")
             args.full_scope = True
             event["config"] = full_config
-            if older.init.get("request"):
-                event.setdefault("request", older.init["request"])
+            prior = older.init
     if since is not None:
         assert args.since is not None
         previous = ledger.read(ledger.slate_path(args.dir, args.since), args.since, workflow=_workflow(args, args.since))
         original = previous.review_base
+        prior = previous.events[0]
         if previous.request:
-            from . import review_evidence
-            try:
-                role_inputs.validate_request(previous)
-            except ledger.LedgerError as error:
-                _refuse(error.problems)
-            if event.get("request", previous.request) != previous.request:
-                problems.append("--since must retain the original request; record amendments in review evidence")
-            else:
-                event["request"] = previous.request
-                if "request_source" in previous.events[0]:
-                    event.setdefault("request_source", previous.events[0]["request_source"])
-                event["requirement_basis"] = {"slate": previous.slate_id, "rows": review_evidence.report(previous)["rows"]}
+            event["requirement_basis"] = {"slate": previous.slate_id, "rows": review_evidence.report(previous)["rows"]}
+    if prior.get("request"):
+        if event.setdefault("request", prior["request"]) != prior["request"]:
+            problems.append("--since must retain the original request; record amendments in review evidence")
+        if source := prior.get("request_source"):
+            coordination_delivery.validate_request(source)
+            event.setdefault("request_source", source)
+    _check_inventory(args.slate, event)
     if args.base and args.base.startswith("-"):
         problems.append("--base cannot start with a dash")
     if root is not None and not (args.base and args.base.startswith("-")):

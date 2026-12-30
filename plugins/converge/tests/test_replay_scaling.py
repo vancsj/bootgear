@@ -104,8 +104,8 @@ def _workflow(slate: Slate, claims: int) -> Iterator[dict[str, Any]]:
            "reason": "no I/O"}
     yield {"event": "gap-hunt-done", "as": GAP}
     if slate.request:
-        yield {"event": "review-check", "as": FINDER, "requirements": {"complete": True, "checks": [
-            {"quote": slate.request, "check": "parse('')", "outcome": "pass", "result": "empty list"}]}}
+        yield {"event": "review-check", "as": FINDER, "requirements": {"complete": True, "quotes": [slate.request],
+               "results": {"C1": {"check": "parse('')", "result": "empty list", "pass": ["Q1"]}}}}
         yield {"event": "review-check", "as": R1, "requirements": {"comparison": {
             "missing": [], "check": "Read the request", "result": "One requirement"}}}
     for phase in protocol.CLAIM_PHASES:
@@ -164,8 +164,11 @@ def _scan(slate: Slate) -> dict[str, Any]:
     for event in slate.events:
         if event["event"] == "review-check":
             evidence = event["requirements"]
-            rows.extend({**row, "reader": event["as"], "seq": event["seq"], "checked_pass": slate.review_pass or 1}
-                        for row in evidence.get("checks", []))
+            for ref, result in evidence.get("results", {}).items():
+                rows.extend({"quote": evidence["quotes"][int(qid[1:]) - 1], "check": result["check"],
+                             "result": result["result"], "ref": ref, "outcome": "pass", "reader": event["as"],
+                             "slate": slate.slate_id, "seq": event["seq"], "checked_pass": slate.review_pass or 1}
+                            for qid in result["pass"])
             if audit := evidence.get("comparison"):
                 compared = not audit["missing"] and all(event["as"] != row["reader"] for row in rows)
         if event["event"] in ("no-refutation", "attack") or event["event"] == "angle-na" and "claim" in event:

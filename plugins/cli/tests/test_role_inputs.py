@@ -89,6 +89,8 @@ def test_scope_refusals_leave_the_store_unchanged(coordination):
 
     record = root / "main-a" / "store.json"
     before = record.read_bytes()
+    call("main-a", "init", "--mode", "claim", "--request", "Keep the input.", route=CONVERGE, error="--mode both")
+    assert record.read_bytes() == before
     for scope, diagnostic in [({"stage": []}, "scope stage"),
                               ({"stage": "spec", "paths": "bad"}, "scope paths"),
                               ({"stage": "code", "limits": [False]}, "scope limits"),
@@ -114,6 +116,38 @@ def test_stages_share_scope_without_other_role_rules(coordination, stage):
         assert first_lines[seat] not in joined["prompt"]
         assert str(private) not in joined["prompt"]
         assert all(goal not in joined["prompt"] for other, goal in first_lines.items() if other != seat)
+
+
+@include_pi
+def test_inventory_instructions_go_only_to_the_product_writer(coordination):
+    root, call, _ = coordination
+    config = root.parent / "converge.yaml"
+    config.write_text("parallelism: {finder: 2, r1: 1, r2: 1, max_workers: 6}\n")
+    scope = root.parent / "scope.yaml"
+    scope.write_text("stage: spec\n")
+    angles = root.parent / "angles.yaml"
+    angles.write_text("- {id: input, tag: find, tell: input, asks: input}\n"
+                      "- {id: output, tag: find, tell: output, asks: output}\n")
+    call("main-a", "init")
+    opened = call("main-a", "init", "--lenses", "example", "--config", str(config), "--angles", str(angles),
+                  "--artifact", str(config), "--advisor-brief", str(scope), "--request", "Keep it.", route=CONVERGE)
+    members = [p for p in opened["participants"] if p["role"] == "finder"]
+    assert len(members) == 2
+    writer, peer = members
+    assert writer["prompt"].splitlines()[0] == peer["prompt"].splitlines()[0]
+    assert writer["prompt"] != peer["prompt"]
+    rules = [call("main-a", "join", p["invitation"], participant=p["seat"])["prompt"] for p in members]
+    assert rules[0] != rules[1]
+    for p in members:
+        incoming = call("main-a", "poll", participant=p["seat"])
+        work = incoming["work"]
+        assert ("template" in work["requirements"]) == (p == writer)
+        specific = [rule["values"] for rule in work["templates"]["file"]["required_when"]
+                    if "requirement" in rule["required"]]
+        extra = [{"lens": row["lens"], "angle": row["angle"]} for row in work["coordinates"]
+                 if set(row["actions"]) == {"file"}]
+        assert specific == extra
+        assert len(extra) == int(p == writer)
 
 
 @include_pi

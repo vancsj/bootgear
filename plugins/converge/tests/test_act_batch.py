@@ -49,24 +49,24 @@ def test_a_finder_batch_files_claims_and_names_them_in_find_run_by_reference(cv:
 def test_failed_requirement_can_link_a_claim_later_in_the_same_batch(cv: Converge, mode: str) -> None:
     cv.init("s1", "correctness", "orch", "--request", "Keep the input. Keep the output.")
     review = {"slate": "s1", "source_seq": len(cv.events()), "role": FINDER, "action": "review-check",
-              "requirements": {"checks": [{"quote": "Keep the input.", "check": "run input", "result": "input lost",
-                                             "outcome": "fail", "claim": "actions[1]"}]}}
+              "requirements": {"quotes": ["Keep the input."], "results": {
+                  "C1": {"check": "run input", "result": "input lost", "fail": {"Q1": "actions[1]"}}}}}
     batch = {"actions": [review, _file(cv, "The input is lost.")]}
     before = cv.path().read_bytes()
     bad = json.loads(json.dumps(batch))
-    bad["actions"][0]["requirements"]["checks"][0]["claim"] = "actions[4]"
-    bad["actions"][0]["requirements"]["checks"].append({"quote": "Keep the output.", "check": "run output",
-                                                       "result": "output lost", "outcome": "fail", "claim": "actions[5]"})
+    broken = bad["actions"][0]["requirements"]
+    broken["quotes"].append("Keep the output.")
+    broken["results"]["C1"]["fail"] = {"Q1": "actions[4]", "Q2": "actions[5]"}
     refused = cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, bad), code=2)
     assert "actions[4]" in refused.stderr and "actions[5]" in refused.stderr
     assert cv.path().read_bytes() == before
     result = cv.ok("act", "s1", "--as", FINDER, "--input", _write(cv, batch), mode)
     if mode == "--json":
-        assert json.loads(result.stdout)["events"][0]["requirements"]["checks"] == 1
+        assert json.loads(result.stdout)["events"][0]["requirements"]["results"] == 1
     else:
-        assert "checks=1" in result.stdout
+        assert "results=1" in result.stdout
     assert "Keep the input." not in result.stdout
-    assert cv.events()[-1]["requirements"]["checks"][0]["claim"] == "F001"
+    assert cv.events()[-1]["requirements"]["results"]["C1"]["fail"] == {"Q1": "F001"}
 
 
 def test_large_requirement_read_can_be_reassembled_without_writes(cv: Converge) -> None:
@@ -96,23 +96,25 @@ def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Conver
     # R004, R006: explicit reads expose the raw request and only the reader's own checks.
     request = "Keep the input. Keep the output."
     cv.init("s1", "correctness", "orch", "--request", request)
-    body = {"requirements": {"complete": True, "checks": [
-        {"quote": "Keep the input.", "check": "private-probe", "result": "private-result", "outcome": "pass"}]}}
+    body = {"requirements": {"complete": True, "quotes": ["Keep the input.", "Keep the output."],
+                             "results": {"C1": {"check": "private-probe", "result": "private-result", "pass": ["Q1", "Q2"]}}}}
     result = cv.ok("review-check", "s1", "--as", "finder", "--input", _write(cv, body), "--json")
     receipt = json.loads(result.stdout)["requirements"]
-    assert receipt["passed"] == 1 and "rows" not in receipt
+    assert receipt["passed"] == 2 and "results" not in receipt
     assert "review-check" in receipt["read"] and "--show" in receipt["read"]
     command = shlex.split(receipt["read"])
     read = cv(*command[command.index("review-check"):], "--json")
-    assert json.loads(read.stdout)["requirements"]["rows"][0]["result"] == "private-result"
+    group = json.loads(read.stdout)["requirements"]["results"]["C1"]
+    assert group["result"] == "private-result" and group["pass"] == ["Q1", "Q2"]
+    assert group["reader"] == "finder" and group["checked_pass"] == 1
     before = cv.path().read_bytes()
     for mode in ("--json", "--prose"):
         result = cv.ok("review-check", "s1", "--as", actor, "--show", mode)
         assert request in result.stdout
-        assert ("private-result" in result.stdout) == (actor in {"orch", "finder"})
+        assert result.stdout.count("private-result") == int(actor in {"orch", "finder"})
         if mode == "--json":
             coverage = json.loads(result.stdout)["requirements"]
-            assert coverage["rows"][0]["quote"] == "Keep the input."
+            assert coverage["quotes"] == body["requirements"]["quotes"]
     cv.ok("review-check", "s1", "--as", actor, "--show", "--input", _write(cv, body), code=2)
     cv.ok("review-check", "s1", "--show", code=2)
     assert cv.path().read_bytes() == before

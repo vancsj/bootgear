@@ -58,8 +58,8 @@ Keep author hypotheses and other roles’ reasoning private. Permit assigned rec
 For standalone work without coordination, give each worker its own stage goal first.
 Use only its applicable sections from the following references.
 
-- For finding and assertions, use [finder.md](references/finder.md).
-- For fixed and fresh checks, use [refuter.md](references/refuter.md) for the assigned seat.
+- For finding and assertions, use [finder.md](references/finder.md). Give order and inventory only to the assigned writer.
+- For fixed and fresh checks, use [refuter.md](references/refuter.md). Give inventory comparison only to r1.
 - For missed faults, use [gap-hunter.md](references/gap-hunter.md).
 - For ratings, use [cutter.md](references/cutter.md).
 

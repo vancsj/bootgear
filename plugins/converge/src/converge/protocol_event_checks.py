@@ -249,7 +249,15 @@ def _validate_file(slate: Slate, event: dict[str, Any], problems: list[str]) -> 
     if origin == "lens" and lens is not None and lens not in slate.lenses:
         problems.append(f"lens {lens!r} is not an init lens ({', '.join(slate.lenses)})")
     if origin == "lens" and lens is not None and row is not None:
-        _find_owner(slate, event.get("as"), lens, row["id"], "file", problems)
+        if "requirement" in event:
+            quote = ledger.nonempty(event, "requirement", problems)
+            if (event.get("as") != review_evidence.writer(slate) or lens == model.CLAIM_LENS
+                    or not slate.find_open or quote is None or quote not in (slate.request or "")):
+                problems.append("file: only the product writer may file an exact requirement during open find work")
+        else:
+            _find_owner(slate, event.get("as"), lens, row["id"], "file", problems)
+    elif "requirement" in event:
+        problems.append("file: requirement filing needs a product lens search angle")
 
 
 def _gap_owner(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:

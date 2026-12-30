@@ -17,7 +17,16 @@ from bootgear_cli.clikit import (
 
 from . import angles as angles_mod
 from . import config as config_mod
-from . import correction, ledger, model, protocol, render, review_evidence, work
+from . import (
+    correction,
+    ledger,
+    model,
+    protocol,
+    render,
+    requirement_display,
+    review_evidence,
+    work,
+)
 from .cli_common import (
     _MISSING,
     CATALOG,
@@ -171,7 +180,7 @@ def cmd_status(args: argparse.Namespace) -> None:
             data["finish_ready"] = finish_ready
             data["advisor_gaps"] = advisor_gaps
         if slate.request:
-            data["requirements"] = review_evidence.report(slate)
+            data["requirements"] = requirement_display.compact(review_evidence.report(slate))
         if slate.review_scope:
             data["review_scope"] = slate.review_scope
             data["diff"] = model.delta_command(slate)
@@ -332,8 +341,9 @@ def cmd_gate(args: argparse.Namespace) -> None:
 def cmd_render(args: argparse.Namespace) -> None:
     slate = _read(args)
     markdown = render.render(slate)
-    if slate.request:
-        markdown += "\n\n## Original requirements\n\n" + "\n\n".join(review_evidence.lines(review_evidence.report(slate))) + "\n"
+    coverage = requirement_display.compact(review_evidence.report(slate)) if slate.request else None
+    if coverage:
+        markdown += "\n\n## Original requirements\n\n" + "\n\n".join(requirement_display.lines(coverage)) + "\n"
     cancellation = _cancellation(args)
     if cancellation:
         markdown = (f"ABORTED {args.slate}\n\nreason: {cancellation['reason']}\n\n"
@@ -347,7 +357,7 @@ def cmd_render(args: argparse.Namespace) -> None:
                                 "claims": render.claim_inputs(slate),
                                 "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
                                 "fix_now": fix_now,
-                                **({"requirements": review_evidence.report(slate)} if slate.request else {}),
+                                **({"requirements": coverage} if coverage else {}),
                                 **({"cancellation": cancellation} if cancellation else {})}, [])
         return
     sys.stdout.write(markdown)

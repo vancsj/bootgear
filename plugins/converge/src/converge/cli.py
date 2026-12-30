@@ -123,8 +123,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--base", help="original review base commit or tree; supply the actual branch/PR base for committed changes; stays fixed")
     p.add_argument("--full-scope", action="store_true", help="explicitly review the full change after pass two; requires --snapshot")
     request = p.add_mutually_exclusive_group()
-    request.add_argument("--request", help="original request text; keep a short request inline")
-    request.add_argument("--request-file", type=caller_path, help="file containing the original request or ticket text")
+    request.add_argument("--request", help="original product request text for finding or both mode")
+    request.add_argument("--request-file", type=caller_path, help="original request or ticket file for finding or both mode")
     p.add_argument("--settlement", type=caller_path, metavar="FILE",
                    help="engine settlement YAML; its converge_seats and advisor_roles seat the slate")
     p.add_argument("--artifact", type=caller_path, metavar="PATH",
@@ -298,17 +298,14 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                                "For large tables, use review-check --show --offset 0 --json.")
     p.add_argument("--offset", type=int, help="with --show, read one JSON page at this UTF-8 byte offset. "
                    "Start at 0 and follow next_offset until null. Restart if source_seq changes.")
-    p.description = ('Record independent product checks. requirements has quotes, complete, checks, optional affected quotes, and shared results. '
-                     'Patch reviews require affected quotes after reading the patch; [] means none. Full reviews recheck every row. '
-                     'Another existing reader records requirements.comparison {missing, check, result}. '
-                     'missing quotes raw product requirements omitted from the assigned inventory. '
-                     'The comparison writer cannot write inventory rows. Gates check records, not request meaning. '
-                     'Each check has quote, check, result, outcome pass|fail|unchecked. '
-                     'Or link quote and ref to one named result in results. '
-                     'fail needs claim. In act, claim may name a file action with actions[N]. '
-                     'unchecked needs unavailable {mechanism, diagnostic}. '
-                     'Short form: {"requirements":{"complete":true,"checks":[{"quote":"<exact request quote>",'
-                     '"check":"<executed check>","result":"<actual result>","outcome":"pass"}]}}. '
+    p.description = ('Index exact product quotes as Q1, Q2, ... in each submission. Name each executed check once in results. '
+                     'List passing IDs in pass. Map fail IDs to findings or actions[N] in the same act. '
+                     'Map unchecked IDs to {mechanism, diagnostic}. Include the observed result for every check. '
+                     'Example: {"requirements":{"complete":true,"quotes":["Keep input.","Keep output."],'
+                     '"results":{"C1":{"check":"round trip","result":"both retained","pass":["Q1","Q2"]}}}}. '
+                     'Only the assigned finder completes the inventory. Other filing seats can link their own failures. '
+                     'For patches supply affected exact quotes, or [] for none. Full reviews recheck every quote. '
+                     'r1 records requirements.comparison {missing, check, result}. List omitted request quotes in missing. '
                      'repairs entries have source, claim, check, result and findings. '
                      'Each finding maps to {relation: related|unrelated|unknown, evidence, finding_text}.')
 

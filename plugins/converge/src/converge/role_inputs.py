@@ -12,7 +12,6 @@ from bootgear_cli import coordination_delivery
 from . import ledger
 
 REFERENCES = Path(__file__).resolve().parents[2] / "skills" / "converge" / "references"
-ROLES = ("finder", "r1", "r2", "gap-hunter", "cutter")
 
 
 def scope(artifact: Path | None, brief: Path | None) -> dict[str, Any]:
@@ -63,7 +62,7 @@ def _seat_section(text: str, role: str) -> str:
                          for i in range(1, len(parts), 2) if parts[i] == role)]).strip()
 
 
-def brief(role: str, selected: dict[str, Any], mode: str, *, has_request: bool = False) -> dict[str, str]:
+def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = False) -> dict[str, str]:
     """Render the goal, order, limits and matching role rules once."""
     name = "refuter" if role in {"r1", "r2"} else role
     try:
@@ -78,7 +77,7 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, has_request: bool =
              *(selected["finder_paths"] if role == "finder" else []),
              *(selected["filing_paths"] if role in {"finder", "gap-hunter"} else [])]
     parts = [goal.replace("{mode}", mode)]
-    if role == "finder" and selected["stage"] in {"spec", "code"} and has_request:
+    if role == "finder" and inventory:
         parts.append(_section(text, "order"))
     parts.append("After joining, poll. Read the named rules, request, artefact and evidence. Skip skill files. "
                  "Check original sources independently. Submit one act call per assignment.")
@@ -93,6 +92,8 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, has_request: bool =
              "with the original assignment, presentation and first missing offset. Follow next_offset to the end. "
              "If recovery fails, stop and report the gap.")]
     parts.extend(part for part in (rules, _section(text, "common")) if part)
+    if inventory:
+        parts.append(_section(text, "inventory"))
     return {"opening": opening, "instructions": "\n\n".join(parts)}
 
 

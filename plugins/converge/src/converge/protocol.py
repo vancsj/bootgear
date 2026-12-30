@@ -340,8 +340,9 @@ def gate2(slate: Slate, claim: Claim, rating: dict[str, Any] | None) -> tuple[st
 def _failed_requirement(slate: Slate, claim: Claim) -> bool:
     from . import review_evidence
 
-    return bool(slate.request) and any(row.get("claim") == claim.id and row["outcome"] == "fail"
-                                       for row in review_evidence.report(slate)["rows"])
+    return bool(slate.request) and any(failure.get("claim") == claim.id and failure["outcome"] == "fail"
+                                      for row in review_evidence.report(slate)["rows"]
+                                      for failure in row.get("failures", [row]))
 
 
 def _design_reduction(slate: Slate, claim: Claim) -> bool:

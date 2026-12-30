@@ -16,6 +16,7 @@ from . import (
     protocol,
     protocol_event_checks,
     render,
+    requirement_display,
     review_evidence,
     seats,
 )
@@ -175,6 +176,7 @@ def _waiting_replies(slate: Slate, actor: str, role: str,
 def package(slate: Slate, actor: str, role_host: str,
             requested: str | None = None) -> dict[str, Any]:
     role = seat(slate, actor, requested)
+    product_writer = review_evidence.writer(slate)
     if role == "main" and actor != slate.events[0]["as"]:
         raise ledger.LedgerError([f"work: main is {slate.events[0]['as']}; use that --as value"])
     parallel = assignments.parallel(slate)
@@ -215,8 +217,13 @@ def package(slate: Slate, actor: str, role_host: str,
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
                     "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
         }.get(kind, {})
+        if kind == "file" and "requirement" in fields:
+            formats["requirement"] = "only this extra file-only product action needs the exact failed quote linked in the same batch"
         if kind == "review-check" and "comparison" not in fields.get("requirements", {}):
-            formats = {"requirements": {"checks": "quote, check, result, outcome; a failed row's claim may name actions[N]"}}
+            formats = {"requirements": {"quotes": "exact product quotes, indexed locally as Q1, Q2, ...",
+                       "results": "check ID -> check, result, pass:[Q1], fail:{Q2:actions[N]}, unchecked:{Q3:{mechanism,diagnostic}}"}}
+            if actor != product_writer:
+                formats["requirements"]["results"] = "check ID -> check, result, fail:{Q1:actions[N]}; link only your own product findings"
         choices = {name: list(model.FIELD_ENUMS[name]) for name in fields
                    if name in model.FIELD_ENUMS and name != "size"} if kind == "cut" else {}
         if kind == "cut" and "difficulty" in fields:
@@ -243,6 +250,17 @@ def package(slate: Slate, actor: str, role_host: str,
                 add("angle-na", {"phase": "find", "lens": lens, "angle": angle, "reason": ""},
                     ["reason"], ["use only when the angle's tell does not apply"])
 
+        if slate.request and actor == product_writer and any(row["input"]["action"] == "find-run" for row in actions):
+            for (lens, angle), owner in assignments.find_owners(slate).items():
+                if lens == model.CLAIM_LENS or owner == actor:
+                    continue
+                definitions.add(("find", angle))
+                add("file", {"lens": lens, "angle": angle, "origin": "lens", "requirement": "", "rule": "",
+                             "loc": "", "claim": "", "trigger": "", "evidence": "", "tier": ""},
+                    ["requirement", "loc", "claim", "trigger", "evidence", "tier"],
+                    ["file only a failed product requirement linked in this batch; peer search coverage stays with its owner"],
+                    context={"product_failure": True})
+
     if actor == model.GAP_HUNTER and phase == "gap-hunt":
         # Only these fields: the gap hunter reads the source itself, not another seat's evidence.
         filed = [{"id": claim.id, "lens": claim.lens, "loc": claim.loc, "claim": claim.text}
@@ -258,7 +276,7 @@ def package(slate: Slate, actor: str, role_host: str,
             add("gap-hunt-done", {}, conditions=["record after gap hunt, including with zero claims"])
 
     if slate.request and role in {"finder", model.GAP_HUNTER} and any(row["input"]["action"] == "file" for row in actions):
-        add("review-check", {"requirements": {"checks": []}}, ["requirements"],
+        add("review-check", {"requirements": {"quotes": [], "results": {}}}, ["requirements"],
             ["optional product checks; fail claim may refer to a file action with actions[N]"])
 
     own_chunks = [chunk for chunk in plan if any(
@@ -394,11 +412,11 @@ def package(slate: Slate, actor: str, role_host: str,
     write_inventory = False
     if inventory:
         report = inventory if role == "main" else review_evidence.report(slate, actor)
-        needs_inventory = role == "finder" and (
+        needs_inventory = actor == product_writer and (
             not inventory["inventory_complete"] or inventory["open"] > 0
             or (slate.review_scope == "patch" and inventory["affected"] is None))
         write_inventory = needs_inventory and phase == "find"
-        result["requirements"] = report if write_inventory or compare_inventory else review_evidence.summary(report)
+        result["requirements"] = requirement_display.compact(report) if write_inventory or compare_inventory else review_evidence.summary(report)
         result["requirements"]["read"] = gear_command("converge", "converge", host=role_host) + " review-check --show"
         if role != "main" and slate.coordinated:
             result["requirements"].pop("request", None)
@@ -411,9 +429,8 @@ def package(slate: Slate, actor: str, role_host: str,
             requirements["template"] = {"requirements": {"comparison": {
                 "missing": ["<missing raw quote; use [] when none>"], "check": "<executed check>", "result": "<actual result>"}}}
         else:
-            requirements["template"] = {"requirements": {"complete": True, "checks": [
-                {"quote": "<exact request quote>", "check": "<executed check>",
-                 "result": "<actual result>", "outcome": "pass|fail|unchecked"}]}}
+            requirements["template"] = {"requirements": {"complete": True, "quotes": ["<exact product quote>"],
+                "results": {"C1": {"check": "<executed check>", "result": "<observed result>", "pass": ["Q1"]}}}}
             if slate.review_scope == "patch":
                 requirements["template"]["requirements"]["affected"] = ["<quotes touched by the patch; use [] when none>"]
     if slate.review_scope:

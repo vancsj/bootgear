@@ -47,7 +47,7 @@ Check the supplied artefact against its purpose. Apply mode `{mode}` to the orig
 
 ## order
 
-First find the faults. Then record one review-check row for each quoted product requirement.
+First find the faults. Then check every quoted product requirement. Record each check once and link all requirements it covers.
 
 ## common
 
@@ -56,10 +56,14 @@ Trace inputs through writers, copies, timing, readers and outputs. Check validat
 For changes to trust, permissions, external input or sensitive data, trace STRIDE through controls. Explain inapplicable checks.
 Use the assigned assertion angle for load-bearing statements. Keep assertions separate from findings.
 
-For request reviews, check the full inventory even with zero findings.
+## inventory
+
+Check the full inventory even with zero findings.
 Exclude background, agent instructions and delivery duties. Keep the checks independent.
-Record each exact quote, executed check, actual result and outcome. Link failed rows to findings.
+Index each exact product quote once. Give each check its observed result.
+Name the quotes that pass, fail or remain unchecked. Link each failure to a finding.
 For unavailable checks, record the missing mechanism and actual diagnostic. Never mark them passed.
 On full passes check every requirement. On patch passes name affected quotes first, including an empty list.
 Recheck failed, unchecked, new, affected and uncertain rows. Keep other pass numbers.
 Set `requirements.complete` only after checking for omissions.
+If no product requirement applies, submit empty quotes and results for independent comparison.

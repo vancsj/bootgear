@@ -19,6 +19,7 @@ from . import (
     native_profiles,
     plan,
     protocol,
+    requirement_display,
     review_evidence,
     role_inputs,
     work,
@@ -271,7 +272,7 @@ def cmd_finish(args: argparse.Namespace) -> None:
         if not args.force and (missing := review_evidence.problems(slate)):
             _refuse_next(args, "original requirement coverage is incomplete", missing,
                          "resume the existing finder for checks or the existing r1 reader for inventory comparison through review-check; disclose unavailable checks")
-        coverage = review_evidence.report(slate) if slate.request else None
+        coverage = requirement_display.compact(review_evidence.report(slate)) if slate.request else None
         override = None
         if args.force:
             override = {"reason": args.reason.strip(), "bypassed": ["requirement coverage"], "requirements": coverage}
@@ -282,7 +283,7 @@ def cmd_finish(args: argparse.Namespace) -> None:
         data["requirements"] = coverage
     if override:
         data["override"] = override
-    finish_lines = [f"FINISHED {slate_id}", *review_evidence.lines(coverage)]
+    finish_lines = [f"FINISHED {slate_id}", *requirement_display.lines(coverage)]
     if override:
         finish_lines.append(f"OVERRIDE requirement coverage; reason={override['reason']}")
     fix_now = [row.claim.id for row in protocol.compute_cutoff(slate) if row.result == "fix-now"]

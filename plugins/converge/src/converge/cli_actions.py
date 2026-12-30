@@ -15,7 +15,7 @@ from bootgear_cli.clikit import (
     gear_command,
 )
 
-from . import act_batch, ledger, model, protocol, render
+from . import act_batch, ledger, model, protocol, render, requirement_display
 from .cli_common import (
     _coordinated,
     _coverage_problems,
@@ -99,7 +99,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
         if slate.coordinated and not _coordinated(args):
             _refuse(["read coordinated requirements through your current seat; omit --dir and --as"])
         actor = None if args.agent == slate.events[0]["as"] else args.agent
-        coverage = review_evidence.report(slate, actor)
+        coverage = requirement_display.compact(review_evidence.report(slate, actor))
         try:
             if _coordinated(args) and actor is not None:
                 role_inputs.validate_request(slate)
@@ -118,7 +118,8 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             emit(args.output_mode, chunk, [f"source_seq={chunk['source_seq']}", chunk["text"]], step)
             return
         emit(args.output_mode, {"requirements": coverage},
-             [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []), *review_evidence.lines(coverage)],
+             [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []),
+              *requirement_display.lines(coverage)],
              "if truncated, repeat with --offset 0 --json. Otherwise resume assigned work.")
         return
     if args.offset is not None:
@@ -135,7 +136,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
     coverage = review_evidence.summary(review_evidence.report(_read(args), args.agent))
     coverage["read"] = _step(args, "review-check", *identity, "--show")
     emit(args.output_mode, {"requirements": coverage},
-         review_evidence.lines(coverage),
+         requirement_display.lines(coverage),
          "report the evidence to main and resume assigned work")
 
 

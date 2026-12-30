@@ -122,11 +122,14 @@ Finish names each fix-now claim and the next review command.
 Code review passes one and two use the original base and full cutoffs. Later passes use the previous snapshot.
 An older prior pass starts a full review from its original base; no past evidence is reused.
 An explicit request for a full review retains full scope. Repair ancestry stays separate from review scope.
+The finder with the first product search pair owns the inventory. It indexes exact product quotes.
+Each executed check holds its observed result once. Quote IDs link passes, failures and unavailable checks to that evidence.
+Other filing seats can link failures to their own findings. A writer’s pass cannot remove those failures.
 Product checks exclude agent rules and delivery obligations. The run checks delivery obligations at its end.
 Patch reviews retain prior passes after the finder names affected rows. Other rows show their last checked pass.
 Failures, unchecked rows, and affected rows need current checks. Full reviews check every row.
 An inventory comparison is independent of the review phase. Its assignment binds the inventory; replies contain only gaps and evidence.
-A changed inventory invalidates the old comparison. Another existing reader compares the inventory with the raw request.
+A changed inventory invalidates the old comparison. The first fixed refuter compares even an empty inventory with the raw request.
 The gate checks those records and named gaps. It does not judge the meaning of the request.
 Main records fix-check on the finished slate while the re-review slate is active.
 

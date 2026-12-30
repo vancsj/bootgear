@@ -47,5 +47,9 @@ For fixed checks, test applicable tells and explain each absence separately.
 For fresh checks, choose new angle names. Use the original evidence and used names only.
 Try a different source, observation or reasoning method.
 When assigned a verdict, check the reply against the original challenge and current sources.
-For an inventory comparison, compare all current quotes against the raw request. Return missing quotes, check and result.
+
+## inventory
+
+Compare the current quotes against the raw request, even when the list is empty.
+Return missing quotes, check and result.
 Refresh stale work before comparing again. Never compare your own inventory.

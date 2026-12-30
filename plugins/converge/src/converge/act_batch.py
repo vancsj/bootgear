@@ -13,7 +13,7 @@ from typing import Any, NoReturn
 
 from bootgear_cli import clikit
 
-from . import decisions, ledger, protocol, work
+from . import decisions, ledger, protocol, review_evidence, work
 from .cli_common import _refuse_next
 from .model import Slate
 
@@ -237,6 +237,15 @@ def execute(path: Any, slate_id: str, batch: Batch, *, actor: str,
                 reported.append(problem)
                 if not problem.saved:
                     (workflow_events if workflow is not None and _is_workflow(expanded) else file_events).append(problem.event)
+        for index, result in results.items():
+            if result.event["event"] != "file" or "requirement" not in result.event:
+                continue
+            linked = any(row["outcome"] == "fail" and row.get("claim") == result.event["id"]
+                         and row["quote"] == result.event["requirement"]
+                         for other in results.values() if other.event["event"] == "review-check"
+                         for row in review_evidence._checks(other.event.get("requirements", {}), []))
+            if not linked:
+                found.setdefault(index, []).append("requirement filing needs its exact failed quote and finding link in the same batch")
         completion_events: list[dict[str, Any]] = []
         complete_problems: list[Problem] = []
         if completion is not None:
@@ -293,18 +302,18 @@ def _one(slate: Slate, basis: Slate, index: int, value: dict[str, Any], batch: B
         data.update(slate=slate.slate_id, role=actor)
     if data.get("action") == "review-check" and isinstance(data.get("requirements"), dict):
         evidence = data.get("requirements", {})
-        checks, shared = evidence.get("checks", []), evidence.get("results", {})
-        rows = [*(checks if isinstance(checks, list) else []), *(shared.values() if isinstance(shared, dict) else [])]
+        shared = evidence.get("results", {})
         missing_links = []
-        for row in rows:
-            reference = row.get("claim") if isinstance(row, dict) else None
-            match = _REFERENCE.fullmatch(reference) if isinstance(reference, str) else None
-            if match:
-                target = results.get(int(match.group(1)))
-                if target is None or target.event["event"] != "file":
-                    missing_links.append(f"claim: {row['claim']} must name a file action in this batch")
-                else:
-                    row["claim"] = target.event["id"]
+        for row in shared.values() if isinstance(shared, dict) else []:
+            failures = row.get("fail", {}) if isinstance(row, dict) else {}
+            for quote, reference in list(failures.items()) if isinstance(failures, dict) else []:
+                match = _REFERENCE.fullmatch(reference) if isinstance(reference, str) else None
+                if match:
+                    target = results.get(int(match.group(1)))
+                    if target is None or target.event["event"] != "file":
+                        missing_links.append(f"fail.{quote}: {reference} must name a file action in this batch")
+                    else:
+                        failures[quote] = target.event["id"]
         if missing_links:
             return missing_links
     if data.get("action") == "find-run" and isinstance(data.get("result"), list):
@@ -349,7 +358,7 @@ def _data(event: dict[str, Any]) -> dict[str, Any]:
     data = {key: item for key, item in event.items() if key not in _HIDDEN}
     if "requirements" in data:
         evidence = data["requirements"]
-        counts = {key: len(evidence[key]) for key in ("quotes", "checks", "results", "affected") if key in evidence}
+        counts = {key: len(evidence[key]) for key in ("quotes", "results", "affected") if key in evidence}
         if "comparison" in evidence:
             counts["missing"] = len(evidence["comparison"]["missing"])
         data["requirements"] = {**counts, **({"complete": evidence["complete"]} if "complete" in evidence else {})}

@@ -275,6 +275,9 @@ def test_later_snapshot_keeps_original_request_and_open_requirement_rows(cv: Con
     repo(cv)
     cv(*init_args(cv, "s1", "--snapshot", "--pass", "1", "--request", "Handle saved state. Handle live state."))
     cv.ok("review-check", "s1", "--as", "finder", "--input", str(_requirement_input(cv)))
+    cv("init", "s2", "--dir", str(cv.dir), "--as", "orch", "--project-root", str(cv.project),
+       "--lenses", "example", "--snapshot", "--pass", "2", "--since", "s1", code=2)
+    assert not cv.path("s2").exists() and ref(cv, "s2") is None
     cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1"))
     result = json.loads(cv.ok("status", "s2", "--json").stdout)
     assert result["requirements"]["request"] == "Handle saved state. Handle live state."
@@ -286,8 +289,8 @@ def test_later_snapshot_keeps_original_request_and_open_requirement_rows(cv: Con
 def _requirement_input(cv: Converge):
     path = cv.root / "requirements.json"
     path.write_text(json.dumps({"requirements": {"quotes": ["Handle saved state.", "Handle live state."], "complete": True,
-                                               "checks": [{"quote": "Handle saved state.", "check": "saved state check",
-                                                           "result": "saved state passed", "outcome": "pass"}]}}))
+                                               "results": {"C1": {"check": "saved state check",
+                                                                  "result": "saved state passed", "pass": ["Q1"]}}}}))
     return path
 
 
@@ -308,10 +311,9 @@ def test_patch_review_reuses_only_untouched_passes_and_keeps_original_pass_numbe
                       *(("--since", "s1") if number == 2 else ("--request", request))))
         assert json.loads(cv.ok("status", slate, "--json").stdout)["requirements"]["open"] == (0 if number == 1 else 3)
         cv.file(slate=slate)
-        record(slate, {"complete": True, "checks": [
-            {"quote": quote, "check": "run state probe", "result": "passed" if index < 2 else "empty state lost",
-             "outcome": "pass" if index < 2 else "fail", **({"claim": "F001"} if index == 2 else {})}
-            for index, quote in enumerate(quotes)]})
+        record(slate, {"complete": True, "quotes": quotes, "results": {"C1": {
+            "check": "run state probe", "result": "saved and live retained, empty lost",
+            "pass": ["Q1", "Q2"], "fail": {"Q3": "F001"}}}})
     cv(*init_args(cv, "s3", "--snapshot", "--pass", "3", "--since", "s2"))
     coverage = json.loads(cv.ok("status", "s3", "--json").stdout)["requirements"]
     assert coverage["passed"] == 2 and coverage["open"] == 1
@@ -321,11 +323,12 @@ def test_patch_review_reuses_only_untouched_passes_and_keeps_original_pass_numbe
     record("s3", {"affected": [quotes[1]], "complete": True})
     coverage = json.loads(cv.ok("status", "s3", "--json").stdout)["requirements"]
     assert coverage["passed"] == 1 and coverage["open"] == 2
-    record("s3", {"checks": [{"quote": quote, "check": "rerun affected state probe", "result": "passed", "outcome": "pass"}
-                              for quote in quotes[1:]]})
+    record("s3", {"quotes": quotes[1:], "results": {"C1": {
+        "check": "rerun affected state probe", "result": "both retained", "pass": ["Q1", "Q2"]}}})
     coverage = json.loads(cv.ok("status", "s3", "--json").stdout)["requirements"]
     assert coverage["passed"] == 3
-    assert [row["checked_pass"] for row in coverage["rows"]] == [2, 3, 3]
+    assert coverage["quotes"] == quotes
+    assert {row["checked_pass"]: row["pass"] for row in coverage["results"].values()} == {2: ["Q1"], 3: ["Q2", "Q3"]}
     cv(*init_args(cv, "s4", "--snapshot", "--pass", "4", "--since", "s3", "--full-scope"))
     assert json.loads(cv.ok("status", "s4", "--json").stdout)["requirements"]["open"] == 3
 
@@ -340,13 +343,20 @@ def test_an_older_prior_pass_starts_a_full_review_from_the_original_base(cv: Con
     git(cv, "commit", "-q", "-m", "feature")
     assert original != git(cv, "rev-parse", "HEAD")
     request = "Handle saved state. Handle live state."
+    source = cv.root / "request.txt"
+    source.write_text(request)
     with monkeypatch.context() as earlier:
-        earlier.setattr(model, "SEAT_MODEL", 3)
-        cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--base", original, "--request", request))
+        earlier.setattr(model, "SEAT_MODEL", model.SEAT_MODEL - 1)
+        cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--base", original, "--request-file", str(source)))
         cv.ok("review-check", "s2", "--as", "finder", "--input", str(_requirement_input(cv)))
     before = cv.path("s2").read_bytes()
     cv(*init_args(cv, "wrong-pass", "--snapshot", "--pass", "2", "--since", "s2"), code=2)
     assert not cv.path("wrong-pass").exists()
+    source.write_text("A different request.")
+    changed = cv(*init_args(cv, "s3", "--snapshot", "--pass", "3", "--since", "s2"), code=1)
+    assert "original request changed" in changed.stderr
+    assert not cv.path("s3").exists() and ref(cv, "s3") is None
+    source.write_text(request)
     result = json.loads(cv(*init_args(cv, "s3", "--snapshot", "--pass", "3", "--since", "s2",
                                       "--config", rereview_layer(cv), "--json")).stdout)
     assert result["review_scope"] == "full" and result["base"] == original
@@ -354,6 +364,7 @@ def test_an_older_prior_pass_starts_a_full_review_from_the_original_base(cv: Con
     event = init_event(cv, "s3")
     assert "since" not in event and "requirement_basis" not in event
     assert event["request"] == request
+    assert event["request_source"] == init_event(cv, "s2")["request_source"]
     assert event["config"]["cutoff"]["lenses"] == config_mod.DEFAULTS["cutoff"]["lenses"]
     assert not json.loads(cv.ok("status", "s3", "--json").stdout)["requirements"]["inventory_complete"]
     assert cv.path("s2").read_bytes() == before

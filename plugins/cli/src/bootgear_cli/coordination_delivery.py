@@ -23,7 +23,7 @@ def role_brief(store, seat):
     generation = [active["id"], entry["generation"]] if active else None
     if not active or entry.get("role_input_generation") == generation:
         return None
-    selected = active.get("role_inputs", {}).get(entry["role"])
+    selected = active.get("role_inputs", {}).get(seat)
     if selected:
         entry["role_input_generation"] = generation
         return "\n\n".join([*([selected["opening"]]
@@ -36,7 +36,7 @@ def native_brief(store, seat, invitation):
     """Keep launch instructions private and role instructions separate."""
     active = coordination.active_slate(store)
     entry = store.state["seats"][seat]
-    selected = active.get("role_inputs", {}).get(entry["role"]) if active else None
+    selected = active.get("role_inputs", {}).get(seat) if active else None
     prompt = selected["opening"] if selected else None
     if prompt:
         entry["role_opening_generation"] = [active["id"], entry["generation"] + 1]
@@ -175,6 +175,8 @@ def project(store, result):
                 "required": row.get("required", [])}
         if kind == "cut":
             rule["values"]["claim"] = value["claim"]
+        if kind == "file" and "requirement" in value:
+            rule["values"] = {"lens": value["lens"], "angle": value["angle"]}
         if rule not in template["required_when"]:
             template["required_when"].append(rule)
         focus = {field: item for field, item in value.items()

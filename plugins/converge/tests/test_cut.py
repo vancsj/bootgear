@@ -199,14 +199,14 @@ def test_failed_requirement_reopens_a_skipped_rare_claim_for_challenge(cv: Conve
     cv.accept("F001", 1, when="before")
     assert cv.status()["phase"] == "cutoff"
     path = cv.root / "requirement.json"
-    path.write_text(json.dumps({"requirements": {"checks": [{"quote": "Keep the input.",
-        "check": "run the input", "result": "input lost", "outcome": "fail", "claim": "F001"}]}}))
+    path.write_text(json.dumps({"requirements": {"quotes": ["Keep the input."], "results": {
+        "C1": {"check": "run the input", "result": "input lost", "fail": {"Q1": "F001"}}}}}))
     cv.ok("review-check", "s1", "--as", FINDER, "--input", str(path))
     assert cv.status()["phase"] == "attack"
     cv.no_refutation()
     assert json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"][0]["result"] == "finding"
-    path.write_text(json.dumps({"requirements": {"checks": [{"quote": "Keep the input.",
-        "check": "rerun the input", "result": "input retained", "outcome": "pass"}]}}))
+    path.write_text(json.dumps({"requirements": {"quotes": ["Keep the input."], "results": {
+        "C1": {"check": "rerun the input", "result": "input retained", "pass": ["Q1"]}}}}))
     cv.ok("review-check", "s1", "--as", FINDER, "--input", str(path))
     assert json.loads(cv.ok("cutoff", "s1", "--json").stdout)["rows"][0]["result"] == "follow-up"
 
