@@ -199,7 +199,7 @@ def package(slate: Slate, actor: str, role_host: str,
                  "context": (context or {}) if kind == "review-check" else {"phase": phase, **(context or {})},
                  **fields}
         description = decisions.describe(slate.claims[fields["claim"]], value) if fields.get("claim") in slate.claims else {}
-        formats = {
+        formats: dict[str, Any] = {
             "file": {"loc": "path:line or path:start-end; separate ranges with ',' and files with ';'; example a.py:1-5,9;b.py:3",
                      "rule": "optional documented rule ID",
                      "guidance": "File real faults even when rare. The cutoff decides repair. "

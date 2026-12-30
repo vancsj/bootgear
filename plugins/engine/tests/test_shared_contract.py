@@ -88,7 +88,7 @@ def test_resolved_party_config_with_models_validates_in_settlement(case, party, 
         payload = json.loads(result.stdout)
     case.assertEqual(payload["model_report"][1]["model"], model)
     config = payload["debate_party_config"]
-    expected = {"label": label, "enabled": True}
+    expected: dict[str, str | bool] = {"label": label, "enabled": True}
     if mechanism:
         expected["mechanism"] = mechanism
     if misspelt:

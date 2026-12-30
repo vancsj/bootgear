@@ -81,6 +81,7 @@ def test_trimmed_workflow_names_the_test_skill_and_keeps_the_review_gate(tmp_pat
                                  ("review", "pass", "succeeded")):
         nodes[name]["next"] = {result: target}
         nodes[name]["reminder"].pop("branches", None)
+    nodes["review"]["reminder"]["exit_checks"].pop("fix")
     path = tmp_path / "settlement"
     path.write_text(valid_settlement(yaml.safe_dump(source)).replace("test_skill: test", "test_skill: check-suite"))
     task("session", "init", "trim", "--settlement-file", str(path))
