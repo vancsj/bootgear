@@ -132,6 +132,7 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
     with coordination_poll.Pulse(caller, wait, timeout) as pulse:
         while True:
             pulse.check()
+            baseline = coordination_poll.wait_key(caller) if wait else None
             result = coordination.poll(caller, acknowledgement, timeout)
             pulse.check()
             keep_waiting = result.get("wait", True) and (pulse.repeated_status(result) or result.get("status") in waiting)
@@ -147,7 +148,18 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
                         coordination_wait.completed(snapshot, True)
                 return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
             acknowledgement = None
-            time.sleep(min(remaining, 0.25))
+            # A planner can depend on files that this seat has never discovered.
+            interval = 1 if baseline and baseline.active_slate else 3
+            refresh = min(deadline, time.monotonic() + interval)
+            while True:
+                time.sleep(min(remaining, 0.25))
+                pulse.check()
+                if (time.monotonic() >= refresh or result.get("status") == "retry"
+                        or coordination_poll.wait_key(caller) != baseline):
+                    break
+                if pending_input and (message := pending_input()):
+                    return {"status": message}
+                remaining = max(0, refresh - time.monotonic())
 
 
 def _beat(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:

@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import time
+from collections import UserDict
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
@@ -122,7 +123,7 @@ def read_index(path: Path, shared_host_id: str | None = None) -> Record:
 
 
 def _read_ref(root: Path, reference: Record) -> Record:
-    if (not isinstance(reference, dict) or set(reference) != {"revision", "path"}
+    if (not isinstance(reference, dict) or set(reference) - {"status"} != {"revision", "path"}
             or not isinstance(reference["revision"], int) or reference["revision"] < 1
             or not isinstance(reference["path"], str)):
         clikit.refuse("invalid coordination record reference")
@@ -136,24 +137,44 @@ def _read_ref(root: Path, reference: Record) -> Record:
     return value
 
 
+class _Records(UserDict):
+    """Resolve immutable references on access. Keep edits local until publication."""
+
+    def __init__(self, root: Path, refs: Record, **fields: Any):
+        super().__init__()
+        self.root = root
+        self.refs = refs
+        self.data = {**dict.fromkeys(refs), **fields}
+
+    def __getitem__(self, key):
+        if self.data[key] is None and key in self.refs:
+            self.data[key] = _read_ref(self.root, self.refs[key])
+        return self.data[key]
+
+
+def open_assignments(state: Record) -> Iterator[Record]:
+    """Use published status unless the transaction touched the record or its index predates status."""
+    rows = state["assignments"]
+    for key in rows:
+        if (isinstance(rows, _Records) and rows.data[key] is None
+                and rows.refs[key].get("status") in ("complete", "canceled")):
+            continue
+        row = rows[key]
+        if row["status"] == "open":
+            yield row
+
+
 def load_state(root: Path, index: Record) -> Record:
     validate(index)
-    references = index["records"]
-    return {
-        "seats": deepcopy(index["seats"]),
-        "assignments": {key: _read_ref(root, ref)
-                        for key, ref in references["assignments"].items()},
-        "requests": deepcopy(index["requests"]),
-        "deliveries": [{"recipient": item["recipient"], "ack": item["ack"],
-                        "body": _read_ref(root, item["record"]),
-                        **({"paged_for": deepcopy(item["paged_for"])} if "paged_for" in item else {})}
-                       for item in references["deliveries"]],
-        "next_assignment": index["next_assignment"],
-        "next_message": index["next_message"],
-        "active_slate": index["active_slate"],
-        "slates": {key: _read_ref(root, ref) for key, ref in references["slates"].items()},
-        "stopped": deepcopy(index["stopped"]),
-    }
+    refs = index["records"]
+    state = {key: deepcopy(value) for key, value in index.items()
+             if key not in {"schema_version", "shared_host_id", "records"}}
+    for kind in ("assignments", "slates"):
+        state[kind] = _Records(root, refs[kind])
+    state["deliveries"] = [
+        _Records(root, {"body": item["record"]}, **{k: deepcopy(v) for k, v in item.items() if k != "record"})
+        for item in refs["deliveries"]]
+    return state
 
 
 def _write_version(root: Path, kind: str, record_id: str, value: Record,
@@ -164,51 +185,36 @@ def _write_version(root: Path, kind: str, record_id: str, value: Record,
     return {"revision": revision, "path": relative.as_posix()}
 
 
-def publish(root: Path, index: Record, before: Record, after: Record) -> Record:
-    """Write changed record versions, then return one index snapshot for publication."""
-    updated = deepcopy(index)
-    references = deepcopy(index["records"])
+def publish(root: Path, index: Record, after: Record) -> Record:
+    """Write changed versions only for records the transaction touched."""
+    references = {}
+    for kind in ("assignments", "slates"):
+        refs = index["records"][kind].copy()
+        for key, value in after[kind].data.items():
+            if value is None:
+                continue
+            if key not in refs or value != _read_ref(root, refs[key]):
+                refs[key] = _write_version(root, kind, key, value, refs.get(key))
+            if kind == "assignments":
+                refs[key] = {**refs[key], "status": value["status"]}
+        references[kind] = refs
 
-    for assignment_id, assignment in after["assignments"].items():
-        if before["assignments"].get(assignment_id) != assignment:
-            references["assignments"][assignment_id] = _write_version(
-                root, "assignments", assignment_id, assignment,
-                references["assignments"].get(assignment_id))
-
-    for slate_id, slate in after["slates"].items():
-        if before["slates"].get(slate_id) != slate:
-            references["slates"][slate_id] = _write_version(
-                root, "slates", slate_id, slate, references["slates"].get(slate_id))
-
-    old_deliveries = {item["message_id"]: item for item in references["deliveries"]}
     deliveries = []
     for row in after["deliveries"]:
-        body = row["body"]
-        message_id = body["message_id"]
-        existing = old_deliveries.get(message_id)
-        if existing:
-            reference = existing["record"]
-        elif body["kind"] == "assignment":
-            reference = references["assignments"][body["assignment_id"]]
+        if isinstance(row, _Records):
+            item = {**row.data, "record": row.refs["body"]}
+            del item["body"]
         else:
-            reference = _write_version(root, "deliveries", message_id, body, None)
-        item = {"recipient": row["recipient"], "kind": body["kind"],
-                "message_id": message_id, "ack": row["ack"], "record": reference}
-        if row.get("paged_for"):
-            item["paged_for"] = deepcopy(row["paged_for"])
-        if body["kind"] == "assignment":
-            item["assignment_id"] = body["assignment_id"]
+            body = row["body"]
+            item = {"recipient": row["recipient"], "kind": body["kind"],
+                    "message_id": body["message_id"], "ack": row["ack"]}
+            if body["kind"] == "assignment":
+                item["assignment_id"] = body["assignment_id"]
+                item["record"] = references["assignments"][body["assignment_id"]]
+            else:
+                item["record"] = _write_version(root, "deliveries", body["message_id"], body, None)
+            if row.get("paged_for"):
+                item["paged_for"] = row["paged_for"]
         deliveries.append(item)
-
-    updated.update(
-        seats=deepcopy(after["seats"]),
-        records={"assignments": references["assignments"],
-                 "deliveries": deliveries,
-                 "slates": references["slates"]},
-        requests=deepcopy(after["requests"]),
-        next_assignment=after["next_assignment"],
-        next_message=after["next_message"],
-        active_slate=after["active_slate"],
-        stopped=deepcopy(after["stopped"]),
-    )
-    return updated
+    references["deliveries"] = deliveries
+    return {**index, **{k: v for k, v in after.items() if k not in RECORD_KINDS}, "records": references}

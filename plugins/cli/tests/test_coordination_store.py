@@ -31,6 +31,7 @@ def test_work_bodies_live_in_immutable_record_versions(store):
     first_record = index_path.parent / assignment_ref["path"]
     first_bytes = first_record.read_bytes()
     first_body = json.loads(first_bytes)
+    assert assignment_ref["status"] == "open"
     assert first_body["message"] == "Review the draft"
     assert index["records"]["deliveries"][0]["record"] == assignment_ref
     assert "assignments" not in index and "deliveries" not in index and "slates" not in index
@@ -40,11 +41,28 @@ def test_work_bodies_live_in_immutable_record_versions(store):
     updated = coordination_store.read_index(index_path, "root")
     updated_ref = updated["records"]["assignments"][assignment["assignment_id"]]
     assert updated_ref["revision"] == 2
+    assert updated_ref["status"] == "complete"
     assert first_record.read_bytes() == first_bytes
     assert json.loads((index_path.parent / updated_ref["path"]).read_text())["status"] == "complete"
     assert updated["records"]["deliveries"][0]["record"] == assignment_ref
     assert updated["records"]["deliveries"][0]["ack"] is True
     assert [item["kind"] for item in updated["records"]["deliveries"]] == ["assignment", "result"]
+
+
+def test_acknowledged_open_work_survives_an_older_index(store):
+    # R006: an acknowledged assignment can still need a reply.
+    root, caller, assignment = store
+    path = root / "root" / "store.json"
+    index = coordination_store.read_index(path)
+    key = assignment["assignment_id"]
+    index["records"]["assignments"][key].pop("status", None)
+    delivery = index["records"]["deliveries"][0]
+    delivery["record"].pop("status", None)
+    delivery["ack"] = True
+    coordination_store.write_json(path, index)
+    assert coordination.poll(caller, None)["assignment_id"] == key
+    coordination.complete(caller, key, "Done")
+    assert coordination_store.read_index(path)["records"]["assignments"][key]["status"] == "complete"
 
 
 def test_record_write_failure_keeps_the_old_index_and_hides_partial_records(store, monkeypatch):

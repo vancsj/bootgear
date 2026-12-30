@@ -88,8 +88,8 @@ def finish(store: Store) -> None:
     slate = active_slate(store)
     if slate is None:
         clikit.refuse("no active coordination slate")
-    if any(item.get("slate") == slate["id"] and item["status"] == "open"
-           for item in store.state["assignments"].values()):
+    if any(item.get("slate") == slate["id"]
+           for item in coordination_store.open_assignments(store.state)):
         clikit.refuse("complete the active slate's assignments before finishing it")
     release_natives(store, slate)
     store.state["active_slate"] = None
@@ -258,7 +258,7 @@ def _pending(store: Store, acknowledge: str | None = None) -> Record | None:
         if not re.fullmatch(r"m[1-9][0-9]*(?:,m[1-9][0-9]*)*", acknowledge):
             clikit.refuse("poll --ack takes a message ID or comma-separated IDs such as m1,m2")
         identifiers = set(acknowledge.split(","))
-        items = [row for row in deliveries if row["body"]["message_id"] in identifiers]
+        items = [row for row in deliveries if row["message_id"] in identifiers]
         if len(items) != len(identifiers):
             clikit.refuse("message does not belong to the polling seat")
         for item in items:
@@ -414,7 +414,7 @@ def close_completion(store: Store, assignment: Record, message: str | None, work
         assignment["advisor_work"] = linked(store, store.seat)
     assignment.update(status="complete", reply=message)
     for delivery in store.state["deliveries"]:
-        if delivery["body"]["message_id"] == assignment["message_id"]:
+        if delivery["message_id"] == assignment["message_id"]:
             delivery["ack"] = True
             break
     if "slate" not in assignment or assignment["receiver_seat"] != "main" or message:

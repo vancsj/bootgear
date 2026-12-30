@@ -31,10 +31,12 @@ def seats(store: coordination.Store) -> coordination.Record:
             for name, entry in store.state["seats"].items()}
 
 
-def snapshot_key(store: coordination.Store) -> str:
-    return coordination._key(json.dumps({"slate": coordination.active_slate(store), "seats": seats(store),
-                                         "assignments": store.state["assignments"],
-                                         "deliveries": store.state["deliveries"]}, sort_keys=True))
+def snapshot_key(store: coordination.Store) -> tuple:
+    """Compare the committed versions, without serialising the work bodies."""
+    assert store.index is not None
+    records = store.index["records"]
+    return (records["slates"].get(store.index["active_slate"]), seats(store),
+            records["assignments"], records["deliveries"])
 
 
 @lru_cache(maxsize=32)

@@ -392,8 +392,7 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     participants = {}
     bindings = {}
     evidence_by_seat = {}
-    pending = {assignment["executor_seat"] for assignment in store.state["assignments"].values()
-               if assignment["status"] == "open"}
+    pending = {assignment["executor_seat"] for assignment in coordination_store.open_assignments(store.state)}
     pending.update(pending_seats or ())
     for seat, entry in store.state["seats"].items():
         identity = entry.get("occupant")
@@ -422,10 +421,7 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     if store.seat == "main" and main_identity:
         root_evidence = evidence_by_seat.get("main")
         query = root_evidence.get("status_query") if root_evidence else None
-        pending_work = {row["executor_seat"] for row in store.state["assignments"].values()
-                        if row["status"] == "open"}
-        pending_work.update(row["recipient"] for row in store.state["deliveries"] if not row["ack"])
-        pending_work.update(pending_seats or ())
+        pending_work = pending | {row["recipient"] for row in store.state["deliveries"] if not row["ack"]}
         unknown_native = [seat for seat, entry in store.state["seats"].items()
                           if seat in pending_work and entry.get("occupant")
                           and entry["occupant"].get("participant") and entry.get("mechanism") != "advisor"

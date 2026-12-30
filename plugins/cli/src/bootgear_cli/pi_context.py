@@ -108,13 +108,13 @@ def main() -> int:
             from bootgear_cli.pi_events import dispatch
             print(json.dumps(dispatch(payload)))
         else:
-            from bootgear_cli import coordination
+            from bootgear_cli import coordination, coordination_store
             caller = coordination.Caller.from_host_event(payload.get("participant"))
             try:
                 with coordination.transaction(caller) as store:
-                    assignments = [item["assignment_id"] for item in store.state["assignments"].values()
-                                   if item["executor_seat"] == store.seat and item["status"] == "open"]
-                    deliveries = [item["body"]["message_id"] for item in store.state["deliveries"]
+                    assignments = [item["assignment_id"] for item in coordination_store.open_assignments(store.state)
+                                   if item["executor_seat"] == store.seat]
+                    deliveries = [item["message_id"] for item in store.state["deliveries"]
                                   if item["recipient"] == store.seat and not item["ack"]]
                     print(json.dumps({"can_complete": not assignments and not deliveries,
                                       "assignments": assignments, "deliveries": deliveries}))

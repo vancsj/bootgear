@@ -238,9 +238,11 @@ def lookup(caller, kind: str, identifier: str, offset: int = 0, presentation: in
 def _lookup(store, kind, identifier, offset, presentation):
     active = coordination.active_slate(store)
     key = _generation(store)
-    offers = [assignment for assignment in store.state["assignments"].values()
-              if active and assignment.get("slate") == active["id"]
-              and assignment["executor_seat"] == store.seat and key in assignment.get("presentations", {})]
+
+    def visible(assignment):
+        return (assignment and active and assignment.get("slate") == active["id"]
+                and assignment["executor_seat"] == store.seat and key in assignment.get("presentations", {}))
+
     value = None
     if kind == "brief":
         if active and identifier == store.seat:
@@ -250,19 +252,19 @@ def _lookup(store, kind, identifier, offset, presentation):
     elif kind == "delivery":
         identifiers = identifier.split(",")
         messages = [row["body"] for row in store.state["deliveries"]
-                    if row["body"]["message_id"] in identifiers and row["body"]["kind"] in COMMUNICATION
+                    if row["message_id"] in identifiers and row["kind"] in COMMUNICATION
                     and row.get("paged_for", {}).get(store.seat) == store.state["seats"][store.seat]["generation"]]
         value = communication_batch(messages) if len(messages) == len(identifiers) else None
     elif kind == "report":
         value = active.get("reports", {}).get(key, {}).get(identifier) if active else None
     elif kind in {"work", "result"}:
-        assignment = next((row for row in offers if row["assignment_id"] == identifier), None)
+        assignment = store.state["assignments"].get(identifier)
         field = "presentations" if kind == "work" else "responses"
-        pages = assignment.get(field, {}).get(key, []) if assignment else []
+        pages = assignment.get(field, {}).get(key, []) if visible(assignment) else []
         if 0 <= presentation < len(pages):
             value = pages[presentation]
     else:
-        for assignment in offers:
+        for assignment in filter(visible, store.state["assignments"].values()):
             field = "definitions" if kind == "angle" else "items"
             matching = [row for row in assignment["work"].get(field, []) if row.get("id") == identifier]
             if matching:
@@ -299,8 +301,8 @@ def bounded_report(caller, data):
     if len(_text(data).encode()) <= 10500:
         return data
     with coordination.transaction(caller) as store:
-        deliveries = [row for row in store.state["deliveries"] if row["body"] in data.get("messages", [data])
-                         and row["body"]["kind"] in COMMUNICATION
+        deliveries = [row for row in store.state["deliveries"] if row["kind"] in COMMUNICATION
+                         and row["body"] in data.get("messages", [data])
                          and (row["recipient"] == store.seat or row["body"].get("sender_seat") == store.seat
                               or row["body"].get("seat") == store.seat)]
         if deliveries:

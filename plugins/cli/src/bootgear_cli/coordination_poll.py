@@ -5,10 +5,40 @@ from __future__ import annotations
 import threading
 import time
 from types import TracebackType
-from typing import Self
+from typing import NamedTuple, Self
 from uuid import uuid4
 
 from bootgear_cli import clikit, coordination, participant_evidence
+
+
+class WaitKey(NamedTuple):
+    index_version: coordination.Record
+    active_slate: str | None
+    slate: coordination.Record | None
+    participants: list
+
+
+def wait_key(caller: coordination.Caller) -> WaitKey:
+    """Sample before polling so a concurrent publication cannot hide a wakeup."""
+    from bootgear_cli import coordination_discovery
+
+    path = coordination._state_path(caller)
+    version = coordination_discovery._fingerprint(path)
+    index = coordination.coordination_store.read_index(path, path.parent.name)
+    slate = None
+    if active := index["active_slate"]:
+        try:
+            slate = coordination_discovery._fingerprint(path.parent / "slates" / f"{active}.jsonl")
+        except FileNotFoundError:
+            pass
+    # A pulse changes timestamps even while both seats stay idle.
+    participants = []
+    now = time.time()
+    for seat in index["seats"].values():
+        status, evidence = participant_evidence._load_status(path.parent, seat["occupant"], seat["generation"], now)
+        participants.append((status["liveness"], status["activeness"], status.get("native_check_at"),
+                             status.get("diagnostic"), (evidence or {}).get("status_query")))
+    return WaitKey(version, active, slate, participants)
 
 
 def valid(store: coordination.Store, _deadline: float) -> tuple[bool, str]:

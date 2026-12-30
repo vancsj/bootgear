@@ -372,6 +372,21 @@ def test_named_init_without_standalone_options_uses_coordination(run: Run) -> No
     assert run.call("status", "sample-review", route=CONVERGE)["slate"] == "sample-review"
 
 
+def test_finish_skips_closed_assignment_bodies(run: Run, monkeypatch) -> None:
+    # R004, R006: check the readiness guard with real committed work.
+    from bootgear_cli import coordination, coordination_store
+    from converge import coordination_commands, ledger
+
+    name = run.slate_one("finding", ())
+    store = coordination.observe(coordination.Caller(run.root, "main-a", run.host, None))
+    assert store and store.state["assignments"]
+    active = coordination.active_slate(store)
+    assert active
+    slate = ledger.read(ledger.slate_path(store.path / "slates", name), name, workflow=active["workflow"])
+    monkeypatch.setattr(coordination_store, "_read_ref", lambda *_: pytest.fail("read closed assignment"))
+    assert not coordination_commands.finish_problems(store, active, slate)
+
+
 def test_status_shows_finish_readiness_and_finish_refusal_gives_recovery(run: Run) -> None:
     run.slate_one("finding", (), cut=False)
     assert run.call("status", route=CONVERGE)["finish_ready"] is False

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, NoReturn
 
-from bootgear_cli import clikit, coordination, coordination_cli
+from bootgear_cli import clikit, coordination, coordination_cli, coordination_store
 
 from . import (
     act_batch,
@@ -247,8 +247,7 @@ def finish_problems(store: coordination.Store, active: dict[str, Any], slate: Sl
         problems.append("finish claim work and run cutoff before finishing the slate")
     if active.get("advisor_required") and (missing := uncovered_advisors(store, active)):
         problems.append(f"this task requires an external advisor on: {', '.join(missing)}")
-    if any(item.get("slate") == active["id"] and item["status"] == "open"
-           for item in store.state["assignments"].values()):
+    if any(item.get("slate") == active["id"] for item in coordination_store.open_assignments(store.state)):
         problems.append("complete the active slate's assignments before finishing it")
     return [*problems, *(review_evidence.problems(slate) if coverage else [])]
 

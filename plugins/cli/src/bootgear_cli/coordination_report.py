@@ -9,13 +9,14 @@ from bootgear_cli import (
     clikit,
     coordination,
     coordination_discovery,
+    coordination_store,
     participant_evidence,
 )
 
 
 def active(store: coordination.Store) -> bool:
-    return bool(coordination.joining(store) or store.state["active_slate"] or any(row["status"] == "open"
-                for row in store.state["assignments"].values())
+    return bool(coordination.joining(store) or store.state["active_slate"] or any(
+                coordination_store.open_assignments(store.state))
                 or any(not row["ack"] for row in store.state["deliveries"]))
 
 
@@ -28,10 +29,9 @@ def _work(store: coordination.Store, ready: list[coordination.Record]) -> dict[s
     result: dict[str, list[str]] = {}
     for row in ready:
         result.setdefault(row["seat"], []).extend(row["subjects"])
-    for assignment in store.state["assignments"].values():
-        if assignment["status"] == "open":
-            result.setdefault(assignment["executor_seat"], []).append(
-                f"{assignment['assignment_id']}: {assignment.get('message') or assignment.get('work', {}).get('phase', 'work')}")
+    for assignment in coordination_store.open_assignments(store.state):
+        result.setdefault(assignment["executor_seat"], []).append(
+            f"{assignment['assignment_id']}: {assignment.get('message') or assignment.get('work', {}).get('phase', 'work')}")
     for row in store.state["deliveries"]:
         if not row["ack"]:
             result.setdefault(row["recipient"], []).append(
@@ -54,8 +54,8 @@ def _may_reply(store: coordination.Store) -> bool:
     """An outer worker can send a result. A retained reviewer waits for a request."""
     pending: set[str] = set()
     for row in store.state["deliveries"]:
-        body = row["body"]
-        if body["kind"] == "message":
+        if row["kind"] == "message":
+            body = row["body"]
             if body["sender_seat"] == "main":
                 pending.add(row["recipient"])
             elif row["recipient"] == "main":

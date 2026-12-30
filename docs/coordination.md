@@ -10,12 +10,17 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 - The store is the directory `<root>/<shared host ID>`. An external participant gets a link under its own host ID.
 - The index `store.json` is small. It holds seats, request keys, ID counters, the active slate, the stopped map, and record references.
 - Records are assignments, deliveries, and slates. A change writes a new revision. A revision never changes.
+- Each assignment reference carries its status. Older references require a record read until publication supplies the status.
+- Workers load record bodies on demand. Acknowledging a delivery does not set the assignment status.
 - Participant evidence is kept apart from the index. Liveness data never changes the index.
 - A writer saves new record revisions first. Then it replaces the index in one atomic step. A failed write leaves the old index in place.
 - Locks have a bounded wait. A busy store refuses the command.
   The root lock covers init and join. The store lock covers each index change. Each evidence file has its own lock.
 - Status readers take no store lock. The planner runs outside the store lock. If verified inputs change during planning, discovery, or report publication, poll returns `retry`.
   The requester wait repeats poll while time remains. Stable-input failures keep their diagnostics.
+- Waiting polls check the index, active slate and participant evidence every quarter second. They check queued input when available.
+  They repeat the full check on change, on retry or at the deadline.
+  They also check every second with an active planner and every three seconds otherwise.
 
 ## Seats and participants
 

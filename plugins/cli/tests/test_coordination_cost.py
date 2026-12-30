@@ -24,6 +24,137 @@ __all__ = ["coordination"]
 
 
 @include_pi
+def test_idle_waits_leave_history_and_lock_alone(coordination, monkeypatch):
+    # R004, R006: interleave two waiting seats and a third command without racing a timer.
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, coordination_store, coordination_workflow
+
+    root, call, host = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "reader", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    main = api.Caller(root, "main-a", host, None)
+    with api.transaction(main) as store:
+        for _ in range(40):
+            summary = api._assign_from_plan(store, "main", "main", "past work")
+            item = store.state["assignments"][summary["assignment_id"]]
+            item.update(status="complete", reply=None)
+            store.state["deliveries"][-1]["ack"] = True
+        pending = api.reserve(store, "worker", "finder")
+        api.launched(store, pending["invitation"])
+
+    transactions = []
+    reads = []
+    read = coordination_store.read_json
+    clock = SimpleNamespace(now=0)
+
+    def counted(path):
+        if "records" in path.parts:
+            reads.append(path)
+        return read(path)
+
+    def transaction(*args, **kwargs):
+        transactions.append(clock.now)
+        return api.transaction(*args, **kwargs)
+
+    def tick(seconds):
+        clock.now += seconds
+        if clock.now == 0.25:
+            call("advisor-a", "poll", "--wait", "1", in_process_wait=True)
+        elif clock.now == 0.5:
+            with api.transaction(main, timeout=0) as store:
+                api.heartbeat(store)
+
+    monkeypatch.setattr(coordination_store, "read_json", counted)
+    monkeypatch.setattr(coordination_workflow, "transaction", transaction)
+    monkeypatch.setattr(coordination_cli, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=tick))
+    assert call("main-a", "poll", "--wait", "2", in_process_wait=True)["status"] == "joining"
+    assert not [t for t in transactions if 0.25 < t < 1.25 or 1.25 < t < 2]
+    assert not reads
+
+    from bootgear_cli import clikit, coordination_delivery, pi_context
+
+    with pytest.raises(clikit.Refusal):
+        coordination_delivery.lookup(main, "delivery", "m1")
+    assert not reads
+    if host == "pi":
+        import sys
+
+        monkeypatch.setattr(api.Caller, "from_host_event", lambda _: main)
+        monkeypatch.setattr(sys, "argv", ["pi-context", "obligations"])
+        monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b"{}")))
+        assert pi_context.main() == 0
+        assert not reads
+
+
+@include_pi
+@pytest.mark.parametrize("advisor", [False, True])
+def test_wait_wakes_for_a_planner_dependency(coordination, monkeypatch, advisor):
+    # R006: planner dependencies can change without an index or slate write.
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, coordination_discovery
+
+    root, call, host = coordination
+    call("main-a", "init")
+    caller = api.Caller(root, "main-a", host, None)
+    with api.transaction(caller) as store:
+        api.activate(store, "review", "example", "plan")
+    signal = caller.path / "ready"
+    if advisor:
+        invitation = call("main-a", "reserve", "reader", "advisor")["invitation"]
+        call("advisor-a", "join", invitation)
+        with api.transaction(caller) as store:
+            store.state["slates"]["review"]["roster"] = {"reader": "advisor"}
+    signal.write_text("no")
+    elapsed = 0.0
+
+    def planner(request, timeout):
+        if request.get("discover"):
+            return {"state": "working", "ready": [], "dependencies": [
+                {"path": signal.name, "fingerprint": coordination_discovery._fingerprint(signal)}]}
+        if signal.read_text() == "yes":
+            return {"batch": "ready", "receiver": "main", "message": "Check", "work": {
+                "phase": "find", "actions": [{"input": {"action": "find-run"}}]}}
+        return None
+
+    def tick(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        if elapsed == 0.5:
+            signal.write_text("yes")
+
+    monkeypatch.setattr(api, "_planner", planner)
+    monkeypatch.setattr(coordination_discovery, "_provider", lambda _: {})
+    monkeypatch.setattr(coordination_cli, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=tick))
+    session = "advisor-a" if advisor else "main-a"
+    assert call(session, "poll", "--wait", "10", in_process_wait=True)["kind"] == "assignment"
+    assert elapsed <= 1
+
+
+@include_pi
+def test_wait_picks_up_new_delivery_before_timed_refresh(coordination, monkeypatch):
+    # R006: the store changes independently between two wait ticks.
+    from bootgear_cli import coordination_cli
+
+    _, call, _ = coordination
+    call("main-a", "init")
+    invitation = call("main-a", "reserve", "reader", "advisor")["invitation"]
+    call("advisor-a", "join", invitation)
+    elapsed = 0.0
+
+    def tick(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        if elapsed == 0.5:
+            call("main-a", "send", "reader", "Check the new work")
+
+    monkeypatch.setattr(coordination_cli, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=tick))
+    result = call("advisor-a", "poll", "--wait", "10", in_process_wait=True)
+    assert result["message"] == "Check the new work"
+    assert elapsed <= 1
+
+
+@include_pi
 def test_unread_batch_ack_preserves_late_messages_and_rejects_foreign_ids(coordination):
     root, call, _ = coordination
     call("main-a", "init")

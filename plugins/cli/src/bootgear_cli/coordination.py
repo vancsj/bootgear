@@ -10,7 +10,6 @@ import shlex
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -145,6 +144,7 @@ class Store:
     path: Path
     state: Record
     seat: str
+    index: Record | None = None
 
     def require_main(self) -> None:
         if self.seat != "main":
@@ -157,12 +157,13 @@ class Store:
 
     def delivery(self, recipient: str, kind: str, body: Record) -> Record:
         item = {"message_id": f"m{self.next_number('next_message')}", "kind": kind, **body}
-        self.state["deliveries"].append({"recipient": recipient, "body": item, "ack": False})
+        self.state["deliveries"].append({"recipient": recipient, "body": item, "ack": False,
+                                         "message_id": item["message_id"], "kind": kind})
         return item
 
     def open_assignment(self) -> Record | None:
-        return next((item for item in self.state["assignments"].values()
-                     if item["executor_seat"] == self.seat and item["status"] == "open"), None)
+        return next((item for item in coordination_store.open_assignments(self.state)
+                     if item["executor_seat"] == self.seat), None)
 
 
 class Stopped(RuntimeError):
@@ -189,7 +190,7 @@ def observe(caller: Caller) -> Store | None:
     index = coordination_store.read_index(record, record.parent.name)
     state = coordination_store.load_state(record.parent, index)
     seat = _occupant_seat(state, caller)
-    return Store(record.parent, state, seat) if seat is not None else None
+    return Store(record.parent, state, seat, index) if seat is not None else None
 
 
 def _raise_if_stopped(state: Record, caller: Caller) -> None:
@@ -213,11 +214,10 @@ def transaction(caller: Caller, timeout: float = DEFAULT_TIMEOUT, *,
                     raise clikit.Refusal("participant has no seat after release or replacement.",
                                          next_step="Stop this turn. Main handles recovery.")
                 clikit.refuse(NO_SEAT)
-            previous = deepcopy(state)
-            store = Store(record.parent, state, seat)
+            store = Store(record.parent, state, seat, index)
             yield store
-            if state != previous:
-                updated = coordination_store.publish(record.parent, index, previous, state)
+            updated = coordination_store.publish(record.parent, index, state)
+            if updated != index:
                 _write(record, updated)
     except _StoreBusy:
         if accept_stopped:
@@ -351,7 +351,6 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
                 clikit.refuse(f"seat is live: {seat}")
             if time.time() < observation["restart_until"]:
                 clikit.refuse(f"seat is in restart grace: {seat}")
-        before = deepcopy(state)
         record = _seat(current["role"], invitation=_invitation(Store(snapshot.path, state, "main")))
         record["generation"] = generation + 1
         if occupant:
@@ -369,7 +368,7 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
             from bootgear_cli.coordination_delivery import native_brief
 
             result.update(native_brief(Store(snapshot.path, state, "main"), seat, result["invitation"]))
-        updated = coordination_store.publish(snapshot.path, index, before, state)
+        updated = coordination_store.publish(snapshot.path, index, state)
         _write(record_path, updated)
     return result
 
@@ -433,7 +432,6 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
         state_path = path / "store.json"
         index = coordination_store.read_index(state_path, path.name)
         state = coordination_store.load_state(path, index)
-        previous = deepcopy(state)
         identity = caller.identity()
         for seat, record in state["seats"].items():
             if record["occupant"] == identity:
@@ -459,15 +457,15 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                 record["bound_invitation"] = key
                 record.update(occupant=identity, invitation=None, generation=record["generation"] + 1)
                 state.setdefault("stopped", {}).pop(_identity_key(identity), None)
-                for assignment in state["assignments"].values():
-                    if assignment["executor_seat"] == seat and assignment["status"] == "open":
+                for assignment in coordination_store.open_assignments(state):
+                    if assignment["executor_seat"] == seat:
                         assignment["progress_at"] = now
                 from bootgear_cli.coordination_delivery import role_brief
 
                 prompt = role_brief(Store(path, state, seat), seat)
                 linked = _link(caller, path)
                 try:
-                    updated = coordination_store.publish(path, index, previous, state)
+                    updated = coordination_store.publish(path, index, state)
                     _write(state_path, updated)
                 except OSError:
                     if linked:
@@ -531,8 +529,8 @@ def _idle_exit(store: Store) -> Record | None:
                        if isinstance(value, (int, float))), default=None)
     if last_active is None or time.time() <= last_active + RESTART_GRACE:
         return None
-    if any(item["status"] == "open" and store.seat in (item["executor_seat"], item["receiver_seat"])
-           for item in store.state["assignments"].values()):
+    if any(store.seat in (item["executor_seat"], item["receiver_seat"])
+           for item in coordination_store.open_assignments(store.state)):
         return None
     _stop(store, store.seat)
     return {"status": "stopped", "seat": store.seat}
