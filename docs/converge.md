@@ -172,8 +172,8 @@ The effective config has these sections:
 - `steps`: switches for escalate, gap hunt, and the cut phases.
 - `parallelism`: worker counts for finder, r1, and r2. Each count has the ceiling `max_workers`.
   The gap hunter is one worker.
-- `finder_routing`: a default model profile and groups of lenses with their own profile and workers.
-  Init refuses a routing that exceeds the finder worker budget.
+- `finder_routing`: a default profile with optional [review stage profiles](configuration.md#finder-profiles-by-stage) or lens groups.
+  Each group sets its own profile and workers. Init refuses routing that exceeds the finder budget.
 - `native_profiles`: model profiles for r1, r2, gap-hunter, and cutter. They apply to native-subagent seats only.
   The `r2` profile does not apply to the gap hunter.
   On Claude Code, the built-in layer sets `gap-hunter` and `cutter` to `opus` at effort `high`.

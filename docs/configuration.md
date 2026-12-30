@@ -29,6 +29,25 @@ A standard lists `severities:` and `cutoff:`, then one heading for each rule: `#
 
 Most YAML settings have layers: defaults, user, project, then an optional task file. A later layer wins. Mappings merge, and lists and single values replace the earlier value. `converge.yaml` can also append to a rule list.
 
+### Finder profiles by stage
+
+In `converge.yaml`, `finder_routing` requires a `default` profile. Optional `spec` and `code` profiles select the finder for each review stage.
+Each profile uses the host’s model ID and effort. This example uses one Claude Code finder.
+
+```yaml
+parallelism: {finder: 1}
+finder_routing:
+  default: {model: sonnet, effort: medium}
+  spec: {model: opus, effort: high}
+  code: {model: sonnet, effort: high}
+```
+
+A stage profile covers every lens, including `claims`. A stage without a profile uses `default`.
+Direct calls without a stage also use `default`.
+Layers merge profile fields by key. The merged profiles must include both `model` and `effort`.
+Stage profiles and nonempty lens `groups` cannot coexist. A later layer can clear inherited groups with `groups: []`.
+With stage profiles, `config resolve` and the finder seat list show both effective profiles.
+
 ## Project skills
 
 A project skill can replace `spec`, `test` or `review`.

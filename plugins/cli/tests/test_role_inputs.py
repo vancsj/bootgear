@@ -11,7 +11,7 @@ from .test_coordination_act import CONVERGE, FILE, RUN, pick
 __all__ = ["coordination"]
 
 
-def open_review(fixture, *, stage="code", file_request=False, crlf=False, **scope):
+def open_review(fixture, *, stage="code", file_request=False, crlf=False, routing=None, mode="finding", **scope):
     root, call, _ = fixture
     folder = root.parent
     artifact = folder / "sample.txt"
@@ -25,7 +25,8 @@ def open_review(fixture, *, stage="code", file_request=False, crlf=False, **scop
                                      "limits": ["Read only."], "finder_paths": [str(private)], **scope}))
     config = folder / "config.yaml"
     config.write_text("steps: {cut: none, escalate: false, gap_hunt: false}\n"
-                      "parallelism: {max_workers: 6}\n")
+                      "parallelism: {finder: 1, max_workers: 6}\n"
+                      + ("finder_routing: " + json.dumps(routing) + "\n" if routing else ""))
     angles = folder / "angles.yaml"
     angles.write_text("- {id: caller, tag: find, tell: caller, asks: caller}\n")
     request = folder / "request.txt"
@@ -34,7 +35,7 @@ def open_review(fixture, *, stage="code", file_request=False, crlf=False, **scop
     opened = call("main-a", "init", "--lenses", "example", "--angles", str(angles),
                   "--config", str(config), "--artifact", str(artifact), "--advisor-brief", str(brief),
                   *( ("--request-file", str(request)) if file_request else ("--request", request.read_text()) ),
-                  route=CONVERGE)
+                  *(("--mode", mode) if mode != "finding" else ()), route=CONVERGE)
     seats = {row["seat"]: row for row in opened["participants"]}
     return call, opened, seats, artifact, private, request
 
@@ -168,3 +169,39 @@ def test_new_occupant_gets_rules_and_request_again(coordination, command):
     assert incoming["work"]["definitions"] == initial["work"]["definitions"]
     assert "request" not in call("main-a", "poll", participant="replacement")["work"]
     call("main-a", "lookup", "work", initial["assignment_id"], participant="finder", error="participant has no seat")
+
+
+@include_pi
+@pytest.mark.parametrize("stage", ["spec", "code"])
+@pytest.mark.parametrize("mode", ["finding", "both"])
+def test_stage_finder_profiles_are_selected_and_shown_on_each_pass(coordination, stage, mode):
+    root, _, host = coordination
+    names = {"claude": ("haiku", "opus", "sonnet"),
+             "codex": ("gpt-5.6-luna", "gpt-6.3-astra", "gpt-6.2-sol"),
+             "pi": ("fixture/default", "fixture/spec", "fixture/code")}[host]
+    routing = {key: {"model": model, "effort": "medium" if key == "code" else "high"}
+               for key, model in zip(("default", "spec", "code"), names, strict=True)}
+    call, first, _, _, _, _ = open_review(coordination, stage=stage, mode=mode, routing=routing)
+    expected = {key: {"host": host, **routing[key]} for key in ("spec", "code")}
+    for visit in (1, 2):
+        opened = first if visit == 1 else call(
+            "main-a", "init", "--lenses", "example", "--mode", mode, "--pass", str(visit),
+            "--angles", str(root.parent / "angles.yaml"), "--config", str(root.parent / "config.yaml"),
+            "--artifact", str(root.parent / "sample.txt"), "--advisor-brief", str(root.parent / "scope.yaml"),
+            "--request", "Return the supplied value.", route=CONVERGE)
+        finders = [member for member in opened["participants"] if member["role"] == "finder"]
+        assert len(finders) == 1
+        assert finders[0]["profile"] == expected[stage]
+        assert finders[0]["stage_profiles"] == expected
+        initial = json.loads((root / "main-a" / "slates" / f"{opened['slate']}.jsonl").read_text().splitlines()[0])
+        assert initial["config"]["finder_routing"] == {"default": routing[stage]}
+        call("main-a", "join", finders[0]["invitation"], participant=f"finder-{visit}")
+        work = call("main-a", "poll", participant=f"finder-{visit}")
+        expected_lenses = {"example", "claims"} if mode == "both" else {"example"}
+        assert {row["lens"] for row in work["work"]["coordinates"] if "find-run" in row["actions"]} == expected_lenses
+        call("main-a", "abort", "--reason", "Start the next review pass.", route=CONVERGE)
+    prose = call("main-a", "init", "--lenses", "example", "--mode", mode,
+                 "--angles", str(root.parent / "angles.yaml"), "--config", str(root.parent / "config.yaml"),
+                 "--artifact", str(root.parent / "sample.txt"), "--advisor-brief", str(root.parent / "scope.yaml"),
+                 route=CONVERGE, prose=True)
+    assert all(profile["model"] in prose for profile in expected.values())

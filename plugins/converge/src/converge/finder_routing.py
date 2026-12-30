@@ -13,6 +13,7 @@ EFFORTS = {
 }
 CLAUDE_MODELS = ("haiku", "sonnet", "opus")
 PROFILE_FIELDS = ("model", "effort")
+STAGES = ("spec", "code")
 # The seats that take a `native_profiles` entry.
 NATIVE_SEATS = ("r1", "r2", GAP_HUNTER, "cutter")
 Pair = tuple[str, str]
@@ -54,13 +55,15 @@ def validate(value: Any, host: str, where: str, *, complete: bool) -> list[str]:
     if not isinstance(host, str) or host not in EFFORTS:
         return [f"{where}: expected a Claude, Codex or Pi host; got {host!r}"]
     problems: list[str] = []
-    if not _mapping(value, ("default", "groups"), where, problems, complete=False):
+    if not _mapping(value, ("default", "groups", *STAGES), where, problems, complete=False):
         return problems
-    if "default" in value:
-        profile = value["default"]
-        if _mapping(profile, PROFILE_FIELDS, f"{where}.default", problems, complete=complete):
-            _profile(profile, host, f"{where}.default", problems)
-    elif complete:
+    for name in ("default", *STAGES):
+        if name in value:
+            profile = value[name]
+            location = f"{where}.{name}"
+            if _mapping(profile, PROFILE_FIELDS, location, problems, complete=complete):
+                _profile(profile, host, location, problems)
+    if "default" not in value and complete:
         problems.append(f"{where}.default is missing")
     groups = value.get("groups", [])
     if not isinstance(groups, list):

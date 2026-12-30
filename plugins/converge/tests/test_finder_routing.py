@@ -47,6 +47,61 @@ def test_routed_finders_use_the_saved_host_policy(cv: Converge) -> None:
     assert workers["finder-3"]["assignment"]["find"] == [["correctness", "broken-write"]]
 
 
+def test_stage_profiles_merge_across_layers_and_direct_use_keeps_default(cv: Converge) -> None:
+    policy = _policy()
+    routing = policy["finder_routing"]
+    fallback = routing["default"]
+    spec = {**fallback, "model": routing["groups"][0]["model"]}
+    user = cv.home / f".{HOST}" / "converge.yaml"
+    user.parent.mkdir(exist_ok=True)
+    user.write_text(json.dumps({"finder_routing": {"default": fallback, "spec": spec}}))
+    project = cv.project / ".bootgear" / "config" / "converge.yaml"
+    project.parent.mkdir(parents=True)
+    project.write_text("finder_routing: {spec: {effort: low}}\n")
+    task = cv.root / "task.yaml"
+    task.write_text("finder_routing: {spec: {effort: high}}\n")
+    args = ("config", "resolve", "--project-root", str(cv.project))
+    merged = json.loads(cv(*args, "--json").stdout)["effective"]["finder_routing"]
+    assert merged["spec"] == {**spec, "effort": "low"} and merged["code"] == fallback
+    resolved = json.loads(cv(*args, "--config", str(task), "--prose").stdout)["effective"]["finder_routing"]
+    assert resolved["spec"] == {**spec, "effort": "high"} and resolved["code"] == fallback
+    cv.init("s1", "correctness", MAIN, "--mode", "both", "--config", str(task))
+    assert _finders(cv)["finder"]["profile"] == {"host": HOST, **fallback}
+    assert cv.events()[0]["config"]["finder_routing"] == {"default": fallback}
+
+
+def test_stage_group_conflict_lists_routing_files_before_writes(cv: Converge) -> None:
+    policy = _policy()["finder_routing"]
+    user = cv.home / f".{HOST}" / "converge.yaml"
+    user.parent.mkdir(exist_ok=True)
+    user.write_text(json.dumps({"finder_routing": {"default": policy["default"]}}))
+    project = cv.project / ".bootgear" / "config" / "converge.yaml"
+    project.parent.mkdir(parents=True)
+    project.write_text(json.dumps({"finder_routing": {"groups": policy["groups"]}}))
+    task = cv.root / "task.yaml"
+    task.write_text(json.dumps({"finder_routing": {"code": policy["default"]}}))
+    error = cv.refused("init", "s1", "--as", MAIN, "--lenses", "correctness", "--config", str(task),
+                       "--project-root", str(cv.project), "--angles", str(cv.angles))
+    assert all(error.count(str(path)) == 1 for path in (user, project, task)), error
+    assert not cv.path().exists()
+    task.write_text(json.dumps({"finder_routing": {"groups": [], "code": policy["default"]}}))
+    cv.init("s1", "correctness", MAIN, "--config", str(task))
+    assert list(_finders(cv)) == ["finder"]
+
+
+def test_stage_profile_refusals_identify_invalid_fields(cv: Converge) -> None:
+    fallback = _policy()["finder_routing"]["default"]
+    path = cv.root / "task.yaml"
+    for overrides, fields in [
+        ({"specs": fallback, "spec": {"model": "-bad", "effort": "invalid"}}, ("specs", "spec.model", "spec.effort")),
+        ({"code": {"effort": "high"}}, ("code.model",)),
+        ({"spec": None}, ("finder_routing.spec",)),
+    ]:
+        path.write_text(json.dumps({"finder_routing": {"default": fallback, **overrides}}))
+        error = cv("config", "resolve", "--project-root", str(cv.project), "--config", str(path), code=2).stderr
+        assert all(field in error for field in fields), error
+
+
 def test_report_rules_extend_the_task_configuration(cv: Converge) -> None:
     task = cv.root / "rules.yaml"
     task.write_text("parallelism: {finder: 3, r1: 3, r2: 1}\ncutoff: {report_rules: [R004]}\n")

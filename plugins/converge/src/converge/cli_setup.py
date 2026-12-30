@@ -19,6 +19,7 @@ from . import angles as angles_mod
 from . import (
     assignments,
     correction,
+    finder_routing,
     ledger,
     model,
     native_profiles,
@@ -307,6 +308,12 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         selected_scope = role_inputs.scope(args.artifact, args.advisor_brief)
     except ledger.LedgerError as error:
         _refuse(error.problems)
+    host = os.environ.get("BOOTGEAR_HOST", "claude")
+    routing = effective.get("finder_routing")
+    stage_profiles = None
+    if routing and any(stage in routing for stage in finder_routing.STAGES):
+        stage_profiles = {stage: {"host": host, **routing[stage]} for stage in finder_routing.STAGES}
+        effective["finder_routing"] = {"default": routing.get(selected_scope["stage"], routing["default"])}
     launch_argvs = _launch_argvs(seat_fields.get("advisor", {})) if store is not None else {}
     report_rules = effective["cutoff"]["report_rules"]
     for rule in args.report_rule:
@@ -342,15 +349,13 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         event["coordinated"] = True
     if task_config is not None:
         event["task_config"] = str(task_config.resolve())
-    if effective.get("finder_routing") is not None:
-        host = os.environ.get("BOOTGEAR_HOST", "claude")
+    if routing is not None:
         initial = Slate(args.slate, mode=args.mode, lenses=lenses, angles=rows, config=effective)
         plan = assignments.finder_plan(initial, host)
         if plan.problems:
             _refuse(plan.problems, "finder capacity")
+    if routing is not None or effective.get("native_profiles"):
         event["native_host"] = host
-    if effective.get("finder_routing") is not None or effective.get("native_profiles"):
-        event["native_host"] = os.environ.get("BOOTGEAR_HOST", "claude")
     if args.review_pass is not None:
         event["pass"] = args.review_pass
     event.update(seat_fields)
@@ -391,6 +396,8 @@ def _init(args: argparse.Namespace, store: coordination.Store | None = None) -> 
         if event.get("request"):
             active["role_inputs"].update(inventory_briefs)
         for member in participants:
+            if stage_profiles is not None and member["role"] == "finder":
+                member["stage_profiles"] = stage_profiles
             if member["mechanism"] != "advisor" and member.get("invitation"):
                 member.update(coordination_delivery.native_brief(store, member["seat"], member["invitation"]))
     path = _path(args)

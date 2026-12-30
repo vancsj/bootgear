@@ -31,7 +31,8 @@ Use `<gear> --host <host> converge converge` for the slate.
 Initialize the store once. Use `poll` to resume an active slate.
 For each new visit, run Converge `init` with the selected mode, lenses and angles.
 Pass the current Engine settlement or approved standalone launcher settings with `--settlement`.
-Before standalone approval, show effective worker counts and launchers. Keep the approved settings with the task.
+Before standalone approval, show effective worker counts, launchers and any resolved finder profiles for both stages.
+Keep the approved settings with the task.
 Use the approved task `converge.yaml` with `--config` on every visit and retry. Report advisor gaps.
 Use `finding` for defects, `claim` for assertions alone and `both` for defects and assertions.
 Supply lenses except in claim mode. Gear adds the reserved `claims` lens.

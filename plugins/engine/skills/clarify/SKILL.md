@@ -211,6 +211,7 @@ At call time, use the domain skill's public selection contract.
 Check required CLIs and the advisor skill without launching or pairing. Report real errors. Use the host requirements below.
 Use Converge `config resolve` at the review project before launcher approval.
 Include the approved task `converge.yaml` if the task folder has one. Show effective finder, r1, and r2 counts.
+For stage routing, show the resolved spec and code finder models and efforts beside those counts before sign-off.
 Save an approved task config as `converge.yaml` in the settled task folder for both review stages.
 Resolve `converge-seats` without a task config. Offer only available roles among independent reviewer, adversarial reviewer, refuter, and gap hunter.
 Recommend adversarial reviewer and gap hunter, or adversarial reviewer alone when `gap-hunter` resolves to `native_subagent`.

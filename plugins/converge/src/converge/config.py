@@ -56,7 +56,7 @@ SCHEMA = {
     "angles": ("files", "disable"),
     "steps": ("escalate", "gap_hunt", "cut"),
     "parallelism": tuple(model.DEFAULT_PARALLELISM),
-    "finder_routing": ("default", "groups"),
+    "finder_routing": ("default", "groups", *finder_routing.STAGES),
     "native_profiles": finder_routing.NATIVE_SEATS,
 }
 # When the cutter rates: before the attack, after it, both, or never.
@@ -306,6 +306,7 @@ def resolve(project_root: Path, task_path: Path | None,
     if os.environ.get("BOOTGEAR_HOST", "claude") == "claude":
         effective["native_profiles"] = copy.deepcopy(CLAUDE_NATIVE_PROFILES)
     sources = []
+    routing_paths: list[str] = []
     for layer in LAYER_NAMES:
         path = paths[layer]
         if path is None:
@@ -324,11 +325,22 @@ def resolve(project_root: Path, task_path: Path | None,
         problems.extend(layer_problems)
         if not layer_problems:
             effective = _merge(effective, value)
+            if "finder_routing" in value:
+                routing_paths.append(str(path))
         sources.append({"layer": layer, "path": str(path), "present": present})
+    routing = effective.get("finder_routing")
+    staged = routing and any(stage in routing for stage in finder_routing.STAGES)
     if not problems:
         problems.extend(validate_config(effective, "effective", complete=True))
+        if staged and routing.get("groups"):
+            files = ", ".join(dict.fromkeys(routing_paths))
+            problems.append(f"finder_routing.groups conflicts with stage profiles. Check {files}. "
+                            "Set groups: [] or remove the stage profiles.")
     if problems:
         raise ConfigError(problems)
+    if staged:
+        for stage in finder_routing.STAGES:
+            routing.setdefault(stage, copy.deepcopy(routing["default"]))
     return {"project_root": str(project_root), "sources": sources, "effective": effective}
 
 
