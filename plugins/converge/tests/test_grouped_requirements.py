@@ -82,7 +82,8 @@ def submit(run: Run, seat, work, payload=None, *, file=False, angle=None, marker
 
 
 def compare(run: Run, *, missing=(), seat="r1"):
-    return write(run, seat, {"comparison": {"missing": list(missing), "check": "Read request against every quote.",
+    shown = run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]
+    return write(run, seat, {"comparison": {"inventory": shown["inventory"], "missing": list(missing), "check": "Read request against every quote.",
                                            "result": "Compared all source requirements."}})
 
 
@@ -318,3 +319,120 @@ def test_new_quote_invalidates_the_fixed_reader_comparison(run: Run):
     assert run.ledger(result["slate"]) == before
     write(run, "finder", {"complete": True})
     assert not expanded(run)[1]["inventory_compared"]
+
+
+@pytest.mark.parametrize("host", ["claude", "codex", "pi"])
+def test_direct_comparison_binds_the_shown_inventory(cv, host):
+    cv.init("s1", "example", "orch", "--request", "Keep zero. Keep one.")
+    path = cv.root / "evidence.json"
+    def record(value, actor="finder", code=0):
+        path.write_text(json.dumps({"requirements": value}))
+        return cv(*cv.with_dir("review-check", "s1", "--as", actor, "--input", str(path)), code=code,
+                  env={"BOOTGEAR_HOST": host})
+    record(evidence(QUOTES[:1], passed=["Q1"], complete=True))
+    shown = json.loads(cv(*cv.with_dir("review-check", "s1", "--as", "r1", "--show", "--json"),
+                          env={"BOOTGEAR_HOST": host}).stdout)["requirements"]
+    assert shown.get("inventory")
+    record(evidence(QUOTES[1:2], passed=["Q1"], complete=True))
+    audit = {"missing": [], "check": "Read shown inventory.", "result": "All duties listed."}
+    before = cv.path().read_bytes()
+    record({"comparison": audit}, "r1", code=2)
+    assert cv.path().read_bytes() == before
+    audit["inventory"] = shown["inventory"]
+    record({"comparison": audit}, "r1", code=2)
+    assert cv.path().read_bytes() == before
+    shown = json.loads(cv(*cv.with_dir("review-check", "s1", "--as", "r1", "--show", "--json"),
+                          env={"BOOTGEAR_HOST": host}).stdout)["requirements"]
+    audit["inventory"] = shown["inventory"]
+    record({"comparison": audit}, "r1")
+
+
+def test_distinct_failure_checks_share_one_quote_in_one_act(run: Run):
+    opened_slate = opened(run, finders=2)
+    work = run.call("poll", participant="finder")
+    extra = file_action(run, work, angle="route-1")
+    extra["requirement"] = QUOTES[0]
+    other = {**extra, "loc": "sample.py:2", "trigger": "Call the second route."}
+    payload = evidence(failed={"Q1": "actions[0]"}, complete=True)
+    payload["results"]["C2"] = {"check": "Read second route.", "result": "Second value lost.", "fail": {"Q1": "actions[1]"}}
+    payload["results"]["C3"] = {"check": "Read other routes.", "result": "Other values kept.", "pass": ["Q2", "Q3", "Q4"]}
+    before = run.ledger(opened_slate["slate"])
+    for conflict in ({"pass": ["Q1"]}, {"unchecked": {"Q1": {"mechanism": "preview", "diagnostic": "refused"}}}):
+        invalid = copy.deepcopy(payload)
+        invalid["results"]["C4"] = {"check": "Read route again.", "result": "Conflicting result.", **conflict}
+        run.converge("act", "--input", "-", participant="finder", code=2, body=json.dumps({
+            "assignment_id": work["assignment_id"], "actions": [extra, other, *find_actions(run, work),
+                {**run.inputs(work, "review-check")[0], "requirements": invalid}]}))
+        assert run.ledger(opened_slate["slate"]) == before
+    run.act("finder", work, [extra, other, *find_actions(run, work),
+                             {**run.inputs(work, "review-check")[0], "requirements": payload}])
+    assert {row["claim"] for row in expanded(run)[1]["rows"][0]["failures"]} == {"F001", "F002"}
+
+
+def test_pass_only_prose_uses_ids_and_json_keeps_details(run: Run):
+    opened(run)
+    write(run, "finder", evidence(passed=["Q1", "Q2", "Q3", "Q4"], complete=True, marker="detailed-check-marker"))
+    prose = run.converge("review-check", "--show", participant="finder", prose=True).stdout
+    assert "C1" in prose and "Q1" in prose
+    assert "detailed-check-marker" not in prose
+    full = run.call("review-check", "--show", participant="finder", route=CONVERGE)
+    assert "detailed-check-marker" in json.dumps(full)
+
+
+@pytest.mark.parametrize("context", ["current", "inherited", "live-link"])
+def test_peer_withdrawal_needs_a_fresh_writer_pass(run: Run, context):
+    passed = evidence(passed=["Q1", "Q2", "Q3", "Q4"], complete=True)
+    first = opened(run, finders=2, snapshot=("--snapshot", "--pass", "2"))
+    if context == "inherited":
+        submit(run, "finder", run.call("poll", participant="finder"), passed)
+        submit(run, "finder-2", run.call("poll", participant="finder-2"))
+        settle_reader(run)
+        run.converge("cutoff")
+        run.converge("finish")
+        second = run.open("--lenses", "example", "--snapshot", "--pass", "3", "--since", first["slate"])
+        for member in second["participants"]:
+            if member["seat"] in {"finder", "finder-2", "r1"}:
+                run.call("join", member["invitation"], participant=member["seat"])
+    writer_work = run.call("poll", participant="finder")
+    peer = run.call("poll", participant="finder-2")
+    submit(run, "finder", writer_work, {"complete": True, "affected": []} if context == "inherited" else passed)
+    peer_evidence = evidence(QUOTES[:1], failed={"Q1": "actions[0]"}, marker="private-peer-evidence")
+    filings = [file_action(run, peer)]
+    if context == "live-link":
+        filings.append({**filings[0], "loc": "sample.py:2", "trigger": "Call second route."})
+        peer_evidence["results"]["C2"] = {"check": "Read second route.", "result": "Second value lost.",
+                                           "fail": {"Q1": "actions[1]"}}
+    run.act("finder-2", peer, [*filings, *find_actions(run, peer),
+        {**run.inputs(peer, "review-check")[0], "requirements": peer_evidence}])
+    fixed = run.call("poll", participant="r1")
+    checks = run.inputs(fixed, "no-refutation")[0]
+    attack = {**run.inputs(fixed, "attack")[0], **{k: v for k, v in SEARCH.items() if k != "result"},
+              "angle": checks["checks"][0]["angle"], "evidence": "The cited route keeps its value."}
+    rest = [{**check, **{k: v for k, v in SEARCH.items() if k != "result"}, "evidence": "Read route."}
+            for check in checks["checks"][1:]]
+    remaining = [{**value, "checks": [{**check, **{k: v for k, v in SEARCH.items() if k != "result"},
+                  "evidence": "Read route."} for check in value["checks"]]}
+                 for value in run.inputs(fixed, "no-refutation")[1:]]
+    run.act("r1", fixed, [attack, *([{**checks, "checks": rest}] if rest else []), *remaining])
+    fresh = run.call("poll", participant="r1")
+    run.act("r1", fresh, [*[{**value, "last": True, "checks": [{**check, "angle": "another-source", "tell": "Route exists.",
+        "searches": "Read route.", "positive_control": "Input exists.", "evidence": "Value remains."} for check in value["checks"]]}
+        for value in run.inputs(fresh, "no-refutation")],
+        *[{**action, "requirements": {"comparison": {"missing": [], "check": "Read source request.",
+            "result": "All duties listed."}}} for action in run.inputs(fresh, "review-check")]])
+    reply = run.call("poll", participant="finder-2")
+    run.act("finder-2", reply, [{**run.inputs(reply, "reply")[0], "stance": "withdraw"}])
+    assert expanded(run)[1]["rows"][0]["outcome"] == ("fail" if context == "live-link" else "open")
+    private = run.call("review-check", "--show", participant="finder", route=CONVERGE)["requirements"]
+    assert "Q1" in private["pending"]
+    assert "private-peer-evidence" not in json.dumps(private)
+    write(run, "finder", passed)
+    slate, report = expanded(run)
+    row = report["rows"][0]
+    if context == "live-link":
+        assert {link["claim"] for link in row["failures"]} == {"F002"}
+    else:
+        assert row["outcome"] == "pass" and row["slate"] == slate.slate_id
+    settle_reader(run)
+    run.converge("cutoff")
+    assert run.call("gate", route=CONVERGE)["ok"]

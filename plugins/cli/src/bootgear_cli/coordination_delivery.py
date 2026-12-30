@@ -51,9 +51,9 @@ def validate_request(source):
     try:
         digest = hashlib.sha256(Path(source["path"]).read_bytes()).hexdigest()
     except OSError as error:
-        clikit.refuse(f"cannot read original request: {error}")
+        clikit.refuse(f"cannot read original request: {error}. Report this to main for recovery.")
     if digest != source["sha256"]:
-        clikit.refuse("original request changed; restore the original file or start a fresh review")
+        clikit.refuse("original request changed. Notify main. Only main can arrange restoration or start a fresh review.")
 
 
 def communication_batch(messages):
@@ -240,7 +240,12 @@ def _lookup(store, kind, identifier, offset, presentation):
               if active and assignment.get("slate") == active["id"]
               and assignment["executor_seat"] == store.seat and key in assignment.get("presentations", {})]
     value = None
-    if kind == "delivery":
+    if kind == "brief":
+        if active and identifier == store.seat:
+            entry = store.state["seats"][store.seat]
+            if entry.get("role_input_generation") == [active["id"], entry["generation"]]:
+                value = active["role_inputs"][store.seat]
+    elif kind == "delivery":
         identifiers = identifier.split(",")
         messages = [row["body"] for row in store.state["deliveries"]
                     if row["body"]["message_id"] in identifiers and row["body"]["kind"] in COMMUNICATION

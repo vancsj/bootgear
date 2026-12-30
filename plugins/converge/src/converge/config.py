@@ -323,19 +323,22 @@ def resolve(project_root: Path, task_path: Path | None,
             continue
         layer_problems = validate_config(value, f"{layer} {path}")
         problems.extend(layer_problems)
-        if not layer_problems:
-            effective = _merge(effective, value)
-            if "finder_routing" in value:
-                routing_paths.append(str(path))
+        if isinstance(value, dict) and "finder_routing" in value:
+            routing_paths.append(str(path))
+            if layer_problems:
+                value = {"finder_routing": value["finder_routing"]}
+        elif layer_problems:
+            continue
+        effective = _merge(effective, value)
         sources.append({"layer": layer, "path": str(path), "present": present})
     routing = effective.get("finder_routing")
-    staged = routing and any(stage in routing for stage in finder_routing.STAGES)
+    staged = isinstance(routing, dict) and any(stage in routing for stage in finder_routing.STAGES)
     if not problems:
         problems.extend(validate_config(effective, "effective", complete=True))
-        if staged and routing.get("groups"):
-            files = ", ".join(dict.fromkeys(routing_paths))
-            problems.append(f"finder_routing.groups conflicts with stage profiles. Check {files}. "
-                            "Set groups: [] or remove the stage profiles.")
+    if staged and routing.get("groups"):
+        files = ", ".join(dict.fromkeys(routing_paths))
+        problems.append(f"finder_routing.groups conflicts with stage profiles. Check {files}. "
+                        "Set groups: [] or remove the stage profiles.")
     if problems:
         raise ConfigError(problems)
     if staged:

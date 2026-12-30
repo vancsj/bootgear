@@ -84,6 +84,9 @@ def test_stage_group_conflict_lists_routing_files_before_writes(cv: Converge) ->
                        "--project-root", str(cv.project), "--angles", str(cv.angles))
     assert all(error.count(str(path)) == 1 for path in (user, project, task)), error
     assert not cv.path().exists()
+    task.write_text(json.dumps({"parallelism": {"finder": 0}, "finder_routing": {"code": policy["default"]}}))
+    error = cv("config", "resolve", "--project-root", str(cv.project), "--config", str(task), code=2).stderr
+    assert "parallelism.finder" in error and str(project) in error and str(user) in error
     task.write_text(json.dumps({"finder_routing": {"groups": [], "code": policy["default"]}}))
     cv.init("s1", "correctness", MAIN, "--config", str(task))
     assert list(_finders(cv)) == ["finder"]

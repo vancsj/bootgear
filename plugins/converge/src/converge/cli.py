@@ -305,7 +305,7 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                      '"results":{"C1":{"check":"round trip","result":"both retained","pass":["Q1","Q2"]}}}}. '
                      'Only the assigned finder completes the inventory. Other filing seats can link their own failures. '
                      'For patches supply affected exact quotes, or [] for none. Full reviews recheck every quote. '
-                     'r1 records requirements.comparison {missing, check, result}. List omitted request quotes in missing. '
+                     'r1 records requirements.comparison {inventory, missing, check, result}. Copy inventory from --show. List omitted request quotes in missing. '
                      'repairs entries have source, claim, check, result and findings. '
                      'Each finding maps to {relation: related|unrelated|unknown, evidence, finding_text}.')
 

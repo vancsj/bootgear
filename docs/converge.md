@@ -29,7 +29,7 @@ With `complete: false`, the call keeps the assignment open.
 Messages have numbered `m` IDs. The recipient acknowledges them in poll.
 Poll also admits the next eligible Converge batch and returns ready participant launches.
 Delivery uses occupant generations, compact action coordinates, changed fields, and bounded retrieval pages.
-Authorized lookup restores delivered angle, claim, work, and result text from committed offers.
+Authorized lookup restores delivered angle, claim, work and result text and the current seat’s brief.
 The review stage and roster role select one goal and the applicable sections of one role document.
 Both refuters use the same document with separate goals.
 The caller supplies paths and limits. Gear separates shared, filing and finder inputs before delivery.
@@ -124,11 +124,13 @@ An older prior pass starts a full review from its original base; no past evidenc
 An explicit request for a full review retains full scope. Repair ancestry stays separate from review scope.
 The finder with the first product search pair owns the inventory. It indexes exact product quotes.
 Each executed check holds its observed result once. Quote IDs link passes, failures and unavailable checks to that evidence.
-Other filing seats can link failures to their own findings. A writer’s pass cannot remove those failures.
+Other filing seats can link failures to their own findings. A writer’s pass cannot remove live peer failures.
+When the last peer failure is withdrawn, the writer must check the quote again.
 Product checks exclude agent rules and delivery obligations. The run checks delivery obligations at its end.
 Patch reviews retain prior passes after the finder names affected rows. Other rows show their last checked pass.
 Failures, unchecked rows, and affected rows need current checks. Full reviews check every row.
-An inventory comparison is independent of the review phase. Its assignment binds the inventory; replies contain only gaps and evidence.
+An inventory comparison is independent of the review phase. Its assignment binds the inventory.
+Direct comparisons use the inventory ID shown with the quotes.
 A changed inventory invalidates the old comparison. The first fixed refuter compares even an empty inventory with the raw request.
 The gate checks those records and named gaps. It does not judge the meaning of the request.
 Main records fix-check on the finished slate while the re-review slate is active.

@@ -101,8 +101,9 @@ Apply routes 2 and 3 before ordinary follow-ups. Route other follow-ups before c
    Permit one such return per run within the current round cap. Later reductions stay follow-ups. Preserve explicit force.
 4. A disputed finding or a refuted or disputed assertion gives `revise`. Include the refuting attack.
 5. Does a prescribed step, named pattern or existing code defeat the spec’s single correct result?
-   If confirmed, main sends the finding to `deferred` as `goal-only`.
-   Keep the finding and failed links. Return its location, input and expected result without edits or another round.
+   Without a later implementation and code review, send the finding to `revise`.
+   Otherwise defer it as `goal-only`. Keep the finding and failed links.
+   Return its location, input and expected result without edits or another round.
 6. Missing or conflicting spec results require revision. Other simplicity costs stay follow-ups.
 7. Send other choices to `choices` and other findings to `revise`.
 

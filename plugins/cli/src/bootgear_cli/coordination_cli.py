@@ -51,7 +51,7 @@ def _parser() -> argparse.ArgumentParser:
         "poll": "Read a message or resume open work.",
         "complete": "Complete an assignment with an optional reply.",
         "blocked": "Report a blocker to main without completing work.",
-        "lookup": ("Recover delivered angle, claim, work, result, report, or delivery text. Read only. "
+        "lookup": ("Recover your role with lookup brief <seat>, or read delivered angle, claim, work, result, report or delivery text. "
                    "Delivery lookup requires a page shown to this occupant."),
     }
     for name, description in descriptions.items():
@@ -70,8 +70,8 @@ def _parser() -> argparse.ArgumentParser:
         if name == "send":
             command.add_argument("message", help="message body or '-' to read stdin")
         if name == "lookup":
-            command.add_argument("kind", choices=("angle", "claim", "work", "result", "report", "delivery"))
-            command.add_argument("id", help="delivered angle, claim, assignment, message, or report ID")
+            command.add_argument("kind", choices=("angle", "claim", "work", "result", "report", "delivery", "brief"))
+            command.add_argument("id", help="your seat for brief, or delivered angle, claim, assignment, message or report ID")
             command.add_argument("--offset", type=int, default=0, help="UTF-8 byte offset from the preceding page")
             command.add_argument("--presentation", type=int, default=0, help="work presentation number returned by poll")
         if name == "poll":
@@ -292,7 +292,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         retries = "; ".join(row.get("join_command", "retry the original launch with invitation " + row["invitation"])
                             for row in result["joining"] if row["remaining"] == 0)
         return ("check the original agent and its launch output. Preserve its seat. "
-                "If vacant, resume the original agent or retry its launch with the unused invitation: "
+                "If vacant, resume the original agent or retry with the supplied prompt and unused invitation: "
                 + retries + "; then " + poll)
     if result.get("status") == "joining":
         return "wait for the original agent to join; restore " + poll

@@ -41,6 +41,20 @@ def open_review(fixture, *, stage="code", file_request=False, crlf=False, routin
 
 
 @include_pi
+def test_project_override_outside_converge_receives_only_its_handoff(coordination):
+    _, call, _ = coordination
+    call("main-a", "init")
+    seat = call("main-a", "reserve", "project-review", "finder")
+    joined = call("main-a", "join", seat["invitation"], participant="reviewer")
+    assert "prompt" not in seat and "prompt" not in joined
+    handoff = json.dumps({"request": "Keep zero.", "cases": ["count = 0"], "limits": ["Read only."]})
+    call("main-a", "send", "project-review", handoff)
+    message = call("main-a", "poll", participant="reviewer")
+    assert message["message"] == handoff and "role_brief" not in message
+    call("main-a", "lookup", "brief", "project-review", participant="reviewer", error=True)
+
+
+@include_pi
 def test_native_briefs_select_scope_and_deliver_inputs_once(coordination):
     call, _, seats, artifact, private, request = open_review(coordination)
     for row in seats.values():
@@ -62,6 +76,29 @@ def test_native_briefs_select_scope_and_deliver_inputs_once(coordination):
                     {**pick(first, "file"), **FILE},
                     {**pick(first, "find-run"), **RUN, "result": ["actions[0]"]}], "reply": "Search complete."}))
     assert request.read_text() not in json.dumps(done)
+
+
+@include_pi
+def test_overdue_launch_and_recovery_keep_only_the_current_seats_brief(coordination):
+    import time
+
+    from bootgear_cli import coordination as api
+
+    root, _, host = coordination
+    call, _, seats, _, private, _ = open_review(coordination)
+    finder = seats["finder"]
+    call("main-a", "launched", finder["invitation"])
+    with api.transaction(api.Caller(root, "main-a", host, None)) as store:
+        store.state["seats"]["finder"]["launched_at"] = time.time() - 301
+    retry = call("main-a", "poll")["joining"][0]
+    assert retry.get("prompt") == finder["prompt"] and retry.get("join_command") == finder["join_command"], retry
+    joined = call("main-a", "join", finder["invitation"], participant="owner")
+    call("main-a", "join", seats["r1"]["invitation"], participant="other")
+    call("main-a", "lookup", "brief", "finder", participant="other", error=True)
+    recovered = json.loads(call("main-a", "lookup", "brief", "finder", participant="owner")["text"])
+    assert recovered["opening"] == finder["prompt"] and str(private) in recovered["opening"]
+    assert recovered["instructions"] in joined["prompt"]
+    assert "role_brief" not in call("main-a", "poll", participant="owner")["work"]
 
 
 @include_pi
@@ -95,12 +132,18 @@ def test_scope_refusals_leave_the_store_unchanged(coordination):
     for scope, diagnostic in [({"stage": []}, "scope stage"),
                               ({"stage": "spec", "paths": "bad"}, "scope paths"),
                               ({"stage": "code", "limits": [False]}, "scope limits"),
+                              ({"stage": "code", "paths": [brief.name]}, str(brief)),
                               ({"stage": "artefact", "finder_paths": [str(artifact)]}, "must be separate"),
                               ({"stage": "generic", "filing_paths": [str(root / "missing")]}, "does not exist")]:
         brief.write_text(yaml.safe_dump(scope))
         call("main-a", "init", "--lenses", "example", "--artifact", str(artifact),
              "--advisor-brief", str(brief), route=CONVERGE, error=diagnostic)
         assert record.read_bytes() == before
+    brief.write_text(yaml.safe_dump({"stage": "code", "finder_paths": [artifact.name], "paths": ["missing"]}))
+    error = call("main-a", "init", "--lenses", "example", "--artifact", str(artifact),
+                 "--advisor-brief", str(brief), route=CONVERGE, error=True)
+    assert len(json.loads(error)["error"]["problems"][0]["items"]) == 2
+    assert record.read_bytes() == before
 
 
 @include_pi

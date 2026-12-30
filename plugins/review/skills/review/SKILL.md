@@ -57,7 +57,9 @@ On `unavailable`, return `blocked` with the diagnostic and mechanism. Do not byp
 
 In Engine, read the full decisions through the supplied session directory. Apply valid `review_override` and `review_fix_mode` amendments.
 Use the override's bare skill or exact caller depth mapping. If unmatched, use this workflow.
-Standalone, use a matching registered project skill. Give overrides the request, both active run paths, limits and latest test evidence.
+Standalone, use a matching registered project skill.
+Give overrides the request, both active run paths, limits, latest test evidence and assigned goal-only cases.
+Require independent discovery before case checks. Require evidence and a result for each case.
 Require the same handback and independent requirement checks, even without a spec. Preserve memory-ledger access.
 Overrides own their instructions. Only workers they start through Converge receive Converge role inputs.
 
@@ -112,7 +114,7 @@ Keep angle coverage for all selected lenses and require independent comparison w
 Preserve proof of each original product check. Report missing tools and unchecked quotes.
 From pass two, use the latest verdict for each PR statement. Exclude only unchanged, upheld statements with unchanged supporting code.
 Check intervening patches, including reversions. Include uncertain cases. Keep ticket scope unchanged.
-Put eligible PR quotes and snapshot IDs in `filing_paths` for both filing roles.
+For PRs, supply eligible quotes and snapshot IDs through `filing_paths`, even when the eligible list is empty.
 Put the previous diff and filtered assertion history in `finder_paths`.
 List goal-only cases by assigned finder in one `finder_paths` file. Assign each case once.
 Never pass the full prior render or other readers’ evidence. Keep prior reasoning out of all briefs.

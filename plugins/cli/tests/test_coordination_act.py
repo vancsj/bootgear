@@ -558,6 +558,7 @@ def test_role_delivery_keeps_independent_evidence_and_exposes_input_formats(coor
                {**pick(finding, "find-run"), **RUN, "result": ["actions[0]"]})
     gap = poll("gap-hunter")
     assert "rule" in gap["work"]["templates"]["file"]["fields"]
+    assert "request-against-itself" in gap["work"]["templates"]["file"]["formats"]["angle"]
     gap_text = json.dumps(gap)
     assert FILE["claim"] in gap_text
     assert "source-evidence-marker" not in gap_text

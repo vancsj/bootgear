@@ -48,11 +48,14 @@ def lines(view: dict[str, Any] | None) -> list[str]:
     output = [f"REQUIREMENTS passed={view['passed']} failed={view['failed']} unchecked={view['unchecked']} open={view['open']}"]
     if "read" in view:
         output.append(f"READ: {view['read']}")
+    if "inventory" in view:
+        output.append(f"INVENTORY {view['inventory']}")
     if not view["inventory_complete"]:
         output.append("REQUIREMENTS inventory incomplete")
     output.extend(f"Q{i} {quote}" for i, quote in enumerate(view.get("quotes", []), 1))
     for name, check in view.get("results", {}).items():
-        output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] {check['check']} → {check['result']}")
+        if check.get("fail") or check.get("unchecked"):
+            output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] {check['check']} → {check['result']}")
         if passed := check.get("pass"):
             output.append(f"{name} → {', '.join(passed)} pass")
         for qid, claim in check.get("fail", {}).items():

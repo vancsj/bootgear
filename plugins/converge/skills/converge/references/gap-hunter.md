@@ -24,4 +24,4 @@ Find real faults outside the completed lens checks.
 
 Use the filed list only to avoid duplicates.
 Check behaviour, interfaces, security, data, tests and maintenance costs. Follow the supplied lens limits.
-Use a short angle name for each new gap. Complete the hunt even with no claims.
+Follow the file template for angles. Complete the hunt even with no claims.

@@ -33,6 +33,7 @@ def scope(artifact: Path | None, brief: Path | None) -> dict[str, Any]:
         value = data.setdefault(name, [])
         if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
             problems.append(f"scope {name} must be a list of nonempty strings")
+            data[name] = []
             continue
         if name == "limits":
             continue
@@ -41,11 +42,14 @@ def scope(artifact: Path | None, brief: Path | None) -> dict[str, Any]:
         data[name] = list(dict.fromkeys(map(str, resolved)))
     if not artifact.is_file():
         problems.append(f"artifact file does not exist: {artifact}")
-    if not problems and set(data["finder_paths"]) & {str(artifact.resolve()), *data["paths"], *data["filing_paths"]}:
+    data["paths"] = list(dict.fromkeys([str(artifact.resolve()), *data["paths"]]))
+    shared = {*data["paths"], *data["filing_paths"]}
+    if str(brief.resolve()) in shared or str(brief.resolve()) in data["finder_paths"]:
+        problems.append(f"the role scope is private and cannot be a source: {brief}")
+    if shared.intersection(data["finder_paths"]):
         problems.append("finder_paths must be separate from common paths and filing_paths")
     if problems:
         raise ledger.LedgerError(problems)
-    data["paths"] = list(dict.fromkeys([str(artifact.resolve()), *data["paths"]]))
     return data
 
 
@@ -73,9 +77,7 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
     if not stage:
         raise ledger.LedgerError([f"{name}.md has no {selected['stage']} instructions for {role}"])
     goal, _, rules = stage.partition("\n\n")
-    paths = [*selected["paths"],
-             *(selected["finder_paths"] if role == "finder" else []),
-             *(selected["filing_paths"] if role in {"finder", "gap-hunter"} else [])]
+    paths = [*selected["paths"], *(selected["finder_paths"] if role == "finder" else [])]
     parts = [goal.replace("{mode}", mode)]
     if role == "finder" and inventory:
         parts.append(_section(text, "order"))
@@ -85,10 +87,15 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
         parts.append("Limits:\n" + "\n".join(selected["limits"]))
     if paths:
         parts.append("Sources:\n" + "\n".join(dict.fromkeys(paths)))
+    if role in {"finder", "gap-hunter"} and selected["filing_paths"]:
+        label = ("File PR assertions only from the eligible quotes below. An empty list excludes all PR assertions."
+                 if selected["stage"] == "code" else "Filing sources:")
+        parts.append(label + "\n" + "\n".join(selected["filing_paths"]))
     opening = "\n\n".join(parts)
     parts = [("Keep artefacts read only. Write only assigned workflow records and permitted memory-ledger entries. "
              "Keep other roles' reasoning private. Read every work page before acting. "
-             "Recover definitions with lookup angle or lookup claim. For missing pages use lookup work or lookup result "
+             "Recover this brief with lookup brief <seat>. Recover definitions with lookup angle or lookup claim. "
+             "For missing pages use lookup work or lookup result "
              "with the original assignment, presentation and first missing offset. Follow next_offset to the end. "
              "If recovery fails, stop and report the gap.")]
     parts.extend(part for part in (rules, _section(text, "common")) if part)

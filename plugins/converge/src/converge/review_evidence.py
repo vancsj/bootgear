@@ -1,6 +1,8 @@
 """Independent requirement checks and repair relations in the review ledger."""
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from . import assignments, model
@@ -29,7 +31,7 @@ def _checks(evidence: dict[str, Any], problems: list[str]) -> list[dict[str, Any
         return []
     index = {f"Q{i}": quote for i, quote in enumerate(quotes, 1)}
     output = []
-    seen = set()
+    seen: dict[str, list[tuple[str, Any]]] = {}
     for ref, result in results.items():
         label = f"requirements.results[{ref}]"
         if not _text(ref) or not isinstance(result, dict):
@@ -51,9 +53,11 @@ def _checks(evidence: dict[str, Any], problems: list[str]) -> list[dict[str, Any
                 if not isinstance(identifier, str) or identifier not in index:
                     problems.append(f"{label}: unknown quote ID {identifier!r}")
                     continue
-                if identifier in seen:
+                prior = seen.setdefault(identifier, [])
+                claim = values[identifier] if outcome == "fail" and isinstance(values, dict) else None
+                if prior and (outcome != "fail" or any(kind != "fail" or previous == claim for kind, previous in prior)):
                     problems.append(f"{label}: duplicate outcome for {identifier}")
-                seen.add(identifier)
+                prior.append((outcome, claim))
                 row = {"quote": index[identifier], "ref": ref,
                        "check": result.get("check"), "result": result.get("result"), "outcome": outcome}
                 if outcome != "pass" and isinstance(values, dict):
@@ -75,11 +79,18 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
     affected: set[str] | None = None
     complete = False
     comparison = None
+    withdrawn = {event["claim"]: event["seq"] for event in slate.events
+                 if event["event"] == "reply" and event.get("stance") == "withdraw"}
+    peer_withdrawals: dict[str, int] = {}
+    selected = writer(slate)
     for event in slate.events:
         if event["event"] != "review-check":
             continue
         evidence = event.get("requirements", {})
         resolved = _checks(evidence, [])
+        for row in resolved:
+            if row["outcome"] == "fail" and event["as"] != selected and row["claim"] in withdrawn:
+                peer_withdrawals[row["quote"]] = max(peer_withdrawals.get(row["quote"], 0), withdrawn[row["claim"]])
         if "affected" in evidence:
             affected = (affected or set()) | set(evidence["affected"])
             checks = {key: row for key, row in checks.items()
@@ -109,17 +120,23 @@ def report(slate: Slate, actor: str | None = None) -> dict[str, Any]:
         complete = complete or evidence.get("complete", False)
     rows = []
     for quote in quotes:
-        retained = list(failures.get(quote, {}).values())
+        retained = [link for link in failures.get(quote, {}).values() if link["claim"] not in withdrawn]
         if retained:
             row = {**retained[-1], "failures": retained}
             if quote in checks:
                 row["evidence"] = [*retained, checks[quote]]
             rows.append(row)
         else:
-            rows.append(checks.get(quote, {"quote": quote, "outcome": "open"}))
+            checked = checks.get(quote)
+            latest_withdrawal = peer_withdrawals.get(quote, 0)
+            if latest_withdrawal and (not checked or checked["outcome"] != "pass"
+                                      or checked["slate"] != slate.slate_id or checked["seq"] <= latest_withdrawal):
+                checked = None
+            rows.append(checked or {"quote": quote, "outcome": "open"})
     compared = bool(comparison and comparison["reader"] == "r1" and set(comparison["quotes"]) == set(quotes)
                     and not comparison["missing"])
-    return {"request": slate.request, "inventory_complete": complete, "inventory_compared": compared, "rows": rows,
+    return {"request": slate.request, "inventory": hashlib.sha256(json.dumps(list(quotes), ensure_ascii=False).encode()).hexdigest(),
+            "inventory_complete": complete, "inventory_compared": compared, "rows": rows,
             **({"affected": sorted(affected) if affected is not None else None} if slate.review_scope == "patch" else {}),
             **({"comparison": comparison} if comparison and actor is None else {}),
             **({"previous": basis} if basis and actor is None else {}),
@@ -192,11 +209,13 @@ def validate(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:
             problems.append("inventory comparison belongs only to r1, separate from product evidence")
         if not current["inventory_complete"]:
             problems.append("inventory comparison needs the writer's completed inventory first")
-        if (not isinstance(audit, dict) or set(audit) != {"missing", "check", "result"}
+        if (not isinstance(audit, dict) or set(audit) - {"missing", "check", "result", "inventory"}
                 or not isinstance(audit.get("missing"), list) or not all(_text(q) for q in audit["missing"])
                 or not all(_text(audit.get(name)) for name in ("check", "result"))):
             problems.append("comparison needs missing quotes, executed check, and result")
         else:
+            if "inventory" in audit and audit["inventory"] != current["inventory"]:
+                problems.append("comparison inventory is stale; read review-check --show again")
             if any(q not in (slate.request or "") for q in audit["missing"]):
                 problems.append("comparison.missing must quote the raw request")
     known = {row["quote"] for row in current["rows"]} | set(quotes)

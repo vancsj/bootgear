@@ -295,12 +295,18 @@ def joining(store: Store) -> Record | None:
     rows = [{"seat": seat, "invitation": f"{store.path.name}/{entry['invitation']}",
              **({"join_command": native_join_command(f"{store.path.name}/{entry['invitation']}",
                                                      store.state["seats"]["main"]["occupant"]["host"])}
-                if entry.get("mechanism") == "native_subagent" else {}),
+                if entry.get("mechanism") == "native_subagent"
+                or (entry.get("invited") and entry.get("mechanism") != "advisor") else {}),
              "remaining": max(0, 300 - (time.time() - entry["launched_at"]))}
             for seat, entry in store.state["seats"].items()
             if entry.get("launched_at") is not None and entry["occupant"] is None and entry["invitation"]]
     if not rows:
         return None
+    active = store.state["slates"].get(store.state["active_slate"], {})
+    for row in rows:
+        selected = active.get("role_inputs", {}).get(row["seat"])
+        if selected and row["remaining"] == 0 and "join_command" in row:
+            row["prompt"] = selected["opening"]
     return {"status": "join-overdue" if any(row["remaining"] == 0 for row in rows) else "joining",
             "joining": rows}
 

@@ -430,6 +430,7 @@ def test_original_requirement_rows_are_independent_and_unavailable_is_explicit(r
         "mechanism": "live-state source", "diagnostic": "access denied"}
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(bad))
     run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
+        "inventory": run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]["inventory"],
         "missing": [],
         "check": "compare raw request and quoted rows", "result": "both requirements listed"}}}))
     run.converge("cutoff")
@@ -473,6 +474,7 @@ def test_failed_requirement_can_finish_a_revision_handoff(run: Run, rating: str,
         "complete": True, "quotes": ["Handle state."], "results": {
             "C1": {"check": "state probe", "result": "state lost", "fail": {"Q1": "F001"}}}}}))
     run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {"comparison": {
+        "inventory": run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]["inventory"],
         "missing": [], "check": "read request and inventory", "result": "all listed"}}}))
     run.converge("cutoff")
     assert run.call("status", route=CONVERGE)["claims"][0]["result"] == result
@@ -512,7 +514,9 @@ def test_inventory_needs_another_existing_reader_and_retains_named_gaps(run: Run
     run.find()
     run.converge("cutoff")
     run.converge("finish", code=2)
-    comparison = {"requirements": {"comparison": {"missing": ["Handle live state."],
+    comparison = {"requirements": {"comparison": {
+        "inventory": run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]["inventory"],
+        "missing": ["Handle live state."],
                                                       "check": "read raw request against inventory", "result": "live state was missing"}}}
     before = run.ledger(opened["slate"])
     run.converge("review-check", "--input", "-", participant="finder", body=json.dumps(comparison), code=2)
@@ -527,9 +531,10 @@ def test_inventory_needs_another_existing_reader_and_retains_named_gaps(run: Run
     assert assignment["work"]["requirements"]["quotes"] == ["Handle saved state.", "Handle live state."]
     assert "results" not in assignment["work"]["requirements"]
     schema = assignment["work"]["templates"]["review-check"]["formats"]["requirements"]["comparison"]
-    assert set(schema) == {"missing", "check", "result"}
+    assert set(schema) == {"inventory", "missing", "check", "result"}
     action = run.inputs(assignment, "review-check")[0]
-    comparison["requirements"]["comparison"].update(missing=[], result="all requirements listed")
+    comparison["requirements"]["comparison"].update(
+        inventory=assignment["work"]["requirements"]["inventory"], missing=[], result="all requirements listed")
     receipt = run.act("r1", assignment, [{**action, **comparison}])
     assert receipt["events"][0]["requirements"]["missing"] == 0
     run.converge("cutoff")
@@ -637,7 +642,7 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
         for prose in (False, True):
             result = run.converge("review-check", "--show", participant=seat, prose=prose)
             assert ("Handle saved state. Handle live state." in result.stdout) == (seat == ":host")
-            assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter")
+            assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter" and not prose)
     spoofed = run.converge("review-check", "--show", "--as", "main", participant="gap-hunter")
     assert "private-result-marker" not in spoofed.stdout
     directory = next(run.root.rglob(f"{opened['slate']}.jsonl")).parent
@@ -667,7 +672,9 @@ def test_inherited_passes_stay_private_to_their_original_finder(run: Run) -> Non
         "complete": True, "quotes": ["Keep input."], "results": {
             "C1": {"check": "private inherited probe", "result": "private-inherited-marker", "pass": ["Q1"]}}}}))
     run.converge("review-check", "--input", "-", participant="r1", body=json.dumps({"requirements": {
-        "comparison": {"missing": [], "check": "read request", "result": "all listed"}}}))
+        "comparison": {
+            "inventory": run.call("review-check", "--show", participant="r1", route=CONVERGE)["requirements"]["inventory"],
+            "missing": [], "check": "read request", "result": "all listed"}}}))
     run.converge("cutoff")
     finished = run.converge("finish", prose=True).stdout
     (run.tmp / "converge.yaml").write_text(CONFIG.replace("gap_hunt: false", "gap_hunt: true"))

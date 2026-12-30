@@ -132,7 +132,15 @@ def cmd_review_check(args: argparse.Namespace) -> None:
         _refuse(["review evidence must be one JSON object"])
     if extra := sorted(set(data) - {"requirements", "repairs"}):
         _refuse([f"review-check input cannot set {name}" for name in extra])
-    _write(args, {**data, "event": "review-check"}, build=lambda slate: role_inputs.validate_request(slate) or {})
+    def check_source(slate: Slate) -> dict:
+        role_inputs.validate_request(slate)
+        requirements = data.get("requirements")
+        audit = requirements.get("comparison") if isinstance(requirements, dict) else None
+        if isinstance(audit, dict) and audit.get("inventory") != review_evidence.report(slate)["inventory"]:
+            raise ledger.LedgerError(["comparison needs the inventory ID from review-check --show; read it again before retrying"])
+        return {}
+
+    _write(args, {**data, "event": "review-check"}, build=check_source)
     coverage = review_evidence.summary(review_evidence.report(_read(args), args.agent))
     coverage["read"] = _step(args, "review-check", *identity, "--show")
     emit(args.output_mode, {"requirements": coverage},

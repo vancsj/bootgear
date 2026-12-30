@@ -208,6 +208,7 @@ def package(slate: Slate, actor: str, role_host: str,
             "find-run": {"result": "none, or a list of claim IDs; actions[N] uses a zero-based submitted position, not at"},
             "angle-na": {"angles": "for attack, a nonempty list of owed fixed IDs instead of angle; one reason per claim"},
             "review-check": {"requirements": {"comparison": {
+                "inventory": "<ID from requirements.inventory>",
                 "missing": ["<missing raw quote; use [] when none>"],
                 "check": "<executed inventory comparison>", "result": "<actual result>"}}},
             "cut": {"patch": "unified diff with --- a/path, +++ b/path, and @@ hunk headers",
@@ -217,6 +218,9 @@ def package(slate: Slate, actor: str, role_host: str,
                     "evidence": "object using evidence_keys_by_claim[claim]; each value holds source evidence",
                     "choice": "Rare wrong-output needs no repair choice or patch. Otherwise, an after cut needs choice when policies[lens].choice_if matches. Choice is also required when patch_limits.enabled and difficulty is cross-cutting or redesign."},
         }.get(kind, {})
+        if kind == "file" and fields.get("origin") == "gap-hunt":
+            formats["angle"] = ("For conflicting requests use request-against-itself. Quote both statements and their shared input. "
+                                "Otherwise choose a short angle name.")
         if kind == "file" and "requirement" in fields:
             formats["requirement"] = "only this extra file-only product action needs the exact failed quote linked in the same batch"
         if kind == "review-check" and "comparison" not in fields.get("requirements", {}):
@@ -371,6 +375,7 @@ def package(slate: Slate, actor: str, role_host: str,
     compare_inventory = review_evidence.audit_due(slate, actor, inventory)
     if inventory and compare_inventory:
         add("review-check", {"requirements": {"comparison": {
+            "inventory": inventory["inventory"],
             "missing": ["<exact missing quote; use [] when none>"], "check": "", "result": ""}}}, ["requirements"],
             context={"inventory": [row["quote"] for row in inventory["rows"]]})
     state = "ready" if actions else "complete" if phase == "done" else "waiting"
@@ -427,6 +432,7 @@ def package(slate: Slate, actor: str, role_host: str,
         requirements["record"] = gear_command("converge", "converge", host=role_host) + " review-check --input <evidence.json>"
         if compare_inventory:
             requirements["template"] = {"requirements": {"comparison": {
+                "inventory": requirements["inventory"],
                 "missing": ["<missing raw quote; use [] when none>"], "check": "<executed check>", "result": "<actual result>"}}}
         else:
             requirements["template"] = {"requirements": {"complete": True, "quotes": ["<exact product quote>"],

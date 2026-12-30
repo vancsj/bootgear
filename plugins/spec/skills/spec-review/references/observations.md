@@ -2,7 +2,7 @@
 
 Include the raw `observations_path` in the finder inputs. Supply the destination for `checks_path`.
 Keep private author notes and hypotheses out of the review.
-Return both paths and the independent checks. Pass the finder’s file unchanged.
+Return both paths and the independent checks.
 
 Use public Spec feedback settings for schemas. Before the affected ready exit, run its gate with both files and the slate.
 Use explicit empty arrays for initial reviews on the two bound Engine paths. Omit them for other initial reviews.

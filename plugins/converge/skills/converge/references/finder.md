@@ -17,7 +17,7 @@ For supplied observations, check each ID against the primary documents, rules an
 Write the requested checks file with `slate` and `checks`. Use an empty array for empty observations.
 Give each check its `id`, `state`, independent `evidence_refs`, `disposition` and current `claim_ids`.
 Use `unassessed` until complete. Mark `checked` only with evidence and a conclusion about required behaviour.
-Return the file unchanged to main.
+If you cannot write files, return the exact checks JSON in `act.reply` for main to save.
 
 ## code
 

@@ -108,6 +108,7 @@ Use the OPEN summary or full JSON to check open IDs.
 Keep status separate from cutoff. Preserve verified fixes and route explicit failed requirements before rarity.
 Route rare wrong-output follow-ups before choices or repairs. Never start another pass for such a follow-up alone.
 Report assertions separately. Include refuting attacks for refuted or disputed assertions.
+If a finder returns observation checks in its reply, save the JSON unchanged at the caller’s checks destination.
 The caller tests applied fix-now patches and obtains independent patch review. Record fix checks.
 After a failed check, the caller reverts within permissions.
 Finish after the gate and handback. Keep run decisions and todos with the task.
