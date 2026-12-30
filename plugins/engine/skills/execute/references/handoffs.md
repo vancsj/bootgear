@@ -74,16 +74,20 @@ At final handback, compare the final artifact with its last independently review
 List later patches and their actual checks. State when only the finder checked the final patch.
 
 After review or spec review returns and before closure, add todos with `session update-todo --text "<text>"`.
-Reuse the same text. If an identical todo is done, skip it.
+Reuse the same text. Skip completed todos unless a patch affects a goal-only case.
 
 | Returned work | Todo | When to mark `--done` |
 |---|---|---|
 | Follow-up | `follow-up [<stage>]: <claim text>` | New handback for the stage omits it. |
-| Deferred | `deferred [spec-review]: <claim text>` | Review received it. |
+| Goal-only | `deferred [spec-review]: goal-only <location, input, expected result>` | Code review supplied evidence for this case. |
+| Other deferred | `deferred [spec-review]: <claim text>` | Review received it. |
 | Fix-now in `accepted_only` | `fix-now [<stage>]: <claim text>` | New handback for the stage omits it. |
 
 Use `review` or `spec-review` for `<stage>`. Keep fix-now distinct from follow-up.
-Append open deferred todos to review's linked-ticket input under `Deferred spec-review findings`.
+Carry one goal-only todo per case across visits. Give implementation these cases before work starts.
+Pass only the location, input and expected result to review. Keep claim references and reasoning private.
+Leave omitted or unavailable cases open.
+Append only other open deferred todos to review's linked-ticket input under `Deferred spec-review findings`.
 
 ## Contract gaps and repeated rounds
 

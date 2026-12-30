@@ -114,11 +114,13 @@ From pass two, use the latest verdict for each PR statement. Exclude only unchan
 Check intervening patches, including reversions. Include uncertain cases. Keep ticket scope unchanged.
 Put eligible PR quotes and snapshot IDs in `filing_paths` for both filing roles.
 Put the previous diff and filtered assertion history in `finder_paths`.
+List goal-only cases by assigned finder in one `finder_paths` file. Assign each case once.
 Never pass the full prior render or other readers’ evidence. Keep prior reasoning out of all briefs.
 For a `fix-now` re-review, limit scope to the patch and use one round.
 
 ### Report and route findings
 
+Report each assigned case with its code evidence and result, including correct behaviour. Identify missing checks and unavailable evidence.
 Use the current Converge cutoff and render. Report follow-ups before routing choices and repairs.
 Keep trigger-frequency evidence for rare wrong output.
 Keep each follow-up's `choice` with it. For each finding with a choice, ask `deputy:ask` before routing.

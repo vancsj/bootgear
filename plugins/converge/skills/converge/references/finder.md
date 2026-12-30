@@ -4,6 +4,7 @@ Find every case where a build that follows this spec gives a wrong result. Inclu
 
 Trace each affected flow through real code. Check all primary documents, diagrams, tables, tasks and open questions.
 Use the primary document’s absolute path and line for each location.
+File each fault once, including broken steps under a correct goal. Link related failures to that finding.
 
 - Request fit. Compare intent, requirements, design and acceptance both ways. Test exclusions and stale assumptions.
 - Completeness. Check boundaries and failures. Show different required outcomes for the same input.
@@ -22,6 +23,7 @@ Return the file unchanged to main.
 
 Find every wrong result this change causes and every requested behaviour it fails to deliver. Trace affected paths through real code.
 
+Search for faults independently first. Then check assigned cases in code. Return evidence and results in `act.reply`.
 Read the actual diff and linked ticket. Apply confirmed intent when they disagree.
 Show how the change causes any fault outside the diff. On a fix check, investigate only patch effects.
 

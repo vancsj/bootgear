@@ -50,6 +50,8 @@ Use `converge:converge` for coordination, role delivery, recovery and independen
 Resume the active slate. Open a fresh slate on each later visit. Retain the judges across visits.
 Set `stage: spec` in the scope file. Pass it with `--advisor-brief` and the primary document with `--artifact`.
 Include confirmed intent, primary documents, open questions, base commit and raw sources.
+Include this rule in `limits` for all judges.
+The stated goal alone cannot refute a demonstrated failure or justify withdrawal.
 Keep author notes, transcripts and other readers’ results private. Leave unsettled readings open to challenge.
 For observations, read [observations.md](references/observations.md). Put the observation file in `finder_paths`.
 Pass the project root, bound request, `--mode both` and these lenses.
@@ -98,8 +100,11 @@ Apply routes 2 and 3 before ordinary follow-ups. Route other follow-ups before c
    Record `whole-design-return: <claim and slate>` in run decisions when taking this return. Export the settlement again.
    Permit one such return per run within the current round cap. Later reductions stay follow-ups. Preserve explicit force.
 4. A disputed finding or a refuted or disputed assertion gives `revise`. Include the refuting attack.
-5. Other simplicity cost findings stay follow-ups. A choice in another finding goes to `choices`.
-6. Other findings go to `revise`.
+5. Does a prescribed step, named pattern or existing code defeat the spec’s single correct result?
+   If confirmed, main sends the finding to `deferred` as `goal-only`.
+   Keep the finding and failed links. Return its location, input and expected result without edits or another round.
+6. Missing or conflicting spec results require revision. Other simplicity costs stay follow-ups.
+7. Send other choices to `choices` and other findings to `revise`.
 
 Send follow-ups with reason `unverified` to `unchecked`. Use `follow-up` for the rest.
 At the last allowed visit of a capped machine, block on remaining revise or choices. Before ready, run the public Converge gate.
