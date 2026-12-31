@@ -85,9 +85,10 @@ def _delta(history, key, value):
 
 
 def _compact(value):
-    """Drop empty containers from presentations only. Keep false, zero and action indices."""
+    """Drop empty containers from presentations only. Keep false, zero, action indices and example checks."""
     if isinstance(value, dict):
-        return {key: clean for key, item in value.items() if (clean := _compact(item)) not in ([], {})}
+        return {key: clean for key, item in value.items()
+                if (clean := item if key == "check" else _compact(item)) not in ([], {})}
     if isinstance(value, list):
         return [clean for item in value if (clean := _compact(item)) not in ([], {})]
     return value
@@ -160,8 +161,8 @@ def project(store, result):
         template["choices"].update(row.get("choices", {}))
         if row.get("formats"):
             template.setdefault("formats", {}).update(row["formats"])
-        if kind == "no-refutation":
-            template["check_fields"] = ["angle", "tell", "evidence", "searches", "positive_control"]
+        if kind == "no-refutation" and value.get("checks"):
+            template["check"] = value["checks"][0]
         if isinstance(value.get("evidence"), dict):
             template["evidence_keys"] = list(value["evidence"])
             if value.get("claim"):

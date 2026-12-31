@@ -169,12 +169,13 @@ def test_fixed_retries_show_counts_then_only_unfinished_angles(coordination):
     items = first["work"]["items"]
     names = items[0]["angles"]
     assert len(names) >= 4
+    assert first["work"]["templates"]["no-refutation"]["check"]["angles"] == []
     coordinates = {row["claim"]: row["actions"] for row in first["work"]["coordinates"]
                    if "no-refutation" in row["actions"]}
 
     def checks(claim, angles):
         return {"at": coordinates[claim]["no-refutation"],
-                "checks": [{**RUN, "evidence": "The source confirms this.", "angle": angle} for angle in angles]}
+                "checks": [{**RUN, "evidence": "The source confirms this.", "angles": list(angles)}]}
 
     skip = next(row["input"] for row in assignment_actions(first)
                 if row["input"]["action"] == "angle-na" and row["input"]["claim"] == "F001")
@@ -187,7 +188,7 @@ def test_fixed_retries_show_counts_then_only_unfinished_angles(coordination):
     for error in (refused, direct):
         assert f"F001: {len(names) - 2} fixed angles left" in error
         assert f"F002: {len(names) - 1} fixed angles left" in error
-        assert not any(name in error for name in names)
+        assert names[-1] in error and names[0] not in error.split("fixed angles left", 1)[1].split("F002", 1)[0]
         assert json.loads(error)["error"]["next"].endswith("cli coordination poll")
     assert review.snapshot() == before
     retry = review.poll("r1")
@@ -234,7 +235,8 @@ def test_every_role_and_phase_omits_empty_work_containers(coordination):
     pages = []
 
     def verify(value, path):
-        if isinstance(value, (dict, list)):
+        # The example check shows an empty `angles` list for the refuter to fill.
+        if isinstance(value, (dict, list)) and not path.endswith(".check.angles"):
             assert value, path
             for name, child in (value.items() if isinstance(value, dict) else enumerate(value)):
                 verify(child, f"{path}.{name}")

@@ -99,12 +99,13 @@ def batch_ids(slate: Slate) -> list[int | str]:
 
 def batch_complete(slate: Slate, claim: Claim, batch: int | str) -> bool:
     """A table batch is complete when each of its angles is attacked or not applicable; the
-    fresh-eye batch after `caps.fresh_eye` attacks or one with `last: true`."""
+    fresh-eye batch after `caps.fresh_eye` angles or one with `last: true`."""
     attacks = claim.state.attacks.get(batch, [])
     if batch == FRESH_EYE:
-        return claim.state.fresh_eye_closed or len(attacks) >= slate.cap("fresh_eye")
+        answered = [angle for event in attacks for angle in check_angles(event)]
+        return claim.state.fresh_eye_closed or len(answered) >= slate.cap("fresh_eye")
     assert isinstance(batch, int)
-    attacked = {e["angle"] for e in attacks}
+    attacked = {angle for e in attacks for angle in check_angles(e)}
     return all(a in attacked or a in claim.na_reasons for a in table_batches(slate)[batch - 1])
 
 
@@ -145,20 +146,26 @@ def open_angles(slate: Slate, claim: Claim, batch: int) -> list[str]:
     return [a for a in table_batches(slate)[batch - 1] if a not in spent]
 
 
+def check_angles(check: dict[str, Any]) -> list[str]:
+    """The angles one check answers: its `angles` list, or its single `angle`."""
+    return check["angles"] if "angles" in check else [check["angle"]]
+
+
 def used_angles(claim: Claim) -> list[str]:
     """The angles attacked on the claim, in write order."""
     events = sorted((e for batch in claim.state.attacks.values() for e in batch),
                     key=lambda e: e["seq"])
-    return [e["angle"] for e in events]
+    return [angle for e in events for angle in check_angles(e)]
 
 
 def adhoc_angles(slate: Slate) -> list[dict[str, Any]]:
     """Fresh-eye attacks on any claim naming an angle outside the fixed set, in write order."""
     fixed = set(slate.angle_ids("attack"))
-    rows = [{"angle": event["angle"], "claim": claim.id, "seq": event["seq"]}
+    rows = [{"angle": angle, "claim": claim.id, "seq": event["seq"]}
             for claim in slate.claims.values()
             for event in claim.state.attacks.get(FRESH_EYE, [])
-            if event["angle"] not in fixed]
+            for angle in check_angles(event)
+            if angle not in fixed]
     return sorted(rows, key=lambda row: row["seq"])
 
 

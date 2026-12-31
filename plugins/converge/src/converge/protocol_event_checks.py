@@ -13,6 +13,7 @@ from .protocol import (
     WHEN,
     _live,
     batch_state,
+    check_angles,
     cut_track_state,
     first_refuted,
     fresh_eye_role,
@@ -432,33 +433,47 @@ def _validate_no_refutation(slate: Slate, event: dict[str, Any], problems: list[
         return
     claim = ledger.known_claim(slate, event, problems)
     batch = event.get("batch")
-    if claim is not None and batch == FRESH_EYE:
-        used = len(claim.state.attacks.get(FRESH_EYE, []))
-        cap = slate.cap("fresh_eye")
-        if used + len(rows) > cap:
-            problems.append(f"no-refutation: {used} prior checks plus {len(rows)} checks exceed "
-                            f"the fresh-eye cap {cap}")
     seen: set[str] = set()
+    named = 0
     for index, row in enumerate(rows):
         prefix = f"no-refutation: checks[{index}]"
         if not isinstance(row, dict):
             problems.append(f"{prefix}: must be an object")
             continue
-        for key in sorted(set(row) - set(CHECK_FIELDS)):
+        for key in sorted(set(row) - {*CHECK_FIELDS, "angles"}):
             problems.append(f"{prefix}: unknown field `{key}`")
-        angle = row.get("angle")
-        if isinstance(angle, str):
-            if angle in seen:
-                problems.append(f"{prefix}: duplicate angle {angle!r}")
-            seen.add(angle)
-        check = {"event": "attack", "as": event.get("as"), "claim": event.get("claim"),
-                 "batch": batch, **{key: row.get(key) for key in CHECK_FIELDS}}
-        if "last" in event:
-            check["last"] = event["last"]
+        angles = [row.get("angle")]
+        if "angles" in row:
+            angles = row["angles"]
+            bad = ("give `angle` or `angles`, not both" if "angle" in row else
+                   None if isinstance(angles, list) and angles and all(isinstance(a, str) and a for a in angles)
+                   else "`angles` must be a non-empty list of angle ids")
+            if bad:
+                problems.append(f"{prefix}: {bad}")
+                for key in CHECK_FIELDS[1:]:
+                    ledger.nonempty(row, key, field_problems := [])
+                    problems.extend(f"{prefix}: {message}" for message in field_problems)
+                continue
+        named += len(angles)
         found: list[str] = []
-        _validate_attack(slate, check, found)
-        _gate(slate, check, found)
-        problems.extend(f"{prefix}: {message}" for message in found)
+        for angle in angles:
+            if isinstance(angle, str):
+                if angle in seen:
+                    problems.append(f"{prefix}: duplicate angle {angle!r}")
+                seen.add(angle)
+            check = {"event": "attack", "as": event.get("as"), "claim": event.get("claim"),
+                     "batch": batch, **{key: row.get(key) for key in CHECK_FIELDS}, "angle": angle}
+            if "last" in event:
+                check["last"] = event["last"]
+            _validate_attack(slate, check, found)
+            _gate(slate, check, found)
+        problems.extend(f"{prefix}: {message}" for message in dict.fromkeys(found))
+    if claim is not None and batch == FRESH_EYE:
+        used = sum(len(check_angles(e)) for e in claim.state.attacks.get(FRESH_EYE, []))
+        cap = slate.cap("fresh_eye")
+        if used + named > cap:
+            problems.append(f"no-refutation: {used} prior angles plus {named} angles exceed "
+                            f"the fresh-eye cap {cap}")
 
 
 def _validate_reply(slate: Slate, event: dict[str, Any], problems: list[str]) -> None:

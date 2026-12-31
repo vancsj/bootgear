@@ -58,7 +58,8 @@ def test_work_scopes_current_batches_and_saved_angle_definitions(cv: Converge) -
     assert [item["id"] for item in package["items"]] == ["F001", "F002"]
     assert {row["id"] for row in package["definitions"]} == set(BATCH_1)
     value = action(package, "no-refutation")
-    assert [row["angle"] for row in value["checks"]] == list(BATCH_1)
+    assert package["items"][0]["angles"] == list(BATCH_1)
+    assert [row["angles"] for row in value["checks"]] == [[]]
     assert all(row["evidence"] == "" for row in value["checks"])
     assert value["source_seq"] == len(cv.events())
 

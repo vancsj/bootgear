@@ -6,8 +6,10 @@ from typing import Any
 
 import pytest
 from converge import ledger, protocol
+from test_fresh_eye_guidance import _offer
+from test_plan_discovery import _call, _request
 
-from conftest import BATCH_1, CUTTER, FINDER, R1, R2, Converge
+from conftest import BATCH_1, CUTTER, FINDER, HOST, R1, R2, Converge
 
 
 def checks(*angles: str) -> list[dict[str, str]]:
@@ -113,3 +115,86 @@ def test_fresh_eye_group_cap_and_old_angle_are_atomic_refusals(cv: Converge) -> 
     assert any("already used" in problem for problem in problems)
     assert any("cap" in problem for problem in problems)
     assert cv.path().read_bytes() == before
+
+
+def grouped(*angles: str) -> dict[str, Any]:
+    return {"angles": list(angles), "tell": "the route applies", "evidence": "a.py:10 keeps the value",
+            "searches": "rg value", "positive_control": "found value"}
+
+
+def group_check(cv: Converge, *rows: dict[str, Any], agent: str = R1, batch: int | str = 1,
+                **extra: Any) -> list[str]:
+    return cv.append("no-refutation", agent, claim="F001", batch=batch, checks=list(rows), **extra)
+
+
+def test_one_check_answers_several_angles_and_keeps_one_record(cv: Converge) -> None:
+    cv.ready()
+    assert group_check(cv, grouped(*BATCH_1)) == []
+    slate = ledger.read(cv.path(), "s1")
+    claim = slate.claims["F001"]
+    assert claim.used_angles == set(BATCH_1)
+    assert len(claim.state.attacks[1]) == 1
+    assert protocol.used_angles(claim) == list(BATCH_1)
+    assert protocol.next_batch(slate, claim) == "fresh-eye"
+    report = cv.ok("render", "s1").stdout
+    assert report.count("a.py:10 keeps the value") == 1
+    assert all(angle in report for angle in BATCH_1)
+
+
+@pytest.mark.parametrize("row, message", [
+    ({**grouped(BATCH_1[0]), "angle": BATCH_1[1]}, "not both"),
+    (grouped(), "non-empty list"),
+    (grouped(BATCH_1[0], BATCH_1[0]), "duplicate"),
+    (grouped(BATCH_1[0], "no-such-angle"), "no-such-angle"),
+])
+def test_bad_angle_list_is_an_atomic_refusal(cv: Converge, row: dict[str, Any], message: str) -> None:
+    cv.ready()
+    before = cv.path().read_bytes()
+    problems = group_check(cv, row)
+    assert any(message in problem for problem in problems), problems
+    assert cv.path().read_bytes() == before
+
+
+def test_an_angle_cannot_appear_in_two_checks(cv: Converge) -> None:
+    cv.ready()
+    problems = group_check(cv, grouped(BATCH_1[0], BATCH_1[1]), grouped(BATCH_1[1]))
+    assert any("duplicate" in problem and BATCH_1[1] in problem for problem in problems), problems
+
+
+def test_attack_keeps_one_angle(cv: Converge) -> None:
+    cv.ready()
+    before = cv.path().read_bytes()
+    assert cv.append("attack", R1, claim="F001", batch=1, **grouped(BATCH_1[0]))
+    assert cv.path().read_bytes() == before
+
+
+def test_fresh_eye_cap_counts_angles_not_checks(cv: Converge) -> None:
+    cv.ready(fresh_eye=3)
+    assert group_check(cv, grouped(*BATCH_1)) == []
+    problems = group_check(cv, grouped("one", "two", "three", "four"), agent=R2, batch="fresh-eye")
+    assert any("cap" in problem for problem in problems), problems
+    assert group_check(cv, grouped("one", "two"), agent=R2, batch="fresh-eye") == []
+    problems = group_check(cv, grouped("three", "four"), agent=R2, batch="fresh-eye")
+    assert any("cap" in problem for problem in problems), problems
+    assert group_check(cv, grouped("three"), agent=R2, batch="fresh-eye") == []
+    slate = ledger.read(cv.path(), "s1")
+    assert protocol.next_batch(slate, slate.claims["F001"]) is None
+    status = cv.status()
+    assert status["by_id"]["F001"]["fresh_eye"] == [row["angle"] for row in status["adhoc_angles"]] == ["one", "two", "three"]
+
+
+def test_offered_template_has_no_row_per_angle_and_a_missing_angle_is_named(cv: Converge) -> None:
+    cv.ready()
+    offer = _offer(cv, R1)
+    value = next(row["input"] for row in offer["work"]["actions"] if row["input"]["action"] == "no-refutation")
+    assert [check["angles"] for check in value["checks"]] == [[]]
+    assert "angle" not in value["checks"][0]
+    assert offer["work"]["items"][0]["angles"] == list(BATCH_1)
+    value.update(slate="s1", role=R1, checks=[grouped(*BATCH_1[:-1])])
+    path = cv.root / "missing-angle.json"
+    path.write_text(json.dumps({"actions": [value]}))
+    request = _request(cv)
+    request.update(discover=False, seat=R1, role=R1, complete={"work": offer["work"]})
+    cv.ok("act", "s1", "--as", R1, "--input", str(path))
+    result = _call(request, HOST)
+    assert BATCH_1[-1] in result.stdout + result.stderr

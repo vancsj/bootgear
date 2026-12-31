@@ -11,6 +11,7 @@ from .protocol import (
     FRESH_EYE,
     ClaimState,
     _cut_steps,
+    check_angles,
     claim_open,
     fresh_eye_role,
     gate1,
@@ -75,7 +76,7 @@ def _apply_claim_event(claim: Claim, event: dict[str, Any]) -> None:
             if index == len(rows) - 1 and "last" in event:
                 check["last"] = event["last"]
             state.attacks.setdefault(event["batch"], []).append(check)
-            claim.used_angles.add(check["angle"])
+            claim.used_angles.update(check_angles(check))
         state.refuters.add(event["as"])
     elif kind == "reply":
         replies = state.replies.setdefault(event["batch"], [])

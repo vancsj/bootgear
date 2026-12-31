@@ -46,7 +46,7 @@ def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -
     for hidden in ("PRIVATE_", "read a.py:10", "rg foo", "rg bar finds bar", "accept-reply"):
         assert hidden not in text
     action = next(row["input"] for row in offer["work"]["actions"] if row["input"]["action"] == "no-refutation")
-    assert action["checks"][0]["angle"] == ""
+    assert action["checks"][0]["angles"] == []
     assert offer["work"]["caps"]["fresh_eye"] == 7
 
 
@@ -54,9 +54,8 @@ def test_public_fresh_eye_keeps_independent_context_and_guidance(cv: Converge) -
 def test_public_fresh_eye_generated_actions_complete_with_a_free_name(cv: Converge, refuters: int) -> None:
     cv.ready(refuters=refuters)
     fixed = _offer(cv, R1)
-    checks = [{**row, "tell": "caller applies", "evidence": "original input read",
-               "searches": "inspect input", "positive_control": "input exists"}
-              for row in fixed["work"]["actions"][0]["input"]["checks"]]
+    checks = [{"angles": fixed["work"]["items"][0]["angles"], "tell": "caller applies",
+               "evidence": "original input read", "searches": "inspect input", "positive_control": "input exists"}]
     _submit(cv, fixed, "no-refutation", checks=checks)
     actor = R1 if refuters == 1 else R2
     fresh = _offer(cv, actor)

@@ -166,7 +166,7 @@ The effective config has these sections:
 - `cutoff`: per-lens rules `attack_if`, `report_if`, and `choice_if`.
   `report_rules` lists rule IDs that always attack and always report.
   `difficulty_basis` is `artifact` or `implementation`. `cheap` limits the automatic fix-now.
-- `caps`: limits on cut rounds, findings per lens, agents, checks per batch, fresh-eye checks, batch size, and assertions.
+- `caps`: limits on cut rounds, findings per lens, agents, checks per batch, fresh-eye angles, batch size, and assertions.
   The gap hunter seat adds one agent to `caps.agents`.
 - `angles`: `files` adds angle files. `disable` removes angle IDs.
   `init` and `angles` warn about a disabled ID that no loaded angle has.

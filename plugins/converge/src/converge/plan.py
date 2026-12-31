@@ -104,6 +104,7 @@ def completion_events(slate: Slate, actor: str, role: str, completion: dict[str,
             # A refused batch commits nothing. Report the same checks as the next poll.
             angles = completion.get("remaining_angles", {row["id"]: row["angles"] for row in completion["work"]["items"]})
             raise DomainRefusal([f"{claim}: {len(names)} fixed angles left"
+                                 + (f"; no accepted check or exclusion for {', '.join(fixed[claim])}" if fixed.get(claim) else "")
                                  for claim, names in angles.items() if names])
         return {"workflow": []}
     current = _offer(slate, actor, role, role_host)

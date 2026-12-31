@@ -91,7 +91,7 @@ def _check_lines(slate: Slate) -> list[str]:
             for check in checks:
                 found = True
                 lines.append(f"- {claim.id} batch={batch} seq={check['seq']} "
-                             f"actor={check['as']} angle={_cell(check['angle'])} "
+                             f"actor={check['as']} angle={_cell(', '.join(protocol.check_angles(check)))} "
                              f"outcome={check['outcome']}: {_cell(check['evidence'])}")
     return lines if found else [*lines, "None."]
 

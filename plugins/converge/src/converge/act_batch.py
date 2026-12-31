@@ -165,7 +165,7 @@ def _action_id(assignment_id: str, value: dict[str, Any]) -> str:
     elif kind == "no-refutation":
         checks = value.get("checks")
         if isinstance(checks, list):
-            focus["angles"] = [row.get("angle") for row in checks if isinstance(row, dict)]
+            focus["angles"] = [row.get("angles", row.get("angle")) for row in checks if isinstance(row, dict)]
     return digest([assignment_id, kind, focus])
 
 
@@ -394,7 +394,7 @@ def refusal_step(refusal: BatchRefused, *, act_step: str, stale_step: str, recor
     if refusal.stale:
         return stale_step
     if refusal.incomplete_fixed:
-        return ("this call wrote nothing; keep individual evidence checks for applicable angles. "
+        return ("this call wrote nothing. "
                 "For named exclusions, use angle-na with phase=attack, claim, angles=[IDs], and one reason. "
                 "Keep one source check per claim. Refresh owed IDs: "
                 + clikit.gear_command("cli", "coordination") + " poll")

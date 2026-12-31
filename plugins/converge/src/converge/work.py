@@ -63,6 +63,10 @@ def _check(angle: str) -> dict[str, str]:
     return {"angle": angle, "tell": "", "evidence": "", "searches": "", "positive_control": ""}
 
 
+def _grouped_check() -> dict[str, Any]:
+    return {"angles": [], "tell": "", "evidence": "", "searches": "", "positive_control": ""}
+
+
 def _claim(slate: Slate, claim: Claim, row: dict[str, Any]) -> dict[str, Any]:
     item = {"kind": decisions.kind(claim), "truth_target": decisions.target(claim),
             "reviewers": {"fixed": assignments.claim_owner(slate, claim, "r1"),
@@ -320,14 +324,15 @@ def package(slate: Slate, actor: str, role_host: str,
                     add("escalate", {**base, "wider": "", "evidence": ""}, ["wider", "evidence"],
                         ["widening needs a concrete route in evidence"])
             elif kind == "attack":
-                names = row["angles"] if batch != protocol.FRESH_EYE else [""]
                 definitions.update(("attack", name) for name in row["angles"])
-                conditions = ["Group checks that support the claim or otherwise fail to refute it."]
+                conditions = [("One check is one real observation in the sources. Name every angle that this "
+                               "observation answers. Never repeat the same observation in two checks. Make another "
+                               "check when an angle needs another observation.")]
                 if batch == protocol.FRESH_EYE:
-                    conditions.append("Each check counts toward caps.fresh_eye. The cap closes the batch. "
+                    conditions.append("Each angle counts toward caps.fresh_eye. The cap closes the batch. "
                                       "Set last=true per claim to close below the cap. Use checks=[] to close saved checks.")
-                add("no-refutation", {**base, "checks": [_check(name) for name in names]},
-                    ["checks[].angle", "checks[].tell", "checks[].evidence", "checks[].searches",
+                add("no-refutation", {**base, "checks": [_grouped_check()]},
+                    ["checks[].angles", "checks[].tell", "checks[].evidence", "checks[].searches",
                      "checks[].positive_control"], conditions)
                 add("attack", {**base, **_check("")}, list(protocol_event_checks.CHECK_FIELDS),
                     ["Use attack only for a check that refutes the claim. Otherwise use no-refutation. Fresh-eye permits last=true."])
@@ -336,7 +341,7 @@ def package(slate: Slate, actor: str, role_host: str,
                                      "reason": ""}, ["reason"],
                         ["choose one angle from the current item; or omit angle and supply angles as a list of owed IDs",
                          "one reason can cover multiple named exclusions on this claim",
-                         "keep individual evidence checks for applicable angles; check absent triggers against the source",
+                         "check absent triggers against the source",
                          "at least one fixed angle needs an evidence check before all other angles can be excluded"])
             elif kind == "reply":
                 assert batch is not None
