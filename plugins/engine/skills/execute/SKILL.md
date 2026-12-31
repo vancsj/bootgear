@@ -40,7 +40,7 @@ For an independent request reader, pass the run ID and session directory before 
    In `threshold`, decide lower choices solo and resolve choices at or above `debate_threshold`.
    For those choices, debate only when `resolve` escalates at or above the threshold.
    Follow printed branches from `spec-debate` through `spec` and `spec-review`.
-3. **Report.** Use `session record-pitch` for milestones, blockers, and changes of direction. Keep questions out.
+3. **Report.** Use `session record-pitch` for milestones, blockers, and changes of direction. Keep questions out until the final pitch.
 4. **Check the goal.** End only on success, failure, or the stopped path in Fallbacks.
    After two failures of the same step without new pitch, resolve, or debate information, reassess.
    If the failed condition holds, use it. Otherwise report the gap and try another unit.
@@ -174,8 +174,10 @@ Tell it to read the files first. Give it only needed context. Keep other roles' 
 1. At a terminal node, prune review snapshots with `<gear> --host <host> converge converge prune <slate>...` and `--project-root`.
    Name each slate from `review slate <slate> ...` decisions once. Skip if none exist.
 2. Before success, verify every delivery obligation against its real result. Keep this check outside artifact requirement coverage.
-   Send a final pitch with open `follow-up [<stage>]`, `fix-now [<stage>]`, and `deferred [spec-review]` todos.
-   Name any part of the request left undone.
+   Send a final pitch. Start with the questions that only a person can answer, worst consequence first.
+   Give each question one line with the effect of each answer.
+   After them, or in a separate file, put settled choices and all other open todos. Never drop an item.
+   Name any part of the request left undone. Name each stage of the flow that did not run, and why.
    Include each unchecked requirement quote and actual unavailable reason, including runs that stop or hand off repairs.
    Include each chosen reading, alternatives, and outstanding uncertainty from `reading status` or recall.
    For every request conflict, disclose both quotes, the chosen reading, deciding authority, and reversal instructions.

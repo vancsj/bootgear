@@ -50,7 +50,8 @@ open question
 ```
 
 Review repairs have a separate rule. Each choice or return to an earlier repair gets its own decision.
-An exact request or spec line or an obvious fault can settle it. Other visible differences require unanimous debate.
+An exact request or spec line settles it. Without one, a fix that needs a data migration or a new mechanism beyond a check or guard is a follow-up.
+Otherwise an obvious fault can settle it. Other visible differences require unanimous debate.
 The final report includes the alternatives or open question.
 
 The default `debate_threshold` covers multiple reverts, shared state, multiple people, money, legal matters, security and data loss.

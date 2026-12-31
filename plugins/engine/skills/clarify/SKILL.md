@@ -92,6 +92,7 @@ Use absolute or home paths for folders and artefact files.
    Preserve the agreed correction scope and mutations.
    For every trim, keep `clarify`, both terminals and each retained step's text, operation, input, skill and command gates.
    Remove skipped nodes, their edges, branches, checks and round references.
+   List each removed stage and its reason in `approach`, for the final pitch.
    Reconnect each continuing result to the next retained step or `succeeded`. Keep its result name.
    Update destination keys in reminder branches and checks. Combine branch conditions when results share a destination.
 3. Run `engine task state validate <path> --preview`. For a trim, add `--against <built-in>`.

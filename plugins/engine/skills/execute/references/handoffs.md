@@ -71,13 +71,15 @@ Use these rules in order, regardless of the debate threshold.
 
 1. A request or spec line states the result for this exact case. Quote the line and repair.
    Test the quote: the other option must break that line as written. If both options fit the line, it settles nothing.
-2. No such line exists, but every reader would accept one result. Repair obvious faults such as crashes, lost records or duplicates.
-3. If users would see different results, take `review-debate`. Debate both options, including business and legal choices.
+2. No such line exists, and the fix needs a data migration or a new mechanism beyond a check or guard. Make it a follow-up.
+   State its severity, the failing steps and the proposed fix. A fault that is older than this change is no less severe.
+3. No such line exists, but every reader would accept one result. Repair obvious faults such as crashes, lost records or duplicates.
+4. If users would see different results, take `review-debate`. Debate both options, including business and legal choices.
    Have the spec author record a unanimous result in the spec. Repair it and report the choice and alternative.
    Without unanimity, leave the claim open, skip the repair and include the question in the final report.
 
 At `fix`, use the assigned implementation worker for configured repairs.
-With `auto_within_permitted_mutations`, skip unresolved claims. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
+With `auto_within_permitted_mutations`, skip unresolved claims and follow-ups. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
 Return to `review` with `--since` the previous pass for repair ancestry and recording each `fix-check`.
 Use the original base and full cutoffs on passes 1 and 2. Review only the patch from pass 3.
@@ -98,6 +100,7 @@ Reuse the same text. Skip completed todos unless a patch affects a goal-only cas
 | Other deferred | `deferred [spec-review]: <claim text>` | Review received it. |
 | Fix-now in `accepted_only` | `fix-now [<stage>]: <claim text>` | New handback for the stage omits it. |
 
+Start the claim text of a rule 2 follow-up with `keep open:`. A later handback that omits it does not close its todo.
 Use `review` or `spec-review` for `<stage>`. Keep fix-now distinct from follow-up.
 Carry one goal-only todo per case across visits. Give implementation these cases before work starts.
 Pass only the location, input and expected result to review. Keep claim references and reasoning private.
