@@ -1,4 +1,4 @@
-"""Behavior checks for both hosts. Test standard: R001 and R004; review standard: R006."""
+"""Behavior checks for both hosts."""
 from __future__ import annotations
 
 import io

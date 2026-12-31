@@ -1,4 +1,4 @@
-"""Terminal reports and host polling controls (test-standard R004, R006)."""
+"""Terminal reports and host polling controls."""
 from __future__ import annotations
 
 import fcntl

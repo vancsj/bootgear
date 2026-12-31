@@ -381,7 +381,7 @@ def test_named_init_without_standalone_options_uses_coordination(run: Run) -> No
 
 
 def test_finish_skips_closed_assignment_bodies(run: Run, monkeypatch) -> None:
-    # R004, R006: check the readiness guard with real committed work.
+    # Check the readiness guard with real committed work.
     from bootgear_cli import coordination, coordination_store
     from converge import coordination_commands, ledger
 
@@ -508,7 +508,7 @@ def test_failed_requirement_can_finish_a_revision_handoff(run: Run, rating: str,
 
 @pytest.mark.parametrize("mode,exact", [("both", "yes"), ("both", "no"), ("after", "no"), ("before", "late"), ("after", "stale")])
 def test_patch_requirement_priority_and_finish(run: Run, mode: str, exact: str) -> None:
-    """R004, R006: a failed broad quote stays visible even when its rare finding needs no repair."""
+    """A failed broad quote stays visible even when its rare finding needs no repair."""
     quote = "Keep the saved value on retry." if exact == "yes" else "Handle state."
     extra = "Keep the saved value on retry."
     run.slate_one("finding", ("local",), review_pass=2, request=quote + " " + extra if exact == "stale" else quote)
@@ -527,7 +527,7 @@ def test_patch_requirement_priority_and_finish(run: Run, mode: str, exact: str) 
     slate = run.rereview(run.converge("finish", prose=True).stdout)["slate"]
     run.find(("Retry drops the saved value.",))
     if exact == "late":
-        # A finder can link a missed requirement after a rare cut (R004).
+        # A finder can link a missed requirement after a rare cut.
         first = run.call("poll", participant="cutter")
         initial, = run.inputs(first, "cut")
         assert "exact" not in first["work"]["templates"]["cut"]["fields"]

@@ -1,4 +1,4 @@
-"""Public native judging profile cases cover test-standard R001, R004, and R006."""
+"""Public native judging profile cases."""
 from __future__ import annotations
 
 import json

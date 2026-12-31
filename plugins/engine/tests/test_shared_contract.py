@@ -366,7 +366,7 @@ def test_spec_review_angles_resolve_as_find_angles(case):
 
 
 def test_native_role_settings_merge_and_survive_recall(case, tmp_path):
-    """R004, R006: native dispatch uses the settled roles even after task settings change."""
+    """Native dispatch uses the settled roles even after task settings change."""
     model = {"pi": "provider/model", "claude": "opus", "codex": "writer-model"}[case.host]
     user, project, task = (tmp_path / name for name in ("user", "project", "task"))
     user.write_text(f"native_profiles:\n  spec-author: {{model: {model}, effort: low}}\n")

@@ -1,4 +1,4 @@
-"""Replay versions preserve valid snapshots (test-standard R001, R004, R006)."""
+"""Replay versions preserve valid snapshots."""
 
 from __future__ import annotations
 

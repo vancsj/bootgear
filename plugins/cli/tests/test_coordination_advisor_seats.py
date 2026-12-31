@@ -1,4 +1,4 @@
-"""Two advisor seats: one launch command and one external coverage each (test-standard R004, R006)."""
+"""Two advisor seats: one launch command and one external coverage each."""
 from __future__ import annotations
 
 import sys

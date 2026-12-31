@@ -24,7 +24,7 @@ def no_refutation(cv: Converge, *angles: str, agent: str = R1, batch: int | str 
 
 
 def test_group_replays_each_check_with_its_evidence(cv: Converge) -> None:
-    # Test standard R004: this event must work before role work can generate it.
+    # This event must work before role work can generate it.
     cv.ready()
     before = len(cv.events())
     value = {"slate": "s1", "source_seq": before, "role": R1, "action": "no-refutation",

@@ -1,4 +1,4 @@
-"""R006, R007: only the engine's latest process results can satisfy an opted-in exit."""
+"""Only the engine's latest process results can satisfy an opted-in exit."""
 import json
 import os
 import sys

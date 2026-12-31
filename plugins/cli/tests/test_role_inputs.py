@@ -1,4 +1,4 @@
-"""Role input delivery through the public CLI (test-standard R004, R006)."""
+"""Role input delivery through the public CLI."""
 
 import hashlib
 import json

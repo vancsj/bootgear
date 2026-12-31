@@ -25,7 +25,7 @@ __all__ = ["coordination"]
 
 @include_pi
 def test_idle_waits_leave_history_and_lock_alone(coordination, monkeypatch):
-    # R004, R006: interleave two waiting seats and a third command without racing a timer.
+    # Interleave two waiting seats and a third command without racing a timer.
     from bootgear_cli import coordination as api
     from bootgear_cli import coordination_cli, coordination_store, coordination_workflow
 
@@ -90,7 +90,7 @@ def test_idle_waits_leave_history_and_lock_alone(coordination, monkeypatch):
 @include_pi
 @pytest.mark.parametrize("advisor", [False, True])
 def test_wait_wakes_for_a_planner_dependency(coordination, monkeypatch, advisor):
-    # R006: planner dependencies can change without an index or slate write.
+    # Planner dependencies can change without an index or slate write.
     from bootgear_cli import coordination as api
     from bootgear_cli import coordination_cli, coordination_discovery
 
@@ -133,7 +133,7 @@ def test_wait_wakes_for_a_planner_dependency(coordination, monkeypatch, advisor)
 
 @include_pi
 def test_wait_picks_up_new_delivery_before_timed_refresh(coordination, monkeypatch):
-    # R006: the store changes independently between two wait ticks.
+    # The store changes independently between two wait ticks.
     from bootgear_cli import coordination_cli
 
     _, call, _ = coordination
@@ -239,7 +239,7 @@ def test_live_wait_owns_converge_status_next(coordination):
 
 @include_pi
 def test_wait_reports_native_status_changes_once(coordination, monkeypatch):
-    # R004, R006: repeated waits must allow the child to finish.
+    # Repeated waits must allow the child to finish.
     from bootgear_cli import coordination_cli
 
     root, call, host = coordination

@@ -1,4 +1,4 @@
-"""Pi native policy decisions (test standard R004 and R006)."""
+"""Pi native policy decisions."""
 import json
 import os
 import sys

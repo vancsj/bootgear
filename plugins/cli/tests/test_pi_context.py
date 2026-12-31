@@ -1,4 +1,4 @@
-"""Pi identity and enabled-provider boundaries (test standard R004 and R006)."""
+"""Pi identity and enabled-provider boundaries."""
 import json
 import os
 from pathlib import Path

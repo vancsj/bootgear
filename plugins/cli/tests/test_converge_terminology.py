@@ -1,4 +1,4 @@
-"""Polled decisions use the explicit public names (test-standard R004, R006)."""
+"""Polled decisions use the explicit public names."""
 from __future__ import annotations
 
 import pytest

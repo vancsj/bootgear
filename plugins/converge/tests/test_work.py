@@ -49,7 +49,7 @@ def submit(cv: Converge, value: dict[str, Any], *, code: int = 0,
 
 
 def test_work_scopes_current_batches_and_saved_angle_definitions(cv: Converge) -> None:
-    # Test standard R004: generated work must replace manual status assembly.
+    # Generated work must replace manual status assembly.
     cv.ready(claims=2)
     package = work(cv)
     assert package["role"] == R1
@@ -187,7 +187,7 @@ def test_post_attack_cut_work_keeps_only_its_claims_dispute_evidence(cv: Converg
 @pytest.mark.parametrize("host", ["claude", "codex", "pi"])
 @pytest.mark.parametrize("when", ["before", "after"])
 def test_cut_work_keeps_each_rebuttal_with_its_round(cv: Converge, host: str, when: str) -> None:
-    # Test-standard R004, R006: a cutter can answer each finder response.
+    # A cutter can answer each finder response.
     cv.ready(cut=when, claims=2)
     if when == "after":
         cv.finish_checks()

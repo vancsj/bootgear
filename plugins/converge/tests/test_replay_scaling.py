@@ -1,4 +1,4 @@
-"""Planner cost and derived slate state across every event (test-standard R001, R004)."""
+"""Planner cost and derived slate state across every event."""
 from __future__ import annotations
 
 import copy

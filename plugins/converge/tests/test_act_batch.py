@@ -93,7 +93,7 @@ def test_large_requirement_read_can_be_reassembled_without_writes(cv: Converge) 
 
 @pytest.mark.parametrize("actor", ["orch", "finder", "gap-hunter", "r1", "r2", "cutter"])
 def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Converge, actor: str) -> None:
-    # R004, R006: explicit reads expose the raw request and only the reader's own checks.
+    # Explicit reads expose the raw request and only the reader's own checks.
     request = "Keep the input. Keep the output."
     cv.init("s1", "correctness", "orch", "--request", request)
     body = {"requirements": {"complete": True, "quotes": ["Keep the input.", "Keep the output."],

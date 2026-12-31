@@ -50,7 +50,7 @@ def test_work_bodies_live_in_immutable_record_versions(store):
 
 
 def test_acknowledged_open_work_survives_an_older_index(store):
-    # R006: an acknowledged assignment can still need a reply.
+    # An acknowledged assignment can still need a reply.
     root, caller, assignment = store
     path = root / "root" / "store.json"
     index = coordination_store.read_index(path)

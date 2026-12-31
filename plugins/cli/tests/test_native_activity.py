@@ -182,7 +182,7 @@ def test_expiry_refreshes_unassigned_owner(participants, monkeypatch):
 
 @pytest.mark.parametrize("status", ["running", None])
 def test_stop_supersedes_native_observations_and_cooldown(participants, monkeypatch, status):
-    # Test standard R004, R006: Stop closes activity on every host.
+    # Stop closes activity on every host.
     _, host, _, _, store = participants
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now)
@@ -198,7 +198,7 @@ def test_stop_supersedes_native_observations_and_cooldown(participants, monkeypa
 
 @pytest.mark.parametrize("event", ["SubagentStart", "PreToolUse", "PreModelRequest"])
 def test_new_turn_invalidates_old_native_result(participants, monkeypatch, event):
-    # Test standard R004, R006: old status cannot end a newer turn.
+    # Old status cannot end a newer turn.
     _, host, _, _, store = participants
     now = time.time()
     monkeypatch.setattr(time, "time", lambda: now)
@@ -214,7 +214,7 @@ def test_new_turn_invalidates_old_native_result(participants, monkeypatch, event
 
 @pytest.mark.parametrize("refresh", ["failed", "unmatched"])
 def test_failed_refresh_respects_cooldown_for_unassigned_work(participants, monkeypatch, refresh):
-    # Test standard R004, R006: failure stays unknown without repeated checks.
+    # Failure stays unknown without repeated checks.
     if refresh == "unmatched":
         root, host, main, _child, store = participants
         with coordination.transaction(coordination.Caller(root, "root", host, None)) as current:

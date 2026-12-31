@@ -1,4 +1,4 @@
-"""Read-only planner discovery and stable dependencies (test-standard R001, R004, R006)."""
+"""Read-only planner discovery and stable dependencies."""
 from __future__ import annotations
 
 import json

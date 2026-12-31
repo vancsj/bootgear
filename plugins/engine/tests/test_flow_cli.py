@@ -1,4 +1,4 @@
-"""R006, R007: the task CLI binds a flow before it runs any checks."""
+"""The task CLI binds a flow before it runs any checks."""
 import json
 import os
 from pathlib import Path

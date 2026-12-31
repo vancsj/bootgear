@@ -1,4 +1,4 @@
-"""Abort and fresh correction through public Gear (test-standard R004, R006, R007)."""
+"""Abort and fresh correction through public Gear."""
 from __future__ import annotations
 
 import json

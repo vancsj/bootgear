@@ -1,4 +1,4 @@
-"""Check native Pi control output and worker evidence (test standard R004 and R006)."""
+"""Check native Pi control output and worker evidence."""
 import json
 from io import StringIO
 

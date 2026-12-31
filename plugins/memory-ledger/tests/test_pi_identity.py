@@ -1,4 +1,4 @@
-"""Pi signers preserve the full identity (test standard R004 and R006)."""
+"""Pi signers preserve the full identity."""
 from pathlib import Path
 
 import pytest

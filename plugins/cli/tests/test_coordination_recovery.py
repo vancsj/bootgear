@@ -1,4 +1,4 @@
-"""Retry a truncated invitation (test-standard R004, R006)."""
+"""Retry a truncated invitation."""
 
 from __future__ import annotations
 

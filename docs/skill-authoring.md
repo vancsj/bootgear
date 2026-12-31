@@ -93,8 +93,8 @@ A shared field vocabulary does not make unrelated operations interchangeable.
 A `SKILL.md` points to its own reference docs by file name, where the detail
 applies and with the condition for reading it. It never names another skill's
 file, section or heading, writes another skill's name with `/` or `$`, or
-opens with an H1 that repeats its own name. Review checks this against
-`.bootgear/config/review-standard.md`.
+opens with an H1 that repeats its own name. The review standard covers
+the pointers and the names.
 
 ## CLI-owned reminders and skill prose
 

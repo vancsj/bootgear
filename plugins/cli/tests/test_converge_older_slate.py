@@ -1,4 +1,4 @@
-"""A slate from an older converge version: clear refusal and abort (test-standard R004, R006)."""
+"""A slate from an older converge version: clear refusal and abort."""
 from __future__ import annotations
 
 import json

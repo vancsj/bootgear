@@ -1,4 +1,4 @@
-"""Poll evidence, read-only reporting, and cache acceptance (test-standard R001, R006)."""
+"""Poll evidence, read-only reporting, and cache acceptance."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ CONVERGE = ("converge", "converge")
 
 @include_pi
 def test_recent_live_advisor_does_not_request_resume(coordination):
-    # Test-standard R004, R006: preserve work while the advisor starts its next tool.
+    # Preserve work while the advisor starts its next tool.
     root, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "reviewer", "r2")["invitation"]

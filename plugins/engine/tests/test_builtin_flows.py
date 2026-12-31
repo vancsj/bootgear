@@ -1,4 +1,4 @@
-"""R006, R007: compare every shipped graph and command view to the frozen complete graphs."""
+"""Compare every shipped graph and command view to the frozen complete graphs."""
 import os
 from pathlib import Path
 

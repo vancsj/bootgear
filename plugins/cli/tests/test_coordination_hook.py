@@ -202,7 +202,7 @@ def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(co
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
 def test_abort_hook_binds_main_and_refuses_native_workflow_mutation(host, tmp_path):
-    """test-standard R004/R006: the public abort route retains main authorization."""
+    """The public abort route retains main authorization."""
     env = dict(os.environ, BOOTGEAR_COORDINATION_DIR=str(tmp_path / "coordination"),
                BOOTGEAR_SESSION_ID=f"abort-{host}")
     env.pop("BOOTGEAR_COORDINATION_PARTICIPANT", None)

@@ -1,4 +1,4 @@
-"""Grouped product evidence through public commands (test-standard R004, R006)."""
+"""Grouped product evidence through public commands."""
 
 from __future__ import annotations
 

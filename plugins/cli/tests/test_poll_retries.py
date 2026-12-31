@@ -1,4 +1,4 @@
-"""Verified input changes yield retry; stable failures stay visible (test-standard R004, R006)."""
+"""Verified input changes yield retry; stable failures stay visible."""
 from __future__ import annotations
 
 import argparse

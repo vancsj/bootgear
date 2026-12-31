@@ -1,4 +1,4 @@
-"""Decision targets and effects through public Gear (test-standard R004, R006)."""
+"""Decision targets and effects through public Gear."""
 from __future__ import annotations
 
 import pytest

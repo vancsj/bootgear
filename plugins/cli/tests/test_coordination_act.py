@@ -1,4 +1,4 @@
-"""One coordinated `act` call sends all actions of an assignment (test-standard R004, R006)."""
+"""One coordinated `act` call sends all actions of an assignment."""
 from __future__ import annotations
 
 import importlib

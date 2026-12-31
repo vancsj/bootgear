@@ -1,4 +1,4 @@
-"""Public configuration and assignment coverage (test-standard R006)."""
+"""Public configuration and assignment coverage."""
 
 from concurrent.futures import ThreadPoolExecutor
 

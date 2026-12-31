@@ -1,4 +1,4 @@
-"""Review decision checks through the public commands (R004, R006, R007)."""
+"""Review decision checks through the public commands."""
 import yaml
 from engine.operations import expand
 from settlement_fixture import valid_settlement
