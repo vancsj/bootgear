@@ -74,11 +74,11 @@ CHECKS = (
     ),
     Check(
         "pytest-cli",
-        ("python", "-m", "pytest", "-n", "6", "--confcutdir=.", "plugins/cli/tests"),
+        ("python", "-m", "pytest", "-n", "6", "plugins/cli/tests"),
     ),
     Check(
         "pytest-quality",
-        ("python", "-m", "pytest", "--confcutdir=.", "quality/tests"),
+        ("python", "-m", "pytest", "quality/tests"),
     ),
     *(Check(
         f"pytest-{provider}-{host}",
