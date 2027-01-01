@@ -29,11 +29,13 @@ NO_SEAT = ("participant has no seat in this coordination store. Join with the fu
 POLL_WAIT = 3000
 _POLL_HOW = {
     "claude": "Run it in the background. A task notification wakes you when it returns.",
-    "codex": ("Run in the foreground. Keyboard input can interrupt the wait without stopping the poll. "
-              "For a running session, start exec with `// @exec: {\"yield_time_ms\": 340000}` on line one. "
-              "Call write_stdin once per exec with empty chars and yield_time_ms 300000. Do not loop. "
-              "If exec yields a cell ID, handle input, then use wait on that cell with yield_time_ms 340000 "
-              "until it completes. Repeat only if the session still runs."),
+    "codex": ("Run in the foreground. Start the poll and wait up to 300 seconds in one functions.exec call. "
+              "Put `// @exec: {\"yield_time_ms\": 300000}` on line one. "
+              "Call exec_command with yield_time_ms 1000. If it returns a session_id, call write_stdin once inside that exec. "
+              "Use that ID, empty chars and yield_time_ms 299000. Return all output and any running session_id. "
+              "Do not loop or check early. On input or timeout, keep the same poll. "
+              "Use functions.wait for a cell ID or write_stdin with empty chars for a session_id. "
+              "Use yield_time_ms 300000. Collect the result before another poll."),
 }
 
 Record = coordination_store.Record

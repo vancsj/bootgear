@@ -172,7 +172,8 @@ Check completion notifications for unmatched task paths.
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions. Keep the same poll when input arrives. Collect its result before another poll.
+Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
+Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
 Main runs its heartbeat. Resume an ended owner with its saved agent ID.
 Install missing plugins with `codex plugin add cli@bootgear` or `codex plugin add advisor@bootgear`.
 Treat a headless role that requires fresh approval as unavailable.

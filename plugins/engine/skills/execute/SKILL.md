@@ -239,7 +239,8 @@ Use `spawn_agent` with `fork_turns: none` for overrides. Use `followup_task` wit
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow the printed Codex wait instructions. Keep the same poll when input arrives; collect its result before another poll.
+Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
+Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
 
 ### Pi
 

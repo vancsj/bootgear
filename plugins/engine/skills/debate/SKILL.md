@@ -183,6 +183,8 @@ Reuse the seat for later requests. Report a missing listener through the unavail
 Run each Gear coordination command directly through native command tools.
 Use native completion notifications and collect each completed result once.
 Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
+Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
+Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
 
 ### Pi
 
