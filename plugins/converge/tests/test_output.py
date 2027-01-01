@@ -200,9 +200,9 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
         "slate": "s1", "ok": True, "problems": [], "cutoff_seq": cutoff["seq"],
         "next": _next(cv, "converged s1 --dir {dir}")}
     rendered = _json(cv, "render", "s1", "--dir", d)
-    assert rendered == {"slate": "s1", "markdown": cv.ok("render", "s1").stdout,
+    assert rendered == {"slate": "s1", "markdown": cv.ok("render", "s1", "--full").stdout,
                         "choices": [], "fix_now": [], "difficulty_basis": "artifact",
-                        "claims": [{"id": "F001", "trigger": "t",
+                        "claims": [{"id": "F001", "claim": "c", "loc": "a.py:1", "trigger": "t",
                                                    "evidence": FILE_ARGS[1], "tier": "traced",
                                     "artifact_patch_eligible": False}]}
     assert "findings=1 follow-up=0 killed=0 converged=yes" in rendered["markdown"]
@@ -211,8 +211,8 @@ def test_explicit_json_is_json_for_every_command(cv: Converge) -> None:
         "next": "end the slate with outcome converged"}
     status = cv("status", "s1", "--dir", d, "--json", env=PIPE).stdout
     status_data = json.loads(status)
-    assert status.startswith("{\n  ") and status_data["claims"][0]["id"] == "F001"
-    assert {"phase", "steps", "caps", "plan", "refuters", "next"} <= set(status_data)
+    assert status_data["claims"][0]["id"] == "F001"
+    assert {"phase", "gap_hunt_done", "plan", "refuters", "next"} <= set(status_data)
     assert status_data["phase"] == "done"
 
     angles = _json(cv, "angles", "--tag", "decide", "--project-root", str(cv.project))["angles"]

@@ -100,8 +100,8 @@ Keep main’s heartbeat independent of its waiting poll. Restart it when it retu
 
 ### Finish
 
-Complete main’s cutoff through the printed action. Inspect current claims with `status --json`.
-At `done`, check `converged`, the gate and the render. Include disputed claims.
+Complete main’s cutoff through the printed action. Inspect current claims with `status`. Use `status --claim <id>` for one claim.
+At `done`, check `converged`, the gate and the render. Use `render --full` for the handback. Include disputed claims.
 Check the requirement inventory and independent comparison before normal completion.
 Use `review-check --show` for details. For large tables add `--offset 0 --json`. Restart if `source_seq` changes.
 Return missing quotes to the writer. Keep missing checks open.

@@ -19,7 +19,7 @@ def test_parallelism_defaults_and_effective_budget_are_saved(cv: Converge) -> No
     cv.init("parallel", config={"parallelism": {"finder": 4, "r1": 4, "r2": 4}})
     parallelism = {"finder": 4, "r1": 4, "r2": 4, "max_workers": 4}
     assert cv.events("parallel")[0]["config"]["parallelism"] == parallelism
-    assert cv.status("parallel")["parallelism"] == parallelism
+    assert cv.status("parallel", full=True)["parallelism"] == parallelism
     assert cv.status("parallel")["agent_cap"] == 15
 
 
@@ -39,7 +39,7 @@ def test_parallelism_uses_the_effective_ceiling(cv: Converge) -> None:
         assert any(f"parallelism.{key}" in line and value in line for line in error.splitlines())
     assert not cv.path().exists()
     cv.init(config={"parallelism": {"max_workers": 5}})
-    assert cv.status()["parallelism"] == {"finder": 1, "r1": 1, "r2": 5, "max_workers": 5}
+    assert cv.status(full=True)["parallelism"] == {"finder": 1, "r1": 1, "r2": 5, "max_workers": 5}
     assert cv.status()["agent_cap"] == 10
 
 

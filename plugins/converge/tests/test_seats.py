@@ -38,7 +38,7 @@ def test_settled_conflicts_reach_every_role_and_later_slates(cv: Converge) -> No
     path = _settlement(cv, yaml.safe_dump({"review_context": context}))
     for slate_id in ("s1", "s2"):
         cv.init(slate_id, "correctness", "orch", "--settlement", str(path))
-        assert json.loads(cv.ok("status", slate_id, "--json").stdout)["review_context"] == context
+        assert json.loads(cv.ok("status", slate_id, "--full", "--json").stdout)["review_context"] == context
         from converge import work
 
         for role in ("orch", "finder", "r1", "r2", "cutter", "gap-hunter"):
@@ -115,7 +115,7 @@ def test_init_without_a_seat_config_seats_native_participants(cv: Converge, with
         assert event["seats"] == dict.fromkeys(("main", "finder", "r1", "r2", "gap-hunter", "cutter"), "native_subagent")
     else:
         assert "seats" not in event and "advisor" not in event
-        assert cv.status()["seats"] == {}
+        assert cv.status(full=True)["seats"] == {}
 
 
 @pytest.mark.parametrize(("chosen", "refuters", "gap", "legacy", "expected"), [
@@ -166,7 +166,7 @@ def test_init_two_explicit_advisor_seats_record_their_own_launchers(cv: Converge
 def test_status_reprints_seat_mechanisms(cv: Converge) -> None:
     settlement = _settlement(cv, ADVISOR_SETTLEMENT)
     cv(*_init_args(cv, "--settlement", str(settlement)))
-    data = json.loads(cv.ok("status", "s1", "--json").stdout)
+    data = json.loads(cv.ok("status", "s1", "--full", "--json").stdout)
     assert data["seats"]["r2"] == "advisor"
     head = cv.ok("status", "s1").stdout.splitlines()[0]
     assert head.startswith("SLATE s1 lenses=correctness ") and " advisor=r2" in head

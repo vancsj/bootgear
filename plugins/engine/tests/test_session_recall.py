@@ -48,16 +48,38 @@ class SessionRecallTest(unittest.TestCase):
 
         output = self._task("session", "recall", self.run_id)
 
-        self.assertIn("-- settlement --", output)
-        self.assertIn("task_type: ticket-to-pr", output)
-        self.assertIn("-- decisions (full) --", output)
+        self.assertNotIn("state_machine:", output)
         self.assertIn("settlement confirmed", output)
-        self.assertIn("-- open todos --", output)
         self.assertIn("- [ ] verify state", output)
-        self.assertIn("-- state --", output)
-        self.assertIn("current: clarify", output)
-        self.assertIn("-- recent pitches (last 3) --", output)
+        self.assertIn("clarify", output)
         self.assertIn("recall command added", output)
+        self.assertIn("session read", output)
+
+    def test_recovery_keeps_results_and_open_positions_without_prior_rounds(self):
+        for question, summary in [
+            ("q1", "round 0, party 'reader': prior proposal"),
+            ("q1", "scope_settled: first issue"),
+            ("q1", "round 1, party 'reader': prior position"),
+            ("q1", "unanimous_convergence: settled result"),
+            ("q2", "round 0, party 'reader': earlier scope"),
+            ("q2", "scope_settled: second issue"),
+            ("q2", "round 1, party 'reader': current position"),
+            ("q2", "round 2, party 'reader': UNAVAILABLE (no access)"),
+        ]:
+            mode = "scope-settled" if summary.startswith("scope_settled") else "debate"
+            self._task("session", "record-decision", self.run_id,
+                       "--mode", mode, "--question", question, "--summary", summary)
+        normal = self._task("session", "recall", self.run_id)
+        self.assertNotIn("prior position", normal)
+        self.assertIn("current position", normal)
+        self.assertIn("UNAVAILABLE (no access)", normal)
+        self.assertIn("second issue", normal)
+        self.assertNotIn("earlier scope", normal)
+        recovery = self._task("session", "recall", self.run_id, "--recover")
+        for value in ("settled result", "current position", "goal:", "principles:", "run tests", "independent-reviewer"):
+            self.assertIn(value, recovery)
+        self.assertNotIn("prior proposal", recovery)
+        self.assertNotIn("state_machine:", recovery)
 
 
 if __name__ == "__main__":

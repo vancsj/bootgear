@@ -344,8 +344,8 @@ def add_subparsers(sub: argparse._SubParsersAction, dir_parent: argparse.Argumen
     s.set_defaults(func=_run_id_command(cmd_read))
 
     s = sub.add_parser("recall", parents=[dir_parent],
-                        help="print settlement, full decisions, open todos, state, "
-                             "and recent pitches")
+                        help="show current work, open debate and latest progress")
+    s.add_argument("--recover", action="store_true", help="include settlement, amendments and closed debate results")
     s.add_argument("run_id", nargs="?", help=RUN_ID_HELP)
     s.set_defaults(func=_run_id_command(cmd_recall))
 

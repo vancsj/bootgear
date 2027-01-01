@@ -296,7 +296,7 @@ def test_counts_name_assertion_results_and_killed_counts_findings_only(cv: Conve
         cv.rate()
         out = cv.ok("cutoff", "s1").stdout
         assert out.splitlines()[0].endswith("fix-now=0 fixed=0 findings=1 follow-up=0 killed=0")
-        text = cv.ok("render", "s1").stdout
+        text = cv.ok("render", "s1", "--full").stdout
         assert "## Claims" not in text and "upheld" not in text
         assert " mode=" not in cv.ok("status", "s1").stdout
         return
@@ -315,7 +315,7 @@ def test_counts_name_assertion_results_and_killed_counts_findings_only(cv: Conve
 
 def test_render_lists_claims_with_results_and_killed_findings_only(cv: Converge) -> None:
     _mixed_slate(cv)
-    text = cv.ok("render", "s1").stdout
+    text = cv.ok("render", "s1", "--full").stdout
     assert " upheld=1 refuted=1 disputed=1 converged=no" in text
     claims = text.split("## Claims")[1].split("## Killed")[0]
     assert ("- **F002** refuted by r1 (cited-but-unread, batch 1) — refuted text — "

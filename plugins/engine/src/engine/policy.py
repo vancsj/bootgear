@@ -53,16 +53,12 @@ _REMINDER_MESSAGE: Final = (
 )
 _SESSION_NUDGE: Final = (
     "This session just compacted. If an engine run is active, call "
-    "recall now, before anything else — re-read the session ledger's "
-    "settlement from disk rather than trusting whatever this compaction "
-    "summarized it as."
+    "recall now with session recall --recover. Check the settlement and amendments before continuing."
 )
 _CODEX_SESSION_NUDGE: Final = (
     "This session just compacted. If an engine run is active, run "
     f"{gear_command('engine', 'task')} session recall --dir "
-    "<session-dir> before anything else — re-read the session ledger's "
-    "settlement from disk rather than trusting whatever this compaction "
-    "summarized."
+    "<session-dir> --recover before anything else. Check the settlement and amendments before continuing."
 )
 _CODEX_SESSION_ID_MISSING: Final = (
     "Codex did not provide a session_id. Do not start or resume an engine run "

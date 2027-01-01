@@ -187,7 +187,7 @@ def test_second_pass_keeps_full_cutoff_and_prints_separate_previous_diff(cv: Con
     event = init_event(cv, "s2")
     assert event["since"] == {"slate": "s1", "snapshot": prev}
     assert event["config"]["cutoff"]["lenses"] == first["config"]["cutoff"]["lenses"]
-    render = cv.ok("render", "s2").stdout
+    render = cv.ok("render", "s2", "--full").stdout
     assert f"pass: 2 · snapshot: {this}" in render
     assert f"previous snapshot `s1`: `git diff {prev} {this}`" in render
     assert "a.py" in git(cv, "diff", "--stat", prev, this)
@@ -279,7 +279,7 @@ def test_later_snapshot_keeps_original_request_and_open_requirement_rows(cv: Con
        "--lenses", "example", "--snapshot", "--pass", "2", "--since", "s1", code=2)
     assert not cv.path("s2").exists() and ref(cv, "s2") is None
     cv(*init_args(cv, "s2", "--snapshot", "--pass", "2", "--since", "s1"))
-    result = json.loads(cv.ok("status", "s2", "--json").stdout)
+    result = json.loads(cv.ok("status", "s2", "--full", "--json").stdout)
     assert result["requirements"]["request"] == "Handle saved state. Handle live state."
     assert result["requirements"]["passed"] == 0
     assert result["requirements"]["open"] == 2
@@ -326,7 +326,7 @@ def test_patch_review_reuses_only_untouched_passes_and_keeps_original_pass_numbe
     assert coverage["passed"] == 1 and coverage["open"] == 2
     record("s3", {"quotes": quotes[1:], "results": {"C1": {
         "check": "rerun affected state probe", "result": "both retained", "pass": ["Q1", "Q2"]}}})
-    coverage = json.loads(cv.ok("status", "s3", "--json").stdout)["requirements"]
+    coverage = json.loads(cv.ok("status", "s3", "--full", "--json").stdout)["requirements"]
     assert coverage["passed"] == 3
     assert coverage["quotes"] == quotes
     assert {row["checked_pass"]: row["pass"] for row in coverage["results"].values()} == {2: ["Q1"], 3: ["Q2", "Q3"]}

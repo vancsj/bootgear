@@ -59,7 +59,7 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
         for name, reason in reasons.items():
             cv.ok("angle-na", "s1", "--as", R1, "--phase", "attack", "--claim", claim,
                   "--angle", name, "--reason", reason)
-        saved = cv.status()["by_id"][claim]
+        saved = cv.status(full=True)["by_id"][claim]
         assert saved["na_reasons"] == reasons
         assert set(METHODS).isdisjoint(saved["fixed_remaining"])
     else:
@@ -67,7 +67,7 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
     fixed_names = [row["id"] for row in cv.events()[0]["angles"] if row["tag"] == "attack"]
     assert fixed_names[:len(METHODS)] == list(METHODS)
     for _ in range(len(fixed_names)):
-        row = cv.status()["plan"][0][0]
+        row = cv.status(full=True)["plan"][0][0]
         if row["batch"] == "fresh-eye":
             break
         _submit(cv, _offer(cv, R1), "no-refutation", checks=_checks(row["angles"]))
@@ -90,4 +90,4 @@ def test_public_default_methods_block_fresh_eyes_and_gate(cv: Converge, mode: st
     cv.ok("cutoff", "s1")
     cv.ok("gate", "s1")
     cv.ok("converged", "s1")
-    assert cv.status()["phase"] == "done"
+    assert cv.status(full=True)["phase"] == "done"

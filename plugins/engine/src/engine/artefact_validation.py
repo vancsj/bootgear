@@ -295,18 +295,18 @@ def validate(stage, data, binding, prior):
             public_converge('gate', data['slate'], data['directory'])
             rendered = public_converge('render', data['slate'], data['directory'])
             status = public_converge('status', data['slate'], data['directory'])
-            claims = {x['id']:x for x in status.get('claims',[])}
-            rendered_ids = {x['id'] for x in rendered.get('claims',[])}
+            states = {x['id']: x.get('status') for x in status.get('claims', [])}
+            claims = {x['id']: x for x in rendered.get('claims', [])}
             for row in factual:
                 mapping = data['mappings'][row['id']]
                 problems += shape(mapping, ('claim','observation','locator','disposition'), label=row['id'])
                 if not isinstance(mapping,dict):
                     continue
                 claim = claims.get(mapping.get('claim'),{})
-                if mapping.get('observation') != row['observation'] or mapping.get('locator') != row['locator'] or claim.get('claim') != row['observation'] or claim.get('loc') != row['locator'] or mapping.get('claim') not in rendered_ids:
+                if mapping.get('observation') != row['observation'] or mapping.get('locator') != row['locator'] or claim.get('claim') != row['observation'] or claim.get('loc') != row['locator'] or mapping.get('claim') not in states:
                     problems.append(f"{row['id']}: claim ID, observation and locator must match actual Converge output")
                 disposition = mapping.get('disposition')
-                if disposition not in ('kept','dropped','uncertain') or (disposition == 'kept' and claim.get('status') != 'survived'):
+                if disposition not in ('kept','dropped','uncertain') or (disposition == 'kept' and states.get(mapping.get('claim')) != 'survived'):
                     problems.append(f"{row['id']}: disposition disagrees with actual claim status")
     elif stage == 'judge':
         all_candidates = candidates(prior)

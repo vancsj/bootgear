@@ -147,20 +147,20 @@ def test_fix_check_once_per_claim(cv: Converge) -> None:
 def test_fix_check_reopens_cutoff(cv: Converge) -> None:
     _fix_now(cv, cheap(patch(lines=4)))
     assert protocol.slate_phase(_slate(cv)) == "done"
-    claim = cv.status()["by_id"]["F001"]
+    claim = cv.status(full=True)["by_id"]["F001"]
     assert (claim["result"], claim["fix_check"]) == ("fix-now", "none")
     report = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert report["fix_now"] == [{"claim": "F001", "patch": patch(lines=4)}]
     assert report["claims"][0]["artifact_patch_eligible"] is True
     _review(cv, "no-refutation")
     _check(cv, "pass", "--review-slate", "no-refutation")
-    data = cv.status()
+    data = cv.status(full=True)
     assert (data["by_id"]["F001"]["result"], data["by_id"]["F001"]["fix_check"]) == ("fix-now", "pass")
     assert (data["phase"], data["cutoff"]) == ("cutoff", "stale")
     out = cv.ok("cutoff", "s1").stdout.splitlines()
     assert out[0].endswith("fix-now=0 fixed=1 findings=0 follow-up=0 killed=0")
     assert "F001 fixed status=survived cut=no rank=1 reason=fix-check passed" in out
-    rendered = cv.ok("render", "s1").stdout
+    rendered = cv.ok("render", "s1", "--full").stdout
     assert "fix-now=0 fixed=1 findings=0" in rendered
     fixed = rendered.split("## Fixed\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
     assert fixed[2] == ("| 1 | F001 | correctness | src/a.py:10 | claim 1 | wrong-output | "

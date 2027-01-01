@@ -89,7 +89,7 @@ class SessionIdentityTest(unittest.TestCase):
         self.assertEqual(initialized.returncode, 0, initialized.stderr)
         recalled = self._task("session", "recall", **native)
         self.assertEqual(recalled.returncode, 0, recalled.stderr)
-        self.assertIn("current: clarify", recalled.stdout)
+        self.assertIn("-- current node --\nclarify", recalled.stdout)
         self.assertTrue((self.default_dir / "native-lifecycle.md").is_file())
         transitioned = self._task("state", "transition", "--to", "succeeded", "--reason", "verified", **native)
         self.assertEqual(transitioned.returncode, 0, transitioned.stderr)

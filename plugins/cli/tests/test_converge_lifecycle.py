@@ -139,7 +139,7 @@ def test_correction_starts_fresh_checks_and_preserves_recorded_decision(coordina
         next_step = json.loads(refusal)["error"]["next"]
         assert next_step.startswith("report the recorded mistake")
         assert review.slate in next_step and "main" in next_step
-    recovery = review.call("main-a", "status", route=CONVERGE)["decision_recovery"]
+    recovery = review.call("main-a", "status", "--full", route=CONVERGE)["decision_recovery"]
     assert "--corrects " + review.slate in recovery["command"]
     assert recovery["inputs"]["mode"] == "claim"
     assert recovery["inputs"]["lenses"] == ["claims"]
@@ -327,6 +327,7 @@ def test_status_recovery_needs_a_recorded_decision_and_stays_conditional(coordin
         review.verdict("accept-reply")
     status = review.call("main-a", "status", route=CONVERGE)
     recovery = status["decision_recovery"]
+    assert "inputs" not in recovery
     assert recovery["before"].startswith("if ")
     for value in ("recorded", "reply", "verdict", "mistaken"):
         assert value in recovery["before"]

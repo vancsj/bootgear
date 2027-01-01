@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-from bootgear_cli import coordination
+from bootgear_cli import coordination, coordination_prose
 from bootgear_cli.clikit import (
     emit,
     host,
@@ -86,19 +86,12 @@ def _claim_status(slate: Slate, claim: model.Claim, flags: dict[str, bool],
 
 
 def _claim_line(c: dict[str, Any]) -> str:
-    batch = "-" if c["batch"] is None else c["batch"]
-    na = " ".join(f"na[{angle}]={reason}" for angle, reason in c["na_reasons"].items())
-    fresh = f" fresh-eye={','.join(c['fresh_eye'])}" if c["fresh_eye"] else ""
-    return (f"{c['id']} status={c['status']} cut={c['cut']} tier={c['tier']} batch={batch} "
-            f"batch_state={c['batch_state'] or '-'} escalated={'yes' if c['escalated'] else 'no'} "
-            f"fixed_remaining={','.join(c['fixed_remaining']) or '-'}{fresh}"
-            f" artifact_patch_eligible={str(c['artifact_patch_eligible']).lower()}"
-            + (f" {na}" if na else ""))
-
-
-def _adhoc_line(rows: list[dict[str, Any]]) -> str:
-    return "ADHOC " + (", ".join(f"{row['angle']} claim={row['claim']} seq={row['seq']}"
-                                 for row in rows) or "-")
+    rating = " ".join(f"{k}={v}" for k, v in (c["rating"] or {}).items() if v is not None)
+    batch = f" batch={c['batch']} {c['batch_state']}" if c["batch"] is not None else ""
+    checks = 0
+    if c["batch_state"] == "open":
+        checks = protocol.FRESH_EYE if c["batch"] == protocol.FRESH_EYE else len(c["fixed_remaining"])
+    return f"{c['id']} status={c['status']} cut={c['cut']} {rating or 'unrated'}{batch} open_checks={checks}"
 
 
 def _plan_lines(plan: list[list[dict[str, Any]]]) -> list[str]:
@@ -133,12 +126,21 @@ def cmd_status(args: argparse.Namespace) -> None:
             recovery["before"] = "start a linked fresh review"
         recovery["before"] = "if a recorded reply or verdict was mistaken, " + recovery["before"]
     flags, unverified = protocol.cut_flags(slate), protocol.unverified_ids(slate)
+    if args.claim is not None:
+        if args.claim not in slate.claims:
+            _refuse([f"unknown claim {args.claim}"])
+        claim = _claim_status(slate, slate.claims[args.claim], flags, unverified)
+        claim["events"] = [event for event in slate.events
+                           if (event.get("id") if event["event"] == "file" else event.get("claim")) == args.claim]
+        emit(args.output_mode, {"slate": slate.slate_id, "claims": [claim]}, coordination_prose.fields(claim),
+             _step(args, "status"))
+        return
     claims = [_claim_status(slate, c, flags, unverified) for c in slate.claims.values()]
+    detail = _step(args, "status", "--claim", claims[0]["id"]) if claims else None
     cutoff = "current" if slate.cutoff_valid else ("stale" if slate.cutoff else "none")
     agents = slate.agent_ids()
     phase = "aborted" if cancellation else protocol.slate_phase(slate)
     plan = None if slate.coordinated else protocol.batch_plan(slate)
-    adhoc = protocol.adhoc_angles(slate)
     step = _next_step(args, slate)
     ready = []
     advisor_gaps = {}
@@ -161,31 +163,40 @@ def cmd_status(args: argparse.Namespace) -> None:
                     if launch := coordination.advisor_launch(store, seat):
                         member["launch"] = launch["launch"]
                 ready.append(member)
-    if args.json:
+    if args.output_mode == "json" or args.full:
         data: dict[str, Any] = {
             "slate": slate.slate_id, "mode": slate.mode, "lenses": slate.lenses, "refuters": slate.init_refuters,
             "difficulty_basis": slate.config["cutoff"]["difficulty_basis"],
             "cutoff": cutoff, "agents": agents, "agent_cap": slate.agent_cap,
-            "parallelism": slate.parallelism,
-            **({"review_context": slate.events[0]["review_context"]} if "review_context" in slate.events[0] else {}),
             "task_config": slate.task_config,
             "gap_hunt_done": slate.gap_hunt_done,
-            "phase": phase, "steps": slate.config["steps"], "caps": slate.config["caps"],
+            "phase": phase,
             **({"plan": plan} if plan is not None else {}),
-            "seats": slate.seats,
-            "claims": claims, "adhoc_angles": adhoc, "next": step,
+            "claims": claims, "next": step,
             **({"decision_recovery": recovery} if recovery else {}),
             **({"cancellation": cancellation} if cancellation else {})}
-        if store is not None:
-            data["ready"] = ready
-            data["finish_ready"] = finish_ready
-            data["advisor_gaps"] = advisor_gaps
+        data.update(ready=ready, finish_ready=finish_ready, advisor_gaps=advisor_gaps)
         if slate.request:
-            data["requirements"] = requirement_display.compact(review_evidence.report(slate))
+            coverage = review_evidence.report(slate)
+            data["requirements"] = requirement_display.compact(coverage) if args.full else review_evidence.summary(coverage)
+        if args.full:
+            data.update(adhoc_angles=protocol.adhoc_angles(slate), parallelism=slate.parallelism,
+                        steps=slate.config["steps"], caps=slate.config["caps"], seats=slate.seats)
+            if "review_context" in slate.events[0]:
+                data["review_context"] = slate.events[0]["review_context"]
+        else:
+            if recovery:
+                recovery.pop("inputs")
+            compact = {"id", "status", "cut", "rating", "batch", "batch_state", "fixed_remaining", "result"}
+            data["claims"] = [{key: value for key, value in row.items()
+                               if key in compact and (value is not None or key == "rating")} for row in claims]
+            if detail:
+                data["detail"] = detail
         if slate.review_scope:
             data["review_scope"] = slate.review_scope
             data["diff"] = model.delta_command(slate)
-        emit(args.output_mode, {}, [], json_text=json.dumps(data, indent=2))
+        full_lines = coordination_prose.fields({k: v for k, v in data.items() if k != "next"}) if args.output_mode == "prose" else []
+        emit(args.output_mode, data, full_lines, step)
         return
     advisor = ",".join(seat for seat in slate.seats if slate.mechanism(seat) == "advisor")
     mode = f"mode={slate.mode} " if slate.mode != "finding" else ""
@@ -193,11 +204,15 @@ def cmd_status(args: argparse.Namespace) -> None:
               f"phase={phase} cutoff={cutoff} claims={len(claims)} "
               f"difficulty_basis={slate.config['cutoff']['difficulty_basis']} "
               f"agents={len(agents)}/{slate.agent_cap} advisor={advisor or '-'}"),
-             *map(_claim_line, claims), _adhoc_line(adhoc), *_plan_lines(plan or [])]
+             *map(_claim_line, claims), *_plan_lines(plan or [])]
+    lines.append(f"gap_hunt_done: {str(slate.gap_hunt_done).lower()}")
+    if detail:
+        lines.append("Claim details: " + detail)
     if slate.task_config is not None:
         lines[0] += f" task_config={slate.task_config}"
-    if store is not None:
-        lines.append(f"finish_ready: {str(finish_ready).lower()}")
+    if not ready and not plan:
+        lines.append("READY none")
+    lines.append(f"finish_ready: {str(finish_ready).lower()}")
     if cancellation:
         lines.extend([f"ABORTED {args.slate} coverage=incomplete", f"reason: {cancellation['reason']}"])
     for seat in ready:
@@ -341,9 +356,12 @@ def cmd_gate(args: argparse.Namespace) -> None:
 
 def cmd_render(args: argparse.Namespace) -> None:
     slate = _read(args)
-    markdown = render.render(slate)
+    full = args.full or args.output_mode == "json"
+    markdown = render.render(slate, full=full)
     coverage = requirement_display.compact(review_evidence.report(slate)) if slate.request else None
-    if coverage:
+    if coverage and not full:
+        markdown += requirement_display.lines(review_evidence.summary(coverage))[0] + "\n"
+    elif coverage:
         markdown += "\n\n## Original requirements\n\n" + "\n\n".join(requirement_display.lines(coverage)) + "\n"
     cancellation = _cancellation(args)
     if cancellation:
@@ -361,6 +379,8 @@ def cmd_render(args: argparse.Namespace) -> None:
                                 **({"requirements": coverage} if coverage else {}),
                                 **({"cancellation": cancellation} if cancellation else {})}, [])
         return
+    if not full:
+        markdown += "Full report: " + _step(args, "render", "--full") + "\n"
     sys.stdout.write(markdown)
 
 

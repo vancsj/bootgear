@@ -47,7 +47,7 @@ def test_group_replays_each_check_with_its_evidence(cv: Converge) -> None:
         assert row["seq"] == events[-1]["seq"]
     assert protocol.next_batch(ledger.read(cv.path(), "s1"), claim) == "fresh-eye"
 
-    report = cv.ok("render", "s1").stdout
+    report = cv.ok("render", "s1", "--full").stdout
     for row in checks(*BATCH_1):
         assert row["angle"] in report and row["evidence"] in report
 
@@ -136,7 +136,7 @@ def test_one_check_answers_several_angles_and_keeps_one_record(cv: Converge) -> 
     assert len(claim.state.attacks[1]) == 1
     assert protocol.used_angles(claim) == list(BATCH_1)
     assert protocol.next_batch(slate, claim) == "fresh-eye"
-    report = cv.ok("render", "s1").stdout
+    report = cv.ok("render", "s1", "--full").stdout
     assert report.count("a.py:10 keeps the value") == 1
     assert all(angle in report for angle in BATCH_1)
 
@@ -179,7 +179,7 @@ def test_fresh_eye_cap_counts_angles_not_checks(cv: Converge) -> None:
     assert group_check(cv, grouped("three"), agent=R2, batch="fresh-eye") == []
     slate = ledger.read(cv.path(), "s1")
     assert protocol.next_batch(slate, slate.claims["F001"]) is None
-    status = cv.status()
+    status = cv.status(full=True)
     assert status["by_id"]["F001"]["fresh_eye"] == [row["angle"] for row in status["adhoc_angles"]] == ["one", "two", "three"]
 
 

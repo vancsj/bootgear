@@ -459,7 +459,9 @@ def test_main_status_inspects_current_claim_without_worker_exposure(coordination
     review.act("finder", work, {**pick(work, "file"), **FILE},
                {**pick(work, "find-run"), **RUN, "result": ["actions[0]"]})
     report = review.call("main-a", "status", route=CONVERGE)
-    assert report["claims"][0]["claim"] == FILE["claim"]
+    assert "claim" not in report["claims"][0]
+    detail = review.call("main-a", "status", "--claim", report["claims"][0]["id"], route=CONVERGE)
+    assert detail["claims"][0]["claim"] == FILE["claim"]
     review.call("main-a", "join", review.seats["r1"]["invitation"], participant="r1")
     before = review.snapshot()
     review.call("main-a", "lookup", "claim", "F001", participant="r1", error="not delivered")

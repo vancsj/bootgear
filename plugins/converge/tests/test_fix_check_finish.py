@@ -685,7 +685,7 @@ def test_finder_assignment_can_file_a_failure_and_its_requirement_check_together
     receipt = run.act("finder", assignment, [review, file], complete=False)
     assert receipt["events"][0]["requirements"]["results"] == 1
     assert "Keep the input." not in json.dumps(receipt)
-    assert run.call("status", route=CONVERGE)["requirements"]["results"]["C1"]["fail"] == {"Q1": "F001"}
+    assert run.call("status", "--full", route=CONVERGE)["requirements"]["results"]["C1"]["fail"] == {"Q1": "F001"}
 
 
 def test_changed_inventory_refuses_the_old_comparison_without_writing(run: Run) -> None:
@@ -788,7 +788,7 @@ def test_inherited_passes_stay_private_to_their_original_finder(run: Run) -> Non
     run.find()
     gap_work = run.call("poll", participant="gap-hunter")
     assert "private-inherited-marker" not in json.dumps(gap_work)
-    assert source == run.call("status", route=CONVERGE)["requirements"]["previous"]["slate"]
+    assert source == run.call("status", "--full", route=CONVERGE)["requirements"]["previous"]["slate"]
 
 
 @pytest.mark.parametrize("settled", [False, True])

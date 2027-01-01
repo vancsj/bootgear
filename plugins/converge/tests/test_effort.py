@@ -175,7 +175,7 @@ def test_fix_now_result_and_render(cv: Converge) -> None:
     out = cv.ok("cutoff", "s1").stdout.splitlines()
     assert out[0].endswith("fix-now=1 fixed=0 findings=1 follow-up=0 killed=0")
     assert "F001 fix-now status=survived cut=no rank=2 reason=cheap (local)" in out
-    rendered = cv.ok("render", "s1").stdout
+    rendered = cv.ok("render", "s1", "--full").stdout
     assert "fix-now=1 fixed=0 findings=1 follow-up=0 killed=0 converged=yes" in rendered
     section = rendered.split("## Fix now\n\n", 1)[1].split("\n\n", 1)[0].splitlines()
     assert section == [
@@ -243,7 +243,7 @@ def test_implementation_patch_eligibility(cv: Converge, path: str | None, lines:
         cv.no_refutation(cid)
     fields = {"patch": patch(path, lines=lines)} if path else {}
     cv.rate(difficulty="trivial", callers="none", migration="none", **fields)
-    status = cv.status()
+    status = cv.status(full=True)
     assert status["difficulty_basis"] == "implementation"
     assert status["by_id"]["F001"]["artifact_patch_eligible"] is eligible
     rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
@@ -294,7 +294,7 @@ def test_rare_wrong_output_bypasses_ordinary_cheap_repairs(
     rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert bool(rendered["fix_now"]) is (expected == "fix-now")
     if size == "rare":
-        claim = cv.status()["by_id"]["F001"]
+        claim = cv.status(full=True)["by_id"]["F001"]
         assert claim["artifact_patch_eligible"] is False
 
 

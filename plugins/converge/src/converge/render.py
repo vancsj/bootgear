@@ -97,8 +97,8 @@ def _check_lines(slate: Slate) -> list[str]:
 
 
 def claim_inputs(slate: Slate) -> list[dict[str, Any]]:
-    """Each claim's filed trigger, evidence and tier, in filing order."""
-    return [{"id": c.id, "trigger": c.trigger, "evidence": c.evidence, "tier": c.tier,
+    """Current claim text and its source inputs, in filing order."""
+    return [{"id": c.id, "claim": c.text, "loc": c.loc, "trigger": c.trigger, "evidence": c.evidence, "tier": c.tier,
              "artifact_patch_eligible": protocol.artifact_patch_eligible(slate, c)}
             for c in slate.claims.values()]
 
@@ -173,13 +173,24 @@ def _snapshot_lines(slate: Slate) -> list[str]:
     return lines
 
 
-def render(slate: Slate) -> str:
+def render(slate: Slate, *, full: bool = True) -> str:
     """The report from the cutoff rows of the current state; `cutoff:` says whether a
     `cutoff` event records them."""
     from .protocol import converged, slate_phase
 
     cutoff_state = "current" if slate.cutoff_valid else ("stale" if slate.cutoff else "none")
     rows = protocol.compute_cutoff(slate)
+    if not full:
+        lines = [(f"{slate.slate_id} phase={slate_phase(slate)} cutoff={cutoff_state} {counts(rows, slate.mode)}"
+                  f" converged={'yes' if converged(slate) else 'no'}")]
+        for row in rows:
+            if row.result in {"finding", "fix-now", "follow-up", "disputed"}:
+                lines.append(f"{row.claim.id} {row.result} {row.status} {row.claim.text}")
+                if choice := (row.claim.state.rating or {}).get("choice"):
+                    lines.append(f"Choice: {choice}")
+        for lens, item in coverage(slate).items():
+            lines.append(f"{lens} ran={len(item.ran)} n/a={len(item.na)} missing={len(item.missing)}")
+        return "\n".join(lines) + "\n"
     findings = [r for r in rows if r.result == "finding"]
     fix_now = [r for r in rows if r.result == "fix-now"]
     fixed = [r for r in rows if r.result == "fixed"]

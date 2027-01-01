@@ -89,7 +89,7 @@ class CliOutputTest(CliOutputTestCase):
                     self.assertIn('terminal:', prose)
                 else:
                     self.assertEqual(current['reminder']['do'], 'check the output contract')
-                    self.assertTrue(prose.startswith('-- settlement --\ntask_type: ticket-to-pr\n'))
+                    self.assertNotIn('state_machine:', prose)
                 if expected:
                     self.assertIn(expected, prose)
                 elif closed:

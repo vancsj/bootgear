@@ -9,11 +9,16 @@ import sys
 
 from bootgear_cli.clikit import emit
 
-from .session_decision_rules import QUESTION_ID_RE, _parse_decision_entry
+from .session_decision_rules import (
+    QUESTION_ID_RE,
+    _is_closing_entry,
+    _parse_decision_entry,
+)
 from .session_ledger import (
     MACHINES_SECTION,
     SECTIONS,
     _heading_re,
+    _ledger_command,
     _ledger_path,
     _read_text,
     _section_body,
@@ -125,6 +130,36 @@ def _recall_section(label: str, body: str, empty: str = "(none)") -> list[str]:
     return [f"-- {label} --", body if body else empty]
 
 
+def _decision_view(entries, recover):
+    """Keep each open party's latest position and any later absence marker."""
+    positions, amendments, results, latest = {}, [], [], []
+    for line in entries:
+        if not (entry := _parse_decision_entry(line)):
+            continue
+        mode, question, summary = entry
+        if mode == "solo" and summary.startswith("AMENDMENT"):
+            if not summary.startswith("AMENDMENT state_machine:"):
+                amendments.append(line)
+        elif _is_closing_entry(mode, summary):
+            results.append(line)
+            positions.clear()
+            latest = [line]
+        elif question:
+            match = re.match(r"round [0-9]+, party '(.+?)':\s*(.*)", summary)
+            party = match[1] if match else mode
+            absent = bool(match and match[2].startswith(("NO-RESPONSE", "UNAVAILABLE")))
+            if not absent:
+                positions.pop((party, True), None)
+            positions[party, absent] = line
+        else:
+            latest = [line]
+    if not recover:
+        amendments = [line for line in amendments[-1:] if line == entries[-1]]
+    elif latest and latest != results[-1:]:
+        results.extend(latest)
+    return list(positions.values()), results if recover else latest, amendments
+
+
 def cmd_recall(args: argparse.Namespace) -> None:
     path = _ledger_path(args.run_id, args.dir)
     text = _read_text(path)
@@ -148,23 +183,41 @@ def cmd_recall(args: argparse.Namespace) -> None:
         current_node = f"(unavailable: {error})"
     else:
         lines, data["current_node"], next_step = current_node_report(view, args.run_id, path)
+        if not view["terminal"] and "transitions" not in data["current_node"]:
+            lines.append("Exits: " + ", ".join(view["destinations"]))
         if next_step:
             lines.append(f"next: {next_step}")
         current_node = "\n".join([view["current"], *lines])
-    prose = [
-        *_recall_section("settlement", _section_body(text, "settlement")),
-        *_recall_section("decisions (full)", _section_body(text, "decisions")),
-        *_recall_section("open todos", "\n".join(open_todos)),
-        *_recall_section("state", _section_body(text, "state")),
-        *_recall_section("current node", current_node),
-        *_recall_section("recent pitches (last 3)", "\n".join(pitches[-3:])),
-    ]
     from . import config, readings
-    from .state_views import effective_settlement
+    from .state_views import STATE_MACHINE_FIELD_RE, effective_settlement
 
+    positions, decisions, amendments = _decision_view(data["decisions"], args.recover)
+    prose = []
+    if args.recover:
+        import yaml
+
+        if view is None:
+            data["settlement"] = STATE_MACHINE_FIELD_RE.sub("", _section_body(text, "settlement")).splitlines()
+        else:
+            settlement = effective_settlement(text)
+            for field in ("state_machine", "approach", "request_assessment"):
+                settlement.pop(field, None)
+            data["settlement"] = yaml.safe_dump(settlement, sort_keys=False, allow_unicode=True).splitlines()
+        data.update(decisions=decisions, amendments=amendments, open_question=positions, state=data["state"][:1])
+        prose.extend(_recall_section("base settlement", "\n".join(data["settlement"])))
+    if amendments:
+        prose.extend(_recall_section("amendments to validate before use", "\n".join(amendments)))
+    if decisions:
+        prose.extend(_recall_section("closed debates and latest decision" if args.recover else "latest decision", "\n".join(decisions)))
+    if positions:
+        prose.extend(_recall_section("open debate", "\n".join(positions)))
+    prose.extend([*_recall_section("open todos", "\n".join(open_todos)),
+                  *_recall_section("current node", current_node),
+                  *_recall_section("latest pitch", "\n".join(pitches[-1:])),
+                  "Full ledger: " + _ledger_command("session read", args.run_id, path)])
     if view is not None and (launches := config.native_launch(effective_settlement(text))):
         data["native_launch"] = launches
         prose.extend(f"LAUNCH {role} {json.dumps(args)}" for role, args in launches.items())
     data["readings"], reading_lines = readings.disclosure(path)
-    prose.extend(reading_lines)
+    prose.extend(reading_lines if args.recover else reading_lines[:1])
     emit(args.output_mode, data, prose)

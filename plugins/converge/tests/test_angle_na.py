@@ -21,11 +21,11 @@ def test_status_shows_a_fresh_eye_attack_on_a_not_applicable_angle(cv: Converge)
     for angle in BATCH_1[1:]:
         assert cv.check("F001", angle) == []
     assert cv.check("F001", BATCH_1[0], agent=R2, batch="fresh-eye") == []
-    claim = cv.status()["by_id"]["F001"]
+    claim = cv.status(full=True)["by_id"]["F001"]
     assert claim["fresh_eye"] == [BATCH_1[0]]
-    [line] = [line for line in cv.ok("status", "s1").stdout.splitlines()
-              if line.startswith("F001 ")]
-    assert f"fresh-eye={BATCH_1[0]} artifact_patch_eligible=false na[{BATCH_1[0]}]=no time window" in line
+    assert "no time window" not in cv.ok("status", "s1").stdout
+    detail = cv.ok("status", "s1", "--claim", "F001").stdout
+    assert "no time window" in detail and BATCH_1[0] in detail
 
 
 def test_roles_and_shape(cv: Converge) -> None:
@@ -75,7 +75,7 @@ def test_angle_na_command_takes_a_claim(cv: Converge, phase: str, missing: str) 
     if phase == "attack":
         claim = ledger.read(cv.path(), "s1").claims["F001"]
         assert claim.na_reasons == {BATCH_1[0]: values["reason"]}
-        status = cv.status()["by_id"]["F001"]
+        status = cv.status(full=True)["by_id"]["F001"]
         assert status["na_reasons"] == claim.na_reasons
         assert BATCH_1[0] not in status["fixed_remaining"]
         assert any("not applicable" in p for p in cv.check("F001", BATCH_1[0], agent=R2))

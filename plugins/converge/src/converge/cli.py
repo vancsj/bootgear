@@ -323,7 +323,9 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                    help="the slate that re-reviewed only the patch; required with pass")
 
     p = command("status", cmd_status, coordinated=True)
-    p.add_argument("--json", action="store_true", help="print JSON")
+    detail = p.add_mutually_exclusive_group()
+    detail.add_argument("--claim", help="show one claim with its evidence and checks")
+    detail.add_argument("--full", action="store_true", help="include slate configuration and all claim details")
     command("converged", cmd_converged, coordinated=True)
     command("cutoff", cmd_cutoff, coordinated=True)
     command("coverage", cmd_coverage, coordinated=True)
@@ -336,7 +338,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
     p.add_argument("--base-slate", metavar="SLATE",
                    help="triage: the first visit's slate; each report row must name one of its "
                         "claims, so a later visit adds no cause claim")
-    command("render", cmd_render, coordinated=True)
+    p = command("render", cmd_render, coordinated=True)
+    p.add_argument("--full", action="store_true", help="print the full Markdown review handback")
 
     p = command("prune", cmd_prune, slate=False)
     p.add_argument("slates", nargs="+", metavar="slate",

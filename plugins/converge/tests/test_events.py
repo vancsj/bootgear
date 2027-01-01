@@ -150,16 +150,14 @@ def test_status_lists_adhoc_names_slate_wide(cv: Converge) -> None:
     assert cv.check("F002", "novel-name", agent=R2, batch="fresh-eye") == []
     seqs = {event["claim"]: event["seq"] for event in cv.events()
             if any(row["angle"] == "novel-name" for row in event.get("checks", []))}
-    assert cv.status()["adhoc_angles"] == [
+    assert cv.status(full=True)["adhoc_angles"] == [
         {"angle": "novel-name", "claim": "F001", "seq": seqs["F001"]},
         {"angle": "novel-name", "claim": "F002", "seq": seqs["F002"]}]
-    [adhoc] = [line for line in cv.ok("status", "s1").stdout.splitlines()
-               if line.startswith("ADHOC ")]
-    assert adhoc == (f"ADHOC novel-name claim=F001 seq={seqs['F001']}, "
-                     f"novel-name claim=F002 seq={seqs['F002']}")
+    assert "novel-name" in cv.ok("status", "s1", "--claim", "F001").stdout
+    assert "novel-name" not in cv.ok("status", "s1").stdout
 
     assert cv.check("F001", "fresh-eye", agent=R2, batch="fresh-eye") == []
-    assert any(row["angle"] == "fresh-eye" for row in cv.status()["adhoc_angles"])
+    assert any(row["angle"] == "fresh-eye" for row in cv.status(full=True)["adhoc_angles"])
 
 
 def test_angle_na_reason_is_one_printable_line(cv: Converge) -> None:

@@ -93,7 +93,9 @@ After close, every write is refused except an `init --force` overwrite, but the 
 
 ## Reading
 
-`read` prints the whole ledger or one `--section`. It can also print only open todos (`--open-only`), the last N decisions and pitches (`--last N`), or one debate's entries (`--question qN`). `--json` returns section lines; only `--section state --json` also parses `## state` into `current`, `started` and `transitions`. `recall` prints the settlement, all decisions, open todos, the state, the current node and the latest pitches. The state-nudge hook reads the ledger through `read --section state --json`. The session-start and stop hooks read the ledger file directly, for the settlement and the `## closed` heading.
+`read` prints the whole ledger or one `--section`. It can also print only open todos (`--open-only`), the last N decisions and pitches (`--last N`), or one debate's entries (`--question qN`). `--json` returns section lines; only `--section state --json` also parses `## state` into `current`, `started` and `transitions`. Default `recall` prose shows current work, open todos, debate positions and latest progress.
+`recall --recover` adds settlement fields, amendments for validation and closed debate results.
+`recall --json` keeps the complete settlement, decisions, state and recent pitches. The state-nudge hook reads the ledger through `read --section state --json`. The session-start and stop hooks read the ledger file directly, for the settlement and the `## closed` heading.
 
 ## Validation
 

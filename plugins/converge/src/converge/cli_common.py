@@ -63,7 +63,7 @@ EXAMPLES = {
     "accept": "accept <slate> --dir <dir> --as finder --claim F001 --when after --round 1",
     "fix-check": 'fix-check <slate> --claim F001 --outcome pass '
                  '--evidence "<checks run and their result>" --review-slate <slate>',
-    "status": "status <slate> --dir <dir> --json",
+    "status": "status <slate> --dir <dir>",
     "converged": "converged <slate> --dir <dir>",
     "cutoff": "cutoff <slate> --dir <dir>",
     "coverage": "coverage <slate> --dir <dir>",
@@ -80,8 +80,7 @@ ANGLE_NA_FIND = ("angle-na <slate> --dir <dir> --as finder --phase find --lens <
                  '--angle <angle> --reason "<why>"')
 GATE_TRIAGE = "gate <slate> --dir <abs-dir> --kind triage --report <abs-file>"
 FREQUENT = ("file", "attack", "reply", "verdict", "cut", "status", "converged")
-CATALOG = Catalog(prog=current_program("converge", "converge"), examples=EXAMPLES, frequent=FREQUENT,
-                  legacy_json=frozenset({"status"}))
+CATALOG = Catalog(prog=current_program("converge", "converge"), examples=EXAMPLES, frequent=FREQUENT)
 # A `--phase find` call's refusals show the find form of the angle-na example.
 FIND_CATALOG = dataclasses.replace(CATALOG, examples={**EXAMPLES, "angle-na": ANGLE_NA_FIND})
 # A call that names --kind or --report shows the triage form of the gate example.
@@ -238,7 +237,8 @@ def _next_step(args: argparse.Namespace, slate: Slate) -> str:
         if phase == "cutoff" and saved and (active is None or active["id"] != slate.slate_id):
             return CATALOG.command(f"cutoff {shlex.quote(slate.slate_id)}")
         if phase == "done":
-            return f"{gear_command('converge', 'converge')} render"
+            return (f"{gear_command('converge', 'converge')} render" if active and active["id"] == slate.slate_id
+                    else _step(args, "render"))
         if _coordinated(args):
             return coordination_cli.render("send", {}, coordination.Caller.from_environment(),
                                            gear_command("cli", "coordination"))[2] or ""

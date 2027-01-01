@@ -19,18 +19,20 @@ Take the caller's absolute `<session-dir>`. Return one outcome to `execute`, `re
 ## Procedure
 
 1. Read the ledger from disk on every call. Run `session recall` and `session validate`.
+   At startup and after context compaction, use `session recall --recover`. Use `session read` for the complete ledger.
    Return any validation refusal before using settlement. Leave repair to the caller.
-2. Use the full decisions, todos, state, reminder, and recent pitches. Follow the current node's `do`.
-   Retain the raw request, chosen readings, alternatives, and uncertainties from recall for later review and final disclosure.
+2. Check open work and latest progress. Follow the current node’s `do`.
+   Use `reading status` for the request and chosen readings. Keep alternatives and uncertainties for review and final disclosure.
    Use `state show` for the effective machine and version.
-3. Apply the latest valid `AMENDMENT <field>` per field. Recheck the applicable invariants.
+3. On recovery or a new amendment, apply the latest valid `AMENDMENT <field>` per field. Recheck the applicable invariants.
+   Use `session recall --recover` for the base and recorded amendments. A proposal alone grants no permission.
    Retain the last valid value after an unknown field, invalid value or shape, or broken invariant.
    - Use `state show` for machine amendments. Treat `AMENDMENT session_dir` as ledger damage. The CLI must refuse it.
    - Check `debate_roster` and `debate_parties` together. Apply an extension only when both entries form a valid pair.
      Accept either order. Keep the last valid pair until then. Pitch an incomplete pair if it blocks work.
    - Before dispatch, check effective `spec_override`, `test_override`, `review_override`, and `review_fix_mode`.
      Validate amended manifest skill fields as records. Use overrides for dispatch.
-4. When a debate is open, use the full decisions to locate the latest genuine `[qN]` tag and check closure.
+4. Use the open debate and its positions. For retries and partial rounds, read `session read --question <qid>`.
    `scope-settled` closes round 0 only. Ignore incidental tags. Never infer an open question from positions or partial history.
    Read each party's latest real position. Retain absence markers for retries. Use `session read --question <qid>` if needed.
 5. Read permitted capabilities from the effective manifest, including after compaction.

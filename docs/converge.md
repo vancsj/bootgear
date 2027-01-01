@@ -124,7 +124,9 @@ The gate passes when coverage is complete, no claim is open, and the cutoff is c
 With a required advisor, each advisor seat that got work needs external coverage, and at least one seat has it.
 Finish needs phase `done`.
 Main receives `done` even when a disputed claim prevents convergence.
-Main checks `converged`, verifies the gate and reads the render before it finishes the slate.
+Status shows current work, ratings, open checks and readiness. `status --claim F001` shows one claim with its evidence.
+`status --full` includes saved configuration and recovery inputs. The default render summarizes findings, choices and coverage.
+Main checks `converged`, verifies the gate and reads `render --full` before it finishes the slate.
 Finish names each fix-now claim and the next review command.
 Code review passes one and two use the original base and full cutoffs. Later passes use the previous snapshot.
 An older prior pass starts a full review from its original base; no past evidence is reused.

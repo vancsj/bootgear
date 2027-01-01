@@ -47,16 +47,16 @@ def test_render_after_cutoff(cv: Converge, withdrawn_only: bool) -> None:
         cv.batch_1(refuted=(BATCH_1[0],))
         _reply(cv, "withdraw", cid="F001")
         cv.ok("cutoff", "s1")
-        sections = _sections(cv.ok("render", "s1").stdout)
+        sections = _sections(cv.ok("render", "s1", "--full").stdout)
         assert (sections["Findings"], sections["Choices"], sections["Follow-up"]) == ("None.", "None.", "None.")
         assert sections["Killed"].startswith("- **F001** killed by r1 ")
         return
     _full_slate(cv)
-    before = cv.ok("render", "s1").stdout
+    before = cv.ok("render", "s1", "--full").stdout
     assert "findings=2 follow-up=1 killed=1 converged=no" in before
     assert "phase: cutoff" in before
     cv.ok("cutoff", "s1")
-    out = cv.ok("render", "s1").stdout
+    out = cv.ok("render", "s1", "--full").stdout
     lines = out.splitlines()
     assert lines[:7] == ["# converge slate `s1`", "",
                          "difficulty_basis: artifact", "",
@@ -96,7 +96,7 @@ def test_render_disputed_finding_is_not_converged(cv: Converge) -> None:
     cv.fresh_eye()
     cv.rate(impact="security")
     cv.ok("cutoff", "s1")
-    out = cv.ok("render", "s1").stdout
+    out = cv.ok("render", "s1", "--full").stdout
     assert "findings=1 follow-up=0 killed=0 converged=no" in out
     assert ("| claim 1 | security | one | normal | 0 | cross-cutting | disputed | no | "
             "report_if[0] |") in out
@@ -106,7 +106,7 @@ def test_render_json_carries_the_markdown_and_choices(cv: Converge) -> None:
     _full_slate(cv)
     cv.ok("cutoff", "s1")
     data = json.loads(cv.ok("render", "s1", "--json").stdout)
-    assert data["markdown"] == cv.ok("render", "s1").stdout
+    assert data["markdown"] == cv.ok("render", "s1", "--full").stdout
     assert data["choices"] == [{"claim": "F004", "result": "finding",
                                 "choice": "idempotency key or single-shot write"},
                                {"claim": "F001", "result": "finding", "choice": CHOICE}]
@@ -129,7 +129,7 @@ def _choice_slate(cv: Converge) -> None:
 
 def test_choices_list_findings_only_and_follow_ups_keep_their_choice(cv: Converge) -> None:
     _choice_slate(cv)
-    sections = _sections(cv.ok("render", "s1").stdout)
+    sections = _sections(cv.ok("render", "s1", "--full").stdout)
     assert sections["Choices"] == "- **F001** (finding) — split or patch"
     rows = {line.split(" | ")[1]: line for line in sections["Follow-up"].splitlines()[2:]}
     assert set(rows) == {"F002", "F003"}
@@ -138,3 +138,12 @@ def test_choices_list_findings_only_and_follow_ups_keep_their_choice(cv: Converg
 
     data = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert data["choices"] == [{"claim": "F001", "result": "finding", "choice": "split or patch"}]
+
+
+def test_default_report_keeps_choices_and_omits_check_history(cv: Converge) -> None:
+    _full_slate(cv)
+    cv.ok("cutoff", "s1")
+    brief = cv.ok("render", "s1").stdout
+    assert "Attack checks" not in brief and "read a.py:10" not in brief
+    assert "F004" in brief and "idempotency key or single-shot write" in brief
+    assert "findings=2" in brief and "follow-up=1" in brief and "--full" in brief

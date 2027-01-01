@@ -316,8 +316,8 @@ class Converge:
     def events(self, slate: str = "s1") -> list[dict[str, Any]]:
         return [json.loads(line) for line in self.path(slate).read_text().splitlines()]
 
-    def status(self, slate: str = "s1") -> dict[str, Any]:
-        data = json.loads(self.ok("status", slate, "--json").stdout)
+    def status(self, slate: str = "s1", *, full: bool = False) -> dict[str, Any]:
+        data = json.loads(self.ok("status", slate, "--json", *(("--full",) if full else ())).stdout)
         data["by_id"] = {c["id"]: c for c in data["claims"]}
         return data
 

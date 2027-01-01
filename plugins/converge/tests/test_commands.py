@@ -142,7 +142,7 @@ def test_attack_reply_verdict_walk_the_dispute(cv: Converge) -> None:
                  "--verdict", "accept-reply")
     assert out[:-1] == [f'VERDICT seq={_seq(out)} F001 batch=1 verdict=accept-reply', 'CLAIM claim=F001 kind=finding status=survived batch=1 batch_state=done']
     _assert_role_next(cv, out[-1], R1, structured=False)
-    assert cv.status()["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
+    assert cv.status(full=True)["by_id"]["F001"]["claim"] == "None from b.py:4 crashes the parser"
 
 
 def test_withdraw_kills_the_claim(cv: Converge) -> None:
@@ -154,7 +154,7 @@ def test_withdraw_kills_the_claim(cv: Converge) -> None:
                  "--stance", "withdraw")
     assert out[:-1] == [f'REPLY seq={_seq(out)} F001 batch=1 stance=withdraw', 'CLAIM claim=F001 kind=finding status=killed batch=1 batch_state=killed']
     _assert_role_next(cv, out[-1], FINDER, structured=False)
-    claim = cv.status()["by_id"]["F001"]
+    claim = cv.status(full=True)["by_id"]["F001"]
     assert (claim["status"], claim["cut"], claim["batch"], claim["batch_state"]) == (
         "killed", "no", None, None)
 
@@ -174,19 +174,24 @@ def test_status_emits_trigger_evidence_tier(cv: Converge) -> None:
     cv.file(claim="None crashes the parser", evidence="pytest -k parse: TypeError at a.py:10",
             tier="reproduced")
     cv.file(claim="log line typo", tier="inferred")
-    claims = cv.status()["by_id"]
+    summary = cv.status()
+    assert all({"claim", "loc", "evidence", "trigger", "na_reasons"}.isdisjoint(row) for row in summary["claims"])
+    claims = {cid: json.loads(cv.ok("status", "s1", "--claim", cid, "--json").stdout)["claims"][0]
+              for cid in ("F001", "F002")}
     assert {key: claims["F001"][key] for key in ("loc", "trigger", "evidence", "tier")} == {
         "loc": "src/a.py:10", "trigger": "caller passes None",
         "evidence": "pytest -k parse: TypeError at a.py:10", "tier": "reproduced"}
     assert (claims["F002"]["evidence"], claims["F002"]["tier"]) == (FILE_EVIDENCE, "inferred")
     out = _lines(cv, "status", "s1")
-    assert " tier=reproduced " in out[1] and out[1].startswith("F001 ")
-    assert " tier=inferred " in out[2] and out[2].startswith("F002 ")
+    assert summary["detail"] in "\n".join(out)
+    detail = cv.ok("status", "s1", "--claim", "F001").stdout
+    assert "TypeError at a.py:10" in detail and "reproduced" in detail and "log line typo" not in detail
+    assert "F999" in cv.refused("status", "s1", "--claim", "F999")
     rendered = json.loads(cv.ok("render", "s1", "--json").stdout)
     assert rendered["claims"] == [
-        {"id": "F001", "trigger": "caller passes None",
+        {"id": "F001", "claim": "None crashes the parser", "loc": "src/a.py:10", "trigger": "caller passes None",
          "evidence": "pytest -k parse: TypeError at a.py:10", "tier": "reproduced", "artifact_patch_eligible": False},
-        {"id": "F002", "trigger": "caller passes None", "evidence": FILE_EVIDENCE,
+        {"id": "F002", "claim": "log line typo", "loc": "src/a.py:10", "trigger": "caller passes None", "evidence": FILE_EVIDENCE,
          "tier": "inferred", "artifact_patch_eligible": False}]
 
 
@@ -198,15 +203,12 @@ def test_status_prints_claims_plan_and_next(cv: Converge, lenses: str) -> None:
     out = _lines(cv, "status", "s1")
     assert out[0] == (f"SLATE s1 lenses={lenses} phase=attack cutoff=none claims=2 "
                       f"difficulty_basis=artifact agents=4/5 advisor=- task_config={cv.root / 's1.task.yaml'}")
-    assert out[1:] == [
-        (f"F001 status=survived cut=no tier=traced batch=1 batch_state=open escalated=yes "
-        f"fixed_remaining={','.join(BATCH_1[1:])} artifact_patch_eligible=false"),
-        ("F002 status=unverified cut=yes tier=traced batch=- batch_state=- escalated=yes "
-        f"fixed_remaining={','.join(BATCH_1)} artifact_patch_eligible=false"),
-        "ADHOC -",
-        f"PLAN 1 F001 attack r1 batch=1 angles={','.join(BATCH_1[1:])}",
-        f"next: attack: r1 attack F001 batch 1; plan: {_plan(cv)}"]
-    data = cv.status()
+    assert "F001 status=survived cut=no" in out[1] and f"open_checks={len(BATCH_1)-1}" in out[1]
+    assert "F002 status=unverified cut=yes" in out[2] and "open_checks=0" in out[2]
+    assert "gap_hunt_done:" in "\n".join(out)
+    assert f"PLAN 1 F001 attack r1 batch=1 angles={','.join(BATCH_1[1:])}" in out
+    assert out[-1] == f"next: attack: r1 attack F001 batch 1; plan: {_plan(cv)}"
+    data = cv.status(full=True)
     assert data["phase"] == "attack"
     assert data["steps"] == TASK["steps"]
     assert data["caps"] == {"cut_rounds": 5, "per_lens": {"default": 50}, "agents": 5,
@@ -312,7 +314,7 @@ def test_cutoff_gate_render_converged(cv: Converge) -> None:
                    "F002 follow-up status=unverified cut=yes rank=2 reason=unverified",
                    "next: " + _cmd(cv, "render s1 --dir {dir}")]
     assert _lines(cv, "cutoff", "s1") == out
-    render = cv.ok("render", "s1").stdout
+    render = cv.ok("render", "s1", "--full").stdout
     assert "findings=1 follow-up=1 killed=0 converged=yes" in render
     assert _lines(cv, "gate", "s1") == [f"GATE ok s1 cutoff_seq={seq}",
                                         "next: " + _cmd(cv, "converged s1 --dir {dir}")]

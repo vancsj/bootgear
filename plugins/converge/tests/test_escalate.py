@@ -41,7 +41,7 @@ def test_escalate_command(cv: Converge) -> None:
                 "--evidence", WIDER["evidence"]).stdout
     assert out.startswith("ESCALATE seq=") and " F001 wider=yes" in out
     assert " F002 wider=no" in cv.ok("escalate", "s1", "--as", FINDER, "--claim", "F002").stdout
-    assert cv.status()["by_id"]["F001"]["claim"] == WIDER["wider"]
+    assert cv.status(full=True)["by_id"]["F001"]["claim"] == WIDER["wider"]
     err = cv.refused("escalate", "s1", "--as", FINDER, "--claim", "F001", "--wider", "wider")
     assert all(part in err for part in ('`wider`', '`evidence`', 'together'))
 
