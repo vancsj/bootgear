@@ -18,4 +18,4 @@ Run `state amend --machine-file <file> --reason "<why>, per user request"`.
 On refusal, correct every listed error and retry.
 
 Reject `session_dir` and `task_folder` amendments. Report the real CLI diagnostic and fail the run. Keep both paths.
-Use the next `recall` to apply effective changes.
+Use `recall` with `session recall --recover` to validate and apply changes.

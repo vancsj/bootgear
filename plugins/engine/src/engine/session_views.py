@@ -14,6 +14,7 @@ from .session_decision_rules import (
     _is_closing_entry,
     _parse_decision_entry,
 )
+from .session_decisions import AMENDMENT_RE
 from .session_ledger import (
     MACHINES_SECTION,
     SECTIONS,
@@ -137,27 +138,30 @@ def _decision_view(entries, recover):
         if not (entry := _parse_decision_entry(line)):
             continue
         mode, question, summary = entry
-        if mode == "solo" and summary.startswith("AMENDMENT"):
-            if not summary.startswith("AMENDMENT state_machine:"):
-                amendments.append(line)
+        if mode == "solo" and (amendment := AMENDMENT_RE.match(summary)):
+            if amendment[1] != "state_machine":
+                amendments.append((amendment[1], line))
         elif _is_closing_entry(mode, summary):
             results.append(line)
             positions.clear()
             latest = [line]
         elif question:
+            if mode == "scope-settled" and (None, False) not in positions:
+                positions.clear()
+            if latest == results[-1:]:
+                latest = []
             match = re.match(r"round [0-9]+, party '(.+?)':\s*(.*)", summary)
-            party = match[1] if match else mode
+            party = match[1] if match else None
             absent = bool(match and match[2].startswith(("NO-RESPONSE", "UNAVAILABLE")))
             if not absent:
                 positions.pop((party, True), None)
             positions[party, absent] = line
         else:
             latest = [line]
-    if not recover:
-        amendments = [line for line in amendments[-1:] if line == entries[-1]]
-    elif latest and latest != results[-1:]:
+    if recover and latest and latest != results[-1:]:
         results.extend(latest)
-    return list(positions.values()), results if recover else latest, amendments
+    changes = [line for _, line in amendments] if recover else list(dict(amendments).values())
+    return list(positions.values()), results if recover else latest, changes
 
 
 def cmd_recall(args: argparse.Namespace) -> None:
@@ -199,14 +203,15 @@ def cmd_recall(args: argparse.Namespace) -> None:
         if view is None:
             data["settlement"] = STATE_MACHINE_FIELD_RE.sub("", _section_body(text, "settlement")).splitlines()
         else:
-            settlement = effective_settlement(text)
+            settlement = yaml.safe_load(_section_body(text, "settlement"))
             for field in ("state_machine", "approach", "request_assessment"):
                 settlement.pop(field, None)
             data["settlement"] = yaml.safe_dump(settlement, sort_keys=False, allow_unicode=True).splitlines()
         data.update(decisions=decisions, amendments=amendments, open_question=positions, state=data["state"][:1])
         prose.extend(_recall_section("base settlement", "\n".join(data["settlement"])))
     if amendments:
-        prose.extend(_recall_section("amendments to validate before use", "\n".join(amendments)))
+        label = "amendments to validate" if args.recover else "amendments to validate with session recall --recover"
+        prose.extend(_recall_section(label, "\n".join(amendments)))
     if decisions:
         prose.extend(_recall_section("closed debates and latest decision" if args.recover else "latest decision", "\n".join(decisions)))
     if positions:

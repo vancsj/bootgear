@@ -61,16 +61,20 @@ class SessionRecallTest(unittest.TestCase):
             ("q1", "scope_settled: first issue"),
             ("q1", "round 1, party 'reader': prior position"),
             ("q1", "unanimous_convergence: settled result"),
+            ("q2", "round 0, party 'other': abandoned scope"),
             ("q2", "round 0, party 'reader': earlier scope"),
             ("q2", "scope_settled: second issue"),
             ("q2", "round 1, party 'reader': current position"),
             ("q2", "round 2, party 'reader': UNAVAILABLE (no access)"),
+            ("q2", "scope_settled: second issue"),
         ]:
             mode = "scope-settled" if summary.startswith("scope_settled") else "debate"
             self._task("session", "record-decision", self.run_id,
                        "--mode", mode, "--question", question, "--summary", summary)
         normal = self._task("session", "recall", self.run_id)
         self.assertNotIn("prior position", normal)
+        self.assertNotIn("settled result", normal)
+        self.assertNotIn("abandoned scope", normal)
         self.assertIn("current position", normal)
         self.assertIn("UNAVAILABLE (no access)", normal)
         self.assertIn("second issue", normal)
@@ -80,6 +84,20 @@ class SessionRecallTest(unittest.TestCase):
             self.assertIn(value, recovery)
         self.assertNotIn("prior proposal", recovery)
         self.assertNotIn("state_machine:", recovery)
+
+    def test_recall_flags_latest_amendment_per_field_after_a_decision(self):
+        for summary in ("AMENDMENT goal: first -> interim", "AMENDMENT debate_round_cap: 2 -> 3",
+                        "AMENDMENT goal: interim -> final", "AMENDMENT review_skill: review -> []", "recorded progress"):
+            self._task("session", "record-decision", self.run_id, "--mode", "solo", "--summary", summary)
+        normal = self._task("session", "recall", self.run_id)
+        self.assertIn("recorded progress", normal)
+        self.assertIn("AMENDMENT goal: interim -> final", normal)
+        self.assertIn("AMENDMENT debate_round_cap: 2 -> 3", normal)
+        self.assertNotIn("first -> interim", normal)
+        recovery = self._task("session", "recall", self.run_id, "--recover")
+        self.assertIn("first -> interim", recovery)
+        self.assertIn("AMENDMENT review_skill: review -> []", recovery)
+        self.assertIn("review_skill: review", recovery.splitlines())
 
 
 if __name__ == "__main__":

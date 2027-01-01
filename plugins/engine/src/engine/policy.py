@@ -45,11 +45,9 @@ _QUESTION_RETRY_MARKER: Final = "question_retry_state"
 _QUESTION_RETRY_SECONDS: Final = 30
 
 _REMINDER_MESSAGE: Final = (
-    "An engine run is active in this session ({run_id}). Before treating "
-    "this as a natural stopping point, call recall to re-read the "
-    "settlement and open todos from the ledger, and check state against "
-    "/goal's succeeded/failed conditions — don't rely on this turn's own "
-    "memory of them."
+    "An engine run is active in this session ({run_id}). "
+    "Before stopping, call recall with session recall --recover. "
+    "Check the saved settlement, open todos and state against /goal's success and failure conditions."
 )
 _SESSION_NUDGE: Final = (
     "This session just compacted. If an engine run is active, call "

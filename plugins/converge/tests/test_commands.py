@@ -198,7 +198,10 @@ def test_status_emits_trigger_evidence_tier(cv: Converge) -> None:
 @pytest.mark.parametrize("lenses", [pytest.param("correctness", id="one-lens"), pytest.param("correctness,security", id="mixed-lenses")])
 def test_status_prints_claims_plan_and_next(cv: Converge, lenses: str) -> None:
     _to_attack(cv, lenses)
-    assert cv.status()["by_id"]["F001"]["status"] == "survived"
+    compact = cv.status()["by_id"]
+    assert compact["F001"]["status"] == "survived"
+    assert compact["F001"]["fixed_remaining"] == list(BATCH_1)
+    assert not compact["F002"].get("fixed_remaining")
     _attack(cv, BATCH_1[0])
     out = _lines(cv, "status", "s1")
     assert out[0] == (f"SLATE s1 lenses={lenses} phase=attack cutoff=none claims=2 "

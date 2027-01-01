@@ -49,7 +49,7 @@ For other direct choices, require all four conditions.
 
 Name the failed check on refusal. Require an admitted caller to assemble the full brief.
 
-Use `recall` for the effective settlement and `session_dir`. Use `session read --question <qid>` for one debate.
+Use `recall` with `session recall --recover` for the effective settlement and `session_dir`. Use `session read --question <qid>` for one debate.
 Use the settled `debate_party_config`, roster, custom parties, cap, consent and convergence policy, and admission.
 
 Give each party these items at round 0 and each later round.
@@ -92,7 +92,7 @@ Record one position per party as it arrives. Preserve earlier entries and omit u
 Require independent round-1 positions. From round 2, require each party to answer each other's latest position.
 Use agreement, refinement, or refutation of named points.
 
-At each round start, run `recall` and brief from that effective state. Finish the round under that state.
+At each round start, run `recall` with `session recall --recover`. Brief and finish the round under that effective state.
 Apply roster, party, and cap amendments at the next start. Preserve recorded rounds.
 Keep remaining parties. Drop removed parties after any retry owed. Brief added parties for an independent first position.
 

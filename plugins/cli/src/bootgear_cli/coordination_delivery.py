@@ -294,10 +294,11 @@ def _lookup(store, kind, identifier, offset, presentation, *, prose=True):
     if prose:
         own = active.get("delivery_history", {}).get(key, {}).get("submitted", {}) if active else {}
         return {**reference, "offset": offset, "_value": value, "_submitted": own}
-    if kind in {"result", "report"}:
-        value = value["data"]
-    return {**reference, **({"phase": value["work"]["phase"]} if kind == "work" else {}),
-            **page(_text(value), offset)}
+    data = value["data"] if kind in {"result", "report"} else value
+    chunk = page(_text(data), offset)
+    if kind == "report" and chunk["next_offset"] is None:
+        chunk["next"] = value["next"]
+    return {**reference, **({"phase": data["work"]["phase"]} if kind == "work" else {}), **chunk}
 
 
 def response(caller, assignment_id, data, lines, *, prose, offer=None):

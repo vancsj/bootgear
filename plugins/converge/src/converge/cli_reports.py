@@ -189,7 +189,8 @@ def cmd_status(args: argparse.Namespace) -> None:
                 recovery.pop("inputs")
             compact = {"id", "status", "cut", "rating", "batch", "batch_state", "fixed_remaining", "result"}
             data["claims"] = [{key: value for key, value in row.items()
-                               if key in compact and (value is not None or key == "rating")} for row in claims]
+                               if key in compact and (value is not None or key == "rating")
+                               and (key != "fixed_remaining" or row["batch"] is not None)} for row in claims]
             if detail:
                 data["detail"] = detail
         if slate.review_scope:

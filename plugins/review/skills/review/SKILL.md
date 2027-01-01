@@ -123,7 +123,7 @@ For a `fix-now` re-review, limit scope to the patch and use one round.
 ### Report and route findings
 
 Report each assigned case with its code evidence and result, including correct behaviour. Identify missing checks and unavailable evidence.
-Use the current Converge cutoff and render. Report follow-ups and their failed quotes before routing choices and repairs.
+Use the current Converge cutoff and the full handback from `render --full`. Report follow-ups and their failed quotes before routing choices and repairs.
 Keep trigger-frequency evidence for rare wrong output.
 Keep each follow-up's `choice` with it. Keep factual disputes in Converge.
 In Engine, hand each finding and its choice to `execute` for a decision before repair.

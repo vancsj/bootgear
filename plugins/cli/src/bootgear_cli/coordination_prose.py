@@ -188,5 +188,7 @@ def lines(result):
     if result.get("messages"):
         return [line for row in result["messages"] for line in lines(row)]
     values = dict(result)
+    if values.get("kind") == "launch":
+        values.pop("launch", None)
     prompt = values.pop("prompt", None)
     return list(paragraphs([*(prompt.splitlines() if prompt else []), *fields(values)]))

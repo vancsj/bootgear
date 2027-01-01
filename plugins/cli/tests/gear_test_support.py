@@ -75,6 +75,6 @@ def assert_poll_text(text, host):
         assert "in the background" in text and "write_stdin" not in text
         return
     assert host == "codex" and "in the foreground" in text and "in the background" not in text
-    for fragment in ('// @exec: {"yield_time_ms": 300000}', "exec_command", "yield_time_ms 1000",
+    for fragment in ('// @exec: {"yield_time_ms": 340000}', "exec_command", "yield_time_ms 1000",
                      "session_id", "write_stdin", "empty chars", "yield_time_ms 299000", "functions.wait"):
         assert fragment in text

@@ -273,8 +273,9 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return (result.get("recovery", "keep this seat reserved; end idle native turns to free capacity")
                 + "; then " + coordination.poll_command(program))
     if result.get("kind") in {"report", "delivery"} and command != "lookup":
-        return (f"Read every page with {program} lookup {result['kind']} {result['id']} --offset {result['next_offset']} --json; "
-                "then follow the recovered work and acknowledge its message ID")
+        lookup = f"{program} lookup {result['kind']} {result['id']} --offset {result['next_offset']} --json"
+        return (f"Read every page with {lookup}; then follow the recovered work and acknowledge its message ID"
+                if result["kind"] == "delivery" else lookup)
     if result.get("work_page"):
         return (f"Read every work page with {program} {result['retrieve']} --json; then "
                 + act_step(caller, result["slate"], result["assignment_id"], phase=result["phase"]))
@@ -403,6 +404,8 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     lookup = command == "lookup" and prose
     value = result.pop("_value") if lookup else result
     kind = result.get("kind") if lookup else None
+    if command == "lookup" and not prose and "next" in result:
+        return result, [], result["next"]
     if kind in {"report", "result"}:
         step = value["next"]
         if kind == "report":
@@ -411,13 +414,13 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
         step = "use the recovered content for the current assignment"
     else:
         step = _next("poll" if lookup else command, value, caller, program)
-    if value.get("kind") == "launch":
-        value = {key: item for key, item in value.items() if key != "launch"}
     if not prose:
         if command != "lookup" and presentation is None:
             page = coordination_delivery.bounded_report(caller, value, step)
             if page is not value:
                 return page, [], _next(command, page, caller, program)
+        if value.get("kind") == "launch":
+            value = {key: item for key, item in value.items() if key != "launch"}
         return value, [], step
     if kind == "result":
         blocks = value["lines"]

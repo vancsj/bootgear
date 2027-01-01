@@ -135,7 +135,7 @@
       ]
     },
     "expected": {
-      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"An engine run is active in this session (fixture-claude). Before treating this as a natural stopping point, call recall to re-read the settlement and open todos from the ledger, and check state against /goal's succeeded/failed conditions \\u2014 don't rely on this turn's own memory of them.\"}}\n",
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"An engine run is active in this session (fixture-claude). Before stopping, call recall with session recall --recover. Check the saved settlement, open todos and state against /goal's success and failure conditions.\"}}\n",
       "stderr": "",
       "decision": "add_context",
       "exit": 0,
@@ -163,7 +163,7 @@
       ]
     },
     "expected": {
-      "stdout": "{\"decision\":\"block\",\"reason\":\"An engine run is active in this session (fixture-codex). Before treating this as a natural stopping point, call recall to re-read the settlement and open todos from the ledger, and check state against /goal's succeeded/failed conditions \\u2014 don't rely on this turn's own memory of them.\"}\n",
+      "stdout": "{\"decision\":\"block\",\"reason\":\"An engine run is active in this session (fixture-codex). Before stopping, call recall with session recall --recover. Check the saved settlement, open todos and state against /goal's success and failure conditions.\"}\n",
       "stderr": "",
       "decision": "continue",
       "exit": 0,
@@ -222,7 +222,7 @@
       "cwd": "project"
     },
     "expected": {
-      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"An engine run is active in this session (fixture-claude). Before treating this as a natural stopping point, call recall to re-read the settlement and open todos from the ledger, and check state against /goal's succeeded/failed conditions \\u2014 don't rely on this turn's own memory of them.\"}}\n",
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"Stop\",\"additionalContext\":\"An engine run is active in this session (fixture-claude). Before stopping, call recall with session recall --recover. Check the saved settlement, open todos and state against /goal's success and failure conditions.\"}}\n",
       "stderr": "",
       "decision": "add_context",
       "exit": 0,

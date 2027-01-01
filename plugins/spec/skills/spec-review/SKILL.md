@@ -83,7 +83,7 @@ Keep eligible inline edits separate from automatic fixes. Never use fix-now or f
 ### Render, map, and gate
 
 ```text
-<gear> --host <host> <converge-plugin> converge render <slate> --dir <converge-dir> > <converge-dir>/<slate>.md
+<gear> --host <host> <converge-plugin> converge render <slate> --dir <converge-dir> --full --prose > <converge-dir>/<slate>.md
 ```
 
 Read public status. Apply the cutoff, then map in order.

@@ -18,14 +18,16 @@ Take the caller's absolute `<session-dir>`. Return one outcome to `execute`, `re
 
 ## Procedure
 
-1. Read the ledger from disk on every call. Run `session recall` and `session validate`.
-   At startup and after context compaction, use `session recall --recover`. Use `session read` for the complete ledger.
+1. Read the ledger from disk on every call. Run `session validate` and `session recall`.
+   Use `session recall --recover` at startup, after compaction or when the caller needs the settlement.
+   Use `session read` for the complete ledger.
    Return any validation refusal before using settlement. Leave repair to the caller.
 2. Check open work and latest progress. Follow the current node’s `do`.
    Use `reading status` for the request and chosen readings. Keep alternatives and uncertainties for review and final disclosure.
    Use `state show` for the effective machine and version.
-3. On recovery or a new amendment, apply the latest valid `AMENDMENT <field>` per field. Recheck the applicable invariants.
-   Use `session recall --recover` for the base and recorded amendments. A proposal alone grants no permission.
+3. Routine recall flags the latest amendment per field. For any new change, use `session recall --recover`.
+   Validate the base and recorded amendments. Apply the latest valid value per field. Recheck all applicable invariants.
+   A proposal alone grants no permission.
    Retain the last valid value after an unknown field, invalid value or shape, or broken invariant.
    - Use `state show` for machine amendments. Treat `AMENDMENT session_dir` as ledger damage. The CLI must refuse it.
    - Check `debate_roster` and `debate_parties` together. Apply an extension only when both entries form a valid pair.

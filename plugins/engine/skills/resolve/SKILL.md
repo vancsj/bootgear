@@ -24,7 +24,7 @@ In a stalled debate, use the positions supplied by `debate` before it reaches th
 
 ## Procedure
 
-1. If settlement is stale, call `recall` with the same run paths.
+1. If settlement is stale, call `recall` with `session recall --recover` and the same run paths.
    Classify factual requests before choice escalation.
    Treat whether an artifact meets a stated request as factual, even when checking it requires inference.
    Send request compliance to `converge` before choice classification.

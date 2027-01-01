@@ -213,13 +213,16 @@ def test_saved_checks_keep_peer_observations_without_record_metadata(coordinatio
     assert not any(key in verdict for key in ("_refs", "sha256", "action_hash", "Refuting check."))
 
 
+@pytest.mark.parametrize("prose", [True, False])
 @pytest.mark.parametrize("staged", [True, False])
 @include_pi
-def test_paged_report_keeps_the_launch_command(coordination, staged):
+def test_paged_report_keeps_the_launch_command(coordination, staged, prose, monkeypatch):
     from .test_coordination import _coordination_event
     from .test_role_inputs import open_review
 
     root, _, host = coordination
+    if host == "pi" and not prose:
+        monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
     call, _, seats, _, _, _ = open_review(coordination, limits=["Read this rule. " * 900], workers=1)
     if staged:
         call("main-a", "join", seats["finder"]["invitation"], participant="finder")
@@ -227,13 +230,28 @@ def test_paged_report_keeps_the_launch_command(coordination, staged):
         actions = [{**pick(work, "file"), **FILE}, {**pick(work, "find-run"), **RUN, "result": ["actions[0]"]}]
         call("main-a", "act", "--input", "-", route=CONVERGE, participant="finder", body=batch_body(work, actions))
         _coordination_event(root, host, "SubagentStop", agent_id="finder")
-        text = call("main-a", "poll", prose=True)
+    result = call("main-a", *(("poll",) if staged else ("replace", "finder")), prose=prose)
+    if prose:
+        *blocks, step = pages(call, None, result)
+        assert len(blocks) > 1
+        [invitation] = re.findall(r"^invitation: (.+)$", "".join(blocks), re.MULTILINE)
     else:
-        text = call("main-a", "replace", "finder", prose=True)
-    *blocks, step = pages(call, None, text)
-    assert len(blocks) > 1
-    [invitation] = re.findall(r"^invitation: (.+)$", "".join(blocks), re.MULTILINE)
-    assert f" launched {invitation}" in step
+        assert result["kind"] == "report" and result["next_offset"] is not None
+        chunks = [result["text"]]
+        page = result
+        while page["next_offset"] is not None:
+            assert "--json" in page["next"]
+            page = call("main-a", "lookup", "report", result["id"], "--offset", str(page["next_offset"]))
+            chunks.append(page["text"])
+        data = json.loads("".join(chunks))
+        invitation, step = data["invitation"], page["next"]
+        assert invitation in data["join_command"] and "Read this rule." in data["prompt"]
+        if staged:
+            assert data["join_command"] in data["launch"] and step.startswith(data["launch"])
+        else:
+            assert "join_command" in step
+        assert "acknowledge" not in result["next"] and "--ack" not in step
+    assert step.strip().endswith(f" launched {invitation}")
 
 
 @pytest.mark.parametrize("complete", [True, False])

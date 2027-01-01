@@ -30,7 +30,7 @@ POLL_WAIT = 3000
 _POLL_HOW = {
     "claude": "Run it in the background. A task notification wakes you when it returns.",
     "codex": ("Run in the foreground. Start the poll and wait up to 300 seconds in one functions.exec call. "
-              "Put `// @exec: {\"yield_time_ms\": 300000}` on line one. "
+              "Put `// @exec: {\"yield_time_ms\": 340000}` on line one. "
               "Call exec_command with yield_time_ms 1000. If it returns a session_id, call write_stdin once inside that exec. "
               "Use that ID, empty chars and yield_time_ms 299000. Return all output and any running session_id. "
               "Do not loop or check early. On input or timeout, keep the same poll. "
