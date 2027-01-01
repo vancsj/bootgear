@@ -42,21 +42,28 @@ def compact(coverage: dict[str, Any]) -> dict[str, Any]:
     return view
 
 
-def lines(view: dict[str, Any] | None) -> list[str]:
+def lines(view: dict[str, Any] | None, *, short: bool = False) -> list[str]:
     if view is None:
         return []
     output = [f"REQUIREMENTS passed={view['passed']} failed={view['failed']} unchecked={view['unchecked']} open={view['open']}"]
     if "read" in view:
         output.append(f"READ: {view['read']}")
-    if "inventory" in view:
+    if not short and "inventory" in view:
         output.append(f"INVENTORY {view['inventory']}")
     if not view["inventory_complete"]:
         output.append("REQUIREMENTS inventory incomplete")
-    output.extend(f"Q{i} {quote}" for i, quote in enumerate(view.get("quotes", []), 1))
-    for name, check in view.get("results", {}).items():
-        if check.get("fail") or check.get("unchecked"):
+    results = view.get("results", {})
+    outstanding = set(view.get("pending", []))
+    if short:
+        for check in results.values():
+            outstanding.update(check.get("fail", {}))
+            outstanding.update(check.get("unchecked", {}))
+    output.extend(f"Q{i} {quote}" for i, quote in enumerate(view.get("quotes", []), 1)
+                  if not short or f"Q{i}" in outstanding)
+    for name, check in results.items():
+        if not short and (check.get("fail") or check.get("unchecked")):
             output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] {check['check']} → {check['result']}")
-        if passed := check.get("pass"):
+        if not short and (passed := check.get("pass")):
             output.append(f"{name} [{check['reader']} pass {check['checked_pass']}] → {', '.join(passed)} pass")
         for qid, claim in check.get("fail", {}).items():
             output.append(f"{name} → {qid} fail {claim}")

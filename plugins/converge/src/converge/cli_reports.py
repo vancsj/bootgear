@@ -206,6 +206,8 @@ def cmd_status(args: argparse.Namespace) -> None:
               f"difficulty_basis={slate.config['cutoff']['difficulty_basis']} "
               f"agents={len(agents)}/{slate.agent_cap} advisor={advisor or '-'}"),
              *map(_claim_line, claims), *_plan_lines(plan or [])]
+    if slate.request:
+        lines.extend(requirement_display.lines(requirement_display.compact(review_evidence.report(slate)), short=True))
     lines.append(f"gap_hunt_done: {str(slate.gap_hunt_done).lower()}")
     if detail:
         lines.append("Claim details: " + detail)
@@ -361,7 +363,7 @@ def cmd_render(args: argparse.Namespace) -> None:
     markdown = render.render(slate, full=full)
     coverage = requirement_display.compact(review_evidence.report(slate)) if slate.request else None
     if coverage and not full:
-        markdown += requirement_display.lines(review_evidence.summary(coverage))[0] + "\n"
+        markdown += "\n".join(requirement_display.lines(coverage, short=True)) + "\n"
     elif coverage:
         markdown += "\n\n## Original requirements\n\n" + "\n\n".join(requirement_display.lines(coverage)) + "\n"
     cancellation = _cancellation(args)

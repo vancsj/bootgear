@@ -116,6 +116,11 @@ def test_mixed_result_resolves_once_in_the_finder_batch(run: Run):
     assert all(row["slate"] == slate.slate_id and row["reader"] == "finder" for row in report["rows"])
     assert report["rows"][0]["claim"] == "F001"
     assert report["rows"][3]["unavailable"]["diagnostic"] == "connection refused"
+    for command in ("render", "status"):
+        prose = run.converge(command, prose=True).stdout
+        assert "Q1 Keep zero." in prose and "Q1 fail F001" in prose
+        assert "Q4 Keep three." in prose and "Q4 unchecked preview: connection refused" in prose
+        assert "passed=2" in prose and "Keep one." not in prose and "Keep two." not in prose
     comparison = run.call("poll", participant="r1")
     assert "shared-private" not in json.dumps(comparison)
     assert not run.inputs(comparison, "file")
@@ -271,6 +276,9 @@ def test_patch_keeps_unaffected_passes_and_rechecks_other_outcomes(run: Run):
             run.call("join", member["invitation"], participant=member["seat"])
     report = expanded(run)[1]
     assert [row["outcome"] for row in report["rows"]] == ["pass", "pass", "open", "open"]
+    for command in ("render", "status"):
+        prose = run.converge(command, prose=True).stdout
+        assert "Q3 Keep two." in prose and "Q4 Keep three." in prose and "OPEN Q3, Q4" in prose
     write(run, "finder", {"complete": True})
     payload = evidence(QUOTES[1:], passed=["Q1", "Q2", "Q3"], complete=True)
     payload["affected"] = [QUOTES[1]]
@@ -280,7 +288,7 @@ def test_patch_keeps_unaffected_passes_and_rechecks_other_outcomes(run: Run):
     assert [row["checked_pass"] for row in report["rows"]] == [2, 3, 3, 3]
     assert report["rows"][0]["slate"] == first["slate"]
     assert report["rows"][1]["slate"] == second["slate"]
-    prose = run.converge("render", prose=True).stdout
+    prose = run.converge("render", "--full", prose=True).stdout
     assert "[finder pass 2]" in prose and "[finder pass 3]" in prose
     write(run, "finder", {"affected": [QUOTES[0]]})
     assert expanded(run, "finder")[1]["rows"][0]["outcome"] == "open"
