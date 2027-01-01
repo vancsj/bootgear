@@ -155,7 +155,7 @@ def test_codex_idle_wait_ends_before_tool_limit_and_can_restart(coordination, mo
     call.plan("reader", "Review changes")
     call("advisor-a", "poll")
     call("advisor-a", "heartbeat")
-    clock = SimpleNamespace(now=time.monotonic(), time=time.time)
+    clock = SimpleNamespace(now=round(time.monotonic()), time=time.time)
     start = clock.now
     clock.monotonic = lambda: clock.now
     clock.sleep = lambda _: setattr(clock, "now", clock.now + 5)
