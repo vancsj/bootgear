@@ -75,6 +75,11 @@ Omit `--dir` for `~/.bootgear/session`. Pass `--dir <session-dir>` for a custom 
 | Claude Code | `claude` | `/plugin install cli@bootgear` |
 | Codex | `codex` | `codex plugin add cli@bootgear` |
 
+### Codex
+
+For long commands, set a long `exec` yield and loop on `write_stdin` within that call until the command finishes.
+Keep each output chunk and the final exit code. Report a missing or nonzero code as a failure.
+
 ### Pi
 
 Use `pi` for `<host>`. Get Gear from `cli:gear`. Use `bash` for each Gear command.

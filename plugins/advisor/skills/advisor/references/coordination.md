@@ -9,7 +9,8 @@ Run each bare verb in this doc with this prefix.
 
 ## Request
 
-Initialize the store and reserve the advisor seat.
+Initialize the store. For an external advisor outside a review roster, use `reserve <seat> <role> --advisor`.
+For a roster seat, use the invitation from the planner.
 Only the Converge planner creates tracked assignments. Main uses `send` for messages.
 Use the approved launcher and give it the verbatim seat invitation and complete matching join command when known.
 

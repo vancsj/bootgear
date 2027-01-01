@@ -489,6 +489,8 @@ def _prepare_seats(store: coordination.Store, slate: Slate,
 
 def _seat_invitation(store: coordination.Store, seat: str, role: str) -> dict[str, Any]:
     previous = store.state["seats"].get(seat)
+    if previous and previous.get("writer"):
+        _refuse(["A native writer cannot join the review roster."])
     if previous and previous["occupant"] and previous["role"] == role:
         return {"seat": seat, "role": role, "status": "joined"}
     return coordination.reserve(store, seat, role)

@@ -37,12 +37,13 @@ def wait_key(caller: coordination.Caller) -> WaitKey:
     for seat in index["seats"].values():
         status, evidence = participant_evidence._load_status(path.parent, seat["occupant"], seat["generation"], now)
         participants.append((status["liveness"], status["activeness"], status.get("native_check_at"),
-                             status.get("diagnostic"), (evidence or {}).get("status_query")))
+                             status.get("diagnostic"), (evidence or {}).get("status_query"),
+                             (evidence or {}).get("poll_state") == "yield"))
     return WaitKey(version, active, slate, participants)
 
 
 def valid(store: coordination.Store, _deadline: float) -> tuple[bool, str]:
-    return participant_evidence.poll_valid(store)
+    return participant_evidence.poll_valid(store, store.seat)
 
 
 class Pulse:
@@ -54,6 +55,8 @@ class Pulse:
         self.worker = threading.Thread(target=self._run, name="coordination-poll-heartbeat")
         self.store: coordination.Store | None = None
         self.report: coordination.Record | None = None
+        self.empty: bool | None = None
+        self.yielded = False
 
     def __enter__(self) -> Self:
         self.store = coordination.observe(self.caller)
@@ -98,6 +101,18 @@ class Pulse:
             raise coordination.Stopped(store.seat)
         return current
 
+    def confirm_idle(self, result: coordination.Record) -> coordination.Record:
+        """A delivery can arrive between the last idle check and lease closure."""
+        assert self.store is not None
+        current = self._current_store()
+        yielded = self.yielded or result.get("yielded")
+        if not yielded and current.index == self.store.index:
+            return result
+        latest = coordination.poll(self.caller, None, self.timeout, recheck=self.store)
+        if yielded and latest.get("status") == "idle":
+            latest["yielded"] = True
+        return latest
+
     def _run(self) -> None:
         due = time.monotonic() + 0.5
         while not self.stop.wait(max(0, due - time.monotonic())):
@@ -115,7 +130,8 @@ class Pulse:
         self.worker.join()
         cleanup: Exception | clikit.Refusal | None = None
         try:
-            participant_evidence.end_poll(self.store, self.token, self.report)
+            completed = self.empty if error is None and self.failure is None else None
+            self.yielded = participant_evidence.end_poll(self.store, self.token, self.report, empty=completed)
         except (clikit.Refusal, OSError, ValueError) as failure:
             cleanup = failure
         failures = [item.message if isinstance(item, clikit.Refusal) else str(item)

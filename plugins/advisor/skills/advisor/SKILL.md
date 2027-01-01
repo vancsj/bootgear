@@ -77,6 +77,7 @@ Collect a backgrounded poll once before another poll starts.
 
 ### Codex
 
+For long commands, set a long `exec` yield and loop on `write_stdin` within that call until the command finishes.
 To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 
 ### Pi

@@ -153,6 +153,39 @@ class SubagentStopGuardTest(unittest.TestCase):
         self._write_lifecycle(rollout, "turn_aborted")
         self.assertTrue(self._codex_reminder("PostToolUse", "parent-second"))
 
+    def test_idle_writer_after_handback_does_not_suppress_the_stop_reminder(self):
+        from bootgear_cli import coordination, coordination_writer
+        from engine.host_adapter import Event, host_context
+        from engine.policy import _stop_codex
+
+        marker = self.session_dir / f".{self.session_id}.stop_reminder_state"
+        marker.write_text(json.dumps({"runtime_started_at": 0}))
+        event = Event("codex", self.session_id, str(self.home), "Stop", "", "", "stop_reminder", turn_id="turn")
+        context = host_context(event, plugin_root=PLUGIN_DIR)
+        main = coordination.Caller(self.home.resolve() / ".bootgear" / "coordination", self.session_id, "codex", None)
+        writer = coordination.Caller(main.root, self.session_id, "codex", "child")
+        coordination.initialize(main, 1)
+        with coordination.transaction(main) as store:
+            invitation = coordination.reserve(store, "impl", "impl", writer=True)["invitation"]
+            task = coordination_writer.send(store, "impl", "Build", "first", None)
+        coordination.join(writer, invitation, 1)
+        profile = self.home / ".codex"
+        profile.mkdir(exist_ok=True)
+        (profile / "state_5.sqlite").touch()
+        rollout = profile / "child.jsonl"
+        self._write_lifecycle(rollout, "task_started")
+        with patch("bootgear_cli.hook_loader.profile_root", return_value=profile), patch("sqlite3.connect") as connect, \
+                patch.dict(os.environ, {"BOOTGEAR_COORDINATION_DIR": str(main.root), "HOME": str(self.home)}):
+            connect.return_value.execute.return_value.fetchall.return_value = [(str(rollout), "child")]
+            self.assertEqual(_stop_codex(event, context).kind, "observe")
+            coordination.complete(writer, task["assignment_id"], "ready")
+            before = (main.path / "store.json").read_bytes()
+            with coordination._lock(main.path / ".lock", 0):
+                self.assertEqual(_stop_codex(event, context).kind, "continue")
+            self.assertEqual((main.path / "store.json").read_bytes(), before)
+            connect.return_value.execute.return_value.fetchall.return_value.append((str(rollout), "other"))
+            self.assertEqual(_stop_codex(event, context).kind, "observe")
+
     def test_codex_resume_excludes_starts_from_the_previous_runtime(self):
         root = self.home
         for source, restart in (('fork', False), ('clear', False), ('resume', True)):

@@ -24,7 +24,7 @@ Use the same seat to resume a stale participant. Replace its participant only wh
 Record advisor seat assignments in the run ledger. Direct advice follows the Advisor skill.
 During coordinated work, main keeps exactly one printed waiting poll active.
 Acknowledge all returned messages once with the exact `message_id` value.
-Restart after each return except `done`. At `done`, complete the slate checks before the next stage.
+Handle each return before following Gear's next step. At `done`, complete the slate checks before the next stage.
 Resume confirmed inactive native owners by saved seat ID, including owners of ready work without an assignment.
 Native participants follow Gear's printed waiting or idle-exit step. Keep advisor listeners and heartbeats active.
 For an independent request reader, pass the run ID and session directory before code. No review slate is required.
@@ -69,14 +69,14 @@ Read the settled `native_profiles`. Use the matching `native_launch` arguments f
 Leave omitted settings to the host. If a required launch or resume fails, report the diagnostic and stop affected work.
 
 - Without `spec-author`, main writes the spec. Otherwise launch one native author on the first spec task.
-  Record its agent ID and role as a solo decision. Resume that ID for every edit, including after compaction.
+  Record its agent ID and role as a solo decision. Reuse that ID for every edit, including after compaction.
   Send the assigned spec call with its inputs, original run ID, Engine root, session directory and task folder.
   Include the stage, any `stop_after` and settled changes.
   Require the author to use the original run ID explicitly and return the full skill handback.
   Only that author writes the spec, including inline patches, findings, debate outcomes, stop revisions and restores.
   Wait for each handback before review or implementation. Keep invariant checks and approvals with main.
 - Use `impl` for the implementation agent. When configured, delegate code fixes and reverts to that agent too.
-  Resume the existing agent or start it with that profile if the run starts with a fix.
+  Reuse the existing agent or start it with that profile if the run starts with a fix.
   Name the permitted changes and required tests. Ask for changed paths and test results.
   Keep the same permissions, tests and review gates. Without this profile, keep the usual fix path.
 
@@ -240,6 +240,13 @@ Collect the current poll result before another poll, including an acknowledgemen
 ### Codex
 
 Use `spawn_agent` with `fork_turns: none` for overrides. Use `followup_task` with the saved ID.
+Use `cli:gear` for Codex admission before each spawn, resume or retry, including independent readers.
+Recover capacity before reporting a failed dispatch.
+Give each native worker this rule.
+For long commands, set a long `exec` yield and loop on `write_stdin` within that call until the command finishes.
+
+For each writer task and before leaving the run with a writer, follow [Codex writers](references/codex-writers.md).
+Send work through Gear. Use host follow-up only to wake a confirmed ended writer.
 
 To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 

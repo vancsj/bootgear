@@ -210,14 +210,17 @@ def test_inventory_instructions_go_only_to_the_product_writer(coordination):
 @pytest.mark.parametrize("command", ["reserve", "replace"])
 def test_new_occupant_gets_rules_and_request_again(coordination, command):
     call, _, seats, _, _, request = open_review(coordination)
-    goal = seats["finder"]["prompt"].splitlines()[0]
+    opening = seats["finder"]["prompt"]
     original = call("main-a", "join", seats["finder"]["invitation"], participant="finder")
     initial = call("main-a", "poll", participant="finder")
     call("main-a", "release", "finder")
     replacement = call("main-a", command, "finder", *(("finder",) if command == "reserve" else ()))
     joined = call("main-a", "join", replacement["invitation"], participant="replacement")
     assert original["prompt"] in joined["prompt"]
-    assert (goal in joined["prompt"]) == (command == "reserve")
+    if command == "reserve":
+        assert opening in joined["prompt"]
+    else:
+        assert replacement["prompt"] == opening and opening.splitlines()[0] not in joined["prompt"]
     incoming = call("main-a", "poll", participant="replacement")
     assert incoming["assignment_id"] == initial["assignment_id"]
     assert incoming["work"]["request"]["text"] == request.read_text()

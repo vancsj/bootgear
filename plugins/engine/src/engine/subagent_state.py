@@ -18,7 +18,7 @@ WITH RECURSIVE tree(id) AS (
     SELECT e.child_thread_id FROM thread_spawn_edges e
     JOIN tree ON e.parent_thread_id = tree.id
 )
-SELECT t.rollout_path FROM tree
+SELECT t.rollout_path, t.id FROM tree
 JOIN threads t ON t.id = tree.id
 JOIN thread_spawn_edges e ON e.child_thread_id = t.id
 WHERE t.id != ? AND e.status = 'open'
@@ -83,6 +83,9 @@ def has_running_descendant(session_id: str, runtime_started_at: float | None) ->
             return False
         with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
             rows = connection.execute(_DESCENDANTS, (session_id, session_id)).fetchall()
-        return any(_rollout_running(Path(row[0]), runtime_started_at) for row in rows)
+        from bootgear_cli.coordination_writer import idle_writers
+
+        idle = idle_writers(session_id) if rows else set()
+        return any(child not in idle and _rollout_running(Path(path), runtime_started_at) for path, child in rows)
     except (OSError, sqlite3.Error, ValueError, TypeError) as error:
         raise AdapterError("subagent_state_error", "Codex subagent state could not be read") from error

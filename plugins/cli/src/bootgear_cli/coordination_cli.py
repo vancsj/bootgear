@@ -19,10 +19,10 @@ from bootgear_cli import (
 
 CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
-    {"init": "init", "status": "status", "reserve": "reserve advisor advisor", "join": "join <invitation>",
+    {"init": "init", "status": "status", "reserve": "reserve advisor advisor --advisor", "join": "join <invitation>",
      "replace": "replace advisor", "launched": "launched <invitation>", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
      "send": 'send advisor "The draft is ready"', "poll": coordination.poll_command("").strip(),
-     "complete": 'complete <assignment-id> "Review complete"',
+     "complete": 'complete <assignment-id> "Review complete"', "capacity": "capacity --yield",
      "lookup": "lookup angle <id> --offset 0",
      "blocked": 'blocked "The draft cannot be read"'},
     ("send", "poll", "complete"),
@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         "init": "Initialize the store for the current host.",
         "status": "Read the current seats and work without acknowledging messages or changing assignments.",
         "reserve": "Reserve a seat and return an invitation.",
+        "capacity": "Codex main only. Set the native worker limit or ask one idle worker to end its turn.",
         "join": "Join the seat named by an invitation.",
         "launched": "Confirm a successful spawn or advisor launch with its current invitation. Main only; repeats keep the first deadline.",
         "replace": "Rotate the invitation of a seat. An occupant must be not live, have a known status, and be past restart grace.",
@@ -72,10 +73,25 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("seat")
         if name == "reserve":
             command.add_argument("role")
+            mechanism = command.add_mutually_exclusive_group()
+            mechanism.add_argument("--writer", action="store_true", help="Codex main only. Reserve impl or spec-author.")
+            mechanism.add_argument("--advisor", action="store_true", help="reserve an external advisor outside a slate")
+        if name == "release":
+            match = command.add_mutually_exclusive_group()
+            match.add_argument("--finish-writer", metavar="INVITATION", help="end the exact Codex writer reservation")
+            match.add_argument("--staged-generation", type=int, help="end an unissued Codex writer reservation")
+            command.add_argument("--cancel", metavar="ID", help="cancel this open assignment when ending a writer")
+        if name == "capacity":
+            action = command.add_mutually_exclusive_group(required=True)
+            action.add_argument("--limit", help="number of Gear workers excluding main, or unknown")
+            action.add_argument("--yield", action="store_true", help="request one idle turn end")
         if name in {"join", "launched"}:
             command.add_argument("invitation", help="complete <store>/<key> from reserve. The key has eight lowercase hex digits.")
         if name == "send":
             command.add_argument("message", help="message body or '-' to read stdin")
+            task = command.add_mutually_exclusive_group()
+            task.add_argument("--task-key", help="Codex main only. Dispatch a writer task with a stable run and task key")
+            task.add_argument("--resume-task", metavar="ID", help="Codex main only. Approve a paused writer assignment")
         if name == "lookup":
             command.add_argument("kind", choices=("angle", "claim", "work", "result", "report", "delivery", "brief"))
             command.add_argument("id", help="your seat for brief, or delivered angle, claim, assignment, message or report ID")
@@ -125,7 +141,7 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
                    if snapshot is not None and caller.participant else None)
     waiting = {"idle", "retry", "joining"}
     pending_input = None
-    if caller.participant and native_wait is None:
+    if caller.participant and (native_wait is None or caller.host == "codex" and ack):
         wait = 0
         deadline = time.monotonic()
     else:
@@ -140,26 +156,29 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
         while True:
             pulse.check()
             baseline = coordination_poll.wait_key(caller) if wait else None
-            result = coordination.poll(caller, acknowledgement, timeout)
+            idle_token = pulse.token if wait and caller.participant and caller.host == "codex" else None
+            result = coordination.poll(caller, acknowledgement, timeout, idle_token)
             pulse.check()
+            if result.get("yielded"):
+                break
             keep_waiting = result.get("wait", True) and (pulse.repeated_status(result) or result.get("status") in waiting)
             if (pending_input and keep_waiting and not result.get("main_work")
                     and not result.get("diagnostics") and (message := pending_input())):
                 return {"status": message}
             if (not keep_waiting or result.get("main_work") or result.get("diagnostics")
                     or (remaining := deadline - time.monotonic()) <= 0):
-                if caller.participant and snapshot is not None:
-                    if result.get("status") not in {"idle", "retry", "joining"}:
-                        coordination_wait.completed(snapshot, False)
+                if caller.participant:
+                    if result.get("kind"):
+                        pulse.empty = False
                     elif result.get("status") == "idle" and native_wait is not None and wait >= native_wait:
-                        coordination_wait.completed(snapshot, True)
+                        pulse.empty = True
                 if (caller.host == "codex" and not caller.participant and wait > 0
                         and keep_waiting and result.get("status") == "idle"
                         and not result.get("main_work") and not result.get("diagnostics")):
                     if wait == coordination.CODEX_WAIT:
                         pulse.report = {"idle_at": time.time()}
                     result["_timed_out"] = True
-                return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
+                break
             acknowledgement = None
             # A planner can depend on files that this seat has never discovered.
             interval = 1 if baseline and baseline.active_slate else 3
@@ -173,6 +192,9 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
                 if pending_input and (message := pending_input()):
                     return {"status": message}
                 remaining = max(0, refresh - time.monotonic())
+    if caller.host == "codex" and caller.participant and result.get("status") == "idle":
+        result = pulse.confirm_idle(result)
+    return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
 
 
 def _beat(caller: coordination.Caller, args: argparse.Namespace) -> coordination.Record:
@@ -199,11 +221,17 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
         return coordination.replace(caller, args.seat, args.timeout)
     with coordination.transaction(caller, args.timeout) as store:
         match args.command:
+            case "capacity":
+                return coordination_wait.control(store, args.limit)
             case "launched":
                 return coordination.launched(store, args.invitation)
             case "reserve":
-                return coordination.reserve(store, args.seat, args.role)
+                return coordination.reserve(store, args.seat, args.role, writer=args.writer, advisor=args.advisor)
             case "send":
+                if args.task_key is not None or args.resume_task is not None:
+                    from bootgear_cli import coordination_writer
+
+                    return coordination_writer.send(store, args.seat, message or "", args.task_key, args.resume_task)
                 return coordination.send(store, args.seat, message or "")
             case "blocked":
                 return coordination.blocked(store, message or "")
@@ -251,18 +279,29 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
         snapshot = None
     duration = (coordination_wait.seconds(snapshot, caller.host, native=bool(caller.participant))
                 if snapshot is not None else None)
-    poll = coordination.poll_command(program, caller.host)
+    if result.get("writer") and result.get("kind") == "assignment":
+        current = snapshot.open_assignment() if snapshot else None
+        if not current or current["assignment_id"] != result["assignment_id"]:
+            result = {"status": "retry"}
+        elif current.get("paused"):
+            return _step("poll", {"status": "paused"}, caller, program)
     step = _step(command, result, caller, program)
-    if (step and snapshot is not None and caller.participant is None and not _managed_main(caller)
-            and poll in step and coordination_poll.valid(snapshot, time.monotonic())[0]):
-        return (step.partition(poll)[0].removesuffix("restore ").removesuffix("resume ")
+    bare_poll = program + " poll"
+    if (step and snapshot is not None and not _managed_main(caller)
+            and bare_poll in step and coordination_poll.valid(snapshot, time.monotonic())[0]):
+        return (step.partition(bare_poll)[0].removesuffix("restore ").removesuffix("resume ")
                 + "collect the existing poll task's completion before another poll or acknowledgement")
+    poll = coordination.poll_command(program, caller.host)
     if duration and step:
+        if caller.host == "codex":
+            if command == "complete" or (command == "poll" and result.get("status") == "idle" and not result.get("yielded")):
+                return coordination.poll_how(caller.host, f"{program} poll --wait {duration}")
+            return step
         if caller.participant and result.get("status") == "idle":
             step = f"{program} poll --wait {duration}"
         elif poll in step:
             step = step.replace(poll, f"{program} poll --wait {duration}")
-        elif caller.participant and step == program + " poll":
+        elif caller.participant and step == bare_poll:
             step = f"{program} poll --wait {duration}"
         if f"{program} poll --wait {duration}" in step:
             return (f"{step}. Run it in the foreground with timeout {duration * 1000 + 50000}. "
@@ -277,7 +316,15 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
 
 
 def _step(command: str, result: coordination.Record, caller: coordination.Caller, program: str) -> str | None:
+    if command == "capacity":
+        if result["status"] == "yielding":
+            return "Confirm turn end before retrying admission. If work arrived first, check for another idle owner."
+        if result["status"] == "no-idle-poll":
+            return f"Retry {program} capacity --yield until a vacancy or the dispatch deadline. Preserve working owners."
+        return "Use the current limit for native spawns and resumes."
     if result.get("status") == "staged":
+        if "generation" in result:
+            return (f"{result['recovery']}. Then repeat {program} reserve {result['seat']} {result['role']} --writer.")
         return (result.get("recovery", "keep this seat reserved; end idle native turns to free capacity")
                 + "; then " + coordination.poll_command(program, caller.host))
     if result.get("kind") in {"report", "delivery"} and command != "lookup":
@@ -337,6 +384,14 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return poll
     if result.get("status") == "stopped":
         return None
+    if result.get("status") == "paused":
+        return "End this turn until main approves the task." if caller.participant else "Resolve the reported stop first."
+    if command == "blocked" and result.get("paused"):
+        return "End this turn until main approves the task."
+    if command == "send" and result.get("assignment_id"):
+        if result["status"] != "open":
+            return "The task is closed. Continue the calling workflow."
+        return "Start the invited writer once. Keep a running writer. Resume a confirmed ended writer to poll."
     if result.get("kind") == "launch":
         return (result["launch"] + "; after success run " + program + " launched " + result["invitation"])
     if command == "poll" and result.get("status") == "blocked":
@@ -350,6 +405,9 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if command == "replace" and "join_command" in result:
         return ("put join_command in the replacement's private brief. Ask it to run the command in a separate Bash call. "
                 "After successful spawn run " + program + " launched " + result["invitation"])
+    if command in {"reserve", "replace"} and result.get("writer"):
+        return (f'Keep any existing task. Before launch, record new work with '
+                f'{program} send --task-key=<key> -- {result["seat"]} "<task>"')
     if command in {"reserve", "replace"}:
         return ("give the invitation to the participant assigned to this seat; after successful launch run "
                 + program + " launched " + result["invitation"])
@@ -363,7 +421,8 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if command == "poll" and "message_id" in result:
         poll += f" --ack {result['message_id']}"
         if result["kind"] == "assignment":
-            return f"do the assigned work, then {program} complete {result['assignment_id']}"
+            reply = ' "<handback>"' if result.get("writer") else ""
+            return f"do the assigned work, then {program} complete {result['assignment_id']}{reply}"
     if command in {"join", "launched", "send", "poll", "blocked", "complete"}:
         return poll
     return None
@@ -378,7 +437,8 @@ def _dispatch(args: argparse.Namespace) -> None:
             case "join":
                 result = coordination.join(caller, args.invitation, args.timeout)
             case "release":
-                result = coordination.release(caller, args.seat, args.timeout)
+                result = coordination.release(caller, args.seat, args.timeout, finish_writer=args.finish_writer,
+                                              staged_generation=args.staged_generation, cancel=args.cancel)
             case "heartbeat":
                 result = _beat(caller, args)
             case "poll":
@@ -416,6 +476,8 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     lookup = command == "lookup" and prose
     value = result.pop("_value") if lookup else result
     kind = result.get("kind") if lookup else None
+    if final_delivery := result.pop("_delivery", None):
+        return result, [], _next("poll", final_delivery, caller, program)
     if command == "lookup" and not prose and "next" in result:
         return result, [], result["next"]
     if kind in {"report", "result"}:

@@ -231,14 +231,19 @@ def cmd_fallback(args: argparse.Namespace) -> None:
         else:
             if entry["occupant"] or not ready:
                 _refuse(["fallback needs an unoccupied advisor seat with ready work"])
-            reservation = coordination.rotate_reservation(store, args.seat)
+            reservation = coordination.rotate_reservation(store, args.seat, native=caller.host == "codex")
             store.state["seats"][args.seat]["mechanism"] = "native_subagent"
             gaps[args.seat] = diagnostic
         result = {**reservation, "mechanism": "native_subagent", "diagnostic": gaps[args.seat],
                   "profile": native_profiles.profiles(slate, native={args.seat}).get(args.seat)}
         from bootgear_cli.coordination_delivery import native_brief
 
-        result.update(native_brief(store, args.seat, reservation["invitation"]))
+        if "invitation" in reservation:
+            result.update(native_brief(store, args.seat, reservation["invitation"]))
+    if result["status"] == "staged":
+        clikit.emit(args.output_mode, result, [f"ADVISOR GAP {args.seat} {result['diagnostic']}", "status: staged"],
+                    result["recovery"] + ". Retry fallback when capacity returns.")
+        return
     clikit.emit(args.output_mode, result,
                 [*([result["prompt"]] if result.get("prompt") else []),
                  f"ADVISOR GAP {args.seat} {result['diagnostic']}", f"INVITATION {result['invitation']}",

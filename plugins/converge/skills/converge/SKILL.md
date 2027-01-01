@@ -167,6 +167,8 @@ Install missing `cli@bootgear` through the host.
 
 Use `--host codex` for Codex commands.
 Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible.
+Use `cli:gear` for Codex admission before each spawn or resume, including staged launches, replacements, fallback and retries.
+For long commands, set a long `exec` yield and loop on `write_stdin` within that call until the command finishes.
 Check completion notifications for unmatched task paths.
 To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 Main runs its heartbeat. Resume an ended owner with its saved agent ID.

@@ -23,7 +23,7 @@ RESTART_GRACE = 720
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
 PARTICIPANT_ENV = "BOOTGEAR_COORDINATION_PARTICIPANT"
 HOST_CALLER = ":host"
-MAIN_COORDINATION_COMMANDS = frozenset({"init", "status", "reserve", "replace", "release", "launched"})
+MAIN_COORDINATION_COMMANDS = frozenset({"init", "status", "reserve", "replace", "release", "launched", "capacity"})
 NO_SEAT = ("participant has no seat in this coordination store. Join with the full invitation. "
            "If that fails, report the error to your launcher.")
 CODEX_WAIT = 1700
@@ -51,7 +51,8 @@ def poll_how(host: str | None, command: str) -> str:
                 'while (r.session_id) {\n'
                 '  r = await tools.write_stdin({session_id: r.session_id, chars: "", yield_time_ms: 300000});\n'
                 '  out += r.output;\n'
-                '}\ntext(out);\n```')
+                '}\ntext(out);\n'
+                'text({exit_code: r.exit_code ?? null, failed: r.exit_code !== 0});\n```')
     if host == "claude":
         return command + ". Run it in the background. A task notification wakes you when it returns."
     return command
@@ -66,7 +67,8 @@ def native_recovery(seat: str, entry: Record, *, due: bool = True) -> str:
     return (f"{check}. Verify the owner of {seat} ({identity['participant']}). Wait if running. "
             "If unavailable or unmatched, check completion notifications. Preserve uncertain owners. "
             "Resume if the full list confirms absence or the owner ended. "
-            f"If confirmed gone and resume fails, use release {seat} then reserve {seat} {entry['role']}")
+            f"If confirmed gone and resume fails, use release {seat} then reserve {seat} {entry['role']}"
+            + (" --writer" if entry.get("writer") else ""))
 
 
 def _name(value: str, label: str) -> str:
@@ -107,6 +109,10 @@ class Caller:
         host = clikit.host()
         if not shared_host_id or not host:
             clikit.refuse("run inside a Claude Code, Codex or Pi host with a shared host ID")
+        return cls.for_session(host, shared_host_id, participant)
+
+    @classmethod
+    def for_session(cls, host: str, shared_host_id: str, participant: str | None = None) -> Caller:
         path = os.environ.get("BOOTGEAR_COORDINATION_DIR")
         root = clikit.caller_path(path) if path else Path.home() / ".bootgear" / "coordination"
         return cls(root.resolve(), _name(shared_host_id, "shared host ID"), host, participant)
@@ -165,9 +171,9 @@ class Store:
                                          "message_id": item["message_id"], "kind": kind})
         return item
 
-    def open_assignment(self) -> Record | None:
+    def open_assignment(self, seat: str | None = None) -> Record | None:
         return next((item for item in coordination_store.open_assignments(self.state)
-                     if item["executor_seat"] == self.seat), None)
+                     if item["executor_seat"] == (seat or self.seat)), None)
 
 
 class Stopped(RuntimeError):
@@ -243,17 +249,34 @@ def _invitation_parts(invitation: str) -> tuple[str, str]:
     return owner, key
 
 
-def reserve(store: Store, seat: str, role: str) -> Record:
+def reserve(store: Store, seat: str, role: str, *, writer: bool = False, advisor: bool = False) -> Record:
     store.require_main()
     _name(seat, "seat")
     _name(role, "role")
     existing = store.state["seats"].get(seat)
+    if advisor:
+        active = store.state["slates"].get(store.state["active_slate"], {})
+        if (writer or seat in active.get("roster", {})
+                or existing and existing.get("mechanism") != "advisor" and existing.get("invitation")):
+            clikit.refuse("reserve a separate external advisor outside the roster")
+    if writer:
+        from bootgear_cli import coordination_writer
+
+        coordination_writer.authorize(store, seat)
+        if role != seat:
+            clikit.refuse("writer seat and role must match")
+    if existing and bool(existing.get("writer")) != writer:
+        clikit.refuse("cannot change writer status or put a writer on the roster")
     if existing and (existing["role"] != role or existing["occupant"]):
         clikit.refuse(f"seat is already reserved or occupied: {seat}")
     if not existing:
         existing = store.state["seats"][seat] = _seat(role, invitation=_invitation(store))
     elif existing["invitation"] is None:
         existing["invitation"] = _invitation(store)
+    if writer:
+        existing.update(writer=True, mechanism="native_subagent")
+    if advisor:
+        existing["mechanism"] = "advisor"
     return _reservation(store, seat, existing, "reserved")
 
 
@@ -263,17 +286,21 @@ def _reservation(store: Store, seat: str, record: Record, status: str) -> Record
     active = store.state["slates"].get(store.state["active_slate"], {})
     native = (seat in active.get("roster", {}) and record.get("mechanism") != "advisor"
               and (seat not in active.get("advisors", ()) or record.get("mechanism") == "native_subagent"))
-    if native:
+    if native or record.get("writer"):
         owner = store.state["seats"]["main"]["occupant"]["host"]
-        if not coordination_wait.available(store, owner, seat):
+        if not (owner == "codex" and record.get("invited")) and not coordination_wait.available(store, owner, seat):
             record.pop("invited", None)
             record["staged"] = True
+            if record.get("writer"):
+                record["invitation"] = None
             return {"seat": seat, "role": record["role"], "status": "staged",
+                    **({"generation": record["generation"]} if record.get("writer") else {}),
                     "owners": coordination_wait.owners(store, seat),
                     "recovery": coordination_wait.capacity_recovery(store, seat)}
         record.pop("staged", None)
         record["invited"] = True
     return {"seat": seat, "role": record["role"], "status": status,
+            **({"writer": True} if record.get("writer") else {}),
             "invitation": f"{store.path.name}/{record['invitation']}"}
 
 
@@ -306,10 +333,10 @@ def joining(store: Store) -> Record | None:
             if entry.get("launched_at") is not None and entry["occupant"] is None and entry["invitation"]]
     if not rows:
         return None
-    active = store.state["slates"].get(store.state["active_slate"], {})
+    from bootgear_cli.coordination_delivery import role_input
+
     for row in rows:
-        selected = active.get("role_inputs", {}).get(row["seat"])
-        if selected and row["remaining"] == 0 and "join_command" in row:
+        if row["remaining"] == 0 and "join_command" in row and (selected := role_input(store, row["seat"])):
             row["prompt"] = selected["opening"]
     return {"status": "join-overdue" if any(row["remaining"] == 0 for row in rows) else "joining",
             "joining": rows}
@@ -334,7 +361,7 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
     evidence_lock = (participant_evidence.participant_lock(snapshot.path, occupant, generation)
                      if occupant else nullcontext())
     record_path = snapshot.path / "store.json"
-    with evidence_lock, _lock(snapshot.path / ".lock", timeout):
+    with _lock(snapshot.path / ".lock", timeout), evidence_lock:
         index = coordination_store.read_index(record_path, snapshot.path.name)
         state = coordination_store.load_state(snapshot.path, index)
         current = state["seats"].get(seat)
@@ -361,6 +388,8 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
             state.setdefault("stopped", {})[_identity_key(occupant)] = seat
         if "mechanism" in current:
             record["mechanism"] = current["mechanism"]
+        if current.get("writer"):
+            record["writer"] = True
         slate = state["slates"].get(state["active_slate"])
         if slate and seat in slate.get("roster", {}):
             record["mechanism"] = "advisor" if seat in slate.get("advisors", ()) else "native_subagent"
@@ -377,7 +406,7 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
     return result
 
 
-def rotate_reservation(store: Store, seat: str) -> Record:
+def rotate_reservation(store: Store, seat: str, *, native: bool = False) -> Record:
     """Give an empty seat a new invitation inside its current transaction."""
     store.require_main()
     current = store.state["seats"].get(seat)
@@ -385,7 +414,9 @@ def rotate_reservation(store: Store, seat: str) -> Record:
         clikit.refuse(f"cannot rotate reservation: {seat}")
     record = _seat(current["role"], invitation=_invitation(store))
     record["generation"] = current["generation"] + 1
-    if "mechanism" in current:
+    if native:
+        record["mechanism"] = "native_subagent"
+    elif "mechanism" in current:
         record["mechanism"] = current["mechanism"]
     store.state["seats"][seat] = record
     return _reservation(store, seat, record, "replaced")
@@ -449,7 +480,8 @@ def join(caller: Caller, invitation: str, timeout: float) -> Record:
                     clikit.refuse("this seat requires an external advisor")
                 if mechanism == "native_subagent" and caller.path != path:
                     clikit.refuse("this invitation is for a native participant")
-                if caller.path == path and not coordination_wait.available(Store(path, state, "main"), caller.host, seat):
+                if caller.path == path and not coordination_wait.available(
+                        Store(path, state, "main"), caller.host, seat, joining=True):
                     owners = ", ".join(coordination_wait.owners(Store(path, state, "main"), seat))
                     clikit.refuse(f"native worker capacity is full; owners: {owners}. "
                                   + coordination_wait.capacity_recovery(Store(path, state, "main"), seat))
@@ -492,10 +524,15 @@ def _stop(store: Store, seat: str) -> None:
     record.update(occupant=None, generation=record["generation"] + 1)
 
 
-def release(caller: Caller, seat: str, timeout: float) -> Record:
+def release(caller: Caller, seat: str, timeout: float, *, finish_writer: str | None = None,
+            staged_generation: int | None = None, cancel: str | None = None) -> Record:
     with transaction(caller, timeout) as store:
         store.require_main()
         record = store.state["seats"].get(seat)
+        if finish_writer is not None or staged_generation is not None or cancel is not None:
+            from bootgear_cli import coordination_writer
+
+            return coordination_writer.finish(store, seat, finish_writer, staged_generation, cancel)
         if seat == "main":
             clikit.refuse("cannot release main. Keep the main seat until coordination ends.")
         if record is None:

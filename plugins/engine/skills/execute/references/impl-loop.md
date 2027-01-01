@@ -7,17 +7,16 @@ The impl agent builds the code and reports spec problems to main. Main keeps one
 
 At each entry into `impl`, do these steps in order.
 
-1. Initialize the coordination store once. Reserve the seat `impl` once per run and reuse it on re-entry.
-2. Start or resume the native impl agent on that seat with the settled `impl` profile.
+1. Initialize the coordination store once. Reserve the seat `impl` with the host's writer procedure and reuse it on re-entry.
+2. Dispatch the task on that seat with the settled `impl` profile. Require the invariant lock before edits.
    Use the Worker brief section below for the assignment. On resume, name the new work and changed inputs.
 3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
    When a lock exists, run the check command. Do not lock again at entry. Follow Invariant change if the check fails.
    Lock again only after the user approves a change in Invariant change.
 4. Keep exactly one printed waiting poll active.
-   Use one `poll --ack` with the exact returned `message_id` value, then restart unless Gear returns `done`.
+   Read every page. Use one `poll --ack` with the exact returned `message_id` value. Handle any work it returns.
 
 ```text
-<gear> --host <host> cli coordination reserve impl impl
 <gear> --host <host> spec spec-feedback invariants lock --task-folder <task-folder>
 <gear> --host <host> spec spec-feedback invariants check --task-folder <task-folder>
 ```
@@ -74,7 +73,7 @@ Then close the observation. Use `reviewed` when the revision is in the spec. Use
 <gear> --host <host> spec spec-feedback close --task-folder <task-folder> --id <id> --disposition <reviewed|deferred|rejected> --evidence-ref <ref> --slate <slate> --converge-dir <dir> --checks <file>
 ```
 
-After the close, resume the ended agent with the new revision number. Send the message to its saved agent ID from the seat table.
+After the close, use the host procedure to resume the agent with the new revision number.
 
 ## Invariant change
 
@@ -109,14 +108,16 @@ Run the exit gate. Close each open observation it reports.
 
 ### Claude Code
 
-Start the agent through Agent. Resume an ended agent through SendMessage to its saved agent ID.
+Reserve with `cli coordination reserve impl impl`. Start through Agent. Resume through SendMessage to the saved agent ID.
 
 ### Codex
 
-Start the agent through `spawn_agent`. Resume an ended agent through host messaging to its saved agent ID.
+Use [Codex writers](codex-writers.md) for each dispatch, stop and release. Include the worker brief in the task.
+Keep a confirmed stop paused through revision review, observation closure and required approvals.
 
 ### Pi
 
+Reserve with `cli coordination reserve impl impl`.
 Use `bootgear_worker_start` with role `impl`. Send more work through `bootgear_worker_followup`.
 Use `bootgear_worker_resume` with the same worker ID after a reload.
 The Pi extension runs the main waiting poll with its own wait. Do not start duplicate waits.

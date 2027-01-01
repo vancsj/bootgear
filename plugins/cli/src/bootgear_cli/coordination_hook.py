@@ -108,6 +108,8 @@ def _details(payload: dict[str, Any]) -> dict[str, Any] | None:
             ),
         }
     main_only = verb in MAIN_COORDINATION_COMMANDS if route == COORDINATION else verb not in {"act", "review-check"}
+    if route == COORDINATION and verb == "send":
+        main_only = any(arg.split("=")[0] in {"--task-key", "--resume-task"} for arg in options.route[3:])
     if route == ENGINE:
         main_only = options.route[3] != "record"
     if participant is not None and main_only and not _requests_help(options.route[2:]):

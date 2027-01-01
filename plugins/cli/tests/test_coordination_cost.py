@@ -183,7 +183,7 @@ def test_unread_batch_ack_preserves_late_messages_and_rejects_foreign_ids(coordi
 @include_pi
 def test_live_wait_owns_next_poll_after_send(coordination):
     from bootgear_cli import coordination as api
-    from bootgear_cli import coordination_poll
+    from bootgear_cli import coordination_cli, coordination_poll
 
     root, call, host = coordination
     call("main-a", "init")
@@ -195,6 +195,17 @@ def test_live_wait_owns_next_poll_after_send(coordination):
         assert "poll --wait" not in result["next"]
         call("main-a", "poll", error="poll heartbeat is already fresh")
     assert "poll --wait" in call("main-a", "send", "reader", "Read the next work")["next"]
+
+    invitation = call("main-a", "reserve", "worker", "finder")["invitation"]
+    call("main-a", "join", invitation, participant="worker")
+    worker = api.Caller(root, "main-a", host, "worker")
+    with coordination_poll.Pulse(worker, 0, 5):
+        retry = coordination_cli._next("poll", {"status": "retry"}, worker)
+        assert retry and "collect the existing poll" in retry
+        for prose in (False, True):
+            sent = call("main-a", "send", "main", "Progress", participant="worker", prose=prose)
+            step = sent if prose else sent["next"]
+            assert "collect the existing poll" in step and "coordination poll" not in step
 
 
 @include_pi
@@ -621,6 +632,7 @@ def test_staged_owner_gets_a_launch_after_capacity_returns(coordination, monkeyp
     _coordination_event(review.root, review.host, "SubagentStop", agent_id="finder")
     launch = review.main_work()
     assert launch["kind"] == "launch" and launch["seat"] == "r1"
+    assert ("write_stdin" in launch["prompt"]) == (review.host == "codex")
     assert launch["invitation"] in launch["join_command"]
     assert launch["prompt"] and launch["invitation"] not in launch["prompt"]
     joined = review.call("main-a", "join", launch["invitation"], participant="r1")

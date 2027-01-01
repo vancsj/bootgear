@@ -16,6 +16,19 @@ CHOICES = {"stance": ["rebut", "withdraw"], "verdict": ["accept-reply", "reject-
 COMMUNICATION = {"message", "blocked", "result"}
 
 
+def role_input(store, seat):
+    """Use the same seat-specific opening for launch, retry, join and recovery."""
+    active = coordination.active_slate(store)
+    selected = active.get("role_inputs", {}).get(seat) if active else None
+    entry = store.state["seats"][seat]
+    if (not selected or store.state["seats"]["main"]["occupant"]["host"] != "codex"
+            or entry.get("mechanism") == "advisor" or coordination.linked(store, seat)):
+        return selected
+    return {**selected, "opening": selected["opening"] + (
+        "\n\nFor long commands, set a long `exec` yield and loop on `write_stdin` "
+        "within that call until the command finishes.")}
+
+
 def role_brief(store, seat):
     """Deliver the current role rules to a new or retained occupant once."""
     active = coordination.active_slate(store)
@@ -23,7 +36,7 @@ def role_brief(store, seat):
     generation = [active["id"], entry["generation"]] if active else None
     if not active or entry.get("role_input_generation") == generation:
         return None
-    selected = active.get("role_inputs", {}).get(seat)
+    selected = role_input(store, seat)
     if selected:
         entry["role_input_generation"] = generation
         return "\n\n".join([*([selected["opening"]]
@@ -36,11 +49,12 @@ def native_brief(store, seat, invitation):
     """Keep launch instructions private and role instructions separate."""
     active = coordination.active_slate(store)
     entry = store.state["seats"][seat]
-    selected = active.get("role_inputs", {}).get(seat) if active else None
+    selected = role_input(store, seat)
+    host = store.state["seats"]["main"]["occupant"]["host"]
     prompt = selected["opening"] if selected else None
     if prompt:
         entry["role_opening_generation"] = [active["id"], entry["generation"] + 1]
-    return {"join_command": coordination.native_join_command(invitation, clikit.host() or "claude"),
+    return {"join_command": coordination.native_join_command(invitation, host),
             **({"prompt": prompt} if prompt else {})}
 
 
@@ -265,13 +279,15 @@ def _lookup(store, kind, identifier, offset, presentation, *, prose=True):
         if active and identifier == store.seat:
             entry = store.state["seats"][store.seat]
             if entry.get("role_input_generation") == [active["id"], entry["generation"]]:
-                value = active["role_inputs"][store.seat]
+                value = role_input(store, store.seat)
     elif kind == "delivery":
         identifiers = identifier.split(",")
         messages = [row["body"] for row in store.state["deliveries"]
-                    if row["message_id"] in identifiers and row["kind"] in COMMUNICATION
+                    if row["message_id"] in identifiers
                     and row.get("paged_for", {}).get(store.seat) == store.state["seats"][store.seat]["generation"]]
         value = communication_batch(messages) if len(messages) == len(identifiers) else None
+        if value and value.get("writer"):
+            value = {name: item for name, item in value.items() if name != "progress_at"}
     elif kind == "report":
         value = active.get("reports", {}).get(key, {}).get(identifier) if active else None
     elif kind in {"work", "result"}:
@@ -298,6 +314,9 @@ def _lookup(store, kind, identifier, offset, presentation, *, prose=True):
     chunk = page(_text(data), offset)
     if kind == "report" and chunk["next_offset"] is None:
         chunk["next"] = value["next"]
+    if (kind == "delivery" and chunk["next_offset"] is None
+            and store.state["seats"][store.seat]["occupant"]["host"] == "codex"):
+        chunk["_delivery"] = value
     return {**reference, **({"phase": data["work"]["phase"]} if kind == "work" else {}), **chunk}
 
 
@@ -344,10 +363,14 @@ def bounded_report(caller, data, step, *, prose=False):
     if not prose and len(_text(data).encode()) <= 10500:
         return data
     with coordination.transaction(caller) as store:
-        deliveries = [row for row in store.state["deliveries"] if row["kind"] in COMMUNICATION
-                         and row["body"] in data.get("messages", [data])
-                         and (row["recipient"] == store.seat or row["body"].get("sender_seat") == store.seat
-                              or row["body"].get("seat") == store.seat)]
+        if data.get("writer") and data.get("kind") == "assignment":
+            deliveries = [row for row in store.state["deliveries"] if row["recipient"] == store.seat
+                          and row["message_id"] == data["message_id"] and row["kind"] == "assignment"]
+        else:
+            deliveries = [row for row in store.state["deliveries"] if row["kind"] in COMMUNICATION
+                          and row["body"] in data.get("messages", [data])
+                          and (row["recipient"] == store.seat or row["body"].get("sender_seat") == store.seat
+                               or row["body"].get("seat") == store.seat)]
         if deliveries:
             for delivery in deliveries:
                 delivery.setdefault("paged_for", {})[store.seat] = store.state["seats"][store.seat]["generation"]

@@ -130,6 +130,7 @@ def start_poll(store, token: str) -> Record | None:
         if value.get("poll_token") and age is not None and 0 <= age < POLL_TTL:
             clikit.refuse("poll heartbeat is already fresh; collect the active poll before starting another")
         value.update(poll_at=now, poll_token=token)
+        value.pop("poll_state", None)
         if "idle_at" in (value.get("poll_report") or {}):
             value["poll_report"] = None
 
@@ -147,15 +148,52 @@ def refresh_poll(store, token: str) -> None:
     _update(store.path, identity, generation, update)
 
 
-def end_poll(store, token: str, report: Record | None = None) -> None:
-    identity, generation = _binding(store)
+def request_yield(store, seat: str) -> bool:
+    """The caller holds the store lock. The signal belongs to this lease only."""
+    identity, generation = _binding(store, seat)
+    with participant_lock(store.path, identity, generation):
+        if not poll_valid(store, seat)[0]:
+            return False
+        path, _ = _paths(store.path, identity, generation)
+        value = _load(path, identity, generation)
+        if value.get("poll_state") != "idle":
+            return False
+        value["poll_state"] = "yield"
+        coordination_store.write_json(path, value)
+        return True
 
-    def update(value: Record, _now: float) -> None:
-        if value.get("poll_token") == token:
-            value["poll_token"] = None
-            value["poll_report"] = report
+
+def _delivered(value: Record, now: float) -> None:
+    value["empty_waits"] = 0
+    if value.get("lifecycle_active"):
+        value["last_activity_at"] = now
+
+
+def record_delivery(store) -> None:
+    identity, generation = _binding(store)
+    _update(store.path, identity, generation, _delivered)
+
+
+def end_poll(store, token: str, report: Record | None = None, *, empty: bool | None = None) -> bool:
+    """Close the lease, account for its result and collect any last yield request atomically."""
+    identity, generation = _binding(store)
+    requested = False
+
+    def update(value: Record, now: float) -> None:
+        nonlocal requested
+        if value.get("poll_token") != token:
+            if empty is not None:
+                clikit.refuse("the active poll lease changed")
+            return
+        requested = value.pop("poll_state", None) == "yield"
+        value.update(poll_token=None, poll_report=report)
+        if empty is False:
+            _delivered(value, now)
+        elif empty and not requested:
+            value["empty_waits"] = value.get("empty_waits", 0) + 1
 
     _update(store.path, identity, generation, update)
+    return requested
 
 
 def begin_status_refresh(store, tool_use_id: str | None) -> None:
@@ -394,7 +432,8 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     participants = {}
     bindings = {}
     evidence_by_seat = {}
-    pending = {assignment["executor_seat"] for assignment in coordination_store.open_assignments(store.state)}
+    assignments, unread = coordination_store.actionable(store.state)
+    pending = {assignment["executor_seat"] for assignment in assignments}
     pending.update(pending_seats or ())
     for seat, entry in store.state["seats"].items():
         identity = entry.get("occupant")
@@ -423,7 +462,7 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     if store.seat == "main" and main_identity:
         root_evidence = evidence_by_seat.get("main")
         query = root_evidence.get("status_query") if root_evidence else None
-        pending_work = pending | {row["recipient"] for row in store.state["deliveries"] if not row["ack"]}
+        pending_work = pending | {row["recipient"] for row in unread}
         unknown_native = [seat for seat, entry in store.state["seats"].items()
                           if seat in pending_work and entry.get("occupant")
                           and entry["occupant"].get("participant") and entry.get("mechanism") != "advisor"

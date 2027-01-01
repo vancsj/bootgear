@@ -15,9 +15,7 @@ from bootgear_cli import (
 
 
 def active(store: coordination.Store) -> bool:
-    return bool(coordination.joining(store) or store.state["active_slate"] or any(
-                coordination_store.open_assignments(store.state))
-                or any(not row["ack"] for row in store.state["deliveries"]))
+    return bool(coordination.joining(store) or store.state["active_slate"] or any(coordination_store.actionable(store.state)))
 
 
 def finish_step() -> str:
@@ -27,15 +25,16 @@ def finish_step() -> str:
 
 def _work(store: coordination.Store, ready: list[coordination.Record]) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {}
+    assignments, deliveries = coordination_store.actionable(store.state)
     for row in ready:
         result.setdefault(row["seat"], []).extend(row["subjects"])
-    for assignment in coordination_store.open_assignments(store.state):
+    for assignment in assignments:
+        description = "writer task" if assignment.get("writer") else (
+            assignment.get("message") or assignment.get("work", {}).get("phase", "work"))
         result.setdefault(assignment["executor_seat"], []).append(
-            f"{assignment['assignment_id']}: {assignment.get('message') or assignment.get('work', {}).get('phase', 'work')}")
-    for row in store.state["deliveries"]:
-        if not row["ack"]:
-            result.setdefault(row["recipient"], []).append(
-                f"{row['body']['message_id']}: unread {row['body']['kind']}")
+            f"{assignment['assignment_id']}: {description}")
+    for row in deliveries:
+        result.setdefault(row["recipient"], []).append(f"{row['message_id']}: unread {row['kind']}")
     return {seat: list(dict.fromkeys(subjects)) for seat, subjects in result.items()}
 
 
@@ -43,7 +42,7 @@ def _recovery(seat: str, entry: coordination.Record) -> str:
     identity = entry["occupant"]
     if identity is None:
         command = clikit.gear_command("cli", "coordination")
-        return f"Reserve the seat: {command} reserve {seat} {entry['role']}"
+        return f"Reserve the seat: {command} reserve {seat} {entry['role']}" + (" --writer" if entry.get("writer") else "")
     if identity.get("participant"):
         return (f"resume saved native agent {identity['participant']} for seat {seat}. "
                 "Replace only after resume fails")
@@ -62,7 +61,7 @@ def _may_reply(store: coordination.Store) -> bool:
                 pending.discard(body["sender_seat"])
     reviewers = {seat for slate in store.state["slates"].values() for seat in slate.get("roster", {})}
     for name, entry in store.state["seats"].items():
-        if name == "main" or not entry["occupant"] or (name in reviewers and name not in pending):
+        if name == "main" or entry.get("writer") or not entry["occupant"] or (name in reviewers and name not in pending):
             continue
         status, evidence = participant_evidence._load_status(
             store.path, entry["occupant"], entry["generation"], time.time())

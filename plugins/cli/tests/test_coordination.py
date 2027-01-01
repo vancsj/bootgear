@@ -3,6 +3,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -33,6 +34,33 @@ from .gear_test_support import (
 HOST_PAIRS = [("claude", "codex"), ("codex", "claude")]
 include_pi = pytest.mark.parametrize("coordination", [*HOST_PAIRS, ("pi", "claude")],
                                     ids=["claude", "codex", "pi"], indirect=True)
+
+
+def assert_reader_can_act(root, host, session, participant, step):
+    """Each reader can carry out the next step from its own seat."""
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli, participant_evidence
+
+    if not isinstance(step, str) or not (root / session / "store.json").is_file():
+        return
+    caller = api.Caller(root, session, host, participant)
+    store = api.observe(caller)
+    if store is None:
+        return
+    reader = f"{host} {store.seat} got: {step}"
+    live = participant_evidence.poll_valid(store, store.seat)[0]
+    if "collect the existing poll" in step:
+        assert live, f"no poll runs for {reader}"
+    for clause in re.split(r"[;\n]|\. ", step):
+        if re.search(r"\b(ask main|main checks|main runs)\b", clause, re.IGNORECASE):
+            continue
+        for target, verb in re.findall(r"--host (\w+) cli coordination (\w+)", clause):
+            assert target == host, f"command for another host: {reader}"
+            if verb == "poll" and live:
+                assert coordination_cli._managed_main(caller) and "--ack" in clause, f"duplicate poll for {reader}"
+            writer_control = verb == "send" and re.search(r"\s--(?:task-key|resume-task)(?=[=\s]|$)", clause)
+            assert store.seat == "main" or not (writer_control or verb in api.MAIN_COORDINATION_COMMANDS), (
+                f"main-only command: {reader}")
 
 
 @pytest.fixture(params=HOST_PAIRS)
@@ -75,7 +103,12 @@ def coordination(request, tmp_path):
                 assert error in detail
             return detail
         assert result.returncode == 0, result.stderr
-        return result.stdout if prose else json.loads(result.stdout)
+        if prose:
+            return result.stdout
+        value = json.loads(result.stdout)
+        if isinstance(value, dict):
+            assert_reader_can_act(root, host, session, participant, value.get("next"))
+        return value
 
     def plan_assignment(seat, message, request_key=None):
         from bootgear_cli import coordination as store_api
@@ -1011,6 +1044,11 @@ def test_advisor_launch_is_ready_only_and_optional_gap_keeps_review(coordination
              error="requires an external advisor")
         call("main-a", "join", ready["invitation"], participant="native-gap", error="requires an external advisor")
         return
+    if main_host == "codex":
+        call("main-a", "capacity", "--limit", "1")
+        staged = call("main-a", "fallback", "gap-hunter", "launcher exited 1", route=converge)
+        assert staged["status"] == "staged" and "invitation" not in staged
+        call("main-a", "capacity", "--limit", "unknown")
     replacement = call("main-a", "fallback", "gap-hunter", "launcher exited 1", route=converge)
     call("advisor-a", "join", ready["invitation"], error="invitation is no longer valid")
     join_command = shlex.split(replacement["join_command"])
@@ -1587,14 +1625,15 @@ def test_root_heartbeat_runs_without_poll_and_reports_restart(coordination):
     assert status["liveness"] == "live"
 
 
-def test_native_participant_next_poll_does_not_wait(coordination):
-    _, call, _ = coordination
+@include_pi
+def test_native_participant_waits_only_between_tasks(coordination):
+    _, call, host = coordination
     call("main-a", "init")
     invitation = call("main-a", "reserve", "finder", "finder")["invitation"]
     joined = call("main-a", "join", invitation, participant="native-finder")
     assert "poll --wait" not in joined["next"]
     idle = call("main-a", "poll", participant="native-finder")
-    assert "poll --wait" not in idle["next"] and "write_stdin" not in idle["next"]
+    assert ("poll --wait" in idle["next"] and "write_stdin" in idle["next"]) == (host == "codex")
     call("main-a", "send", "finder", "Context for the review")
 
     message = call("main-a", "poll", participant="native-finder")

@@ -1,7 +1,7 @@
 # Coordination
 
 The coordination store lets one main session share work with other participants.
-The `cli` plugin owns the store. Converge and Advisor use it.
+The `cli` plugin owns the store. Engine, Converge and Advisor use it.
 
 ## Store
 
@@ -16,6 +16,7 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 - A writer saves new record revisions first. Then it replaces the index in one atomic step. A failed write leaves the old index in place.
 - Locks have a bounded wait. A busy store refuses the command.
   The root lock covers init and join. The store lock covers each index change. Each evidence file has its own lock.
+  When both locks apply, the store lock comes before the evidence lock.
 - Status readers take no store lock. The planner runs outside the store lock. If verified inputs change during planning, discovery, or report publication, poll returns `retry`.
   The requester wait repeats poll while time remains. Stable-input failures keep their diagnostics.
 - Waiting polls check the index, active slate and participant evidence every quarter second. They check queued input when available.
@@ -43,7 +44,8 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 ## Assignments, deliveries, and slates
 
 - An assignment is tracked work. The executor seat does it. The receiver seat gets the result.
-  A poll creates it when it admits a planner batch. Converge `act` admits it through the same poll. No public verb creates one.
+  A poll creates it when it admits a planner batch. Converge `act` admits it through the same poll.
+  Codex main can also assign an outer writer task.
 - A delivery goes to a seat. Its kind is assignment, message, blocked, or result.
   The recipient acknowledges its own deliveries. An acknowledgement never closes an assignment.
 - Poll returns unread messages, blocked reports, and results first. Then it returns unread assignments, then open work.
@@ -63,9 +65,35 @@ The `cli` plugin owns the store. Converge and Advisor use it.
 | Object | Created by | Changed by |
 |---|---|---|
 | Seat | main: init, reserve | main: replace, release. The joiner: join |
-| Assignment | poll that admits a plan | executor: Converge `act` or `complete`. Main: slate abort |
+| Assignment | poll that admits a plan, or main's writer task | executor completes work. Main aborts a slate or cancels a writer task |
 | Delivery | send, blocked, complete, Converge `act`, admitted plan | recipient: acknowledgement. Main: slate abort for linked work |
 | Slate | main: Converge init | executor: Converge `act` and `complete` add events. Main: finish, abort |
+
+## Native waits and capacity
+
+Codex main and advisors use the full poll interval. Native Codex workers use its whole minutes.
+One tool call collects the command output and exit status. Each full empty interval returns control to the model.
+Eleven consecutive empty intervals end the turn. A delivery resets the count for the current generation.
+Claude native waits depend on cache and capacity evidence. Pi manages its own workers.
+
+The smaller known limit from the active slate and Codex main bounds the native pool.
+Waiting and unknown owners occupy places. Issued native invitations and pending joins reserve places.
+Advisors and staged requests occupy none. External advisor reservations carry their mechanism before launch.
+When a limit falls, issued workers can join vacant places in turn.
+An idle worker yields at full capacity. Without a known limit, host admission can reveal pressure.
+Main can request one idle poll to yield. The signal expires with that poll's lease.
+Work takes priority. A turn end keeps the binding for recovery. Slate closure stops only its native roster.
+
+## Codex writers
+
+Main assigns each implementation or spec task to a native writer outside the review roster.
+The writer and task key identify one assignment. Acknowledgement retains the work until completion or explicit cancellation.
+A blocked assignment pauses during revision review. Main approves resumption against the same assignment ID.
+Saved pages remain readable. Only the current open task can direct work while it has approval.
+Cancellation retires the linked approval. Other unread mail waits for the next writer on that seat.
+Only completion delivers the matching handback. A retained writer alone creates no reply obligation.
+An idle writer after handback leaves Engine's unfinished-run reminder active.
+Final release matches the invitation or the unissued generation. Cancellation also matches the open assignment ID.
 
 ## Liveness
 
@@ -135,7 +163,8 @@ Callers run `<gear> --host <host> cli coordination <verb>`.
 | `init`, `reserve`, `replace`, `release` | main |
 | `join` | a session or native participant that holds the invitation |
 | `heartbeat` | a seated participant. Main and advisors run it. |
-| `poll` | a seated participant. Native participants never wait. |
+| `poll` | a seated participant |
+| `capacity`, writer controls | Codex main |
 | `send` | a seated participant, to another existing seat |
 | `complete` | the executor seat of the assignment |
 | `blocked` | a seated participant that is not main |

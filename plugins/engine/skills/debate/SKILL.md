@@ -176,7 +176,11 @@ For a native mechanism, use Agent with the configured launch arguments.
 ### Codex
 
 Use `--host codex`. If Gear is absent, run `codex plugin add cli@bootgear`.
+Use `cli:gear` for Codex admission before each native party spawn, resume or retry.
+Recover capacity within the dispatch budget before marking a party unavailable.
 Use `spawn_agent` with `fork_turns: none` for native party overrides. Treat a spawn timeout as unavailability.
+Pass this rule to every native party.
+For long commands, set a long `exec` yield and loop on `write_stdin` within that call until the command finishes.
 Use direct advice when the settlement selects `direct`.
 For persistent advice, send the first request to the debate seat and run the approved launcher.
 Reuse the seat for later requests. Report a missing listener through the unavailable-party path.

@@ -278,3 +278,15 @@ def test_finished_outer_worker_does_not_keep_main_waiting(coordination):
     result = call("main-a", "poll", "--wait", "1", in_process_wait=True)
     assert result["status"] == "ready"
     assert time.monotonic() - started < 0.8
+
+
+@pytest.mark.parametrize("coordination", [("claude", "codex"), ("pi", "claude")], indirect=True)
+def test_codex_controls_do_not_change_other_hosts(coordination):
+    root, call, _ = coordination
+    call("main-a", "init")
+    path = root / "main-a" / "store.json"
+    before = path.read_bytes()
+    for command in [("capacity", "--yield"), ("capacity", "--limit", "0"),
+                    ("reserve", "impl", "impl", "--writer"), ("send", "impl", "build", "--task-key", "first")]:
+        call("main-a", *command, error=True)
+    assert path.read_bytes() == before

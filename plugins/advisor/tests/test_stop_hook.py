@@ -19,7 +19,7 @@ def test_advisor_stop_allows_an_already_continued_turn(tmp_path, requester_host,
     advisor = coordination.Caller(tmp_path, "advisor-session", advisor_host, None)
     coordination.initialize(requester, coordination.DEFAULT_TIMEOUT)
     with coordination.transaction(requester) as store:
-        invitation = coordination.reserve(store, "advisor", "advisor")["invitation"]
+        invitation = coordination.reserve(store, "advisor", "advisor", advisor=True)["invitation"]
     coordination.join(advisor, invitation, coordination.DEFAULT_TIMEOUT)
 
     def run_stop(active: bool) -> str:

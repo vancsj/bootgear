@@ -164,6 +164,17 @@ def open_assignments(state: Record) -> Iterator[Record]:
             yield row
 
 
+def actionable(state: Record) -> tuple[list[Record], list[Record]]:
+    """Paused and released writers retain mail for the next active task."""
+    work = list(open_assignments(state))
+    deferred = {seat for seat, entry in state["seats"].items() if entry.get("writer")
+                and not (entry["occupant"] or entry["invitation"] or entry.get("staged") or entry.get("bound_invitation"))}
+    deferred.difference_update(row["executor_seat"] for row in work)
+    deferred.update(row["executor_seat"] for row in work if row.get("paused"))
+    return ([row for row in work if not row.get("paused")],
+            [row for row in state["deliveries"] if not row["ack"] and row["recipient"] not in deferred])
+
+
 def load_state(root: Path, index: Record) -> Record:
     validate(index)
     refs = index["records"]

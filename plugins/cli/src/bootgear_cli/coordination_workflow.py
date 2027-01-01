@@ -200,13 +200,20 @@ def _valid_work(work: object) -> bool:
 def _check_message(store: Store, seat: str, message: str) -> None:
     if seat not in store.state["seats"] or seat == store.seat:
         clikit.refuse(f"unknown or invalid recipient seat: {seat}")
+    entry = store.state["seats"][seat]
+    if entry.get("writer") and not (entry["occupant"] or entry["invitation"] or entry.get("staged")
+                                    or entry.get("bound_invitation") or store.open_assignment(seat)):
+        clikit.refuse("This writer has finished. Main must reserve it again before anyone sends a message.")
     if not message.strip():
         clikit.refuse("provide message text")
 
 
-def send(store: Store, seat: str, message: str) -> Record:
+def send(store: Store, seat: str, message: str, *, approval_for: str | None = None) -> Record:
     _check_message(store, seat, message)
-    item = store.delivery(seat, "message", {"sender_seat": store.seat, "message": message})
+    body = {"sender_seat": store.seat, "message": message}
+    if approval_for:
+        body["approval_for"] = approval_for
+    item = store.delivery(seat, "message", body)
     return {"message_id": item["message_id"], "status": "sent"}
 
 
@@ -263,6 +270,8 @@ def _pending(store: Store, acknowledge: str | None = None) -> Record | None:
             clikit.refuse("message does not belong to the polling seat")
         for item in items:
             item["ack"] = True
+    if store.state["seats"][store.seat].get("writer") and (store.open_assignment() or {}).get("paused"):
+        return {"status": "paused"}
     unread = [row["body"] for row in deliveries if not row["ack"]
               and row["body"]["kind"] in coordination_delivery.COMMUNICATION]
     if unread:
@@ -281,7 +290,8 @@ def validate_ack(caller: Caller, acknowledge: str | None) -> None:
     _pending(store, acknowledge)
 
 
-def _poll(store: Store, acknowledge: str | None, request: Record | None, result: _PlanResult) -> Record:
+def _poll(store: Store, acknowledge: str | None, request: Record | None, result: _PlanResult,
+          idle_token: str | None = None) -> Record:
     if work := _pending(store, acknowledge):
         return work
     slate = active_slate(store)
@@ -293,6 +303,11 @@ def _poll(store: Store, acknowledge: str | None, request: Record | None, result:
         return progress
     if result := _idle_exit(store):
         return result
+    if idle_token:
+        from bootgear_cli import coordination_wait
+
+        if coordination_wait.yield_idle(store, idle_token):
+            return {"status": "idle", "yielded": True}
     return {"status": "idle"}
 
 
@@ -326,14 +341,24 @@ def _planned_transaction(caller: Caller, timeout: float,
                 result = error
 
 
-def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEOUT) -> Record:
+def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEOUT,
+         idle_token: str | None = None, *, recheck: Store | None = None) -> Record:
     from bootgear_cli import coordination_discovery, coordination_report
 
+    def read(store, request, plan):
+        if recheck is not None and (store.seat != recheck.seat or
+                store.state["seats"][store.seat]["generation"] != recheck.state["seats"][recheck.seat]["generation"]):
+            raise coordination.Stopped(recheck.seat)
+        result = _poll(store, acknowledge, request, plan, idle_token)
+        if recheck is not None and result.get("kind"):
+            from bootgear_cli import participant_evidence
+
+            participant_evidence.record_delivery(store)
+        return result
+
     deadline = time.monotonic() + timeout
-    result = _planned_transaction(caller, timeout,
-                                  lambda store, request, plan: _poll(store, acknowledge, request, plan),
-                                  accept_stopped=True, deadline=deadline, retry_changed=True)
-    if result.get("status") != "idle":
+    result = _planned_transaction(caller, timeout, read, accept_stopped=True, deadline=deadline, retry_changed=True)
+    if result.get("status") != "idle" or (caller.host == "codex" and caller.participant):
         return result
     snapshot = observe(caller)
     if snapshot is None:
@@ -352,7 +377,8 @@ def poll(caller: Caller, acknowledge: str | None, timeout: float = DEFAULT_TIMEO
             for row in report.get("blocked", []):
                 seat = row["seat"]
                 entry = store.state["seats"][seat]
-                if entry.get("staged") and entry["occupant"] is None and coordination_wait.available(store, caller.host, seat):
+                if (entry.get("staged") and not entry.get("writer") and entry["occupant"] is None
+                        and coordination_wait.available(store, caller.host, seat)):
                     reservation = coordination.reserve(store, seat, entry["role"])
                     from bootgear_cli.coordination_delivery import native_brief
 
@@ -392,6 +418,10 @@ def check_completion(store: Store, assignment_id: str, message: str | None) -> t
         clikit.refuse("assignment can only be completed by its executor seat")
     if assignment["status"] == "canceled":
         clikit.refuse("assignment was canceled; poll for current work")
+    if assignment.get("paused"):
+        clikit.refuse("main must approve the paused task first")
+    if assignment.get("writer") and (not message or not message.strip()):
+        clikit.refuse("supply a nonempty writer handback")
     summary = {"assignment_id": assignment_id, "status": "complete"}
     if assignment["status"] == "complete":
         if assignment["reply"] != message:
@@ -428,6 +458,9 @@ def blocked(store: Store, message: str) -> Record:
     if not message.strip():
         clikit.refuse("blocked requires a description")
     assignment = store.open_assignment()
+    if assignment and assignment.get("writer"):
+        assignment["paused"] = True
     return store.delivery("main", "blocked", {"seat": store.seat, "message": message,
+                                               **({"paused": True} if assignment and assignment.get("paused") else {}),
                                                "assignment_id": assignment["assignment_id"]
                                                if assignment else None})
