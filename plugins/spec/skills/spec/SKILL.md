@@ -10,7 +10,7 @@ Take supplied project review context, candidate skills, confirmed selections, an
 In Engine, take the Engine root, session directory, and stage label. On re-entry, take the render, claim IDs, and choices.
 Optional `stop_after` accepts only `design`.
 
-Return one outcome to `execute` in Engine or the standalone user.
+Return one outcome to main in Engine or to the standalone user.
 
 | Outcome | Handback |
 |---|---|
@@ -144,6 +144,7 @@ Without confirmation, stop affected drafting or source-dependent author work. Do
 
 Read only the current host's section. Keep `session_dir` and the caller's Engine root. Add `--dir` only for a custom directory.
 Use `spec` for `<spec-plugin>`. Gear reads the run ID from the environment.
+As a delegated author, pass the original run ID from main explicitly.
 
 ### Claude Code
 

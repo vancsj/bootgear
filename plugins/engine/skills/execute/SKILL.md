@@ -1,6 +1,6 @@
 ---
 name: execute
-description: Run the settled Engine workflow. Use after clarify hands off a confirmed goal.
+description: Run the settled Engine workflow. Only main uses this skill after clarify confirms the goal.
 ---
 
 ## Inputs and outcomes
@@ -61,18 +61,23 @@ If deputy is absent, record `no-deputy:not-installed` and continue.
 
 ### Assign writers
 
-Main keeps its session model, coordination, transitions, decisions and checks.
+Main keeps its session model, coordination, transitions, decisions and checks. Main owns the test and independent review gates.
+Keep this skill, its references and node reminders with main.
+Start each writer brief with its goal. Give only the assigned inputs, permissions, checks and expected handback.
+Tell writers to follow their brief and assigned skills. Have them ask main for missing instructions.
 Read the settled `native_profiles`. Use the matching `native_launch` arguments from recall on each new launch.
 Leave omitted settings to the host. If a required launch or resume fails, report the diagnostic and stop affected work.
 
 - Without `spec-author`, main writes the spec. Otherwise launch one native author on the first spec task.
   Record its agent ID and role as a solo decision. Resume that ID for every edit, including after compaction.
-  Send the original run ID, session directory, task folder, assigned spec call and any settled changes.
+  Send the assigned spec call with its inputs, original run ID, Engine root, session directory and task folder.
+  Include the stage, any `stop_after` and settled changes.
   Require the author to use the original run ID explicitly and return the full skill handback.
   Only that author writes the spec, including inline patches, findings, debate outcomes, stop revisions and restores.
   Wait for each handback before review or implementation. Keep invariant checks and approvals with main.
 - Use `impl` for the implementation agent. When configured, delegate code fixes and reverts to that agent too.
   Resume the existing agent or start it with that profile if the run starts with a fix.
+  Name the permitted changes and required tests. Ask for changed paths and test results.
   Keep the same permissions, tests and review gates. Without this profile, keep the usual fix path.
 
 ### Dispatch the current node

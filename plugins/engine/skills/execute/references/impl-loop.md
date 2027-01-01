@@ -9,7 +9,7 @@ At each entry into `impl`, do these steps in order.
 
 1. Initialize the coordination store once. Reserve the seat `impl` once per run and reuse it on re-entry.
 2. Start or resume the native impl agent on that seat with the settled `impl` profile.
-   Give it the brief below. On resume, name the new work and changed inputs.
+   Use the Worker brief section below for the assignment. On resume, name the new work and changed inputs.
 3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
    When a lock exists, run the check command. Do not lock again at entry. Follow Invariant change if the check fails.
    Lock again only after the user approves a change in Invariant change.
@@ -22,19 +22,19 @@ At each entry into `impl`, do these steps in order.
 <gear> --host <host> spec spec-feedback invariants check --task-folder <task-folder>
 ```
 
-The brief names these items:
+## Worker brief
+
+Give the worker these inputs and the doubt and stop rules below.
 
 - The seat name and the `join` command from the invitation. The agent runs `join` in a separate command call.
 - The principles and standards files, the settlement principles, and the task folder with `requirements.md`, `design.md`, and `task.md`.
 - Read all assigned inputs in full when new or after context compaction. Otherwise read only new or changed files in full.
-- The stop codes and the doubt rule below.
 - The choice for each feature: test-code driven or e2e driven work. The agent may mix both in one session.
 - The report commands. `send main "<doubt>"` reports a doubt. `blocked "<code>: <statement>; evidence <paths>"` reports a stop.
 
-## Doubts and stops
+### Doubts and stops
 
 A doubt is a concern about a spec statement with no raw evidence. The agent sends it to main and continues.
-Main reads each doubt. A doubt files no observation.
 
 A stop needs raw evidence in files and one stop code. The agent sends `blocked` and ends its turn.
 
@@ -47,7 +47,8 @@ A stop needs raw evidence in files and one stop code. The agent sends `blocked` 
 
 ## Triage
 
-Read the evidence files yourself. Confirm a stop only when the evidence supports its code.
+Read each doubt. File no observation for a doubt.
+For a stop, read the evidence files yourself. Confirm a stop only when the evidence supports its code.
 
 - Confirmed: file a blocking observation, then revise the spec.
 - Not confirmed: send a one-line reply to the seat. File nothing. Resume the agent.
