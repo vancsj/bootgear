@@ -21,7 +21,8 @@
 - Only explicit setup installs or changes dependencies. Normal commands and hooks use the prepared runtime.
 - Explicit host and session arguments win over the environment. A script resolves relative paths against the caller's folder.
 - An operation that a sandbox denies is an environment fault. Add no fallback for it.
-- Write CLI output for the role that reads it: result, errors, then a next step that this role can run. Give enough guidance to complete the task. Start each role brief with its goal.
+- CLI output gives its reader what the next action needs: result, errors, then a next step that this role can run. Start each role brief with its goal.
+- Output stays in the context, and every later request pays for it again. Print no history, no closed work, and nothing that this reader wrote or already received. Name the command that reads one record in full.
 - Each role reads only its own instruction document. The CLI controls the steps from validated state.
 - If a script can check a rule about data or behavior, the script enforces it. Text alone is not enough. The review standard enforces rules about doc content.
 - Design, test and review for strong models in normal use. Support valid inputs and common mistakes. Explain errors and allow retries.

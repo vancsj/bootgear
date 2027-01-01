@@ -41,6 +41,9 @@ Role work comes from the current saved state, with its evidence, definitions and
 A generated role command names the role's own executing host, also in delegated work. An ordinary coordination command finds the store and active slate from the current host and seat.
 When an advisor launch fails, report the coverage gap and keep the independent role work.
 
+## R015 [must]
+The size of a default print depends on the open work, not on the length of the run.
+
 ## R011 [must]
 Check a claim about a host, tool or flag against its docs or real output before you state it.
 
