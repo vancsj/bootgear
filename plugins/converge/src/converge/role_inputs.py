@@ -84,8 +84,11 @@ def brief(role: str, selected: dict[str, Any], mode: str, *, inventory: bool = F
     parts = [goal.replace("{mode}", mode)]
     if role == "finder" and inventory:
         parts.append(_section(text, "order"))
-    parts.append("After joining, poll. Read the named rules, request, artefact and evidence. Skip skill files. "
-                 "Check original sources independently. Submit one act call per assignment.")
+    parts.append("After joining, poll. As a new participant or after context compaction, "
+                 "read the named rules, request, artefact and evidence in full. "
+                 "With context from earlier rounds, read only new or changed files in full. "
+                 "For each claim, search and read the original sources yourself. Reopen cited passages as needed. "
+                 "Skip skill files. Submit one act call per assignment.")
     if selected["limits"]:
         parts.append("Limits:\n" + "\n".join(selected["limits"]))
     if paths:

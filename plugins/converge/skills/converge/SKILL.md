@@ -54,6 +54,9 @@ Resolve relative paths from the scope file. List each file once. Keep the reques
 Include the latest test command and one actual result line in `limits`, even for a narrow check.
 Keep commands separate. Omit exit codes and record paths. Use `none recorded` when absent.
 Refresh changed evidence at each handoff. Do not repeat the request, skill text or role instructions.
+Name changed files in follow-ups. Have returning participants reuse unchanged files from context.
+New participants and participants after context compaction read all assigned inputs in full.
+Each participant searches and reads sources independently for each claim and may reopen cited passages.
 Keep author hypotheses and other roles’ reasoning private. Permit assigned records, action files and memory-ledger use.
 
 For standalone work without coordination, give each worker its own stage goal first.

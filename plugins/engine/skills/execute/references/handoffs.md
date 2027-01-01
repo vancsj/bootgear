@@ -79,6 +79,8 @@ Use these rules in order, regardless of the debate threshold.
    Without unanimity, leave the claim open, skip the repair and include the question in the final report.
 
 At `fix`, use the assigned implementation worker for configured repairs.
+Name changed files in each repair message. Ask the worker to reuse unchanged files from context.
+After context compaction, have it read all assigned inputs in full.
 With `auto_within_permitted_mutations`, skip unresolved claims and follow-ups. Apply `apply` patches from `<gear> --host <host> converge converge render <slate> --dir <converge-dir> --json` (`fix_now`).
 Stay within `permitted_mutations`. Run tests and checks. Revert `revert` patches after their failed `fix-check`.
 Return to `review` with `--since` the previous pass for repair ancestry and recording each `fix-check`.

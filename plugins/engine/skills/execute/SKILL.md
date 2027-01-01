@@ -167,7 +167,10 @@ At the same triggers, read existing `.bootgear/config/review-standard.md` and `.
 Skip a file already in context. The hook names both. Keep them separate from principles.
 
 For every writing or judging subagent, including `impl`, name these files and add settlement principles.
-Tell it to read the files first. Give it only needed context. Keep other roles' conclusions private.
+Tell each new agent to read all assigned inputs in full before work. Repeat this after context compaction.
+On follow-up, name new and changed files. With retained context, the agent reads only those files in full.
+Each agent searches and reads sources independently for each claim and may reopen cited passages.
+Give it only needed context. Keep other roles' conclusions private.
 
 ### Close
 

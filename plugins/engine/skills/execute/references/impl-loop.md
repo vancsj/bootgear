@@ -8,7 +8,8 @@ The impl agent builds the code and reports spec problems to main. Main keeps one
 At each entry into `impl`, do these steps in order.
 
 1. Initialize the coordination store once. Reserve the seat `impl` once per run and reuse it on re-entry.
-2. Start or resume the native impl agent on that seat with the settled `impl` profile. Give it the brief below.
+2. Start or resume the native impl agent on that seat with the settled `impl` profile.
+   Give it the brief below. On resume, name the new work and changed inputs.
 3. Lock the invariants when no lock exists. They are the text under `## Goal`, `## Acceptance checks`, and `## Contracts` of `requirements.md`.
    When a lock exists, run the check command. Do not lock again at entry. Follow Invariant change if the check fails.
    Lock again only after the user approves a change in Invariant change.
@@ -25,6 +26,7 @@ The brief names these items:
 
 - The seat name and the `join` command from the invitation. The agent runs `join` in a separate command call.
 - The principles and standards files, the settlement principles, and the task folder with `requirements.md`, `design.md`, and `task.md`.
+- Read all assigned inputs in full when new or after context compaction. Otherwise read only new or changed files in full.
 - The stop codes and the doubt rule below.
 - The choice for each feature: test-code driven or e2e driven work. The agent may mix both in one session.
 - The report commands. `send main "<doubt>"` reports a doubt. `blocked "<code>: <statement>; evidence <paths>"` reports a stop.
