@@ -113,9 +113,7 @@ def cmd_review_check(args: argparse.Namespace) -> None:
         step = "resume assigned work"
         if args.output_mode == "prose":
             header = f"source_seq={source}"
-            lines = [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []),
-                     *requirement_display.lines(coverage)]
-            chunk, step = coordination_prose.page(list(coordination_prose.paragraphs(lines)), args.offset or 0,
+            chunk, step = coordination_prose.page(coordination_prose.inventory(coverage), args.offset or 0,
                                                   command, step, coordination_prose.size([header]))
             emit(args.output_mode, chunk, [header, chunk["text"]], step)
         elif args.offset is not None:

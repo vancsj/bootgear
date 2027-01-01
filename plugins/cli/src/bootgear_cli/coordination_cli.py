@@ -398,16 +398,15 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     """Select the public format before paging direct, embedded or recovered work."""
     presentation = result.pop("_presentation", None)
     own = result.pop("_submitted", {})
-    if not prose:
-        if presentation is not None:
-            result = coordination_delivery.structured_work(result, presentation)
-        elif command != "lookup":
-            result = coordination_delivery.bounded_report(caller, result)
+    if not prose and presentation is not None:
+        result = coordination_delivery.structured_work(result, presentation)
     lookup = command == "lookup" and prose
     value = result.pop("_value") if lookup else result
     kind = result.get("kind") if lookup else None
-    if kind == "result":
-        step = value["data"]["next"]
+    if kind in {"report", "result"}:
+        step = value["next"]
+        if kind == "report":
+            value = value["data"]
     elif kind in {"claim", "angle", "brief"}:
         step = "use the recovered content for the current assignment"
     else:
@@ -415,6 +414,10 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     if value.get("kind") == "launch":
         value = {key: item for key, item in value.items() if key != "launch"}
     if not prose:
+        if command != "lookup" and presentation is None:
+            page = coordination_delivery.bounded_report(caller, value, step)
+            if page is not value:
+                return page, [], _next(command, page, caller, program)
         return value, [], step
     if kind == "result":
         blocks = value["lines"]
@@ -435,7 +438,7 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
     elif presentation is not None:
         ref = {"kind": "work", "id": result["assignment_id"], "presentation": presentation}
     else:
-        ref = coordination_delivery.bounded_report(caller, value, prose=True)
+        ref = coordination_delivery.bounded_report(caller, value, step, prose=True)
         if ref is value:
             return value, blocks, step
     retrieve = f"{program or CATALOG.display_prog()} lookup {ref['kind']} {ref['id']}"

@@ -606,6 +606,7 @@ def test_grouped_exclusions_replay_without_duplicate_records(coordination):
         {**RUN, "angle": names[0], "evidence": "The source check finds no matching trigger."}]}
     skip = {"at": pick(fixed, "angle-na")["at"], "angles": names[1:], "reason": "No matching source paths."}
     applied = review.act("r1", fixed, check, skip)
+    assert applied["claims"][0]["batch"] == 1 and applied["claims"][0]["batch_state"] == "done"
     before = review.ledger.read_bytes()
     replayed = review.act("r1", fixed, check, skip)
     assert review.ledger.read_bytes() == before

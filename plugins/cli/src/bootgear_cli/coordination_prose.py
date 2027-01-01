@@ -60,7 +60,10 @@ def inventory(view):
     quotes = rows.pop("quotes", [])
     checks = rows.pop("results", {})
     previous = rows.pop("previous", None)
-    output = fields(rows, "Requirements")
+    output = [f"REQUEST: {rows.pop('request')}"] if "request" in rows else []
+    if "inventory" in rows:
+        output.append(f"INVENTORY {rows.pop('inventory')}")
+    output.extend(fields(rows, "Requirements"))
     output.extend(f"Q{i} {quote}" for i, quote in enumerate(quotes, 1))
     for key, check in checks.items():
         output.extend(fields(check, key))
@@ -109,6 +112,8 @@ def claim_lines(item, own):
             if str(cut["seq"]) in own:
                 saved.append(f"{when} round={cut['round']} seq={cut['seq']}")
             else:
+                if identifier in own and cut.get("exact_basis"):
+                    cut = {**cut, "exact_basis": cut["exact_basis"][1:]}
                 saved.extend(_saved(cut))
     return [" ".join(filter(None, title)), *fields(row), *saved]
 

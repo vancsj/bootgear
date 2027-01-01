@@ -385,7 +385,7 @@ def report(applied: Applied) -> tuple[dict[str, Any], list[str]]:
         previous = kind, claim, seq
         if counts := events[-1].get("requirements"):
             lines[-1] += "".join(f" {key}={count}" for key, count in counts.items())
-        if isinstance(claim, str):
+        if isinstance(claim, str) and (kind != "angle-na" or claim not in latest):
             latest[claim] = event
     claims = [state["claim_state"] for event in latest.values()
               if (state := decisions.result(applied.slate, event))]

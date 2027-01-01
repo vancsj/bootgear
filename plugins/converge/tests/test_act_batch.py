@@ -116,8 +116,8 @@ def test_requirement_reader_preserves_role_privacy_and_writes_nothing(cv: Conver
             assert coverage["quotes"] == body["requirements"]["quotes"]
             assert coverage["results"] == ({"C1": group} if actor in {"orch", "finder"} else {})
         else:
-            assert "private-result" not in result.stdout and "private-probe" not in result.stdout
-            assert ("C1" in result.stdout) == (actor in {"orch", "finder"})
+            for marker in ("private-result", "private-probe", "C1"):
+                assert (marker in result.stdout) == (actor in {"orch", "finder"})
     cv.ok("review-check", "s1", "--as", actor, "--show", "--input", _write(cv, body), code=2)
     cv.ok("review-check", "s1", "--show", code=2)
     assert cv.path().read_bytes() == before

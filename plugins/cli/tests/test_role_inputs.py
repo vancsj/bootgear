@@ -11,7 +11,7 @@ from .test_coordination_act import CONVERGE, FILE, RUN, pick
 __all__ = ["coordination"]
 
 
-def open_review(fixture, *, stage="code", file_request=False, crlf=False, routing=None, mode="finding", **scope):
+def open_review(fixture, *, stage="code", file_request=False, crlf=False, routing=None, mode="finding", workers=6, **scope):
     root, call, _ = fixture
     folder = root.parent
     artifact = folder / "sample.txt"
@@ -25,7 +25,7 @@ def open_review(fixture, *, stage="code", file_request=False, crlf=False, routin
                                      "limits": ["Read only."], "finder_paths": [str(private)], **scope}))
     config = folder / "config.yaml"
     config.write_text("steps: {cut: none, escalate: false, gap_hunt: false}\n"
-                      "parallelism: {finder: 1, max_workers: 6}\n"
+                      f"parallelism: {{finder: 1, max_workers: {workers}}}\n"
                       + ("finder_routing: " + json.dumps(routing) + "\n" if routing else ""))
     angles = folder / "angles.yaml"
     angles.write_text("- {id: caller, tag: find, tell: caller, asks: caller}\n")

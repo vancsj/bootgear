@@ -561,6 +561,11 @@ def test_patch_requirement_priority_and_finish(run: Run, mode: str, exact: str) 
                 "C2": {"check": "recheck", "result": "only retry fails", "pass": ["Q1"], "fail": {"Q2": "F001"}}})
             compare()
         run.act("cutter", assignment, [{**action, "exact": "no" if exact == "stale" else exact}])
+        offer = run.call("poll", participant="finder")
+        assert "Retry drops the saved value." in json.dumps(offer["work"]["items"][0]["cuts"])
+        prose = run.run("lookup", "work", offer["assignment_id"], participant="finder", prose=True).stdout
+        assert quote in prose and "Retry drops the saved value." not in prose
+        run.accept(offer)
         run.drain("finder", run.accept)
     if mode == "both" and exact == "yes":
         assert run.call("status", route=CONVERGE)["phase"] == "attack"
@@ -737,7 +742,7 @@ def test_requirement_shared_result_does_not_reach_another_reader(run: Run) -> No
         for prose in (False, True):
             result = run.converge("review-check", "--show", participant=seat, prose=prose)
             assert ("Handle saved state. Handle live state." in result.stdout) == (seat == ":host")
-            assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter" and not prose)
+            assert ("private-result-marker" in result.stdout) == (seat != "gap-hunter")
     spoofed = run.converge("review-check", "--show", "--as", "main", participant="gap-hunter")
     assert "private-result-marker" not in spoofed.stdout
     directory = next(run.root.rglob(f"{opened['slate']}.jsonl")).parent

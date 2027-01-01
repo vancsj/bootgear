@@ -163,6 +163,7 @@ def cmd_act(args: argparse.Namespace) -> None:
     data, lines = act_batch.report(applied)
     lines.append(f"{'COMPLETE' if summary['status'] == 'complete' else 'OPEN'} {summary['assignment_id']}")
     data["assignment"] = summary
+    offer = None
     if summary["status"] != "complete":
         next_step: str | None = coordination_cli.act_step(caller, slate_id, summary["assignment_id"],
                                                           open_after=True, phase=assignment["work"]["phase"])
@@ -173,11 +174,13 @@ def cmd_act(args: argparse.Namespace) -> None:
             "complete", {"assignment_id": summary["assignment_id"], "status": "complete"}, caller, program)
     else:
         polled = _next_work(caller)
+        if args.output_mode == "json" and "_presentation" in polled:
+            offer = (polled["assignment_id"], polled["_presentation"])
         data["next_work"], work_lines, next_step = coordination_cli.render(
             "poll", polled, caller, program, prose=args.output_mode == "prose")
         lines = work_lines + lines
     data, lines, next_step = coordination_delivery.response(
-        caller, summary["assignment_id"], {**data, "next": next_step}, lines, prose=args.output_mode == "prose")
+        caller, summary["assignment_id"], {**data, "next": next_step}, lines, prose=args.output_mode == "prose", offer=offer)
     clikit.emit(args.output_mode, data, lines, next_step)
 
 

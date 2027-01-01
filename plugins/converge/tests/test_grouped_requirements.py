@@ -387,13 +387,17 @@ def test_distinct_failure_checks_share_one_quote_in_one_act(run: Run):
     assert {row["claim"] for row in expanded(run)[1]["rows"][0]["failures"]} == {"F001", "F002"}
 
 
-def test_pass_only_prose_uses_ids_and_json_keeps_details(run: Run):
+def test_explicit_inventory_keeps_authorized_pass_details_and_comparison(run: Run):
     opened(run)
     write(run, "finder", evidence(passed=["Q1", "Q2", "Q3", "Q4"], complete=True, marker="detailed-check-marker"))
     prose = run.converge("review-check", "--show", participant="finder", prose=True).stdout
     assert "C1" in prose and "Q1" in prose
-    assert "[finder pass 1]" in prose
-    assert "detailed-check-marker" not in prose
+    assert "finder" in prose and "Execute detailed-check-marker." in prose and "Observed detailed-check-marker." in prose
+    compare(run)
+    main = run.converge("review-check", "--show", prose=True).stdout
+    assert "Read request against every quote." in main and "Compared all source requirements." in main
+    reader = run.converge("review-check", "--show", participant="r1", prose=True).stdout
+    assert "detailed-check-marker" not in reader
     full = run.call("review-check", "--show", participant="finder", route=CONVERGE)
     assert "detailed-check-marker" in json.dumps(full)
 

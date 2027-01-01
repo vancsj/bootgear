@@ -294,37 +294,51 @@ def _lookup(store, kind, identifier, offset, presentation, *, prose=True):
     if prose:
         own = active.get("delivery_history", {}).get(key, {}).get("submitted", {}) if active else {}
         return {**reference, "offset": offset, "_value": value, "_submitted": own}
-    if kind == "result":
+    if kind in {"result", "report"}:
         value = value["data"]
     return {**reference, **({"phase": value["work"]["phase"]} if kind == "work" else {}),
             **page(_text(value), offset)}
 
 
-def response(caller, assignment_id, data, lines, *, prose):
+def response(caller, assignment_id, data, lines, *, prose, offer=None):
     """Measure the selected output. Save only results that need continuation."""
     if (coordination_prose.size(lines, data["next"]) if prose else len(_text(data).encode())) <= 10500:
         return data, lines, data["next"]
-    saved = {"data": data, "lines": lines}
+    program = clikit.gear_command("cli", "coordination")
+    step = data["next"]
     with coordination.transaction(caller) as store:
         assignment = store.state["assignments"].get(assignment_id)
         if not assignment or assignment["executor_seat"] != store.seat:
             clikit.refuse("result does not belong to this seat")
-        rows = assignment.setdefault("responses", {}).setdefault(_generation(store), [])
+        key = _generation(store)
+        if data["assignment"]["status"] == "open" and "remaining_angles" not in assignment:
+            presentations = assignment.get("presentations", {}).get(key, [])
+            if presentations:
+                offer = (assignment_id, len(presentations) - 1)
+        if offer:
+            step = f"{program} lookup work {offer[0]} --presentation {offer[1]} --offset 0 --prose"
+        elif not prose and (follow := data.get("next_work")):
+            if follow.get("kind") in {"delivery", "report"}:
+                step = f"{program} lookup {follow['kind']} {follow['id']} --offset 0 --prose"
+            else:
+                lines = coordination_prose.lines(follow) + lines
+        saved = {"data": data, "lines": lines, "next": step}
+        rows = assignment.setdefault("responses", {}).setdefault(key, [])
         if not rows or rows[-1] != saved:
             rows.append(copy.deepcopy(saved))
         number = len(rows) - 1
     if prose:
-        command = f"{clikit.gear_command('cli', 'coordination')} lookup result {assignment_id} --presentation {number}"
-        chunk, step = coordination_prose.page(lines, 0, command, data["next"])
+        command = f"{program} lookup result {assignment_id} --presentation {number}"
+        chunk, step = coordination_prose.page(lines, 0, command, step)
         return {**data, "result_page": chunk, "presentation": number}, [chunk["text"]], step
     summary = {key: value for key, value in data["assignment"].items() if key != "reply"}
     result = {"assignment": summary, "result_page": page(_text(data), 0), "presentation": number}
-    step = (f"{clikit.gear_command('cli', 'coordination')} lookup result {assignment_id} "
+    step = (f"{program} lookup result {assignment_id} "
             f"--presentation {number} --offset {result['result_page']['next_offset']} --json; then follow the recovered next_work")
     return result, [], step
 
 
-def bounded_report(caller, data, *, prose=False):
+def bounded_report(caller, data, step, *, prose=False):
     """Page large status reports without dropping owner subjects or recovery instructions."""
     if not prose and len(_text(data).encode()) <= 10500:
         return data
@@ -341,9 +355,9 @@ def bounded_report(caller, data, *, prose=False):
         if active is None:
             return data
         rows = active.setdefault("reports", {}).setdefault(_generation(store), {})
-        identifier = "report-" + _digest({"state": data if prose else participant_evidence.reminder_state(data),
+        identifier = "report-" + _digest({"state": data if prose else participant_evidence.reminder_state(data), "next": step,
             "generations": {seat: entry["generation"] for seat, entry in store.state["seats"].items()}})[:16]
-        rows.setdefault(identifier, copy.deepcopy(data))
+        rows.setdefault(identifier, {"data": copy.deepcopy(data), "next": step})
     return {"kind": "report", "id": identifier, **({} if prose else page(_text(data), 0))}
 
 
