@@ -19,7 +19,7 @@ def page(blocks, offset, command, final, reserve=0):
         end = start + size([block])
         if start >= offset:
             if start > offset and not lines:
-                clikit.refuse("offset must identify a prose block boundary")
+                clikit.refuse("This offset does not start a section. Use the offset in the previous page’s next command.")
             following = f"{command} --offset {end} --prose" if index + 1 < len(blocks) else final
             if lines and end - offset + size([], following) + reserve > LIMIT:
                 break
@@ -27,7 +27,7 @@ def page(blocks, offset, command, final, reserve=0):
             lines.append(block)
         start = end
     if not lines and offset != start:
-        clikit.refuse("offset must identify a prose block boundary")
+        clikit.refuse("This offset does not start a section. Use the offset in the previous page’s next command.")
     return {"text": "\n".join(lines), "offset": offset, "next_offset": start if start < size(blocks) else None}, step
 
 

@@ -45,7 +45,7 @@ def test_advisor_stop_allows_an_already_continued_turn(tmp_path, requester_host,
         fcntl.flock(stream, fcntl.LOCK_EX)
         block = json.loads(run_stop(False))
         assert block["decision"] == "block"
-        assert f"--host {advisor_host} cli coordination poll --wait 3000" in block["reason"]
-        assert coordination.poll_how(advisor_host) in block["reason"]
+        wait = 1700 if advisor_host == "codex" else 3000
+        assert f"--host {advisor_host} cli coordination poll --wait {wait}" in block["reason"]
         assert run_stop(True) == ""
     assert (state.read_bytes(), state.stat().st_mtime_ns) == before

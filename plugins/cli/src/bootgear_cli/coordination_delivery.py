@@ -335,7 +335,7 @@ def response(caller, assignment_id, data, lines, *, prose, offer=None):
     summary = {key: value for key, value in data["assignment"].items() if key != "reply"}
     result = {"assignment": summary, "result_page": page(_text(data), 0), "presentation": number}
     step = (f"{program} lookup result {assignment_id} "
-            f"--presentation {number} --offset {result['result_page']['next_offset']} --json; then follow the recovered next_work")
+            f"--presentation {number} --offset {result['result_page']['next_offset']} --json")
     return result, [], step
 
 

@@ -69,12 +69,11 @@ def saved(result):
 
 
 def assert_poll_text(text, host):
-    """The text names the waiting poll and gives the way that `host` runs it."""
-    assert "poll --wait 3000" in text
-    if host == "claude":
-        assert "in the background" in text and "write_stdin" not in text
-        return
-    assert host == "codex" and "in the foreground" in text and "in the background" not in text
-    for fragment in ('// @exec: {"yield_time_ms": 340000}', "exec_command", "yield_time_ms 1000",
-                     "session_id", "write_stdin", "empty chars", "yield_time_ms 299000", "functions.wait"):
-        assert fragment in text
+    """Check the command inside the code that the host can run."""
+    command = f"--host {host} cli coordination poll --wait {1700 if host == 'codex' else 3000}"
+    if host == "codex":
+        code = text.split("```js\n", 1)[1].split("```", 1)[0]
+        actual, _ = json.JSONDecoder().raw_decode(code.split("cmd:", 1)[1].lstrip())
+        assert command in actual
+    else:
+        assert command in text

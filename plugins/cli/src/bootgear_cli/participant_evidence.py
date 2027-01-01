@@ -130,6 +130,8 @@ def start_poll(store, token: str) -> Record | None:
         if value.get("poll_token") and age is not None and 0 <= age < POLL_TTL:
             clikit.refuse("poll heartbeat is already fresh; collect the active poll before starting another")
         value.update(poll_at=now, poll_token=token)
+        if "idle_at" in (value.get("poll_report") or {}):
+            value["poll_report"] = None
 
     return _update(store.path, identity, generation, update).get("poll_report")
 
@@ -438,7 +440,7 @@ def read_all(store, *, now: float | None = None, pending_seats: set[str] | None 
     return {"participants": participants, "refreshes": refreshes}
 
 
-def poll_valid(store, seat: str = "main", *, now: float | None = None) -> tuple[bool, str]:
+def poll_valid(store, seat: str = "main", *, now: float | None = None, reminder: bool = False) -> tuple[bool, str]:
     entry = store.state["seats"].get(seat)
     if not entry or not entry.get("occupant"):
         return False, "the seat has no participant"
@@ -452,6 +454,10 @@ def poll_valid(store, seat: str = "main", *, now: float | None = None) -> tuple[
     poll_at = value.get("poll_at")
     timestamp = time.time() if now is None else now
     age = timestamp - poll_at if isinstance(poll_at, (int, float)) else None
+    if reminder and not value.get("poll_token") and entry["occupant"]["host"] == "codex":
+        idle = (value.get("poll_report") or {}).get("idle_at")
+        if isinstance(idle, (int, float)) and 0 <= timestamp - idle < HEARTBEAT_TTL:
+            return True, ""
     if not value.get("poll_token") or age is None or not 0 <= age < POLL_TTL:
         return False, "no fresh poll heartbeat"
     return True, ""

@@ -16,7 +16,6 @@ from typing import Any
 from bootgear_cli import (
     clikit,
     coordination,
-    coordination_poll,
     coordination_report,
     native_activity,
     participant_evidence,
@@ -180,7 +179,7 @@ def _handle(payload: dict) -> None:
             if name == "Stop" and payload.get("stop_hook_active") is True:
                 return
             report = coordination_report.compute(store, deadline)
-            live, diagnostic = coordination_poll.valid(store, deadline)
+            live, diagnostic = participant_evidence.poll_valid(store, reminder=report["status"] == "idle")
             missing_poll = not live and not managed and report["status"] != "done"
             if missing_poll:
                 from bootgear_cli import coordination_wait
@@ -192,12 +191,11 @@ def _handle(payload: dict) -> None:
                     # The foreground result already tells main what to do next.
                     return
                 command = coordination.poll_command(clikit.gear_command("cli", "coordination"))
-                how = coordination.poll_how(clikit.host())
+                how = coordination.poll_how(clikit.host(), command)
                 if duration:
                     command = clikit.gear_command("cli", "coordination") + f" poll --wait {duration}"
-                    how = f"Run it in the foreground with timeout {duration * 1000 + 50000}."
-                notes.append(f"Required main poll is missing ({diagnostic}). Run {command}. "
-                             + how)
+                    how = f"Run {command} in the foreground with timeout {duration * 1000 + 50000}."
+                notes.append(f"Required main poll is missing ({diagnostic}). {how}")
             if report["status"] != "idle":
                 notes.extend(coordination_report.lines(report))
     if (managed and not payload.get("agent_id")

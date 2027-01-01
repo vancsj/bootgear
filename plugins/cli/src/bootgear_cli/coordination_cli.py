@@ -21,7 +21,7 @@ CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
     {"init": "init", "status": "status", "reserve": "reserve advisor advisor", "join": "join <invitation>",
      "replace": "replace advisor", "launched": "launched <invitation>", "release": "release advisor", "heartbeat": "heartbeat --wait 6180",
-     "send": 'send advisor "The draft is ready"', "poll": f"poll --wait {coordination.POLL_WAIT}",
+     "send": 'send advisor "The draft is ready"', "poll": coordination.poll_command("").strip(),
      "complete": 'complete <assignment-id> "Review complete"',
      "lookup": "lookup angle <id> --offset 0",
      "blocked": 'blocked "The draft cannot be read"'},
@@ -153,6 +153,12 @@ def poll(caller: coordination.Caller, ack: str | None, wait: float, timeout: flo
                         coordination_wait.completed(snapshot, False)
                     elif result.get("status") == "idle" and native_wait is not None and wait >= native_wait:
                         coordination_wait.completed(snapshot, True)
+                if (caller.host == "codex" and not caller.participant and wait > 0
+                        and keep_waiting and result.get("status") == "idle"
+                        and not result.get("main_work") and not result.get("diagnostics")):
+                    if wait == coordination.CODEX_WAIT:
+                        pulse.report = {"idle_at": time.time()}
+                    result["_timed_out"] = True
                 return {key: value for key, value in result.items() if key not in {"progress_at", "batch"}}
             acknowledgement = None
             # A planner can depend on files that this seat has never discovered.
@@ -205,7 +211,7 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
                 raise AssertionError(args.command)
 
 
-ACTION_FIELDS = 'For each action set "at" to its listed action number and add only the template answers.'
+ACTION_FIELDS = 'Replace ... with your actions. For each action, set "at" to its number above and add the template answers.'
 
 
 def _action_fields(phase: str) -> str:
@@ -213,7 +219,7 @@ def _action_fields(phase: str) -> str:
     if phase == "attack":
         fields += " Put evidence text in each attack or in each no-refutation checks entry."
     elif phase in {"cut-before", "cut-after"}:
-        fields += " Map template evidence_keys_by_claim[claim] to text inside each cut action's evidence. Omit evidence_keys."
+        fields += " In each cut action, fill evidence with text for each key in evidence_keys_by_claim[claim]. Omit evidence_keys."
     return fields
 
 
@@ -231,9 +237,8 @@ def act_step(caller: coordination.Caller, slate: str, assignment_id: str, *, ope
                 f"{fields} {done}.")
     filename = caller.path / f"action-{slate}-{assignment_id}.json"
     act = clikit.gear_command("converge", "converge") + f" act --input {filename}"
-    return (f"{prefix}save {body} "
-            f"to {filename}. {fields} "
-            f"Run {act} in a separate Bash call. {done}")
+    return (f"{prefix}Save this JSON to {filename}\n{body}\n{fields}\n"
+            f"Then run this command separately to submit {assignment_id} and get your next work.\n{act}")
 
 
 def _next(command: str, result: coordination.Record, caller: coordination.Caller,
@@ -246,38 +251,41 @@ def _next(command: str, result: coordination.Record, caller: coordination.Caller
         snapshot = None
     duration = (coordination_wait.seconds(snapshot, caller.host, native=bool(caller.participant))
                 if snapshot is not None else None)
+    poll = coordination.poll_command(program, caller.host)
     step = _step(command, result, caller, program)
     if (step and snapshot is not None and caller.participant is None and not _managed_main(caller)
-            and coordination.poll_command(program) in step and coordination_poll.valid(snapshot, time.monotonic())[0]):
-        return (step.partition(coordination.poll_command(program))[0].removesuffix("restore ").removesuffix("resume ")
+            and poll in step and coordination_poll.valid(snapshot, time.monotonic())[0]):
+        return (step.partition(poll)[0].removesuffix("restore ").removesuffix("resume ")
                 + "collect the existing poll task's completion before another poll or acknowledgement")
     if duration and step:
         if caller.participant and result.get("status") == "idle":
             step = f"{program} poll --wait {duration}"
-        elif coordination.poll_command(program) in step:
-            step = step.replace(coordination.poll_command(program), f"{program} poll --wait {duration}")
+        elif poll in step:
+            step = step.replace(poll, f"{program} poll --wait {duration}")
         elif caller.participant and step == program + " poll":
             step = f"{program} poll --wait {duration}"
         if f"{program} poll --wait {duration}" in step:
             return (f"{step}. Run it in the foreground with timeout {duration * 1000 + 50000}. "
                 "If user input moves it to the background, collect that task's completion once. "
                 "After it completes, acknowledge its exact message IDs with the next poll.")
-    if step and caller.participant is None and coordination.poll_command(program) in step:
-        how = coordination.poll_how(caller.host)
-        return f"{step}. {how}" if how else step
+    if step and caller.participant is None and poll in step:
+        prefix, _, flags = step.partition(poll)
+        if caller.host == "codex":
+            prefix = prefix.removesuffix("restore ").removesuffix("resume ")
+        return prefix + coordination.poll_how(caller.host, poll + flags)
     return step
 
 
 def _step(command: str, result: coordination.Record, caller: coordination.Caller, program: str) -> str | None:
     if result.get("status") == "staged":
         return (result.get("recovery", "keep this seat reserved; end idle native turns to free capacity")
-                + "; then " + coordination.poll_command(program))
+                + "; then " + coordination.poll_command(program, caller.host))
     if result.get("kind") in {"report", "delivery"} and command != "lookup":
         lookup = f"{program} lookup {result['kind']} {result['id']} --offset {result['next_offset']} --json"
-        return (f"Read every page with {lookup}; then follow the recovered work and acknowledge its message ID"
+        return (f"Read the next page. Acknowledge the message ID only after the last page.\n{lookup}"
                 if result["kind"] == "delivery" else lookup)
     if result.get("work_page"):
-        return (f"Read every work page with {program} {result['retrieve']} --json; then "
+        return (f"Read the next page.\n{program} {result['retrieve']} --json\nAfter the last page: "
                 + act_step(caller, result["slate"], result["assignment_id"], phase=result["phase"]))
     if command == "lookup":
         if result["kind"] == "work" and result.get("next_offset") is None:
@@ -296,9 +304,9 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if result.get("status") == "ready" and not result.get("kind") and command in {"poll", "status"}:
         return clikit.gear_command("converge", "converge") + " init --lenses <lenses>"
     if command == "poll" and result.get("status") == "user-input":
-        return "answer the queued user message first, then resume " + coordination.poll_command(program)
+        return "answer the queued user message first, then resume " + coordination.poll_command(program, caller.host)
     if command == "poll" and result.get("status") == "agent-message":
-        return "handle the queued agent message, then resume " + coordination.poll_command(program)
+        return "handle the queued agent message, then resume " + coordination.poll_command(program, caller.host)
     managed = _managed(caller)
     if managed and command == "init":
         return "Pi runs the heartbeat and main poll. Reserve a seat or open a Converge slate."
@@ -307,7 +315,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         work = result["work"]
         return act_step(caller, result["slate"], result["assignment_id"], phase=work["phase"],
                         finish_only=work["phase"] == "attack" and not work.get("coordinates"))
-    poll = program + " poll" if caller.participant is not None else coordination.poll_command(program)
+    poll = program + " poll" if caller.participant is not None else coordination.poll_command(program, caller.host)
     if result.get("status") == "join-overdue":
         retries = "; ".join(row.get("join_command", "retry the original launch with invitation " + row["invitation"])
                             for row in result["joining"] if row["remaining"] == 0)
@@ -315,7 +323,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
                 "If vacant, resume the original agent or retry with the supplied prompt and unused invitation: "
                 + retries + "; then " + poll)
     if result.get("status") == "joining":
-        return "wait for the original agent to join; restore " + poll
+        return "Wait for the original agent to join. " + poll
     if managed and caller.participant is None and result.get("kind") == "assignment":
         return f"Do the assigned work, then {program} complete {result['assignment_id']}"
     if managed and caller.participant is None and command == "poll" and result.get("message_id"):
@@ -332,9 +340,11 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
     if result.get("kind") == "launch":
         return (result["launch"] + "; after success run " + program + " launched " + result["invitation"])
     if command == "poll" and result.get("status") == "blocked":
+        if caller.host == "codex" and not caller.participant:
+            return poll
         return "start or resume each exact blocked owner, then restore " + poll
     if command == "poll" and result.get("status") in {"unknown", "unavailable"}:
-        return "follow the recovery lines, preserve unconfirmed owners and restore " + poll
+        return "Keep each seat whose status is unknown. Follow its recovery instructions. " + poll
     if command == "poll" and result.get("status") == "idle" and caller.participant is not None:
         return "end this idle turn; main resumes this exact participant when work becomes ready"
     if command == "replace" and "join_command" in result:
@@ -347,7 +357,7 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return (f"start {program} heartbeat --wait 6180 in the background, then reserve a seat "
                 "or open a Converge slate")
     if command == "join" and caller.participant is None:
-        return f"start {program} heartbeat --wait 6180 in the background, then {poll}"
+        return f"Start {program} heartbeat --wait 6180 in the background. {poll}"
     if command == "heartbeat":
         return program + " heartbeat --wait 6180" if result["status"] == "restarting" else None
     if command == "poll" and "message_id" in result:
@@ -397,6 +407,8 @@ def _dispatch(args: argparse.Namespace) -> None:
 def render(command: str, result: coordination.Record, caller: coordination.Caller,
            program: str | None = None, *, prose: bool = True) -> tuple[coordination.Record, list[str], str | None]:
     """Select the public format before paging direct, embedded or recovered work."""
+    if result.pop("_timed_out", False):
+        return result, ["No new work yet. Run the same code again."], None if prose else "Run the same code again."
     presentation = result.pop("_presentation", None)
     own = result.pop("_submitted", {})
     if not prose and presentation is not None:
@@ -422,7 +434,15 @@ def render(command: str, result: coordination.Record, caller: coordination.Calle
         if value.get("kind") == "launch":
             value = {key: item for key, item in value.items() if key != "launch"}
         return value, [], step
-    if kind == "result":
+    if command == "poll" and caller.host == "codex" and not caller.participant and value.get("status") == "blocked":
+        from bootgear_cli import coordination_report
+
+        blocks = coordination_report.lines(value, poll_program=program or CATALOG.display_prog())
+        final = f"{len(value['blocked']) + 1}. {step}"
+        if coordination_prose.size(blocks, final) <= coordination_prose.LIMIT:
+            return value, [*blocks, final], None
+        blocks = coordination_prose.lines(value)
+    elif kind == "result":
         blocks = value["lines"]
     elif kind == "brief":
         blocks = list(coordination_prose.paragraphs((value["opening"] + "\n\n" + value["instructions"]).splitlines()))

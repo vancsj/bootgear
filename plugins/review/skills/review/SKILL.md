@@ -195,9 +195,7 @@ Follow the printed wait instructions. Collect each result once.
 
 ### Codex
 
-Use native tools for coordination. Collect each completed result once.
-Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
-Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
+To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 
 ### Pi
 

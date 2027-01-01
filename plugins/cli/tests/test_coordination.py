@@ -153,11 +153,19 @@ def test_waiting_poll_next_step_follows_the_caller_host(coordination):
     invitation = call("main-a", "reserve", "impl", "impl")["invitation"]
     call("main-a", "join", invitation, participant="impl-agent")
     for command in ("poll", "poll --wait 0"):
-        lines = call("main-a", *command.split(), prose=True).splitlines()
-        assert lines[-1].startswith("next: ")
-        assert_poll_text(lines[-1], main_host)
+        assert_poll_text(call("main-a", *command.split(), prose=True), main_host)
     assert "next" in call("main-a", "poll")
     assert_poll_text(call("main-a", "poll")["next"], main_host)
+
+
+def test_codex_wait_keeps_ack_ids_and_quoted_program(tmp_path):
+    from bootgear_cli import coordination as api
+    from bootgear_cli import coordination_cli
+
+    caller = api.Caller(tmp_path, "main-a", "codex", None)
+    program = r"""'/path with "quotes" and \slash/gear' --host codex cli coordination"""
+    _, _, step = coordination_cli.render("poll", {"kind": "message", "message_id": "m1,m2"}, caller, program)
+    assert step and json.dumps(program + " poll --wait 1700 --ack m1,m2") in step
 
 
 def test_managed_pi_next_step_leaves_the_main_poll_to_the_extension(tmp_path, monkeypatch):
@@ -587,7 +595,7 @@ def test_store_plans_one_main_assignment_for_each_slate(coordination):
     assert "action_id" not in event
     assert written["assignment"]["status"] == "complete"
     assert "next_work" not in written
-    assert "poll --wait 3000" in written["next"]
+    assert_poll_text(written["next"], coordination[2])
     repeated = call("main-a", "act", "--input", "-", route=converge, body=action)
     assert repeated == saved(written)
     assert call("main-a", "gate", route=converge)["ok"]
@@ -1366,6 +1374,11 @@ def test_native_refresh_preserves_safe_recovery_through_cli(coordination, monkey
         assert index.read_bytes() == before
         return
     assert "native-finder" in report["blocked"][0]["recovery"]
+    if host == "codex":
+        text = call("main-a", "poll", prose=True)
+        assert "native-finder" in text and "coordination replace finder" in text
+        assert report["blocked"][0]["wake"] in text
+        assert_poll_text(text, host)
     now += 1
     participant_evidence.record_hook_event(store, host, {
         "session_id": "main-a", "agent_id": "native-finder", "hook_event_name": "PostToolUse",
@@ -1417,7 +1430,7 @@ def test_main_poll_reports_unknown_native_owner_with_open_work(coordination, own
     assert "blocked" not in result
     lines = call("main-a", "poll", prose=True).splitlines()
     assert any(line.startswith("unknown: finder-1 pending:") for line in lines)
-    assert lines[-1].startswith("next: ") and "poll --wait 3000" in lines[-1]
+    assert_poll_text("\n".join(lines), host)
     item = call("main-a", "poll", participant="native-agent-a")
     call("main-a", "complete", item["assignment_id"], participant="native-agent-a")
     done = call("main-a", "poll")

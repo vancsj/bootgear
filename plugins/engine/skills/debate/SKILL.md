@@ -180,11 +180,7 @@ Use `spawn_agent` with `fork_turns: none` for native party overrides. Treat a sp
 Use direct advice when the settlement selects `direct`.
 For persistent advice, send the first request to the debate seat and run the approved launcher.
 Reuse the seat for later requests. Report a missing listener through the unavailable-party path.
-Run each Gear coordination command directly through native command tools.
-Use native completion notifications and collect each completed result once.
-Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
-Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
+To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 
 ### Pi
 

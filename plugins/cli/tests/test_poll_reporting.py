@@ -24,7 +24,7 @@ from bootgear_cli import (
     participant_evidence,
 )
 
-from .gear_test_support import REPO, batch_body
+from .gear_test_support import REPO, assert_poll_text, batch_body
 from .test_coordination import _coordination_event, coordination, include_pi
 
 __all__ = ["coordination"]
@@ -142,6 +142,46 @@ def test_heartbeat_command_and_poll_keep_separate_timestamps(coordination):
     assert index.read_bytes() == before
 
 
+@pytest.mark.parametrize("coordination", [("codex", "claude")], indirect=True)
+def test_codex_idle_wait_ends_before_tool_limit_and_can_restart(coordination, monkeypatch):
+    from types import SimpleNamespace
+
+    from bootgear_cli import coordination_cli
+
+    root, call, host = coordination
+    call("main-a", "init")
+    invite = call("main-a", "reserve", "reader", "advisor")["invitation"]
+    call("advisor-a", "join", invite)
+    call.plan("reader", "Review changes")
+    call("advisor-a", "poll")
+    call("advisor-a", "heartbeat")
+    clock = SimpleNamespace(now=time.monotonic(), time=time.time)
+    start = clock.now
+    clock.monotonic = lambda: clock.now
+    clock.sleep = lambda _: setattr(clock, "now", clock.now + 5)
+    monkeypatch.setattr(coordination_cli, "time", clock)
+    wait = call("main-a", "poll", "--wait", "1700", in_process_wait=True, prose=True)
+    assert 1700 <= clock.now - start < 1800
+    assert wait.strip() and "exec_command" not in wait
+    state = root / "main-a" / "store.json"
+    before = state.read_bytes()
+    with (state.parent / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for event in ("PostToolUse", "Stop"):
+            assert not _coordination_event(root, host, event, stop_hook_active=False)
+    assert state.read_bytes() == before
+    store = store_api.observe(store_api.Caller(root, "main-a", host, None))
+    assert store and not participant_evidence.poll_valid(store)[0]
+    assert not participant_evidence.poll_valid(store, reminder=True, now=time.time() + 60)[0]
+    for duration in ("0", "1"):
+        output = call("main-a", "poll", "--wait", duration, in_process_wait=True, prose=True)
+        assert ("exec_command" in output) == (duration == "0")
+        with (state.parent / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            assert _coordination_event(root, host, "Stop", stop_hook_active=False)["decision"] == "block"
+    assert state.read_bytes() == before
+
+
 def test_duplicate_live_poll_refuses_and_retains_work(coordination):
     root, call, host = coordination
     call("main-a", "init")
@@ -235,7 +275,7 @@ def test_hook_reports_active_slate_with_store_lock_held(coordination, published)
     assert "finder" in report["reason"]
     assert "owes: file x1; find-run x1; angle-na x1;" in report["reason"]
     assert "sample" not in report["reason"]
-    assert "poll --wait 3000" in report["reason"]
+    assert_poll_text(report["reason"], host)
     assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in before} == before
     if published:
         assert (cache.read_bytes(), cache.stat().st_mtime_ns) == cached

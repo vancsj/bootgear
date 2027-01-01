@@ -334,7 +334,7 @@ def test_status_recovery_needs_a_recorded_decision_and_stays_conditional(coordin
     assert "--corrects " + review.slate in recovery["command"]
     prose = review.call("main-a", "status", route=CONVERGE, prose=True)
     assert "DECISION RECOVERY: " + recovery["before"] in prose
-    assert prose.splitlines()[-1].startswith("next:")
+    assert prose.rstrip().endswith("next: " + status["next"])
 
 
 def test_completed_source_cutoff_uses_main_authority_without_assignment(coordination):

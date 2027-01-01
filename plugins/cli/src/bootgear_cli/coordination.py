@@ -26,17 +26,7 @@ HOST_CALLER = ":host"
 MAIN_COORDINATION_COMMANDS = frozenset({"init", "status", "reserve", "replace", "release", "launched"})
 NO_SEAT = ("participant has no seat in this coordination store. Join with the full invitation. "
            "If that fails, report the error to your launcher.")
-POLL_WAIT = 3000
-_POLL_HOW = {
-    "claude": "Run it in the background. A task notification wakes you when it returns.",
-    "codex": ("Run in the foreground. Start the poll and wait up to 300 seconds in one functions.exec call. "
-              "Put `// @exec: {\"yield_time_ms\": 340000}` on line one. "
-              "Call exec_command with yield_time_ms 1000. If it returns a session_id, call write_stdin once inside that exec. "
-              "Use that ID, empty chars and yield_time_ms 299000. Return all output and any running session_id. "
-              "Do not loop or check early. On input or timeout, keep the same poll. "
-              "Use functions.wait for a cell ID or write_stdin with empty chars for a session_id. "
-              "Use yield_time_ms 300000. Collect the result before another poll."),
-}
+CODEX_WAIT = 1700
 
 Record = coordination_store.Record
 _StoreBusy = coordination_store.StoreBusy
@@ -45,14 +35,26 @@ _write = coordination_store.write_json
 _lock = coordination_store.lock
 
 
-def poll_command(program: str) -> str:
+def poll_command(program: str, host: str | None = None) -> str:
     """The waiting poll of main and listeners."""
-    return f"{program} poll --wait {POLL_WAIT}"
+    wait = CODEX_WAIT if (host or clikit.host()) == "codex" else 3000
+    return f"{program} poll --wait {wait}"
 
 
-def poll_how(host: str | None) -> str:
-    """How the host runs the waiting poll. Empty when the host owns the poll."""
-    return _POLL_HOW.get(host or "", "")
+def poll_how(host: str | None, command: str) -> str:
+    """Give the host the exact waiting command, including any acknowledgements."""
+    if host == "codex":
+        return ("Run this code to wait for work.\n```js\n"
+                '// @exec: {"yield_time_ms": 1800000}\n'
+                f'let r = await tools.exec_command({{cmd: {json.dumps(command)}, yield_time_ms: 1000}});\n'
+                'let out = r.output;\n'
+                'while (r.session_id) {\n'
+                '  r = await tools.write_stdin({session_id: r.session_id, chars: "", yield_time_ms: 300000});\n'
+                '  out += r.output;\n'
+                '}\ntext(out);\n```')
+    if host == "claude":
+        return command + ". Run it in the background. A task notification wakes you when it returns."
+    return command
 
 
 def native_recovery(seat: str, entry: Record, *, due: bool = True) -> str:
@@ -347,8 +349,8 @@ def replace(caller: Caller, seat: str, timeout: float = DEFAULT_TIMEOUT) -> Reco
                     clikit.refuse(unknown + native_recovery(seat, current))
                 if caller.host == "pi":
                     clikit.refuse(unknown + "the Pi extension maintains the poll; retry after its next poll")
-                command = poll_command(clikit.gear_command("cli", "coordination"))
-                clikit.refuse(f"{unknown}run {command}, then retry. {poll_how(caller.host)}".rstrip())
+                command = poll_command(clikit.gear_command("cli", "coordination", host=caller.host), caller.host)
+                clikit.refuse(f"seat status is unknown: {seat}. {poll_how(caller.host, command)}")
             if observation["liveness"] == "live":
                 clikit.refuse(f"seat is live: {seat}")
             if time.time() < observation["restart_until"]:

@@ -88,8 +88,7 @@ Keep main’s heartbeat independent of its waiting poll. Restart it when it retu
 ### Coordinate the review
 
 - Main keeps exactly one printed waiting poll active during coordinated work.
-- Collect the current tool wait before another poll, including an acknowledgement.
-  Acknowledge the exact returned `message_id` value once. Handle every message, then restart unless main receives `done`.
+- Acknowledge the exact returned `message_id` value once. Handle every message, then restart unless main receives `done`.
 - Waiting workers count against capacity. Follow the printed recovery for blocked work, unread messages and retries.
 - Resume each confirmed inactive owner from the seat table. Try resume before replacement. Keep its seat and independent role.
 - Follow native status refresh requests. Report failed tools with their diagnostics and follow the printed recovery step.
@@ -169,11 +168,7 @@ Install missing `cli@bootgear` through the host.
 Use `--host codex` for Codex commands.
 Use clean `spawn_agent` roles and host messaging. Keep advisor terminals visible.
 Check completion notifications for unmatched task paths.
-Run each Gear coordination command directly through native command tools.
-Use native completion notifications and collect each completed result once.
-Never use persistent JavaScript `functions.exec` loops to run, monitor, or restart coordination commands.
-Follow Gear’s printed wait instructions. Start the foreground poll and wait up to 300 seconds in one `functions.exec` call.
-Skip short checks. On input or timeout, keep the same poll and collect its result before another poll.
+To wait for work, run the code that Gear prints. Do not check early and do not start a second poll.
 Main runs its heartbeat. Resume an ended owner with its saved agent ID.
 Install missing plugins with `codex plugin add cli@bootgear` or `codex plugin add advisor@bootgear`.
 Treat a headless role that requires fresh approval as unavailable.

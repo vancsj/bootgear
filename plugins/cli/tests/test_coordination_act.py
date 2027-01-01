@@ -424,7 +424,9 @@ def test_main_completes_its_assignment_and_polls_done_without_a_routine_result(c
     done = review.call("main-a", "act", "--input", "-", route=CONVERGE,
                        body=batch_body(assignment, [assignment_actions(assignment)[0]["input"]]))
     assert done["assignment"]["status"] == "complete" and "next_work" not in done
-    assert "poll --wait 3000" in done["next"]
+    from .gear_test_support import assert_poll_text
+
+    assert_poll_text(done["next"], review.host)
     result = review.call("main-a", "poll")
     assert result["status"] == "done"
 

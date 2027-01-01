@@ -128,7 +128,7 @@ def cmd_status(args: argparse.Namespace) -> None:
     flags, unverified = protocol.cut_flags(slate), protocol.unverified_ids(slate)
     if args.claim is not None:
         if args.claim not in slate.claims:
-            _refuse([f"unknown claim {args.claim}"])
+            _refuse_next(args, "refused", [f"Unknown claim {args.claim}. Check the claim IDs in status."], _step(args, "status"))
         claim = _claim_status(slate, slate.claims[args.claim], flags, unverified)
         claim["events"] = [event for event in slate.events
                            if (event.get("id") if event["event"] == "file" else event.get("claim")) == args.claim]

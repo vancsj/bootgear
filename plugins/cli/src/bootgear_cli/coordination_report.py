@@ -43,7 +43,7 @@ def _recovery(seat: str, entry: coordination.Record) -> str:
     identity = entry["occupant"]
     if identity is None:
         command = clikit.gear_command("cli", "coordination")
-        return f"run {command} reserve {seat} {entry['role']}; start the participant with its invitation when capacity permits"
+        return f"Reserve the seat: {command} reserve {seat} {entry['role']}"
     if identity.get("participant"):
         return (f"resume saved native agent {identity['participant']} for seat {seat}. "
                 "Replace only after resume fails")
@@ -172,7 +172,7 @@ def compute(store: coordination.Store, deadline: float, *, publish: bool = False
 _ID_SUBJECT = re.compile(r"[am]\d+: ")
 
 
-def _owes(subjects: list[str]) -> str:
+def _owes(subjects: list[str], *, short: bool = False) -> str:
     """Subjects grouped by first word with a count; an assignment or message subject stays as
     written."""
     groups: dict[str, int | None] = {}
@@ -182,11 +182,13 @@ def _owes(subjects: list[str]) -> str:
         else:
             action = subject.split(maxsplit=1)[0]
             groups[action] = (groups.get(action) or 0) + 1
+    if short:
+        return ", ".join(key if count is None else f"{count} {key}" for key, count in groups.items())
     return "; ".join(key if count is None else f"{key} x{count}" for key, count in groups.items())
 
 
-def lines(result: coordination.Record, *, include_next: bool = True) -> list[str]:
-    output = [f"status: {result['status']}"]
+def lines(result: coordination.Record, *, include_next: bool = True, poll_program: str | None = None) -> list[str]:
+    output = [] if poll_program else [f"status: {result['status']}"]
     if include_next and result["status"] == "done":
         output.append("next: " + finish_step())
     if reason := result.get("reason"):
@@ -196,7 +198,24 @@ def lines(result: coordination.Record, *, include_next: bool = True) -> list[str
         output.append(f"seat: {row['seat']} {'join overdue' if overdue else 'joining'}")
         output.append("recovery: check the original agent and its launch output; preserve its seat" if overdue
                       else "recovery: wait for the original agent to join")
-    for row in result.get("blocked", []):
+    for index, row in enumerate(result.get("blocked", []), 1):
+        if poll_program:
+            seat = row["seat"]
+            agent = (row["identity"] or {}).get("participant")
+            stopped = row["liveness"] == "not-live"
+            state = "has no agent" if not row["identity"] else "stopped" if stopped else "is idle"
+            output.append(f"{seat} {state}. It still owes {_owes(row['subjects'], short=True)}.")
+            if agent:
+                output.append(f"{index}. Resume agent {agent} with this message: Run {row['wake']}")
+                if stopped:
+                    output.append(f"   If it does not resume, run: {poll_program} replace {seat}")
+            elif row["identity"]:
+                output.append(f"{index}. Resume the advisor for {seat} with this message: {row['wake']}")
+                if stopped:
+                    output.append(f"   If it does not resume, run: {poll_program} replace {seat}")
+            else:
+                output.append(f"{index}. {row['recovery']}")
+            continue
         age = "never-polled" if row["last_poll_age"] is None else f"last poll {row['last_poll_age']:.1f}s ago"
         flag = " STALE" if row["stale"] else ""
         output.append(f"seat: {row['seat']} liveness: {row['liveness']} activeness: {row['activeness']} "

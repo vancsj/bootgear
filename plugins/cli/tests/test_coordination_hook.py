@@ -186,8 +186,8 @@ def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(co
     subjects = call("main-a", "poll")["blocked"][0]["subjects"]
     assert any(" angle " in subject for subject in subjects)
     for output in (reason, prose):
-        [owes] = [line for line in output.splitlines() if line.startswith("seat: finder liveness")]
-        assert owes.count("owes:") == 1
+        [owes] = [line for line in output.splitlines() if f"{assignment_id}:" in line]
+        assert "finder" in owes
         for name in (*LENS_NAMES, *ANGLE_NAMES):
             assert name not in output
         for detail in (" lens ", " angle ", " claim ", " batch "):
@@ -195,9 +195,9 @@ def test_stop_note_groups_owed_work_and_keeps_assignment_and_message_subjects(co
         for action in ("file", "find-run", "angle-na"):
             count = sum(subject.startswith(f"{action} ") for subject in subjects)
             assert count >= 6
-            assert f"{action} x{count}" in owes
+            assert f"{action} x{count}" in owes or f"{count} {action}" in owes
         assert f"{assignment_id}: Check the normal caller" in owes
-        assert "m1: unread assignment; m2: unread message" in owes
+        assert "m1: unread assignment" in owes and "m2: unread message" in owes
 
 
 @pytest.mark.parametrize("host", ["claude", "codex"])
