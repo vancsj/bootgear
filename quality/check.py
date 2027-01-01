@@ -46,6 +46,14 @@ class Result:
     fingerprint: str
 
 
+# Limit concurrent checks to one per CPU. Split xdist capacity across the
+# three host runs of a plugin, and skip the controller for a single worker.
+HOSTS = ("claude", "codex", "pi")
+CPUS = os.cpu_count() or 1
+WORKERS_PER_CHECK = max(1, CPUS // len(HOSTS))
+XDIST = ("-n", "auto", "--maxprocesses", str(WORKERS_PER_CHECK)) if WORKERS_PER_CHECK > 1 else ()
+
+
 CHECKS = (
     Check("pi-extension", ("node", "--test", "plugins/cli/pi/runtime.test.mjs", "plugins/cli/pi/workers.test.mjs")),
     Check(
@@ -74,7 +82,7 @@ CHECKS = (
     ),
     Check(
         "pytest-cli",
-        ("python", "-m", "pytest", "-n", "6", "plugins/cli/tests"),
+        ("python", "-m", "pytest", *XDIST, "plugins/cli/tests"),
     ),
     Check(
         "pytest-quality",
@@ -83,14 +91,14 @@ CHECKS = (
     *(Check(
         f"pytest-{provider}-{host}",
         ("python", "-m", "pytest",
-         *(("-n", "auto") if provider in ("engine", "converge") else ()),
+         *(XDIST if provider in ("engine", "converge") else ()),
          f"plugins/{provider}/tests"),
         host=host,
     ) for provider in ("engine", "converge", "review", "spec")
-      for host in ("claude", "codex", "pi")),
+      for host in HOSTS),
     Check(
         "pytest-memory-ledger",
-        ("python", "-m", "pytest", "-n", "6", "plugins/memory-ledger/tests"),
+        ("python", "-m", "pytest", *XDIST, "plugins/memory-ledger/tests"),
     ),
     Check(
         "pytest-advisor",
@@ -172,8 +180,7 @@ def _run_checks(
             returncode = 127
         return Result(check, returncode, output, _fingerprint(output))
 
-    # Checks are independent subprocesses; run them together, report in CHECKS order.
-    with ThreadPoolExecutor(max_workers=len(CHECKS)) as pool:
+    with ThreadPoolExecutor(max_workers=CPUS) as pool:
         return list(pool.map(run_one, CHECKS))
 
 
