@@ -299,8 +299,8 @@ def _parser(catalog: Catalog = CATALOG) -> argparse.ArgumentParser:
                           help="read the request, all quotes and your own results without writing. Main sees all results. "
                                "Use review-check --show on your seat. Standalone reads require a slate, --dir and --as AGENT. "
                                "For large tables, use review-check --show --offset 0 --json.")
-    p.add_argument("--offset", type=int, help="with --show, read one JSON page at this UTF-8 byte offset. "
-                   "Start at 0 and follow next_offset until null. Restart if source_seq changes.")
+    p.add_argument("--offset", type=int, help="with --show, read one page at this UTF-8 byte offset. "
+                   "Follow the next command in the same format. Restart if source_seq changes.")
     p.description = ('Index exact product quotes as Q1, Q2, ... in each submission. Name each executed check once in results. '
                      'List passing IDs in pass. Map fail IDs to findings or actions[N] in the same act. '
                      'Map unchecked IDs to {mechanism, diagnostic}. Include the observed result for every check. '

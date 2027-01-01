@@ -29,7 +29,11 @@ With `complete: false`, the call keeps the assignment open.
 Messages have numbered `m` IDs. The recipient acknowledges them in poll.
 Poll also admits the next eligible Converge batch and returns ready participant launches.
 Delivery uses occupant generations, compact action coordinates, changed fields, and bounded retrieval pages.
+Prose shows the next assignment or poll outcome before the record numbers and claim states.
+The submit number beside each action selects its saved input with `at`. A shared list names each claim that owes it.
+Prose pages target 10,500 UTF-8 bytes. A larger claim occupies its own page.
 Authorized lookup restores delivered angle, claim, work and result text and the current seat’s brief.
+Each continuation keeps the original format. JSON results include the complete event data.
 The review stage and roster role select one goal and the applicable sections of one role document.
 Both refuters use the same document with separate goals.
 The caller supplies paths and limits. Gear separates shared, filing and finder inputs before delivery.

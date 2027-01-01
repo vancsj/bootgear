@@ -1,0 +1,162 @@
+"""Public work pages and action receipts across hosts."""
+from __future__ import annotations
+
+import json
+import re
+import shlex
+
+from .gear_test_support import batch_body, recover_output
+from .test_coordination import coordination, include_pi
+from .test_coordination_act import CONVERGE, FILE, RUN, Slate, pick
+
+__all__ = ["coordination"]
+
+
+@include_pi
+def test_long_evidence_returns_next_assignment_first_without_echo(coordination):
+    review = Slate(coordination, steps="cut: none, escalate: true, gap_hunt: false")
+    first = review.poll("finder")
+    evidence = "Unique observation 界. " * 650
+    filing = {**pick(first, "file"), **FILE, "evidence": evidence}
+    run = {**pick(first, "find-run"), **RUN, "result": ["actions[0]"]}
+    text = review.call("main-a", "act", "--input", "-", participant="finder", route=CONVERGE, prose=True,
+                       body=batch_body(first, [filing, run]))
+    assert "Unique observation" not in text
+    assert FILE["claim"] not in text and FILE["trigger"] not in text
+    assert text.index("escalate") < text.index("FILE seq=2 F001")
+    assert "CLAIM claim=F001" in text and f"COMPLETE {first['assignment_id']}" in text
+    assert "act --input" in text.split("next: ")[-1]
+    assert len(text.encode()) <= 10500
+
+    def fetch(kind, identifier, offset, presentation):
+        page = review.call("main-a", "lookup", kind, identifier, "--offset", str(offset),
+                           "--presentation", str(presentation), participant="finder")
+        if page["next_offset"] is not None:
+            assert "--json" in page["next"]
+        return page
+
+    result = review.act("finder", first, filing, run)
+    assert "--json" in result["next"]
+    retry = recover_output(result, fetch)
+    assert retry["events"][0]["evidence"] == evidence
+    assert retry["events"][0]["saved"]
+    assert retry["next_work"]["assignment_id"] in text
+
+
+def pages(call, seat, text):
+    """Use the exact continuation from each public page."""
+    seen = set()
+    while True:
+        body, _, step = text.rpartition("next: ")
+        yield body
+        if " --offset " not in step:
+            yield step
+            return
+        assert step not in seen
+        seen.add(step)
+        argv = shlex.split(step)
+        assert argv[-1] == "--prose"
+        start = argv.index("lookup") if "lookup" in argv else argv.index("review-check")
+        route = ("cli", "coordination") if argv[start] == "lookup" else CONVERGE
+        text = call("main-a", *argv[start:-1], route=route, participant=seat, prose=True)
+
+
+@include_pi
+def test_whole_claims_group_angles_and_accept_printed_indexes(coordination):
+    review = Slate(coordination, join=("finder", "r1"))
+    first = review.poll("finder")
+    evidence = [f"Check {i} " + "界" * length for i, length in enumerate((1600, 4100, 1300))]
+    files = [{**pick(first, "file"), **FILE, "loc": f"sample.py:{i}", "claim": f"Lost value {i}.", "evidence": text}
+             for i, text in enumerate(evidence, 1)]
+    review.act("finder", first, *files, {**pick(first, "find-run"), **RUN,
+               "result": ["actions[0]", "actions[1]", "actions[2]"]})
+    text = review.call("main-a", "poll", participant="r1", prose=True)
+    *blocks, step = pages(review.call, "r1", text)
+    assert "act --input" in step
+    [assignment] = re.findall(r'"assignment_id":"(a\d+)"', step)
+    combined = "".join(blocks)
+    assert "work_page" not in combined and "{'" not in combined
+    [owed] = re.findall(r"Owed by F001, F002, F003: (.*)", combined)
+    angles = owed.split(", ")
+    assert combined.count(", ".join(angles)) == 1
+    angle = review.call("main-a", "lookup", "angle", angles[0], participant="r1")
+    assert combined.count(json.loads(angle["text"])["asks"]) == 1
+    actions = []
+    for i, claim in enumerate(files, 1):
+        [page] = [block for block in blocks if claim["evidence"] in block]
+        assert claim["claim"] in page and claim["loc"] in page and claim["trigger"] in page
+        if len(page.encode()) > 10500:
+            assert i == 2 and page.startswith("F002 ")
+        index = re.findall(r"no-refutation at=(\d+)", page.split(f"F{i:03} finding", 1)[1])[0]
+        actions.append({"at": int(index), "checks": [{**RUN, "angles": angles[:i], "evidence": "Read the caller."}]})
+    review.act("r1", {"assignment_id": assignment}, *actions, complete=False)
+    retry = review.call("main-a", "poll", participant="r1", prose=True)
+    for i in range(1, 4):
+        row = retry.split(f"F{i:03}", 1)[1].split("no-refutation at=", 1)[0]
+        assert ", ".join(angles[i:]) in row and angles[i - 1] not in row
+
+
+@include_pi
+def test_embedded_work_and_large_receipts_recover_in_one_chain(coordination):
+    review = Slate(coordination, steps="cut: none, escalate: true, gap_hunt: false")
+    first = review.poll("finder")
+    count = 135
+    filings = [{**pick(first, "file"), **FILE, "loc": f"sample.py:{i + 1}"} for i in range(count)]
+    run = {**pick(first, "find-run"), **RUN, "result": [f"actions[{i}]" for i in range(count)]}
+    text = review.call("main-a", "act", "--input", "-", route=CONVERGE, participant="finder",
+                       body=batch_body(first, [*filings, run]), prose=True)
+    *blocks, step = pages(review.call, "finder", text)
+    assert "escalate" in blocks[0] and "act --input" in step
+    assert all(len(block.encode()) <= 10500 for block in blocks)
+    combined = "".join(blocks)
+    assert FILE["evidence"] not in combined
+    assert combined.count("FILE seq=") == combined.count("CLAIM claim=") == count
+    assert {int(index) for index in re.findall(r"escalate at=(\d+)", combined)} == set(range(0, 2 * count, 2))
+
+
+@include_pi
+def test_message_pages_return_ack_and_keep_utf8(coordination):
+    review = Slate(coordination)
+    message = "é界" * 4901
+    sent = review.call("main-a", "send", "finder", message)
+    text = review.call("main-a", "poll", participant="finder", prose=True)
+    *blocks, step = pages(review.call, "finder", text)
+    assert len(blocks) > 1 and all(len(block.encode()) <= 10500 for block in blocks)
+    assert message in "".join(blocks).replace("\n", "")
+    assert f"--ack {sent['message_id']}" in step
+
+
+@include_pi
+def test_brief_and_inventory_pages_keep_authorized_text(coordination):
+    from .test_role_inputs import open_review
+
+    limits = [f"Limit {i}. " + "紙" * 80 for i in range(60)]
+    call, _, seats, _, private, request = open_review(coordination, limits=limits)
+    call("main-a", "join", seats["finder"]["invitation"], participant="finder")
+    text = call("main-a", "lookup", "brief", "finder", participant="finder", prose=True)
+    *blocks, _ = pages(call, "finder", text)
+    brief = "".join(blocks)
+    assert len(blocks) > 1 and brief.startswith(seats["finder"]["prompt"].splitlines()[0])
+    assert str(private) in brief and all(limit in brief for limit in limits)
+    shown = call("main-a", "review-check", "--show", "--offset", "0", participant="finder", route=CONVERGE, prose=True)
+    assert "source_seq=" in shown and "INVENTORY " in shown and request.read_text() not in shown
+
+
+@include_pi
+def test_reopened_cut_preserves_peer_evidence_and_omits_own_rating(coordination):
+    review = Slate(coordination, steps="cut: before, escalate: false, gap_hunt: false",
+                   join=("finder", "cutter"))
+    first = review.poll("finder")
+    review.act("finder", first, {**pick(first, "file"), **FILE},
+               {**pick(first, "find-run"), **RUN, "result": ["actions[0]"]})
+    rating = review.poll("cutter")
+    cut = pick(rating, "cut")
+    cut.update(impact="wrong-output", size="one", reach="normal",
+               evidence=dict.fromkeys(cut["evidence"], "Cut observation."))
+    review.act("cutter", rating, cut)
+    reply = review.poll("finder")
+    review.act("finder", reply, {**pick(reply, "rebut"), "evidence": "Finder checked another route."})
+    text = review.call("main-a", "poll", participant="cutter", prose=True)
+    work = "".join(pages(review.call, "cutter", text))
+    assert "Finder checked another route." in work
+    assert "Cut observation." not in work and "round=2" in work

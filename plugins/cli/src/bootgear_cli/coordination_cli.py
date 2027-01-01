@@ -8,7 +8,14 @@ import os
 import sys
 import time
 
-from bootgear_cli import clikit, coordination, coordination_poll, coordination_wait
+from bootgear_cli import (
+    clikit,
+    coordination,
+    coordination_delivery,
+    coordination_poll,
+    coordination_prose,
+    coordination_wait,
+)
 
 CATALOG = clikit.Catalog(
     clikit.current_program("cli", "coordination"),
@@ -57,7 +64,7 @@ def _parser() -> argparse.ArgumentParser:
     for name, description in descriptions.items():
         command = commands.add_parser(name, description=description)
         command.add_argument("--json", action="store_true", help="emit structured JSON")
-        command.add_argument("--prose", action="store_true", help="emit key and value lines")
+        command.add_argument("--prose", action="store_true", help="emit short prose")
         command.add_argument("--timeout", type=_duration, default=coordination.DEFAULT_TIMEOUT,
                              help=("total computation budget in seconds" if name == "poll"
                                    else "time to acquire the store lock in seconds"))
@@ -198,7 +205,7 @@ def _transaction(caller: coordination.Caller, args: argparse.Namespace) -> coord
                 raise AssertionError(args.command)
 
 
-ACTION_FIELDS = 'For each action set "at" to its number in coordinates.actions and add only the template answers.'
+ACTION_FIELDS = 'For each action set "at" to its listed action number and add only the template answers.'
 
 
 def _action_fields(phase: str) -> str:
@@ -266,16 +273,16 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
         return (result.get("recovery", "keep this seat reserved; end idle native turns to free capacity")
                 + "; then " + coordination.poll_command(program))
     if result.get("kind") in {"report", "delivery"} and command != "lookup":
-        return (f"Read every page with {program} lookup {result['kind']} {result['id']} --offset <next_offset>; "
+        return (f"Read every page with {program} lookup {result['kind']} {result['id']} --offset {result['next_offset']} --json; "
                 "then follow the recovered work and acknowledge its message ID")
     if result.get("work_page"):
-        return (f"Read every work page with {program} {result['retrieve']}; then "
+        return (f"Read every work page with {program} {result['retrieve']} --json; then "
                 + act_step(caller, result["slate"], result["assignment_id"], phase=result["phase"]))
     if command == "lookup":
         if result["kind"] == "work" and result.get("next_offset") is None:
             return _action_fields(result["phase"])
         return (f"{program} lookup {result['kind']} {result['id']} --offset {result['next_offset']}"
-                + (f" --presentation {result['presentation']}" if "presentation" in result else "")
+                + (f" --presentation {result['presentation']}" if "presentation" in result else "") + " --json"
                 if result.get("next_offset") is not None else "use the recovered content for the current assignment")
     if result.get("commands"):
         return "; then ".join(result["commands"])
@@ -374,39 +381,72 @@ def _dispatch(args: argparse.Namespace) -> None:
                 snapshot.require_main()
                 result = coordination_report.compute(snapshot, time.monotonic() + args.timeout)
             case "lookup":
-                from bootgear_cli import coordination_delivery
-
-                result = coordination_delivery.lookup(caller, args.kind, args.id, args.offset, args.presentation)
+                result = coordination_delivery.lookup(caller, args.kind, args.id, args.offset, args.presentation,
+                                                      prose=args.output_mode == "prose")
             case _:
                 result = _transaction(caller, args)
     except coordination.Stopped as error:
         result = {"status": "stopped", "seat": error.seat}
     except (OSError, ValueError) as error:
         clikit.refuse(f"cannot access coordination store: {error}")
-    from bootgear_cli import coordination_delivery
-
-    result = coordination_delivery.bounded_report(caller, result)
-    data, lines, next_step = render(args.command, result, caller)
+    data, lines, next_step = render(args.command, result, caller, prose=args.output_mode == "prose")
     clikit.emit(args.output_mode, data, lines, next_step)
 
 
 def render(command: str, result: coordination.Record, caller: coordination.Caller,
-           program: str | None = None) -> tuple[coordination.Record, list[str], str | None]:
-    """The data, the prose lines, and the `next` step of a coordination result.
-
-    `program` names the coordination command in the `next` step, for a caller that is another command.
-    """
-    next_step = _next(command, result, caller, program)
-    if result.get("kind") == "launch":
-        result = {key: value for key, value in result.items() if key != "launch"}
-    if "participants" in result:
-        from bootgear_cli import coordination_report
-
-        lines = coordination_report.lines(result, include_next=False)
+           program: str | None = None, *, prose: bool = True) -> tuple[coordination.Record, list[str], str | None]:
+    """Select the public format before paging direct, embedded or recovered work."""
+    presentation = result.pop("_presentation", None)
+    own = result.pop("_submitted", {})
+    if not prose:
+        if presentation is not None:
+            result = coordination_delivery.structured_work(result, presentation)
+        elif command != "lookup":
+            result = coordination_delivery.bounded_report(caller, result)
+    lookup = command == "lookup" and prose
+    value = result.pop("_value") if lookup else result
+    kind = result.get("kind") if lookup else None
+    if kind == "result":
+        step = value["data"]["next"]
+    elif kind in {"claim", "angle", "brief"}:
+        step = "use the recovered content for the current assignment"
     else:
-        lines = [*([result["prompt"]] if result.get("prompt") else []),
-                 *(f"{key}: {value}" for key, value in result.items() if key != "prompt")]
-    return result, lines, next_step
+        step = _next("poll" if lookup else command, value, caller, program)
+    if value.get("kind") == "launch":
+        value = {key: item for key, item in value.items() if key != "launch"}
+    if not prose:
+        return value, [], step
+    if kind == "result":
+        blocks = value["lines"]
+    elif kind == "brief":
+        blocks = list(coordination_prose.paragraphs((value["opening"] + "\n\n" + value["instructions"]).splitlines()))
+    elif kind == "claim":
+        blocks = ["\n".join(coordination_prose.claim_lines(value, {}))]
+    elif value.get("work"):
+        blocks = coordination_prose.work_lines(value, own)
+    else:
+        if command == "blocked":
+            value = {key: item for key, item in value.items() if key != "message"}
+        blocks = coordination_prose.lines(value)
+    if not lookup and coordination_prose.size(blocks, step) <= coordination_prose.LIMIT:
+        return value, blocks, step
+    if lookup:
+        ref = result
+    elif presentation is not None:
+        ref = {"kind": "work", "id": result["assignment_id"], "presentation": presentation}
+    else:
+        ref = coordination_delivery.bounded_report(caller, value, prose=True)
+        if ref is value:
+            return value, blocks, step
+    retrieve = f"{program or CATALOG.display_prog()} lookup {ref['kind']} {ref['id']}"
+    if "presentation" in ref:
+        retrieve += f" --presentation {ref['presentation']}"
+    chunk, step = coordination_prose.page(blocks, ref.get("offset", 0), retrieve, step)
+    if lookup:
+        result.update(chunk)
+    elif presentation is not None:
+        result.update(work_page=chunk, presentation=presentation)
+    return result, [chunk["text"]], step
 
 
 def main() -> None:

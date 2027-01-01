@@ -11,7 +11,13 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, NoReturn
 
-from bootgear_cli import clikit, coordination, coordination_cli, coordination_store
+from bootgear_cli import (
+    clikit,
+    coordination,
+    coordination_cli,
+    coordination_delivery,
+    coordination_store,
+)
 
 from . import (
     act_batch,
@@ -82,8 +88,6 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     host = clikit.host() or "claude"
     offered = assignment or {}
     if assignment is not None:
-        from bootgear_cli import coordination_delivery
-
         expanded = []
         for index, value in enumerate(batch.actions):
             if isinstance(value, dict) and "at" in value:
@@ -108,6 +112,7 @@ def _transaction(store: coordination.Store, active: dict[str, Any] | None, batch
     assert assignment is not None
     if applied.wrote:
         active["claim_seq"] = applied.last_seq
+        coordination_delivery.submitted(store, active, (row.event for row in applied.results if not row.saved))
         assignment["progress_at"] = time.time()
         if not batch.complete and (left := plan.fixed_angles(applied.slate, assignment["work"])):
             assignment["remaining_angles"] = left
@@ -168,14 +173,11 @@ def cmd_act(args: argparse.Namespace) -> None:
             "complete", {"assignment_id": summary["assignment_id"], "status": "complete"}, caller, program)
     else:
         polled = _next_work(caller)
-        data["next_work"], work_lines, next_step = coordination_cli.render("poll", polled, caller, program)
-        lines.extend(work_lines)
-    from bootgear_cli import coordination_delivery
-
-    data, page_step = coordination_delivery.response(caller, summary["assignment_id"], {**data, "next": next_step})
-    if page_step:
-        lines = [f"{key}: {value}" for key, value in data.items()]
-        next_step = page_step
+        data["next_work"], work_lines, next_step = coordination_cli.render(
+            "poll", polled, caller, program, prose=args.output_mode == "prose")
+        lines = work_lines + lines
+    data, lines, next_step = coordination_delivery.response(
+        caller, summary["assignment_id"], {**data, "next": next_step}, lines, prose=args.output_mode == "prose")
     clikit.emit(args.output_mode, data, lines, next_step)
 
 

@@ -8,7 +8,7 @@ import shlex
 import sys
 from typing import Any
 
-from bootgear_cli import clikit, coordination
+from bootgear_cli import clikit, coordination, coordination_prose
 from bootgear_cli.clikit import (
     caller_path,
     emit,
@@ -107,21 +107,28 @@ def cmd_review_check(args: argparse.Namespace) -> None:
             _refuse(error.problems)
         if actor is not None and slate.coordinated:
             coverage.pop("request", None)
-        if args.offset is not None:
+        source = next((event["seq"] for event in reversed(slate.events)
+                       if "requirements" in event or event["event"] == "reply" and event.get("stance") == "withdraw"), 1)
+        command = _step(args, "review-check", *identity, "--show")
+        step = "resume assigned work"
+        if args.output_mode == "prose":
+            header = f"source_seq={source}"
+            lines = [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []),
+                     *requirement_display.lines(coverage)]
+            chunk, step = coordination_prose.page(list(coordination_prose.paragraphs(lines)), args.offset or 0,
+                                                  command, step, coordination_prose.size([header]))
+            emit(args.output_mode, chunk, [header, chunk["text"]], step)
+        elif args.offset is not None:
             from bootgear_cli.coordination_delivery import page
 
             chunk = page(json.dumps(coverage, ensure_ascii=False, separators=(",", ":")), args.offset)
-            chunk["source_seq"] = next((event["seq"] for event in reversed(slate.events)
-                                        if "requirements" in event or event["event"] == "reply" and event.get("stance") == "withdraw"), 1)
-            step = "resume assigned work"
+            chunk["source_seq"] = source
             if chunk["next_offset"] is not None:
-                step = _step(args, "review-check", *identity, "--show", "--offset", str(chunk["next_offset"]), "--json")
-            emit(args.output_mode, chunk, [f"source_seq={chunk['source_seq']}", chunk["text"]], step)
-            return
-        emit(args.output_mode, {"requirements": coverage},
-             [*([f"REQUEST: {slate.request}"] if actor is None or not slate.coordinated else []),
-              *requirement_display.lines(coverage)],
-             "if truncated, repeat with --offset 0 --json. Otherwise resume assigned work.")
+                step = f"{command} --offset {chunk['next_offset']} --json"
+            emit(args.output_mode, chunk, [], step)
+        else:
+            emit(args.output_mode, {"requirements": coverage}, [],
+                 "if truncated, repeat with --offset 0 --json. Otherwise resume assigned work.")
         return
     if args.offset is not None:
         _refuse(["--offset requires --show"])

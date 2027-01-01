@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from bootgear_cli import clikit, coordination, participant_evidence
+from bootgear_cli import clikit, coordination, coordination_prose, participant_evidence
 
 COORDINATES = {"action", "claim", "lens", "angle", "batch", "when", "round", "phase", "origin"}
 RULES = ("difficulty_basis", "caps", "steps", "policies", "patch_limits", "correction", "scope", "conflict_rule", "requirements", "review", "review_context", "model_rule", "request")
@@ -206,13 +206,29 @@ def project(store, result):
     presentations = assignment.setdefault("presentations", {}).setdefault(key, [])
     if not presentations or presentations[-1] != projected:
         presentations.append(copy.deepcopy(projected))
-    page_id = len(presentations) - 1
-    if len(_text(projected).encode()) > 11000:
+    return {**projected, "_presentation": len(presentations) - 1, "_submitted": history.get("submitted", {})}
+
+
+def submitted(store, active, events):
+    """Track only records written by this occupant. Replacements receive the original evidence."""
+    history = active.setdefault("delivery_history", {}).setdefault(_generation(store), {})
+    own = history.setdefault("submitted", {})
+    for event in events:
+        if event["event"] == "file":
+            own[event["id"]] = event["seq"]
+        elif event["event"] in {"attack", "no-refutation", "reply", "verdict", "cut"}:
+            own[str(event["seq"])] = True
+
+
+def structured_work(result, page_id):
+    text = _text(result)
+    if len(text.encode()) > 11000:
+        chunk = page(text, 0)
         return {"kind": "assignment", "status": result["status"], "slate": result["slate"],
                 "assignment_id": result["assignment_id"], "message_id": result["message_id"],
-                "work_page": page(_text(projected), 0), "presentation": page_id, "phase": work["phase"],
-                "retrieve": f"lookup work {result['assignment_id']} --presentation {page_id} --offset <next_offset>"}
-    return projected
+                "work_page": chunk, "presentation": page_id, "phase": result["work"]["phase"],
+                "retrieve": f"lookup work {result['assignment_id']} --presentation {page_id} --offset {chunk['next_offset']}"}
+    return result
 
 
 def page(text: str, offset: int):
@@ -230,13 +246,13 @@ def page(text: str, offset: int):
     return {"text": chunk, "offset": offset, "next_offset": end if end < len(encoded) else None}
 
 
-def lookup(caller, kind: str, identifier: str, offset: int = 0, presentation: int = 0):
+def lookup(caller, kind: str, identifier: str, offset: int = 0, presentation: int = 0, *, prose=False):
     """Read only committed content exposed to the current occupant."""
     with coordination.transaction(caller) as store:
-        return _lookup(store, kind, identifier, offset, presentation)
+        return _lookup(store, kind, identifier, offset, presentation, prose=prose)
 
 
-def _lookup(store, kind, identifier, offset, presentation):
+def _lookup(store, kind, identifier, offset, presentation, *, prose=True):
     active = coordination.active_slate(store)
     key = _generation(store)
 
@@ -273,33 +289,44 @@ def _lookup(store, kind, identifier, offset, presentation):
     if value is None:
         scope = "this occupant" if kind == "delivery" else "this occupant on the active slate"
         clikit.refuse(f"{kind} {identifier} was not delivered to {scope}")
-    return {"kind": kind, "id": identifier, **({"presentation": presentation} if kind in {"work", "result"} else {}),
-            **({"phase": value["work"]["phase"]} if kind == "work" else {}),
+    reference = {"kind": kind, "id": identifier,
+                 **({"presentation": presentation} if kind in {"work", "result"} else {})}
+    if prose:
+        own = active.get("delivery_history", {}).get(key, {}).get("submitted", {}) if active else {}
+        return {**reference, "offset": offset, "_value": value, "_submitted": own}
+    if kind == "result":
+        value = value["data"]
+    return {**reference, **({"phase": value["work"]["phase"]} if kind == "work" else {}),
             **page(_text(value), offset)}
 
 
-def response(caller, assignment_id, data):
-    """Keep an oversized action result recoverable without echoing a large tool response."""
-    if len(_text(data).encode()) <= 10500:
-        return data, None
+def response(caller, assignment_id, data, lines, *, prose):
+    """Measure the selected output. Save only results that need continuation."""
+    if (coordination_prose.size(lines, data["next"]) if prose else len(_text(data).encode())) <= 10500:
+        return data, lines, data["next"]
+    saved = {"data": data, "lines": lines}
     with coordination.transaction(caller) as store:
         assignment = store.state["assignments"].get(assignment_id)
         if not assignment or assignment["executor_seat"] != store.seat:
             clikit.refuse("result does not belong to this seat")
         rows = assignment.setdefault("responses", {}).setdefault(_generation(store), [])
-        if not rows or rows[-1] != data:
-            rows.append(copy.deepcopy(data))
+        if not rows or rows[-1] != saved:
+            rows.append(copy.deepcopy(saved))
         number = len(rows) - 1
+    if prose:
+        command = f"{clikit.gear_command('cli', 'coordination')} lookup result {assignment_id} --presentation {number}"
+        chunk, step = coordination_prose.page(lines, 0, command, data["next"])
+        return {**data, "result_page": chunk, "presentation": number}, [chunk["text"]], step
     summary = {key: value for key, value in data["assignment"].items() if key != "reply"}
     result = {"assignment": summary, "result_page": page(_text(data), 0), "presentation": number}
     step = (f"{clikit.gear_command('cli', 'coordination')} lookup result {assignment_id} "
-            f"--presentation {number} --offset <next_offset>; then follow the recovered next_work")
-    return result, step
+            f"--presentation {number} --offset {result['result_page']['next_offset']} --json; then follow the recovered next_work")
+    return result, [], step
 
 
-def bounded_report(caller, data):
+def bounded_report(caller, data, *, prose=False):
     """Page large status reports without dropping owner subjects or recovery instructions."""
-    if len(_text(data).encode()) <= 10500:
+    if not prose and len(_text(data).encode()) <= 10500:
         return data
     with coordination.transaction(caller) as store:
         deliveries = [row for row in store.state["deliveries"] if row["kind"] in COMMUNICATION
@@ -309,15 +336,15 @@ def bounded_report(caller, data):
         if deliveries:
             for delivery in deliveries:
                 delivery.setdefault("paged_for", {})[store.seat] = store.state["seats"][store.seat]["generation"]
-            return {"kind": "delivery", "id": data["message_id"], **page(_text(data), 0)}
+            return {"kind": "delivery", "id": data["message_id"], **({} if prose else page(_text(data), 0))}
         active = coordination.active_slate(store)
         if active is None:
             return data
         rows = active.setdefault("reports", {}).setdefault(_generation(store), {})
-        identifier = "report-" + _digest({"state": participant_evidence.reminder_state(data),
+        identifier = "report-" + _digest({"state": data if prose else participant_evidence.reminder_state(data),
             "generations": {seat: entry["generation"] for seat, entry in store.state["seats"].items()}})[:16]
         rows.setdefault(identifier, copy.deepcopy(data))
-    return {"kind": "report", "id": identifier, **page(_text(data), 0)}
+    return {"kind": "report", "id": identifier, **({} if prose else page(_text(data), 0))}
 
 
 def expand(assignment, value):
