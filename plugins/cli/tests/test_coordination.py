@@ -636,7 +636,7 @@ def test_parallel_finders_can_use_their_poll_action_files(coordination):
         guidance = assignment["next"]
         assert poll(seat)["next"] == guidance
         filename = shlex.split(guidance.split(" act --input ", 1)[1])[0]
-        assert f"to {filename}." in guidance
+        assert f"Save this JSON to {filename}" in guidance.splitlines()
         assert Path(filename).parent == (root / "main-a").resolve()
         path = Path(filename)
         action = next(row["input"] for row in assignment_actions(assignment)
