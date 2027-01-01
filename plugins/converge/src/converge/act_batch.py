@@ -366,16 +366,23 @@ def _data(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def report(applied: Applied) -> tuple[dict[str, Any], list[str]]:
-    """The JSON fields `events` and `claims`, and the prose lines: one line per event in list
-    order, then one `CLAIM` line per affected claim in first-seen order."""
+    """Keep individual JSON events. Combine consecutive receipts for the same action and claim."""
     events: list[dict[str, Any]] = []
     lines: list[str] = []
     latest: dict[str, dict[str, Any]] = {}
+    previous = None
+    first = 0
     for result in applied.results:
         event = result.event
         claim = event.get("id") if event["event"] == "file" else event.get("claim")
         events.append({**_data(event), **({"saved": True} if result.saved else {})})
-        lines.append(f"{event['event'].upper()} seq={event['seq']}" + (f" {claim}" if isinstance(claim, str) else ""))
+        kind, seq = event["event"], event["seq"]
+        if isinstance(claim, str) and previous == (kind, claim, seq - 1):
+            lines[-1] = f"{kind.upper()} seq={first}-{seq} {claim}"
+        else:
+            first = seq
+            lines.append(f"{kind.upper()} seq={seq}" + (f" {claim}" if isinstance(claim, str) else ""))
+        previous = kind, claim, seq
         if counts := events[-1].get("requirements"):
             lines[-1] += "".join(f" {key}={count}" for key, count in counts.items())
         if isinstance(claim, str):

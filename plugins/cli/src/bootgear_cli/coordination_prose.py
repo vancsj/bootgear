@@ -75,6 +75,17 @@ def _actions(row):
     return f"{topic}  {choices}".strip()
 
 
+def _saved(event):
+    header = f"seq={event['seq']}  {event['as']}"
+    if "outcome" in event:
+        angles = ", ".join(event["angles"]) if "angles" in event else event["angle"]
+        return [f"Check {header}  {angles}  {event['outcome']}", f"Tell: {event['tell']}",
+                f"Evidence: {event['evidence']}", f"Searches: {event['searches']}",
+                f"Control: {event['positive_control']}"]
+    hidden = {"event", "seq", "as", "claim", "batch", "ts", "action_id", "action_hash", "evidence_sha256"}
+    return [f"{event['event'].title()} {header}", *fields({k: v for k, v in event.items() if k not in hidden})]
+
+
 def claim_lines(item, own):
     row = dict(item)
     identifier = row.pop("id")
@@ -86,14 +97,20 @@ def claim_lines(item, own):
     for key in ("tier", "lens", "status"):
         if key in row:
             title.append(f"{key}={row.pop(key)}")
+    saved = []
     for key in ("attacks", "replies", "verdicts"):
-        if key in row:
-            row[key] = [event for event in row[key] if str(event["seq"]) not in own]
-    if "cuts" in row:
-        row["cuts"] = {when: {**track, "rounds": [
-            {"round": cut["round"], "seq": cut["seq"]} if str(cut["seq"]) in own else cut
-            for cut in track["rounds"]]} for when, track in row["cuts"].items()}
-    return [" ".join(filter(None, title)), *fields(row)]
+        row.pop(key + "_refs", None)
+        for event in row.pop(key, []):
+            if str(event["seq"]) not in own:
+                saved.extend(_saved(event))
+    for when, track in row.pop("cuts", {}).items():
+        saved.extend(fields({k: v for k, v in track.items() if k != "rounds"}, when))
+        for cut in track["rounds"]:
+            if str(cut["seq"]) in own:
+                saved.append(f"{when} round={cut['round']} seq={cut['seq']}")
+            else:
+                saved.extend(_saved(cut))
+    return [" ".join(filter(None, title)), *fields(row), *saved]
 
 
 def work_lines(result, own):

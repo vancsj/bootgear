@@ -160,3 +160,38 @@ def test_reopened_cut_preserves_peer_evidence_and_omits_own_rating(coordination)
     work = "".join(pages(review.call, "cutter", text))
     assert "Finder checked another route." in work
     assert "Cut observation." not in work and "round=2" in work
+
+
+@include_pi
+def test_saved_checks_keep_peer_observations_without_record_metadata(coordination):
+    review = Slate(coordination, join=("finder", "r1"))
+    first = review.poll("finder")
+    review.act("finder", first, {**pick(first, "file"), **FILE},
+               {**pick(first, "find-run"), **RUN, "result": ["actions[0]"]})
+    fixed = review.poll("r1")
+    angles = fixed["work"]["items"][0]["angles"]
+    grouped = [{**RUN, "angles": names, "evidence": f"Observation {n}."}
+               for n, names in enumerate((angles[1:3], angles[3:]))]
+    review.act("r1", fixed, {**pick(fixed, "attack"), **RUN, "angle": angles[0], "evidence": "Refuting check."},
+               {**pick(fixed, "no-refutation"), "checks": grouped})
+    fresh = review.poll("r1")
+    review.act("r1", fresh, {**pick(fresh, "no-refutation"), "last": True, "checks": [
+        {**RUN, "angle": "Independent control", "evidence": "The control holds."}]})
+    prose = review.call("main-a", "poll", participant="finder", prose=True)
+    raw = review.call("main-a", "lookup", "claim", "F001", participant="finder")
+    attacks = json.loads(raw["text"])["attacks"]
+    assert len(attacks) == 3 and attacks[1]["seq"] == attacks[2]["seq"]
+    for check in attacks:
+        assert {"ts", "action_id", "action_hash", "claim", "batch"} <= check.keys()
+        names = ", ".join(check.get("angles", [check.get("angle", "")]))
+        assert any(all(value in line for value in (str(check["seq"]), "r1", names, check["outcome"]))
+                   for line in prose.splitlines())
+        assert prose.count(check["evidence"]) == 1
+    assert all(prose.count(value) == 3 for value in RUN.values())
+    assert not any(key in prose for key in ("attacks ", "_refs", "action_id", "action_hash", " ts:", "positive_control"))
+    reply = review.poll("finder")
+    assert reply["work"]["items"][0]["attacks_refs"] == [check["seq"] for check in attacks]
+    review.act("finder", reply, {**pick(reply, "reply"), "stance": "rebut", "evidence": "Read the alternate path."})
+    verdict = review.call("main-a", "poll", participant="r1", prose=True)
+    assert "Read the alternate path." in verdict and "rebut" in verdict
+    assert not any(key in verdict for key in ("_refs", "sha256", "action_hash", "Refuting check."))

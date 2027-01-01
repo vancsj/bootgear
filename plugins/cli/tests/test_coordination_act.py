@@ -612,3 +612,13 @@ def test_grouped_exclusions_replay_without_duplicate_records(coordination):
     assert len(replayed["events"]) == len(names)
     assert all(event["saved"] for event in replayed["events"])
     assert [event["seq"] for event in replayed["events"]] == [event["seq"] for event in applied["events"]]
+
+    def receipts(angles):
+        prose = review.call("main-a", "act", "--input", "-", participant="r1", route=CONVERGE, prose=True,
+                            body=batch_body(fixed, [check, {**skip, "angles": angles}]))
+        return [line for line in prose.splitlines() if line.startswith("ANGLE-NA ")]
+
+    seqs = [row["seq"] for row in applied["events"] if row["event"] == "angle-na"]
+    assert receipts(names[1:]) == [f"ANGLE-NA seq={seqs[0]}-{seqs[-1]} F001"]
+    assert receipts([names[1], *names[3:]]) == [
+        f"ANGLE-NA seq={seqs[0]} F001", f"ANGLE-NA seq={seqs[2]}-{seqs[-1]} F001"]
