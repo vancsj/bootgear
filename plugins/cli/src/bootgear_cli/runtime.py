@@ -9,13 +9,16 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO, NoReturn
 
+from bootgear_cli import runtime_holders
 from bootgear_cli.native_process import SetupError, run
 
 CLI_ROOT = Path(__file__).resolve().parents[2]
+REPAIR_WAIT_SECONDS = 2
 
 
 class RuntimeNotReady(Exception):
@@ -87,12 +90,18 @@ def setup(cli_root: Path = CLI_ROOT, *, repair: bool = False) -> Path:
         raise RuntimeNotReady("uv is missing. Claude Code or Codex can help install uv. Then retry setup.")
     environment.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with environment.with_suffix(".lock").open("a+b") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            if not repair and _ready(environment):
-                return environment
-            raise RuntimeNotReady("A Gear command is using the runtime. Retry when it finishes.") from exc
+        deadline = time.monotonic() + REPAIR_WAIT_SECONDS
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError as exc:
+                if not repair and _ready(environment):
+                    return environment
+                if not repair or time.monotonic() >= deadline:
+                    raise RuntimeNotReady(runtime_holders.busy(environment)) from exc
+                time.sleep(0.05)
+        runtime_holders.holders(environment)
         if _ready(environment) and not repair:
             return environment
         marker = environment / ".ready"

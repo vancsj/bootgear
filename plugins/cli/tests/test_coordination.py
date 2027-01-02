@@ -64,12 +64,14 @@ def assert_reader_can_act(root, host, session, participant, step):
 
 
 @pytest.fixture(params=HOST_PAIRS)
-def coordination(request, tmp_path):
+def coordination(request, tmp_path, monkeypatch):
     from bootgear_cli import clikit, coordination_cli
 
     main_host, advisor_host = request.param
     real = request.node.get_closest_marker("real_gear") is not None or os.getenv("BOOTGEAR_TEST_REAL_GEAR") == "1"
     root = tmp_path / "coordination"
+    if main_host == "pi":
+        monkeypatch.setenv("BOOTGEAR_PI_INSTANCE", "fixture")
 
     def call(session, *argv, participant=None, error=None, route=("cli", "coordination"), body="", bound=True,
              prose=False, in_process_wait=False):
@@ -81,6 +83,13 @@ def coordination(request, tmp_path):
         if host == "pi":
             env["PI_SESSION_ID"] = participant or session
             env["BOOTGEAR_COORDINATION_ROOT_SESSION_ID"] = session
+            if env.get("BOOTGEAR_PI_MANAGED") == "1":
+                from bootgear_cli import hook_loader, pi_context
+                identity = env["PI_SESSION_ID"]
+                if not hook_loader.store_path("pi", identity).exists():
+                    plugins = [{"name": path.name, "root": str(path), "enabled": True}
+                               for path in (REPO / "plugins").iterdir() if (path / "gear.toml").is_file()]
+                    pi_context.write_inventory({"session_id": identity, "cwd": str(REPO), "inventory": {"plugins": plugins}})
         else:
             env["CODEX_SESSION_ID" if host == "codex" else "CLAUDE_CODE_SESSION_ID"] = session
         if bound:

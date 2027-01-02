@@ -19,7 +19,7 @@ function fixture() {
   }
   const pi = {appendEntry:(customType,data)=>entries.push({type:"custom",customType,data}),sendMessage(message,options){messages.push({message,options})}}
   let allowed=true
-  const make=(options={})=>workerPool(pi,{...options,open:async()=>session,canComplete:async()=>allowed})
+  const make=(options={})=>workerPool(pi,{maxWorkers:4,...options,open:async()=>session,canComplete:async()=>allowed})
   return {make,ctx,idle,calls,messages,session,emit:value=>event(value),deny:()=>allowed=false}
 }
 
@@ -233,7 +233,7 @@ test("a wait issued alongside resume observes the new turn, never the saved comp
 test("a timed wait during reopen reports running and a failed reopen publishes the error", async()=>{
   const {ctx,id}=await savedWorker()
   const opening=Promise.withResolvers()
-  const restored=workerPool({appendEntry(){},sendMessage(){}},{open:()=>opening.promise})
+  const restored=workerPool({appendEntry(){},sendMessage(){}},{maxWorkers:2,open:()=>opening.promise})
   restored.restore(ctx)
   await restored.execute("resume",{id,task:"retry"},ctx)
   const [waiting]=await restored.execute("wait",{id,seconds:0.01},ctx)
@@ -250,7 +250,7 @@ test("a timed wait during reopen reports running and a failed reopen publishes t
 test("aborting during resume does not prompt the reopened worker",async()=>{
   const {ctx,id,session,calls}=await savedWorker()
   const opening=Promise.withResolvers()
-  const restored=workerPool({appendEntry(){},sendMessage(){}},{open:()=>opening.promise})
+  const restored=workerPool({appendEntry(){},sendMessage(){}},{maxWorkers:1,open:()=>opening.promise})
   restored.restore(ctx)
   await restored.execute("resume",{id,task:"cancel me"},ctx)
   const abort=restored.execute("abort",{id},ctx)
@@ -258,4 +258,16 @@ test("aborting during resume does not prompt the reopened worker",async()=>{
   assert.equal((await abort)[0].status,"aborted")
   assert.ok(!calls.includes("cancel me"))
   await restored.shutdown()
+})
+
+test("completed reports remain available through worker status after reload",async()=>{
+  const {make,ctx,idle}=fixture()
+  const pool=make()
+  const [{id}]=await pool.execute("start",args,ctx)
+  idle.resolve()
+  await pool.execute("wait",{id},ctx)
+  await pool.shutdown()
+  const restored=make()
+  restored.restore(ctx)
+  assert.equal((await restored.execute("status",{id},ctx))[0].result,"done")
 })

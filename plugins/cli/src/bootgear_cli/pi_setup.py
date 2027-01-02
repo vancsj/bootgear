@@ -4,7 +4,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,7 +18,7 @@ if TYPE_CHECKING:
 
 SOURCE = "git:github.com/vancsj/bootgear"
 BRIDGE = "plugins/cli/pi/index.ts"
-REMOTE = re.compile(r"(?:git:|https://|git@|ssh://git@)github\.com[/:]vancsj/bootgear(?:\.git)?(?:[@#].+)?$")
+REMOTE = re.compile(r"(?:git:(?:git@)?|https://|ssh://git@)github\.com[/:]vancsj/bootgear(?:\.git)?(?:[@#].+)?$")
 
 
 def _settings(profile: Path) -> dict:
@@ -34,7 +37,7 @@ def _entry(profile: Path, data: dict, source: Path | None, local: bool) -> tuple
             raise SetupError(f"Invalid Pi package at index {i}.")
         if REMOTE.fullmatch(value):
             root = (profile / "git/github.com/vancsj/bootgear").resolve()
-        elif value.startswith(("/", "./", "../", "~/")):
+        elif not value.startswith(("npm:", "git:", "https://", "ssh://")):
             root = (profile / Path(value).expanduser()).resolve()
             if root != source and not (root / BRIDGE).is_file():
                 continue
@@ -69,10 +72,54 @@ def _save(profile: Path, settings: dict, original: dict) -> None:
             temp.unlink(missing_ok=True)
 
 
-def packages(setup: Setup, operation: str, selected: tuple[str, ...]) -> tuple[dict[str, dict], set[str], list[str]]:
+def _sdk() -> Path | None:
+    """Locate the SDK next to the native npm entry or the managed Pi launcher."""
+    entry = shutil.which("pi")
+    if not entry:
+        raise SetupError("Install Pi and retry setup.")
+    executable = Path(entry).resolve()
+    managed = executable.parent.parent / "install"
+    version = managed / "current-version"
+    if version.is_file():
+        package = managed / "releases" / version.read_text().strip() / "node_modules/@earendil-works/pi-coding-agent"
+        executable = package / "dist/cli.js"
+    for parent in executable.parents:
+        if parent.name == "dist" and (parent / "index.js").is_file():
+            return parent / "index.js"
+    return None
+
+
+def _selection(setup: Setup, root: Path, scope: str) -> dict:
+    directory = Path(__file__).resolve().parents[2] / "pi"
+    env = {**setup.env, "PI_OFFLINE": "1"}
+    sdk = _sdk()
+    if sdk:
+        probe = ["node", str(directory / "setup-selection.mjs"), str(sdk), str(root), str(setup.profile), scope]
+        return json.loads(run(probe, cwd=setup.caller, env=env))
+
+    # Wrappers and compiled Pi expose the SDK to extensions. Isolate both migration targets.
+    with tempfile.TemporaryDirectory() as temporary:
+        workspace = Path(temporary)
+        env["PI_CODING_AGENT_DIR"] = str(workspace / "profile")
+        env["BOOTGEAR_PI_PROBE"] = json.dumps([str(root), str(setup.caller), str(setup.profile), scope])
+        command = ["pi", "--offline", "--mode", "rpc", "--no-session", "--no-approve", "--no-extensions",
+                   "--no-skills", "--no-context-files", "--no-mcp", "-e", str(directory / "setup-extension.ts")]
+        run(command, cwd=workspace, env=env)
+        result = workspace / "selection.json"
+        if not result.is_file():
+            raise SetupError("Pi could not load the setup extension. Check the Pi installation and retry.")
+        data = json.loads(result.read_text())
+        if "error" in data:
+            raise SetupError(data["error"])
+        return data
+
+
+@contextmanager
+def packages(setup: Setup, operation: str, selected: tuple[str, ...]) -> Iterator[tuple[dict[str, dict], set[str], list[str]]]:
+    """Publish the selection only after runtime preparation succeeds."""
     from bootgear_cli.native_setup import Catalog, _catalog_entries, _closure
 
-    profile = setup.profile
+    profile = setup.caller / ".pi" if setup.pi_project else setup.profile
     original = _settings(profile)
     entry = _entry(profile, original, setup.source, setup.local)
     registered = entry is not None
@@ -90,6 +137,9 @@ def packages(setup: Setup, operation: str, selected: tuple[str, ...]) -> tuple[d
             if not entry:
                 raise SetupError("Pi did not register the Bootgear package.")
     index, source, root = entry
+    if setup.pi_project and root != Path(__file__).resolve().parents[4]:
+        raise SetupError("Run the project package's own Gear from the trusted project folder.")
+    setup.pi_root = root
     catalog = Catalog(root, setup.local)
     all_names = tuple(_catalog_entries(catalog, "pi"))
     previous = original["packages"][index] if index < len(original["packages"]) else None
@@ -99,39 +149,46 @@ def packages(setup: Setup, operation: str, selected: tuple[str, ...]) -> tuple[d
         raise SetupError(f"Missing Pi generator at {script}. Update the Bootgear source.")
     cmd = ["node", str(script)]
     run(cmd + (["--check"] if operation == "configure" else []), cwd=root, env=setup.env)
+    if operation != "install":
+        scope = "project" if setup.pi_project else "user"
+        result = _selection(setup, root, scope)
+        active = set(result["active"])
+        issues = result["issues"]
+        pending = []
+        if issues or (not active and operation == "configure") or set(selected) - active:
+            detail = "Missing dependencies. " + ". ".join(issues) if issues else "No matching active selection."
+            message = f"{detail} Enable the required skills for {source} in {scope} pi config. Then run /reload."
+            if operation == "configure" or set(selected) - active:
+                raise SetupError(message)
+            pending.append(message)
+        closure = _closure(catalog, "pi", tuple(active))
+        records = {name: {"name": name, "root": package.root, "enabled": True, "version": package.version}
+                   for name, package in closure.items()}
+        yield records, active, pending
+        return
     manifest = json.loads((root / "pi/generated/catalog.json").read_text())["plugins"]
+    patterns = {name: f"pi/generated/{name}/skills/*/SKILL.md" for name in all_names}
     filters = existing.get("skills")
     if filters is None:
         active = () if existing.get("autoload") is False or not previous else all_names
     else:
         paths = {"+" + path: name for name in all_names for path in manifest[name]["skills"].values()}
+        paths.update({pattern: name for name, pattern in patterns.items()})
         if not isinstance(filters, list) or any(not isinstance(p, str) or p not in paths for p in filters):
             raise SetupError("Custom Pi skill filters detected. Resolve the selection in Pi before setup.")
         active = tuple(dict.fromkeys(paths[p] for p in filters))
     targets = selected or active or ("cli",)
-    if operation == "install" and registered and selected:
+    if registered and selected:
         targets = tuple(dict.fromkeys((*active, *selected)))
-    if operation != "install":
-        if not active or set(selected) - set(active):
-            raise SetupError("Select installed Pi plugins or run Install first.")
-        targets = active
     closure = _closure(catalog, "pi", targets)
-    skills = ["+" + path for name in sorted(closure) for path in manifest[name]["skills"].values()]
-    if operation == "configure":
-        if set(closure) != set(active):
-            raise SetupError("The Pi selection lacks dependencies. Run Repair.")
-        extensions = existing.get("extensions")
-        if ((filters is not None and sorted(filters) != sorted(skills))
-                or (extensions is not None and extensions != ["+" + BRIDGE])
-                or (existing.get("autoload") is False and not extensions)):
-            raise SetupError("The Pi selection is incomplete. Run Repair.")
-    if operation != "configure" and (selected or existing or not previous):
+    skills = [patterns[name] for name in sorted(closure)]
+    records = {name: {"name": name, "root": package.root, "enabled": True, "version": package.version}
+               for name, package in closure.items()}
+    yield records, set(records), []
+    if selected or existing or not previous:
         item = {**existing, "source": source, "autoload": False, "extensions": ["+" + BRIDGE],
                 "skills": skills,
                 "prompts": [], "themes": []}
         entries = original["packages"].copy()
         entries[index:index + 1] = [item]
         _save(profile, {**original, "packages": entries}, original)
-    records = {name: {"name": name, "root": package.root, "enabled": True, "version": package.version}
-               for name, package in closure.items()}
-    return records, set(records), []

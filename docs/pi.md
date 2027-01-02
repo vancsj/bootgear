@@ -14,6 +14,22 @@ Pi has one skill namespace, so each skill has a prefix: `/skill:bootgear-<plugin
 
 Questions need interactive Pi. An RPC client must answer extension UI requests.
 
+A session uses the skills that Pi selects from the user profile and trusted project.
+Bootgear refreshes generated files before Pi reads them.
+The extension asks Pi to resolve missing paths and respects the active filters and explicit skills.
+A plugin needs a verified skill and its dependencies. Each live session has its own provider list.
+A worker uses the parent's verified skill paths.
+
+If a refresh fails, Pi can still accept ordinary requests.
+The extension hides unavailable skills from the model and blocks their expansion.
+Startup does not install Python dependencies.
+
+## Context
+
+Bootgear marks reminders, recall, worker messages and coordination updates as context for the current task.
+Pi queues updates until the tool results are complete. Both summary paths replace advisory text with a fixed notice.
+Worker status retains completed reports and exposes live questions by their original IDs.
+
 ## Workers
 
 Roles such as finder and refuter run as workers. Each worker has its own SDK session and uses saved provider access. A worker cannot inherit temporary credentials from the parent. For advice, Pi can call Claude Code or Codex.

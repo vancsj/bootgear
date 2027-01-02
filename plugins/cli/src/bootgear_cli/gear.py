@@ -402,7 +402,8 @@ def main(argv: Sequence[str] | None = None) -> int | Provider:
                                        and route[0] not in BUILT_IN_COMMANDS and route[0] != "cli")
         if use_inventory and not explicit_refresh:
             plugins = _reconcile_for_route(root).plugins
-        if "cli" not in plugins and (CLI_ROOT / "gear.toml").is_file():
+        if ("cli" not in plugins and (CLI_ROOT / "gear.toml").is_file()
+                and not (host == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1")):
             plugins["cli"] = _load_plugin(CLI_ROOT / "gear.toml", repository_root=root)
         route = args.route
         if not route:

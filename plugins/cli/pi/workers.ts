@@ -12,6 +12,7 @@ export type Binding = {
 }
 type Options = {
   skillPaths:()=>string[]
+  pendingQuestions:(worker:string)=>unknown[]
   agentDir:string
   bridge:(api:ExtensionAPI,binding:Binding)=>void
   canComplete:(ctx:ExtensionContext,row:WorkerRow)=>Promise<boolean>
@@ -76,7 +77,7 @@ export function registerWorkers(pi:ExtensionAPI, options:Options) {
       role:Type.String({minLength:1}),task,model:Type.Optional(Type.String({description:"provider/model"})),
       effort:Type.Optional(Type.String({description:"Pi thinking level"}))
     })],
-    status:["List workers or inspect one worker.",Type.Object({id:Type.Optional(id)})],
+    status:["List workers and pending questions. Use an ID to recover a completed report after compaction.",Type.Object({id:Type.Optional(id)})],
     wait:["Wait up to 300 seconds. Timeout leaves the worker running.",Type.Object({
       id,seconds:Type.Optional(Type.Integer({minimum:1,maximum:300}))})],
     followup:["Give a loaded worker another task.",Type.Object({id,task})],

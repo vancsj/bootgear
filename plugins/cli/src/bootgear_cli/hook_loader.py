@@ -20,6 +20,8 @@ SESSION_PATTERN = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,254}\Z")
 LOCK_TIMEOUT = 30
 QUERY_TIMEOUT = 5
 CODEX_REMOTE_MARKETPLACE = "openai-curated-remote"
+PI_REPAIR = ("From the Bootgear checkout run plugins/cli/bin/gear --host pi cli setup --operation repair. "
+             "Then run /reload in Pi.")
 
 
 class RemediedError(RuntimeError):
@@ -52,6 +54,11 @@ def store_path(host: str, session: str | None, activation: Path | None = None) -
     data = os.environ.get("XDG_DATA_HOME")
     base = Path(data).expanduser() / "bootgear" if data else Path.home() / ".bootgear"
     directory = base / "host-plugins" / host / _path_key(profile_root(host))
+    if host == "pi" and session and os.environ.get("BOOTGEAR_PI_MANAGED") == "1":
+        instance = safe_session(os.environ.get("BOOTGEAR_PI_INSTANCE"))
+        if not instance or instance == "inactive":
+            raise RemediedError("Bootgear is inactive. Check the startup error and run /reload in Pi.")
+        return directory / "sessions" / instance / f"{session}.json"
     if session:
         return directory / "sessions" / f"{session}.json"
     return directory / "projects" / f"{_path_key(activation or Path.cwd())}.json"
@@ -181,7 +188,7 @@ def query_inventory(host: str, activation: Path) -> object:
     if host == "pi":
         entry = _read_entry(store_path(host, None, activation))
         if not entry:
-            raise RemediedError("Pi inventory is missing. Run cli:setup for Pi, or reload the Pi extension.")
+            raise RemediedError(f"Pi inventory is missing. {PI_REPAIR}")
         return entry["inventory"]
     if host == "codex":
         inventory = _codex_inventory(activation)
@@ -215,6 +222,12 @@ def host_inventory(host: str, session: str | None, *, refresh: bool = False) -> 
     activation = Path(os.environ.get("GEAR_CALLER_CWD") or Path.cwd()).resolve()
     path = store_path(host, key, activation)
     previous = _read_entry(path)
+    if host == "pi" and os.environ.get("BOOTGEAR_PI_MANAGED") == "1":
+        if not key or not previous:
+            raise RemediedError("Pi session inventory is missing. Run /reload in Pi.")
+        return previous["inventory"], True
+    if host == "pi" and key and not previous:
+        raise RemediedError(f"Session inventory is missing. Check the Bootgear startup error. {PI_REPAIR}")
     if refresh and os.environ.get("BOOTGEAR_HOOK_ACTIVE") != "1":
         if key:
             if not previous:

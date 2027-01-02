@@ -10,6 +10,7 @@ import signal
 import sys
 import tempfile
 import tomllib
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -131,6 +132,8 @@ class Setup:
         self.caller = caller
         self.source = source
         self.local = local
+        self.pi_project = False
+        self.pi_root: Path | None = None
         self.profile = hook_loader.profile_root(host)
         self.env = os.environ.copy()
         profile_vars = {"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR", "pi": "PI_CODING_AGENT_DIR"}
@@ -289,11 +292,16 @@ class Setup:
                 self._update(record["name"], record)
         return catalog
 
-    def packages(self, operation: str, selected: tuple[str, ...]) -> tuple[dict[str, dict], set[str], list[str]]:
+    def packages(self, operation: str, selected: tuple[str, ...], *,
+                 stack: ExitStack | None = None) -> tuple[dict[str, dict], set[str], list[str]]:
         if self.host == "pi":
             from bootgear_cli.pi_setup import packages
 
-            return packages(self, operation, selected)
+            selection = packages(self, operation, selected)
+            if stack is not None:
+                return stack.enter_context(selection)
+            with selection as result:
+                return result
         catalog = self.registered()
         full = operation == "repair" and not selected
         targets = selected or ("cli",)
@@ -381,27 +389,41 @@ def _installer(host: str) -> Setup:
     return Setup(host, clikit.caller_cwd(), selected, local)
 
 
-def execute_setup(host: str, operation: str, selected: tuple[str, ...]) -> dict:
+def execute_setup(host: str, operation: str, selected: tuple[str, ...], *, pi_project: bool = False) -> dict:
     if os.environ.get("BOOTGEAR_HOOK_ACTIVE") == "1":
         raise SetupError("Run setup outside the hook, then retry.")
+    if pi_project and (host != "pi" or operation != "repair"):
+        raise SetupError("--pi-project needs --host pi cli setup --operation repair.")
     installer = _installer(host)
+    installer.pi_project = pi_project
+    pi_repair = host == "pi" and operation == "repair"
     with runtime.setup_lock():
-        installed, closure, pending = installer.packages(operation, selected)
-        cli = installed.get("cli", {})
-        root = cli.get("root")
-        if not isinstance(root, Path) or not (root / "uv.lock").is_file():
-            raise SetupError("The verified CLI runtime is missing. Choose Install and select cli.")
-        environment = runtime.setup(root, repair=operation == "repair")
+        from bootgear_cli import pi_publication
+        settings = pi_publication.snapshot(installer.profile, installer.caller / ".pi" if pi_project else None) if pi_repair else {}
+        with ExitStack() as stack:
+            installed, closure, pending = installer.packages(operation, selected, stack=stack)
+            cli = installed.get("cli", {})
+            root = installer.pi_root / "plugins/cli" if installer.pi_root else cli.get("root")
+            if not isinstance(root, Path) or not (root / "uv.lock").is_file():
+                raise SetupError("The verified CLI runtime is missing. Choose Install and select cli.")
+            environment = runtime.setup(root, repair=operation == "repair")
         ready = {name for name in closure if name in installed and installed[name].get("enabled")}
-        created = seed_defaults(installer.profile, ready)
         if host == "pi":
             inventory = {"plugins": [{**row, "root": str(row["root"])} for row in installed.values()],
                          "source": str(root.parent.parent), "scope": "profile"}
         else:
             inventory = hook_loader.query_inventory(host, installer.caller)
-        hook_loader.write_profile_inventory(host, installer.caller, inventory)
-        interpreter = runtime.record_interpreter()
-    if not cli.get("enabled"):
+        if pi_repair:
+            defaults = {} if pi_project else {
+                installer.profile / name: text for plugin in sorted(ready)
+                for name, text in DEFAULTS.get(plugin, {}).items()
+            }
+            created, interpreter = pi_publication.publish(installer.caller, inventory, defaults, settings)
+        else:
+            created = seed_defaults(installer.profile, ready)
+            hook_loader.write_profile_inventory(host, installer.caller, inventory)
+            interpreter = runtime.record_interpreter()
+    if not cli.get("enabled") and host != "pi":
         pending.append(f"Enable cli@{MARKETPLACE} in {host} to load Gear hooks.")
     if "memory-ledger" in ready:
         pending.append("Run memory-ledger:setup in your host to configure or verify ledger roots.")
@@ -419,10 +441,13 @@ def main() -> int:
     parser.add_argument("--operation", choices=("install", "repair", "configure"), default="install")
     parser.add_argument("--plugin", action="append", default=[], help="Bootgear plugin name; repeat for more choices")
     parser.add_argument("--gui", action="store_true", help="Open the macOS setup window")
+    parser.add_argument("--pi-project", action="store_true", help="Repair the package in this trusted Pi project")
     flags = parser.add_mutually_exclusive_group()
     flags.add_argument("--json", action="store_true")
     flags.add_argument("--prose", action="store_true")
     args = parser.parse_args()
+    if args.pi_project and args.gui:
+        parser.error("Use --pi-project with Pi Repair outside the setup window.")
     if args.gui:
         from bootgear_cli.setup_window import launch
 
@@ -432,7 +457,7 @@ def main() -> int:
     try:
         if host not in CATALOGS:
             raise SetupError("Select a host with Gear --host claude, --host codex or --host pi, then retry setup.")
-        result = execute_setup(host, args.operation, tuple(dict.fromkeys(args.plugin)))
+        result = execute_setup(host, args.operation, tuple(dict.fromkeys(args.plugin)), pi_project=args.pi_project)
     except (OSError, ValueError, RuntimeError, SetupError, runtime.RuntimeNotReady) as exc:
         error = json.dumps({"error": str(exc)}) if mode == "json" else f"gear: {exc}"
         print(error, file=sys.stderr)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { contextEnvironment, mergeDecisions, selectedInventory, askQuestion } from "./runtime.mjs";
+import { contextEnvironment, mergeDecisions, askQuestion } from "./runtime.mjs";
 
 test("each shell call takes the active session and profile", () => {
   const ctx = {cwd:"/project",sessionManager:{getSessionId:()=>"active",getSessionFile:()=>"/session"}};
@@ -17,14 +17,6 @@ test("native decisions preserve context and refuse malformed controls", () => {
   assert.deepEqual(mergeDecisions({decisions:[{kind:"add_context",content:"recall"},{kind:"continue",reason:"work"}]}),
                    {context:["recall","work"],continue:true});
   assert.throws(()=>mergeDecisions({decisions:[{kind:"unknown"}]}),/decision/);
-});
-
-test("provider selection checks loaded command paths and dependency closure", () => {
-  const catalog={plugins:{cli:{root:"plugins/cli",version:"1",dependencies:[],skills:{"bootgear-cli-gear":"pi/generated/cli/SKILL.md"}},
-                         advisor:{root:"plugins/advisor",version:"1",dependencies:["cli"],skills:{"bootgear-advisor-advisor":"pi/generated/advisor/SKILL.md"}}}};
-  const loaded=[{name:"skill:bootgear-cli-gear",source:"skill",sourceInfo:{path:"/root/pi/generated/cli/SKILL.md"}}];
-  assert.deepEqual(selectedInventory("/root",catalog,loaded).plugins.map(item=>item.name),["cli"]);
-  assert.throws(()=>selectedInventory("/root",catalog,[{name:"skill:bootgear-advisor-advisor",source:"skill",sourceInfo:{path:"/root/pi/generated/advisor/SKILL.md"}}]),/dependency/);
 });
 
 test("questions use select and input in TUI and RPC and refuse unavailable UI", async () => {
@@ -51,12 +43,70 @@ test("normalize Gear display commands before enforcing worker permissions",async
   assert.throws(()=>gearArgs(["engine","task","state","transition"],true,"/pkg/gear"))
 })
 
+test("each Pi request keeps the preceding prompt through reminders and follow-ups",async()=>{
+  const {promptContext}=await import("./advisories.mjs")
+  const reminder={role:"custom",customType:"bootgear",content:"check ledger"}
+  const history=[{role:"system",content:"instructions"},{role:"user",content:"review"},
+    {...reminder,customType:"bootgear-recall",content:"goal"}]
+  let previous=promptContext(history.slice())
+  for (const batch of [
+    [{role:"assistant"},{role:"toolResult"},reminder],
+    [{role:"assistant"},{role:"toolResult"},reminder,{...reminder,customType:"bootgear-poll",content:"update"}],
+    [{role:"assistant"},{...reminder,customType:"bootgear-stop",content:"pending"}],
+    [{role:"user",content:"follow up"}],
+  ]) {
+    history.push(...batch)
+    const prompt=promptContext(history.slice())
+    assert.deepEqual(prompt.slice(0,previous.length),previous)
+    assert.equal(prompt.length,history.length)
+    previous=prompt
+  }
+})
+
+test("input recall leaves Pi's first system message and later patches in place",async()=>{
+  const {promptContext}=await import("./advisories.mjs")
+  const recall={role:"custom",customType:"bootgear-recall",content:"goal"}
+  const head={role:"system",content:"instructions"}
+  const task={role:"user",content:"review"}
+  const patch={role:"system",content:"tools"}
+  const first=promptContext([recall,head,task])
+  assert.equal(first[0],head)
+  assert.equal(first[2],task)
+  assert.deepEqual(promptContext([recall,head,task,patch]),[...first,patch])
+})
+
 test("tool reminders cannot replace a worker task or disturb tool call pairs",async()=>{
-  const {orderContext}=await import("./runtime.mjs")
+  const {promptContext}=await import("./advisories.mjs")
   const task={role:"user",content:"poll"}
   const reminder={role:"custom",customType:"bootgear",content:"review ledger"}
   const pair=[{role:"assistant"},{role:"toolResult"}]
-  assert.deepEqual(orderContext([task,...pair,reminder,reminder]),[reminder,task,...pair])
+  const prompt=promptContext([task,...pair,reminder,reminder])
+  assert.deepEqual(prompt.slice(0,3),[task,...pair])
+  for (const hint of prompt.slice(3)) assert.match(hint.content,/Bootgear context.*current task.*\n"review ledger"/)
+})
+
+test("a poll stays in the next prompt after the inbox empties",async()=>{
+  const {registerContext}=await import("./advisories.mjs")
+  const {pollInbox}=await import("./coordination.mjs")
+  const inbox=pollInbox(), hooks={}
+  registerContext({on:(name,handler)=>hooks[name]=handler,
+    sendMessage:(message,options)=>{
+      assert.equal(options.triggerTurn,false)
+      history.push({...message,role:"custom"})
+    }},inbox)
+  const history=[{role:"user",content:"review"},{role:"assistant"},{role:"toolResult"}]
+  const request=()=>{
+    let messages=history.slice()
+    for(const name of ["context","context_with_system"])
+      messages=hooks[name]?.({messages})?.messages ?? messages
+    return messages
+  }
+  inbox.put({message_id:"delivery"})
+  hooks.turn_end({entries:[],outcome:"completed",toolResults:history.slice(-1)})
+  const first=request()
+  assert.match(first.at(-1).content,/delivery/)
+  history.push({role:"assistant"})
+  assert.deepEqual(request().slice(0,first.length),first)
 })
 
 test("coordination has one main poll and an independent heartbeat until shutdown",async()=>{
@@ -171,4 +221,44 @@ test("terminal poll reports once and stops its listener",async()=>{
   await new Promise(resolve=>setImmediate(resolve))
   assert.deepEqual(calls,["heartbeat","poll","poll"])
   await driver.shutdown()
+})
+
+test("both summary projections protect typed notices and preserve genuine messages",async()=>{
+  const {registerContext}=await import("./advisories.mjs")
+  const hooks={}
+  registerContext({on:(name,handler)=>hooks[name]=handler},{})
+  const task={role:"user",content:"user task"}
+  const other={role:"custom",customType:"unrelated",content:"other"}
+  const typed=["bootgear","bootgear-recall","bootgear-poll","bootgear-stop","bootgear-worker","bootgear-worker-question"]
+    .map(customType=>({role:"custom",customType,content:"private payload"}))
+  const history=[task,other,...typed]
+  const branch=[...history.map((message,id)=>({type:"message",id,message})),
+    {type:"custom_message",id:"notice",customType:"bootgear",content:"private payload"},
+    {type:"context_edit",targetId:"notice",replacement:{content:"hidden replacement"}}]
+  const original=structuredClone(branch)
+  const preparation={messagesToSummarize:history.slice(),turnPrefixMessages:history.slice(),entriesToSummarize:branch.slice()}
+  hooks.session_before_compact?.({preparation})
+  hooks.session_before_tree?.({preparation})
+  for (const values of Object.values(preparation)) {
+    const text=JSON.stringify(values)
+    assert.doesNotMatch(text,/private payload|hidden replacement/)
+    assert.match(text,/Bootgear/)
+    assert.match(text,/user task/)
+    assert.match(text,/other/)
+  }
+  assert.deepEqual(branch,original)
+})
+
+test("a large update keeps a bounded poll reference without changing tool drafts",async()=>{
+  const {registerContext}=await import("./advisories.mjs")
+  const {pollInbox}=await import("./coordination.mjs")
+  const inbox=pollInbox(), hooks={}, queue=[]
+  registerContext({on:(name,handler)=>hooks[name]=handler,sendMessage:message=>queue.push(message)},inbox)
+  inbox.put({message_id:"sample",message:"long".repeat(20000)})
+  const entries=[{type:"context_edit",targetId:"result"}]
+  hooks.turn_end({entries,outcome:"completed",toolResults:[{role:"toolResult"}]})
+  entries.length=0
+  assert.equal(queue.length,1)
+  assert.ok(queue[0].content.length<2000)
+  assert.match(queue[0].content,/poll.*sample/)
 })

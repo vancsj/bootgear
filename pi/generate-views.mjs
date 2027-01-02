@@ -1,8 +1,7 @@
 // Pi loads a single skill namespace. Derive all views from the shared plugin tree.
-import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
-  realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs"
+import { current, digest, regenerate, replaceAliases } from "./publication.mjs"
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const script = fileURLToPath(import.meta.url)
@@ -10,15 +9,15 @@ const output = 'pi/generated'
 
 function files(dir) {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
+    .filter(entry => entry.isFile() && entry.name !== ".DS_Store")
     .map(entry => join(entry.parentPath, entry.name)).sort()
 }
 
-function build(root) {
+export function build(root) {
   const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'))
   const plugins = {}
   const views = new Map()
-  const aliases = new Map()
+  const aliases = new Set()
   for (const { name, source } of read('.claude-plugin/marketplace.json').plugins) {
     if (!/^[a-z0-9-]+$/.test(name) || source !== './plugins/' + name || plugins[name])
       throw new Error('Invalid Bootgear plugin: ' + name)
@@ -35,7 +34,7 @@ function build(root) {
       const alias = 'bootgear-' + name + '-' + skill
       if (alias.length > 64 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(alias) || aliases.has(alias))
         throw new Error('Invalid or duplicate Pi skill: ' + alias)
-      aliases.set(alias, name + ':' + skill)
+      aliases.add(alias)
       const dir = join(base, 'skills', skill)
       const dest = join(name, 'skills', alias)
       skills[alias] = join(output, dest, 'SKILL.md')
@@ -52,57 +51,34 @@ function build(root) {
   }
   for (const [path, bytes] of views) {
     if (!path.endsWith('.md')) continue
-    let text = bytes.toString()
-    for (const [alias, call] of aliases) text = text.replaceAll(call, alias)
+    const text = replaceAliases(bytes.toString(),plugins)
     for (const [, link] of text.matchAll(/\]\(([^)#\s]+\.md)(?:#[^)]*)?\)/g)) {
       if (!link.includes(':') && !link.includes('<') && !views.has(join(dirname(path), link)))
         throw new Error('Missing reference in ' + path + ': ' + link)
     }
     views.set(path, Buffer.from(text))
   }
-  const catalog = { version: 1, plugins }
+  const filesByPath = Object.fromEntries([...views].map(([path,bytes]) => [path,digest(bytes)]))
+  const catalog = { version: 1, plugins, files: filesByPath }
   views.set('catalog.json', Buffer.from(JSON.stringify(catalog, null, 2) + '\n'))
   return { catalog, views }
 }
 
-export function verifyViews(root) {
+export function verifyViews(root, {repair = false} = {}) {
   const {catalog, views} = build(root)
-  const dir = join(root, output)
-  if (!existsSync(dir) || files(dir).length !== views.size ||
-      [...views].some(([key, bytes]) => !existsSync(join(dir, key)) || !readFileSync(join(dir, key)).equals(bytes)))
-    throw new Error('Missing or stale Pi skills. Run plugins/cli/bin/gear --host pi cli setup --operation repair.')
-  return catalog
+  if (current(join(root,output),views)) return catalog
+  if (!repair) throw new Error('Missing or stale Pi skills. Run plugins/cli/bin/gear --host pi cli setup --operation repair.')
+  regenerate(root)
+  return verifyViews(root)
 }
 
-export function generateViews(root) {
-  const {views} = build(root)
-  const dest = join(root, output)
-  if (existsSync(join(root, '.git')) &&
-      execFileSync('git', ['ls-files', '--', output], {cwd:root, encoding:'utf8'}).trim())
-    throw new Error('Refusing to overwrite tracked Pi files.')
-  if (existsSync(dest) && (lstatSync(dest).isSymbolicLink() || !existsSync(join(dest,'catalog.json')) && readdirSync(dest).length))
-    throw new Error('Refusing to replace an unrelated Pi directory.')
-  const temp = mkdtempSync(join(root, 'pi', '.build-'))
-  const old = join(temp, 'previous')
-  try {
-    for (const [key, bytes] of views) {
-      const file = join(temp, 'new', key)
-      mkdirSync(dirname(file), { recursive:true })
-      writeFileSync(file, bytes)
-    }
-    if (existsSync(dest)) renameSync(dest, old)
-    try { renameSync(join(temp,'new'), dest) }
-    catch (error) {
-      if (existsSync(old)) renameSync(old, dest)
-      throw error
-    }
-  } finally {
-    rmSync(temp, {recursive:true,force:true})
-  }
-}
-
-if (process.argv[1] && realpathSync(process.argv[1]) === script) {
+if (!process.versions.bun && process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === script) {
   const root = dirname(dirname(script))
-  if (process.argv[2] === '--check') verifyViews(root)
-  else generateViews(root)
+  try {
+    const catalog = verifyViews(root,{repair:process.argv[2] !== '--check'})
+    if (process.argv[2] === '--startup') console.log(JSON.stringify(catalog))
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
 }

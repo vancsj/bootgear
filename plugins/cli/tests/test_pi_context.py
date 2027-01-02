@@ -22,6 +22,20 @@ def test_pi_profile_uses_native_agent_directory(tmp_path):
         assert hook_loader.profile_root("pi") == tmp_path
 
 
+@pytest.mark.parametrize("command", ["list", "reconcile"])
+def test_missing_pi_inventory_points_to_setup_repair(tmp_path, capsys, command):
+    from bootgear_cli import gear
+    path = tmp_path / "session.jsonl"
+    path.write_text(json.dumps({"type": "session", "id": "unregistered"}) + "\n")
+    with patch.dict(os.environ, {"PI_SESSION_ID": "unregistered", "PI_SESSION_FILE": str(path),
+                                 "PI_CODING_AGENT_DIR": str(tmp_path),
+                                 "XDG_DATA_HOME": str(tmp_path)}, clear=True):
+        assert gear.main(["--host", "pi", command]) == 2
+    error = capsys.readouterr().err
+    assert "--host pi cli setup --operation repair" in error
+    assert "/reload" in error
+
+
 def test_missing_inventory_cwd_is_refused_before_writes(tmp_path, monkeypatch):
     from bootgear_cli import pi_context
     data = tmp_path / "inventory"
@@ -82,3 +96,25 @@ def test_pi_discovery_excludes_unselected_checkout_providers(tmp_path, session):
             os.environ["BOOTGEAR_SESSION_ID"] = session
         hook_loader.write_profile_inventory("pi", root, inventory)
         assert set(gear.reconcile(root).plugins) == {"cli"}
+
+
+def test_managed_activation_survives_reconcile_with_duplicate_ephemeral_id(tmp_path, monkeypatch, capsys):
+    from bootgear_cli import gear, pi_context
+    root = Path(__file__).resolve().parents[3]
+    monkeypatch.setenv("BOOTGEAR_PI_MANAGED", "1")
+    monkeypatch.setenv("BOOTGEAR_HOST", "pi")
+    monkeypatch.setenv("PI_SESSION_ID", "example")
+    monkeypatch.setenv("GEAR_CALLER_CWD", str(tmp_path))
+    providers = [{"name": "cli", "root": str(root / "plugins/cli"), "enabled": True}]
+    for instance, records in [("first", providers), ("other", [])]:
+        monkeypatch.setenv("BOOTGEAR_PI_INSTANCE", instance)
+        pi_context.write_inventory({"cwd": str(tmp_path), "session_id": "example", "inventory": {"plugins": records}})
+    for instance, expected in [("first", {"cli"}), ("other", set())]:
+        monkeypatch.setenv("BOOTGEAR_PI_INSTANCE", instance)
+        for command in ["list", "reconcile", "list"]:
+            assert gear.main(["--host", "pi", command, "--json"]) == 0
+            assert set(json.loads(capsys.readouterr().out)["plugins"]) == expected
+    assert not hook_loader.store_path("pi", None, tmp_path).exists()
+    hook_loader.store_path("pi", "example").unlink()
+    assert gear.main(["--host", "pi", "list"]) == 2
+    assert "/reload" in capsys.readouterr().err

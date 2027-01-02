@@ -21,7 +21,7 @@ Return the verified plugins, paths, pending actions, or setup error to the user 
 
 Use install for selected plugins. Use repair to refresh plugins and their runtime.
 Use configure to fill missing settings for installed plugins.
-Without plugin flags, install and configure target the CLI. Repair uses the selected host profile.
+Repair uses the selected host profile.
 
 ## Rules
 
@@ -35,9 +35,11 @@ Report any native trust action printed by setup.
 
 ## Host mechanics
 
-Use claude for Claude Code and codex for Codex.
+Use claude for Claude Code and codex for Codex. Without plugin flags, install and configure target the CLI.
 
 ### Pi
 
 Use `--host pi`. Select plugins in the active `PI_CODING_AGENT_DIR` or the default `~/.pi/agent`.
-Run Repair to rebuild missing skill views. Run `/reload` after setup.
+Use Repair for the Python runtime and skill files. Keep the Pi selection.
+For a trusted project package, run its Gear from the project folder with `--operation repair --pi-project`.
+Use `pi config` to change the skill selection. Run `/reload` after setup.

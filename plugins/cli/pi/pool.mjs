@@ -1,3 +1,5 @@
+import { notice } from "./advisories.mjs"
+
 const record = "bootgear-worker"
 const busy = new Set(["running", "waiting", "idle"])
 
@@ -29,12 +31,16 @@ async function bounded(promise, seconds, signal, ctx) {
 }
 
 // Each handle belongs to one parent. Never recover a live session from copied history.
-export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number(process.env.BOOTGEAR_PI_MAX_WORKERS ?? 4)}) {
+export function workerPool(pi, {open, canComplete, onStatus, pendingQuestions=()=>[], maxWorkers = Number(process.env.BOOTGEAR_PI_MAX_WORKERS ?? 4)}) {
   if (!Number.isSafeInteger(maxWorkers) || maxWorkers < 1) throw Error("Invalid BOOTGEAR_PI_MAX_WORKERS")
   let limit = maxWorkers
   let opening = 0
   const handles = new Map()
-  const rows = () => Array.from(handles.values(), h => ({...h.row}))
+  const describe = row => {
+    const questions=pendingQuestions(row.id)
+    return questions.length ? {...row,questions} : {...row}
+  }
+  const rows = () => Array.from(handles.values(), h => describe(h.row))
   const active = () => rows().filter(row => handles.get(row.id).pending || busy.has(row.status))
   let closing = false
   const listeners = new Set()
@@ -77,8 +83,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
   }
 
   function save(handle) {
-    const {result, error, ...row} = handle.row
-    pi.appendEntry(record, row)
+    pi.appendEntry(record, {...handle.row})
   }
 
   function attach(h, session, ctx) {
@@ -129,10 +134,10 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
     try {
       if (closing) return
       await onStatus?.(ctx, rows())
-      if (!h.waiters) pi.sendMessage({customType:record,content:
+      if (!h.waiters) pi.sendMessage(notice(record,
         `Worker ${row.role} (${row.id}) ${row.status}. Check pending coordination updates before concluding.\n` +
         (row.error || row.result || ""),
-        display:true}, {deliverAs:"followUp",triggerTurn:true})
+        true), {deliverAs:"followUp",triggerTurn:true})
     } catch (error) {
       row.status = "failed"
       row.error = String(error)
@@ -216,7 +221,7 @@ export function workerPool(pi, {open, canComplete, onStatus, maxWorkers = Number
         showWorkers(ctx)
       }
     }
-    return [{...h.row}]
+    return [describe(h.row)]
   }
 
   async function shutdown() {

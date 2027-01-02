@@ -430,6 +430,9 @@ def _step(command: str, result: coordination.Record, caller: coordination.Caller
 
 def _dispatch(args: argparse.Namespace) -> None:
     caller = coordination.Caller.from_environment()
+    if args.command in {"heartbeat", "poll"} and args.wait > 0:
+        from bootgear_cli import runtime_holders
+        runtime_holders.register(caller.host, caller.shared_host_id, args.command)
     try:
         match args.command:
             case "init":

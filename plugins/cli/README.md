@@ -27,16 +27,26 @@ Setup needs `git` and [uv](https://docs.astral.sh/uv/). uv installs the managed 
 
 ## Install on Pi
 
-Use Pi 1.10.0 with Node 22, uv and a saved model profile. From a local checkout, run these commands at the repository root:
+Use Pi 1.10.0 or 1.12.0 with Node 22, uv and a saved model profile. Run these commands from the checkout root.
 
 ```sh
 plugins/cli/bin/gear --host pi cli setup --operation install --plugin engine
 pi
 ```
 
-Repeat `--plugin` for each plugin. Setup adds dependencies. Run `/reload` after setup or an update.
+Repeat `--plugin` for each plugin. Install adds dependencies. Run `/reload` after setup.
 
-To use the published source, run `pi install git:github.com/vancsj/bootgear`. `pi list` shows where Pi put the copy. Run the same setup command from that copy to prepare Python. If Pi skips the npm prepare step, run setup there with `--operation repair`.
+To use the published source, run `pi install git:github.com/vancsj/bootgear`. `pi list` shows where Pi put the copy. Run the same setup command from that copy to prepare Python. Pi refreshes missing or stale skill files at startup.
+
+A new Python dependency can require explicit setup. Use the command in the startup notice and run `/reload`.
+Repair keeps your Pi settings. Use `pi config` to enable a new skill that a filter excludes.
+For a trusted project package, run the installed copy's Gear from the project directory.
+
+```sh
+<gear> --host pi cli setup --operation repair --pi-project
+```
+
+If another session holds the runtime lock, finish its work and close the session before retrying Repair.
 
 ## Related docs
 

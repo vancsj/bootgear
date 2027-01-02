@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
 
 export function contextEnvironment(ctx, agentDir, binding) {
   const id = ctx.sessionManager.getSessionId();
@@ -13,30 +12,6 @@ export function contextEnvironment(ctx, agentDir, binding) {
   const file = ctx.sessionManager.getSessionFile();
   if (file) env.PI_SESSION_FILE = file;
   return env;
-}
-
-export function selectedInventory(root, catalog, commands) {
-  const plugins=[];
-  const loaded = new Map(commands.filter(item=>item.source === "skill").map(item=>[item.name,item]));
-  for (const [name, plugin] of Object.entries(catalog.plugins)) {
-    const skills=Object.entries(plugin.skills);
-    const selected=skills.filter(([skill])=>loaded.has(`skill:${skill}`));
-    if (!selected.length) continue;
-    const problems=[];
-    for (const [skill,path] of skills) {
-      const source=loaded.get(`skill:${skill}`)?.sourceInfo?.path;
-      if (!source || resolve(source) !== resolve(root,path)) problems.push(skill);
-    }
-    if (problems.length) throw new Error(`Pi skills are missing or shadowed: ${problems.join(", ")}. Reload Pi.`);
-    plugins.push({name,root:resolve(root,plugin.root),version:plugin.version,enabled:true});
-  }
-  const names=new Set(plugins.map(plugin=>plugin.name));
-  for (const plugin of plugins) {
-    for (const dependency of catalog.plugins[plugin.name].dependencies) {
-      if (!names.has(dependency)) throw new Error(`Pi plugin ${plugin.name} needs dependency ${dependency}. Run cli:setup.`);
-    }
-  }
-  return {plugins,source:root,scope:"session"};
 }
 
 export function mergeDecisions(value) {
@@ -104,18 +79,4 @@ export function gearArgs(input, readOnly, executable) {
   if (readOnly && !reading && !["cli coordination","converge converge","memory-ledger ledger"].includes(argv.slice(0,2).join(" ")))
     throw Error('Read-only workers can use coordination, Converge, memory ledger, and Engine reading record. Start with ["cli","coordination","poll"].')
   return argv
-}
-
-// Pi renders custom messages as user input. Keep advisory text before the current task.
-export function orderContext(messages) {
-  const index = messages.findLastIndex(message => message.role === "user")
-  if (index < 0) return messages
-  const hints = new Map()
-  const rest = []
-  for (const message of messages.slice(index)) {
-    if (message.role === "custom" && ["bootgear","bootgear-recall"].includes(message.customType))
-      hints.set(message.content,message)
-    else rest.push(message)
-  }
-  return [...messages.slice(0,index), ...hints.values(), ...rest]
 }

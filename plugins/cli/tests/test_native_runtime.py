@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fcntl
 import os
 import signal
 import tempfile
@@ -11,6 +12,18 @@ from bootgear_cli import native_process, runtime
 
 
 class NativeRuntimeTests(unittest.TestCase):
+    def test_repair_retries_a_briefly_busy_runtime(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "managed/bin/python"
+            with (patch.dict(os.environ, {"XDG_DATA_HOME": directory, "BOOTGEAR_SETUP_UV": "uv"}),
+                  patch.object(runtime, "interpreter_path", return_value=base),
+                  patch.object(runtime, "run", side_effect=["", str(base)]),
+                  patch.object(fcntl, "flock", side_effect=[BlockingIOError(), None]) as lock):
+                runtime.environment_path().mkdir(parents=True)
+                environment = runtime.setup(repair=True)
+                assert (environment / ".ready").is_file()
+                assert lock.call_count == 2
+
     def test_runtime_key_uses_resolved_interpreter_and_lockfile(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

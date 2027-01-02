@@ -58,7 +58,7 @@ def validate_environment() -> None:
 
 
 def active_inventory() -> bool:
-    return bool(os.environ.get("PI_SESSION_FILE")
+    return bool(os.environ.get("BOOTGEAR_PI_MANAGED") == "1" or os.environ.get("PI_SESSION_FILE")
                 or hook_loader._read_entry(hook_loader.store_path(
                     "pi", None, clikit.caller_cwd())))
 
@@ -86,7 +86,6 @@ def write_inventory(payload: dict) -> None:
         bind_session(session, Path(session_file), payload.get("header"))
     activation = Path(payload["cwd"]).resolve()
     hook_loader._write_entry(hook_loader.store_path("pi", session), inventory, activation)
-    hook_loader.write_profile_inventory("pi", activation, inventory)
 
 
 def main() -> int:

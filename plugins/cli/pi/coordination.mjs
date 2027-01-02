@@ -71,8 +71,11 @@ export function pollInbox() {
       if (!pending.size) return
       const updates = [...pending.values()]
       pending.clear()
+      const body=JSON.stringify(updates)
+      if (body.length>8000) return "Large coordination update. Read cli coordination poll before acknowledging. "+
+        JSON.stringify(updates.slice(0,8).map(({message_id,assignment_id})=>({message_id,assignment_id})))
       return "Coordination updates. Complete assignments after the work. Only acknowledge actual message IDs from your poll. " +
-        JSON.stringify(updates)
+        body
     }
   }
 }
