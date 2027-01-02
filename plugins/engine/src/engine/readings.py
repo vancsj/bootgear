@@ -202,10 +202,14 @@ def _dispatch(args: argparse.Namespace) -> None:
             with path.with_suffix(".lock").open("a+") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 state = _load(path)
-                if problems := _input_problems(data, data.get("request") or state["request"] or "", args.cmd == "compare"):
+                request = data.get("request")
+                original = state["request"]
+                # Keep the first copy verbatim for exact quotes and later readers.
+                if isinstance(request, str) and isinstance(original, str) and request.strip() == original.strip():
+                    request = original
+                if problems := _input_problems(data, request or original or "", args.cmd == "compare"):
                     sys.exit("reading input refused:\n" + "\n".join(problems))
                 if args.cmd == "record":
-                    request = data.get("request")
                     if not _text(request):
                         sys.exit("record needs the original request in request")
                     assert isinstance(request, str)

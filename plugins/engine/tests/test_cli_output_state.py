@@ -27,6 +27,28 @@ class CliOutputTest(CliOutputTestCase):
     def _reading_task(self, *args, **env):
         return self._task(*args, BOOTGEAR_SESSION_ID="reading-test-session", **env)
 
+    def test_readers_can_omit_outer_whitespace_but_cannot_change_the_request(self):
+        source = self.tmp / "reading.json"
+        path = self.session_dir / f"{self.run_id}.readings.json"
+        args = ("reading", "record", self.run_id, "--dir", str(self.session_dir), "--input", str(source), "--json")
+
+        def record(reader, text):
+            source.write_text(json.dumps({"request": text, "reading": "Read state."}))
+            return self._reading_task(*args, BOOTGEAR_COORDINATION_PARTICIPANT=reader)
+
+        original = "  Read saved state.\n"
+        for reader, text in (("first", original), ("second", original.strip()), ("third", "\tRead saved state.\r\n")):
+            result = record(reader, text)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = path.read_bytes()
+        state = json.loads(before)
+        self.assertEqual(state["request"], original)
+        self.assertEqual(len(state["readers"]), 3)
+        self.assertEqual(state["history"], [])
+        for changed in ("Delete saved state.", "Read  saved state."):
+            self.assertNotEqual(record("another", changed).returncode, 0)
+            self.assertEqual(path.read_bytes(), before)
+
     def test_reading_conflicts_keep_choices_in_recall_and_close(self):
         self._init_run("reading-choice", SETTLEMENT)
         source = self.tmp / "reader-choice.json"
