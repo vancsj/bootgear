@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shlex
 import subprocess
 import sys
@@ -12,7 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "plugins/cli/src"))
 
 from bootgear_cli import runtime
 
-from quality import fork_gear
+from quality import check, fork_gear
+
+# Direct pytest runs need the same isolation before plugin conftests choose a host.
+check.clear_host_environment(os.environ)
 
 _forks = fork_gear.ForkGear()
 _forks.enabled = False  # only a test that allows forks gets one

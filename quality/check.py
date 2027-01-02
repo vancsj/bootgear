@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import MutableMapping
 from typing import Callable, Sequence
 
 
@@ -133,10 +134,28 @@ def _fingerprint(output: str) -> str:
     return hashlib.sha256(_normalise(output).encode()).hexdigest()
 
 
+def clear_host_environment(env: MutableMapping[str, str]) -> None:
+    """Keep explicit test controls and remove the launching agent's session and routes."""
+    for name in (
+        "PI_SESSION_FILE", "PI_SESSION_ID", "PI_CODING_AGENT_DIR", "CODEX_SESSION_ID", "CODEX_HOME",
+        "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR",
+        "CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", "PLUGIN_ROOT",
+        "BOOTGEAR_HOST", "BOOTGEAR_SESSION_ID", "BOOTGEAR_HOOK_ACTIVE", "BOOTGEAR_PROG", "BOOTGEAR_OUTPUT",
+        "BOOTGEAR_HOST_ADAPTER_TRACE_FILE", "BOOTGEAR_PI_INSTANCE", "BOOTGEAR_PI_MANAGED", "BOOTGEAR_PI_LISTENER", "BOOTGEAR_PI_MAX_WORKERS",
+        "BOOTGEAR_COORDINATION_DIR", "BOOTGEAR_COORDINATION_PARTICIPANT", "BOOTGEAR_COORDINATION_ROOT_SESSION_ID",
+        "BOOTGEAR_SETUP_SOURCE", "BOOTGEAR_SETUP_LOCAL", "BOOTGEAR_SETUP_UV",
+        "GEAR_CALLER_CWD", "GEAR_PLUGIN", "GEAR_COMMAND", "GEAR_ROOT",
+    ):
+        env.pop(name, None)
+
+
 def _check_environment(check: Check) -> dict[str, str] | None:
-    if not check.name.startswith("pytest-"):
+    if not check.name.startswith("pytest-") and check.name != "pi-extension":
         return None
     env = os.environ.copy()
+    clear_host_environment(env)
+    if check.name == "pi-extension":
+        return env
     if check.host is not None:
         env["BOOTGEAR_TEST_HOST"] = check.host
     paths = [str(CLI_SOURCE)]
